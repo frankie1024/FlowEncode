@@ -307,7 +307,8 @@ def main():
             "namespaces": [],
             "vsConstants": [],
             "videoNodeMembers": [],
-            "installedPackages": []
+            "installedPackages": [],
+            "templateSymbols": []
         }
 
     json.dump(payload, protocol_stdout, ensure_ascii=False)

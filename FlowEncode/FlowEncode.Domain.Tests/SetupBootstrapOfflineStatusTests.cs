@@ -52,6 +52,7 @@ public sealed class SetupBootstrapOfflineStatusTests
         var readiness = new EnvironmentReadinessReport(DateTimeOffset.Now,
             [Tool(RegisteredToolKind.Python, "3.14.10 x64"), Tool(RegisteredToolKind.Pip, "25.0"),
                 Tool(RegisteredToolKind.Vspipe, "R82"),
+                Tool(RegisteredToolKind.PythonModuleNumpy, "2.2.4"),
                 Tool(RegisteredToolKind.PythonModuleAwsmfunc, "1.3.5"),
                 Tool(RegisteredToolKind.PythonModuleVsjetpack, "3.0.0") with
                 {
@@ -63,12 +64,18 @@ public sealed class SetupBootstrapOfflineStatusTests
                 {
                     State = ReadinessState.Partial,
                     PythonPackages = utilityPlugins
-                }], []);
+                },
+                Tool(RegisteredToolKind.PythonModuleJediLsp, "0.43.1")], []);
 
         var report = await service.GetLocalStatusReportAsync(readiness);
 
         Assert.AreEqual("3.14.10 x64", report.Dependencies.Single(item => item.Kind == SetupDependencyKind.Python312).InstalledVersion);
+        Assert.AreEqual(ReadinessState.Ready, report.Dependencies.Single(item => item.Kind == SetupDependencyKind.VapourSynth).State);
         Assert.AreEqual("1.3.5", report.Dependencies.Single(item => item.Kind == SetupDependencyKind.Awsmfunc).InstalledVersion);
+        var lsp = report.Dependencies.Single(item => item.Kind == SetupDependencyKind.PythonLsp);
+        Assert.AreEqual(ReadinessState.Ready, lsp.State);
+        Assert.AreEqual("0.43.1", lsp.InstalledVersion);
+        Assert.IsTrue(lsp.IsInstallEnabled);
         var jet = report.Dependencies.Single(item => item.Kind == SetupDependencyKind.Vsjetpack);
         Assert.AreEqual("3.0.0", jet.InstalledVersion);
         Assert.AreEqual(string.Empty, jet.LatestVersion);
@@ -81,6 +88,36 @@ public sealed class SetupBootstrapOfflineStatusTests
         CollectionAssert.AreEqual(utilityPlugins, plugins.PythonPackages);
         Assert.AreEqual(ReadinessState.Ready, report.Dependencies.Single(item => item.Kind == SetupDependencyKind.Awsmfunc).State);
         Assert.AreEqual(0, factory.RequestCount);
+    }
+
+    [TestMethod]
+    public async Task LocalStatus_WhenNumpyMissing_DowngradesVapourSynthToPartial()
+    {
+        using var root = new SharedTaskCoordinatorTests.TestRoot();
+        var paths = new LocalAppPaths(root.Path, root.Path);
+        using var factory = new OfflineFactory();
+        using var service = new SetupBootstrapService(paths, null!, null!, null!,
+            new CliEnvironmentIntegrationService(paths), factory);
+        ToolProbeResult Tool(RegisteredToolKind kind, ReadinessState state, string version) => new(kind, state,
+            ToolDetectionSource.ManualSelection, "retained", Path.Combine(root.Path, "python.exe"), version, "", "");
+        var readiness = new EnvironmentReadinessReport(DateTimeOffset.Now,
+            [Tool(RegisteredToolKind.Python, ReadinessState.Ready, "3.14.10 x64"),
+                Tool(RegisteredToolKind.Pip, ReadinessState.Ready, "25.0"),
+                Tool(RegisteredToolKind.Vspipe, ReadinessState.Ready, "R82"),
+                Tool(RegisteredToolKind.PythonModuleNumpy, ReadinessState.Missing, ""),
+                new ToolProbeResult(RegisteredToolKind.PythonModuleJediLsp, ReadinessState.Missing,
+                    ToolDetectionSource.None, "", "", "", "", "")], []);
+
+        var report = await service.GetLocalStatusReportAsync(readiness);
+
+        var vs = report.Dependencies.Single(item => item.Kind == SetupDependencyKind.VapourSynth);
+        Assert.AreEqual(ReadinessState.Partial, vs.State);
+        Assert.IsFalse(ToolchainBaseline.IsRecommendedInstallation(vs));
+        StringAssert.Contains(vs.Detail, "numpy");
+        var lsp = report.Dependencies.Single(item => item.Kind == SetupDependencyKind.PythonLsp);
+        Assert.AreEqual(ReadinessState.Missing, lsp.State);
+        Assert.AreEqual(string.Empty, lsp.ExecutablePath);
+        Assert.IsTrue(lsp.IsInstallEnabled);
     }
 
     [TestMethod]

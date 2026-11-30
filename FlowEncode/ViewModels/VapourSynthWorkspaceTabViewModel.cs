@@ -455,7 +455,9 @@ public sealed class VapourSynthWorkspaceTabViewModel : ObservableObject
         {
             foreach (var line in session.LogText.Split(new[] { Environment.NewLine, "\n" }, StringSplitOptions.None))
             {
-                if (!string.IsNullOrWhiteSpace(line))
+                if (!string.IsNullOrWhiteSpace(line)
+                    && !string.Equals(line, new AppText(AppLanguage.Chinese).VapourSynthLogEmptyPlaceholder, StringComparison.Ordinal)
+                    && !string.Equals(line, new AppText(AppLanguage.English).VapourSynthLogEmptyPlaceholder, StringComparison.Ordinal))
                 {
                     _previewLogLines.Enqueue(line);
                 }
@@ -535,10 +537,13 @@ public sealed class VapourSynthWorkspaceTabViewModel : ObservableObject
             && !string.Equals(statusText, Texts.VapourSynthEditorReadyStatus, StringComparison.Ordinal);
     }
 
+    public bool HasLogEntries => _previewLogLines.Count > 0;
+
     private void UpdateLogText()
     {
         LogText = _previewLogLines.Count == 0
-            ? Texts.VapourSynthLogEmptyPlaceholder
+            ? string.Empty
             : string.Join(Environment.NewLine, _previewLogLines);
+        OnPropertyChanged(nameof(HasLogEntries));
     }
 }

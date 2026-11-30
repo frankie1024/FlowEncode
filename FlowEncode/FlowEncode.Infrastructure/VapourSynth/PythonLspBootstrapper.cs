@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 
@@ -6,8 +7,22 @@ namespace FlowEncode.Infrastructure;
 internal sealed class PythonLspBootstrapper : IDisposable
 {
     private const string JediLanguageServerModule = "jedi_language_server";
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> InstallLocks = new(StringComparer.OrdinalIgnoreCase);
 
-    private readonly SemaphoreSlim _installLock = new(1, 1);
+    public static string DefaultRuntimeRootPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "FlowEncode",
+        "VapourSynthEditor",
+        "python-lsp");
+
+    public static string DefaultPackagesPath => Path.Combine(DefaultRuntimeRootPath, "packages");
+
+    public static bool HasManagedPackage => Directory.Exists(Path.Combine(DefaultPackagesPath, JediLanguageServerModule));
+
+    internal static SemaphoreSlim GetInstallLock(string packagesPath)
+        => InstallLocks.GetOrAdd(Path.GetFullPath(packagesPath), static _ => new SemaphoreSlim(1, 1));
+
+    private readonly SemaphoreSlim _installLock;
 
     public PythonLspBootstrapper(string runtimeRootPath)
     {
@@ -18,6 +33,7 @@ internal sealed class PythonLspBootstrapper : IDisposable
 
         RuntimeRootPath = runtimeRootPath;
         PackagesPath = Path.Combine(runtimeRootPath, "packages");
+        _installLock = GetInstallLock(PackagesPath);
         Directory.CreateDirectory(RuntimeRootPath);
     }
 
@@ -75,7 +91,7 @@ internal sealed class PythonLspBootstrapper : IDisposable
 
     public void Dispose()
     {
-        _installLock.Dispose();
+        // Install locks are shared per packages path across bootstrapper instances.
     }
 
     private async Task EnsurePipAsync(string pythonPath, CancellationToken cancellationToken)

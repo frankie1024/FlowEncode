@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using FlowEncode.Application;
@@ -11,12 +12,15 @@ using FlowEncode.Controls.Shared;
 using FlowEncode.Domain;
 using FlowEncode.Infrastructure;
 using FlowEncode.ViewModels;
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
+using Windows.UI.Core;
 using WinRT.Interop;
 
 namespace FlowEncode.Controls.VapourSynth;
@@ -31,13 +35,14 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
     private readonly TaskCompletionSource<bool> _workspaceInitializedCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly IVapourSynthWorkspaceLanguageService _languageService;
     private readonly IVapourSynthPreviewService _previewService;
+    private readonly IAppSettingsService _settingsService;
     private readonly string _editorWebViewUserDataFolderPath;
+    private readonly string _userLibraryPath;
     private VapourSynthPreviewWindow? _previewWindow;
     private VapourSynthWorkspaceTabViewModel? _previewLogTab;
     private VapourSynthLanguageFeaturesSnapshot? _latestLanguageFeatures;
     private SmartFilterTemplate[]? _filterTemplates;
     private CancellationTokenSource? _diagnosticsCancellationTokenSource;
-    private CancellationTokenSource? _benchmarkCancellationTokenSource;
     private bool _isLoaded;
     private long _diagnosticsVersion;
     private bool _isDisposed;
@@ -55,8 +60,10 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         ViewModel = App.GetService<VapourSynthWorkspaceViewModel>();
         _languageService = App.GetService<IVapourSynthWorkspaceLanguageService>();
         _previewService = App.GetService<IVapourSynthPreviewService>();
+        _settingsService = App.GetService<IAppSettingsService>();
         var appPaths = App.GetService<LocalAppPaths>();
         _editorWebViewUserDataFolderPath = Path.Combine(appPaths.DataRootPath, "vapoursynth-workspace", "webview2");
+        _userLibraryPath = appPaths.VapourSynthUserLibraryPath;
         InitializeComponent();
         SizeChanged += (_, _) => UpdateWorkspaceDensity();
 
@@ -119,6 +126,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         UpdateWorkspaceDensity();
         if (_isLoaded)
         {
+            await RunUiActionAsync(ShowPendingRepairReviewAsync);
             return;
         }
 
@@ -141,9 +149,6 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
     private void UserControl_Unloaded(object sender, RoutedEventArgs e)
     {
         CancelPendingDiagnostics();
-        _benchmarkCancellationTokenSource?.Cancel();
-        _benchmarkCancellationTokenSource?.Dispose();
-        _benchmarkCancellationTokenSource = null;
         StopEditorPaneLayoutTransition();
     }
 
@@ -209,6 +214,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         ViewModel.ActivatePane(pane.PaneKind);
         SelectActiveTabViewItem();
         ScheduleDiagnostics(pane);
+        RefreshPipelineStrip();
     }
 
     private async void EditorPane_EditorReady(object? sender, EventArgs e)
@@ -224,6 +230,8 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             await pane.ApplyThemeAsync(ActualTheme);
             await PushDocumentToEditorAsync(pane);
             await LoadLanguageFeaturesAsync(pane);
+            await SyncUserSnippetsToPaneAsync(pane);
+            RefreshPipelineStrip();
             if (ReferenceEquals(pane, GetActiveEditorPane()))
             {
                 await FocusEditorAsync();
@@ -248,6 +256,10 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
 
         ViewModel.ApplyEditorBuffer(tab, snapshot.Text, snapshot.Line, snapshot.Column, snapshot.LineCount, snapshot.CharCount);
         ScheduleDiagnostics(pane);
+        if (ReferenceEquals(tab, ViewModel.ActiveTab))
+        {
+            RefreshPipelineStrip();
+        }
     }
 
     private void EditorPane_CursorChanged(object? sender, VapourSynthEditorPaneSnapshot snapshot)
@@ -310,6 +322,9 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             case "preview":
                 await ShowPreviewDeferredAsync(pane, tab);
                 break;
+            case "previewNode":
+                await PreviewPipelineNodeAtCursorAsync(pane, tab);
+                break;
             case "encode":
                 await StartEncodeAsync(pane, tab);
                 break;
@@ -328,8 +343,10 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             return;
         }
 
+        var shiftDown = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(CoreVirtualKeyStates.Down);
         Func<Task>? action = e.Key switch
         {
+            VirtualKey.F5 when shiftDown => PreviewPipelineNodeAtCursorAsync,
             VirtualKey.F5 => ShowPreviewDeferredAsync,
             VirtualKey.F9 => StartEncodeAsync,
             _ => null
@@ -482,9 +499,55 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             : CreateTabMenuItem(tab.ShowSideBySideMenuText, ShowTabSideBySideMenuItem_Click, tab));
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(CreateTabMenuItem(tab.PinMenuText, PinTabMenuItem_Click, tab));
+        if (!string.IsNullOrWhiteSpace(tab.CurrentFilePath))
+        {
+            flyout.Items.Add(new MenuFlyoutSeparator());
+            flyout.Items.Add(CreateTabMenuItem(ViewModel.Texts.VapourSynthCopyFilePathMenu, CopyTabFilePathMenuItem_Click, tab));
+            flyout.Items.Add(CreateTabMenuItem(ViewModel.Texts.VapourSynthRevealInExplorerMenu, RevealTabInExplorerMenuItem_Click, tab));
+        }
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(CreateTabMenuItem(tab.CloseOtherTabsMenuText, CloseOtherTabsMenuItem_Click, tab));
         return flyout;
+    }
+
+    private void CopyTabFilePathMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { CommandParameter: VapourSynthWorkspaceTabViewModel tab }
+            || string.IsNullOrWhiteSpace(tab.CurrentFilePath))
+        {
+            return;
+        }
+
+        var package = new DataPackage();
+        package.SetText(tab.CurrentFilePath);
+        Clipboard.SetContent(package);
+        ViewModel.SetWorkspaceStatus(tab, static texts => texts.VapourSynthCopiedFilePathStatus);
+    }
+
+    private void RevealTabInExplorerMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { CommandParameter: VapourSynthWorkspaceTabViewModel tab }
+            || string.IsNullOrWhiteSpace(tab.CurrentFilePath))
+        {
+            return;
+        }
+
+        var path = tab.CurrentFilePath;
+        try
+        {
+            if (File.Exists(path))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true });
+            }
+            else if (Path.GetDirectoryName(path) is { } directory && Directory.Exists(directory))
+            {
+                Process.Start(new ProcessStartInfo("explorer.exe", $"\"{directory}\"") { UseShellExecute = true });
+            }
+        }
+        catch (Exception ex)
+        {
+            TryWriteDiagnosticException("Reveal script in Explorer", ex);
+        }
     }
 
     private static MenuFlyoutItem CreateTabMenuItem(string text, RoutedEventHandler click, VapourSynthWorkspaceTabViewModel tab)
@@ -621,9 +684,59 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         await RunUiActionAsync(StartEncodeAsync);
     }
 
+    private void CopyLogButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrWhiteSpace(ViewModel.LogText))
+        {
+            return;
+        }
+
+        var package = new DataPackage();
+        package.SetText(ViewModel.LogText);
+        Clipboard.SetContent(package);
+        ViewModel.SetWorkspaceStatus(static texts => texts.VapourSynthCopiedLogStatus);
+    }
+
     private void ClearLogButton_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.ClearPreviewLog();
+    }
+
+    private async void LogTextBox_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        var text = LogTextBox.Text ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var caret = Math.Clamp(LogTextBox.SelectionStart, 0, text.Length);
+        var lineStart = caret > 0 ? text.LastIndexOfAny(['\r', '\n'], caret - 1) + 1 : 0;
+        var lineEnd = text.IndexOfAny(['\r', '\n'], caret);
+        if (lineEnd < 0)
+        {
+            lineEnd = text.Length;
+        }
+
+        var clickedLine = text[lineStart..lineEnd].Trim();
+        var match = Regex.Match(clickedLine, @"\bline\s+(\d+)\b", RegexOptions.IgnoreCase);
+        if (!match.Success)
+        {
+            match = Regex.Match(clickedLine, @"\.(?:vpy|py):(\d+)\b", RegexOptions.IgnoreCase);
+        }
+
+        if (!match.Success || !int.TryParse(match.Groups[1].Value, out var lineNumber) || lineNumber < 1)
+        {
+            return;
+        }
+
+        await RunUiActionAsync(async () =>
+        {
+            if (TryGetActiveEditorContext(out var pane, out _))
+            {
+                await pane.RevealLineAsync(lineNumber);
+            }
+        });
     }
 
     private async Task StartEncodeAsync()
@@ -654,10 +767,124 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             return;
         }
 
+        var currentScript = tab.CurrentContent ?? string.Empty;
+        var preflight = VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(currentScript);
+        if (preflight.HasAnyIssue && XamlRoot is not null)
+        {
+            var texts = ViewModel.Texts;
+            var issueLines = new List<string> { texts.VapourSynthEncodePreflightIntro };
+            if (preflight.HasActiveSampling)
+            {
+                issueLines.Add(texts.VapourSynthEncodePreflightSamplingItem);
+            }
+            if (preflight.HasActiveAbCompare)
+            {
+                issueLines.Add(texts.VapourSynthEncodePreflightAbItem);
+            }
+            if (preflight.HasActiveManagedFrameInfo)
+            {
+                issueLines.Add(texts.VapourSynthEncodePreflightFrameInfoItem);
+            }
+            if (preflight.HasManualDebugOverlay)
+            {
+                issueLines.Add(texts.VapourSynthEncodePreflightManualOverlayItem);
+            }
+            if (preflight.HasMultipleOutputs)
+            {
+                issueLines.Add(texts.VapourSynthEncodePreflightMultiOutputItem(preflight.OutputCount));
+            }
+            if (preflight.HasLikely16BitOutput)
+            {
+                issueLines.Add(texts.VapourSynthEncodePreflight16BitItem);
+            }
+            if (preflight.HasOddCropForSubsampled)
+            {
+                issueLines.Add(texts.VapourSynthEncodePreflightOddCropItem);
+            }
+
+            var guardDialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                RequestedTheme = ActualTheme,
+                Title = texts.VapourSynthEncodePreflightTitle,
+                Content = new TextBlock
+                {
+                    Text = string.Join(Environment.NewLine, issueLines),
+                    TextWrapping = TextWrapping.Wrap
+                },
+                PrimaryButtonText = preflight.HasAutoFixableIssues
+                    ? texts.VapourSynthEncodePreflightAutoFixButton
+                    : texts.VapourSynthEncodePreflightContinueButton,
+                SecondaryButtonText = preflight.HasAutoFixableIssues
+                    ? texts.VapourSynthEncodePreflightContinueButton
+                    : null,
+                CloseButtonText = texts.CancelButton,
+                DefaultButton = ContentDialogButton.Primary
+            };
+
+            var choice = await guardDialog.ShowAsync();
+            if (choice == ContentDialogResult.None)
+            {
+                return;
+            }
+
+            if (preflight.HasAutoFixableIssues && choice == ContentDialogResult.Primary)
+            {
+                var updatedScript = currentScript;
+                var revealLine = 1;
+                if (preflight.HasActiveSampling)
+                {
+                    var stripped = VapourSynthSmartScriptEditor.ToggleSmartSampling(updatedScript);
+                    updatedScript = stripped.UpdatedScript;
+                    revealLine = stripped.TargetLineNumber;
+                }
+                if (preflight.HasActiveAbCompare)
+                {
+                    var restored = VapourSynthSmartScriptEditor.ToggleBeforeAfterCompare(updatedScript, 1);
+                    updatedScript = restored.UpdatedScript;
+                    revealLine = restored.TargetLineNumber;
+                }
+                if (preflight.HasActiveManagedFrameInfo)
+                {
+                    var strippedFrameInfo = VapourSynthSmartScriptEditor.ToggleFrameInfo(updatedScript);
+                    updatedScript = strippedFrameInfo.UpdatedScript;
+                    revealLine = strippedFrameInfo.TargetLineNumber;
+                }
+
+                if (!string.Equals(updatedScript, currentScript, StringComparison.Ordinal))
+                {
+                    var applied = false;
+                    if (IsPaneBoundToTab(pane, tab))
+                    {
+                        applied = await pane.ApplySmartDocumentEditAsync(updatedScript, revealLine);
+                        if (applied)
+                        {
+                            await CaptureEditorStateAsync(pane);
+                            ScheduleDiagnostics(pane);
+                        }
+                    }
+
+                    if (!applied)
+                    {
+                        var normalizedScript = VapourSynthUserLibraryStore.NormalizeLineEndings(updatedScript);
+                        var lineCount = Math.Max(1, normalizedScript.Count(static ch => ch == '\n') + 1);
+                        tab.ApplyEditorBuffer(normalizedScript, Math.Clamp(revealLine, 1, lineCount), 1, lineCount, normalizedScript.Length);
+                        if (IsPaneBoundToTab(pane, tab))
+                        {
+                            await PushDocumentToEditorAsync(pane);
+                            ScheduleDiagnostics(pane);
+                        }
+                    }
+
+                    RefreshPipelineStrip(force: true);
+                }
+            }
+        }
+
         var sourcePath = tab.CurrentFilePath;
         if (string.IsNullOrWhiteSpace(sourcePath) || tab.HasUnsavedChanges)
         {
-            if (!await SaveDocumentAsync(pane, tab, captureEditorState: false))
+            if (!await SaveDocumentAsync(pane, tab, captureEditorState: false, allowPreviewAutoReload: false))
             {
                 return;
             }
@@ -704,13 +931,18 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
 
     private async void SmartInsertMenuFlyout_Opening(object? sender, object e)
     {
-        RebuildSmartInsertMenu();
         await RunUiActionAsync(async () =>
         {
+            RebuildSmartInsertMenu();
+            if (_latestLanguageFeatures?.IsRuntimeReady == true)
+            {
+                return;
+            }
+
             var previous = _latestLanguageFeatures;
             if (TryGetActiveEditorContext(out var pane, out _))
                 await LoadLanguageFeaturesAsync(pane);
-            if (!ReferenceEquals(previous, _latestLanguageFeatures))
+            if (!ReferenceEquals(previous, _latestLanguageFeatures) && SmartInsertMenuFlyout.IsOpen)
                 RebuildSmartInsertMenu();
         });
     }
@@ -718,8 +950,10 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
     private void RebuildSmartInsertMenu()
     {
         var texts = ViewModel.Texts;
-        var templates = _filterTemplates ??= JsonSerializer.Deserialize<SmartFilterTemplate[]>(
-            File.ReadAllText(Path.Combine(ViewModel.EditorAssetsRootPath, "filter-templates.json")), BridgeJsonOptions) ?? [];
+        var templatePath = Path.Combine(ViewModel.EditorAssetsRootPath, "filter-templates.json");
+        var templates = _filterTemplates ??= File.Exists(templatePath)
+            ? JsonSerializer.Deserialize<SmartFilterTemplate[]>(File.ReadAllText(templatePath), BridgeJsonOptions) ?? []
+            : [];
         var available = new HashSet<string>(_latestLanguageFeatures?.TemplateSymbols ?? [], StringComparer.Ordinal);
         if (_latestLanguageFeatures is { } snapshot)
         {
@@ -767,9 +1001,46 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             SmartInsertMenuFlyout.Items.Add(menu);
         }
 
-        SmartInsertMenuFlyout.Items.Add(new MenuFlyoutSeparator());
+        AppendMySnippetsMenu(SmartInsertMenuFlyout);
+    }
 
-        var samplingEnabled = VapourSynthSmartScriptEditor.IsSmartSamplingEnabled(ViewModel.ActiveTab?.CurrentContent ?? string.Empty);
+    private async void ScriptToolsMenuFlyout_Opening(object? sender, object e)
+    {
+        await RunUiActionAsync(async () =>
+        {
+            RebuildScriptToolsMenu();
+            if (_latestLanguageFeatures?.IsRuntimeReady == true)
+            {
+                return;
+            }
+
+            var previous = _latestLanguageFeatures;
+            if (TryGetActiveEditorContext(out var pane, out _))
+            {
+                await LoadLanguageFeaturesAsync(pane);
+            }
+
+            if (!ReferenceEquals(previous, _latestLanguageFeatures) && ScriptToolsMenuFlyout.IsOpen)
+            {
+                RebuildScriptToolsMenu();
+            }
+        });
+    }
+
+    private void RebuildScriptToolsMenu()
+    {
+        var texts = ViewModel.Texts;
+        var available = new HashSet<string>(_latestLanguageFeatures?.TemplateSymbols ?? [], StringComparer.Ordinal);
+        if (_latestLanguageFeatures is { } snapshot)
+        {
+            available.UnionWith(snapshot.Namespaces.SelectMany(static entry =>
+                entry.Functions.Select(static function => function.QualifiedName)));
+        }
+
+        var activeContent = ViewModel.ActiveTab?.CurrentContent ?? string.Empty;
+        ScriptToolsMenuFlyout.Items.Clear();
+
+        var samplingEnabled = VapourSynthSmartScriptEditor.IsSmartSamplingEnabled(activeContent);
         const string samplingDependency = "awsmfunc.SelectRangeEvery";
         var samplingMissing = _latestLanguageFeatures?.IsRuntimeReady == true && !available.Contains(samplingDependency);
         var samplingItem = new ToggleMenuFlyoutItem
@@ -795,25 +1066,151 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
                 ViewModel.SetWorkspaceStatus(tab, t => enabled ? t.VapourSynthSmartSamplingEnabledStatus : t.VapourSynthSmartSamplingDisabledStatus);
             }
         });
-        SmartInsertMenuFlyout.Items.Add(samplingItem);
+        ScriptToolsMenuFlyout.Items.Add(samplingItem);
 
-        var abCompareItem = new MenuFlyoutItem { Text = texts.VapourSynthSmartToggleAbCompareItem };
+        var frameInfoEnabled = VapourSynthSmartScriptEditor.IsFrameInfoEnabled(activeContent);
+        string[] frameInfoDependencies = ["awsmfunc.FrameInfo", "core.sub.Subtitle"];
+        var frameInfoMissingDeps = _latestLanguageFeatures?.IsRuntimeReady == true
+            ? frameInfoDependencies.Where(dep => !available.Contains(dep)).ToArray()
+            : [];
+        var frameInfoMissing = frameInfoMissingDeps.Length > 0;
+        var frameInfoItem = new ToggleMenuFlyoutItem
+        {
+            Text = frameInfoMissing && !frameInfoEnabled
+                ? texts.VapourSynthSmartFrameInfoItem + texts.VapourSynthSmartMissingDepSuffix(string.Join(", ", frameInfoMissingDeps))
+                : texts.VapourSynthSmartFrameInfoItem,
+            IsChecked = frameInfoEnabled,
+            IsEnabled = frameInfoEnabled || !frameInfoMissing
+        };
+        frameInfoItem.Click += async (_, _) => await RunUiActionAsync(async () =>
+        {
+            if (!TryGetActiveEditorContext(out _, out var tab))
+            {
+                return;
+            }
+
+            var result = await ApplySmartEditorRewriteAsync(script =>
+                VapourSynthSmartScriptEditor.ToggleFrameInfo(script, [texts.VapourSynthSmartFrameInfoComment]));
+            if (result is not null && ViewModel.Tabs.Contains(tab))
+            {
+                var enabled = VapourSynthSmartScriptEditor.IsFrameInfoEnabled(result.UpdatedScript);
+                ViewModel.SetWorkspaceStatus(tab, t => enabled ? t.VapourSynthSmartFrameInfoEnabledStatus : t.VapourSynthSmartFrameInfoDisabledStatus);
+            }
+        });
+        ScriptToolsMenuFlyout.Items.Add(frameInfoItem);
+
+        var abCompareItem = new ToggleMenuFlyoutItem
+        {
+            Text = texts.VapourSynthSmartToggleAbCompareItem,
+            IsChecked = VapourSynthSmartScriptEditor.IsBeforeAfterCompareEnabled(activeContent)
+        };
         abCompareItem.Click += async (_, _) => await RunUiActionAsync(ToggleBeforeAfterCompareAsync);
-        SmartInsertMenuFlyout.Items.Add(abCompareItem);
+        ScriptToolsMenuFlyout.Items.Add(abCompareItem);
 
-        var benchmarkItem = new MenuFlyoutItem { Text = texts.VapourSynthSmartBenchmarkItem };
-        benchmarkItem.Click += async (_, _) => await RunUiActionAsync(RunScriptBenchmarkAsync);
-        SmartInsertMenuFlyout.Items.Add(benchmarkItem);
+        var previewNodeItem = new MenuFlyoutItem
+        {
+            Text = texts.VapourSynthPreviewNodeAtCursorItem,
+            IsEnabled = ViewModel.CanRunScriptAction
+        };
+        previewNodeItem.Click += async (_, _) => await RunUiActionAsync(PreviewPipelineNodeAtCursorAsync);
+        ScriptToolsMenuFlyout.Items.Add(previewNodeItem);
 
-        SmartInsertMenuFlyout.Items.Add(new MenuFlyoutSeparator());
+        ScriptToolsMenuFlyout.Items.Add(new MenuFlyoutSeparator());
+
+        var pluginBrowserItem = new MenuFlyoutItem { Text = texts.VapourSynthPluginBrowserItem };
+        pluginBrowserItem.Click += async (_, _) => await RunUiActionAsync(ShowPluginBrowserDialogAsync);
+        ScriptToolsMenuFlyout.Items.Add(pluginBrowserItem);
+
+        ScriptToolsMenuFlyout.Items.Add(BuildScriptTemplatesSubMenu());
+
+        ScriptToolsMenuFlyout.Items.Add(new MenuFlyoutSeparator());
+
+        var autoReloadItem = new ToggleMenuFlyoutItem
+        {
+            Text = texts.VapourSynthAutoReloadPreviewOnSaveItem,
+            IsChecked = IsAutoReloadPreviewOnSaveEnabled()
+        };
+        autoReloadItem.Click += (_, _) => SetAutoReloadPreviewOnSave(autoReloadItem.IsChecked);
+        ScriptToolsMenuFlyout.Items.Add(autoReloadItem);
+
+        var reloadItem = new MenuFlyoutItem
+        {
+            Text = texts.VapourSynthReloadFromDiskItem,
+            IsEnabled = ViewModel.CanReload
+        };
+        reloadItem.Click += async (_, _) => await RunUiActionAsync(ReloadActiveDocumentFromDiskAsync);
+        ScriptToolsMenuFlyout.Items.Add(reloadItem);
+
+        var refreshCacheItem = new MenuFlyoutItem { Text = texts.VapourSynthRefreshRuntimeCacheItem };
+        refreshCacheItem.Click += async (_, _) => await RunUiActionAsync(async () =>
+        {
+            if (!TryGetActiveEditorContext(out var pane, out var tab))
+            {
+                return;
+            }
+
+            await LoadLanguageFeaturesAsync(pane, forceRefresh: true);
+            var otherPane = ReferenceEquals(pane, LeftEditorPane) ? RightEditorPane : LeftEditorPane;
+            if (otherPane.IsEditorReady)
+            {
+                await LoadLanguageFeaturesAsync(otherPane, forceRefresh: false);
+            }
+            if (ViewModel.Tabs.Contains(tab))
+            {
+                ViewModel.SetWorkspaceStatus(tab, static t => t.VapourSynthRefreshRuntimeCacheDoneStatus);
+            }
+        });
+        ScriptToolsMenuFlyout.Items.Add(refreshCacheItem);
+
+        ScriptToolsMenuFlyout.Items.Add(new MenuFlyoutSeparator());
 
         var renameItem = new MenuFlyoutItem { Text = texts.VapourSynthSmartRenameSymbolItem };
         renameItem.Click += async (_, _) => await RunUiActionAsync(() => ExecuteEditorCommandAsync("rename"));
-        SmartInsertMenuFlyout.Items.Add(renameItem);
+        ScriptToolsMenuFlyout.Items.Add(renameItem);
 
         var quickFixItem = new MenuFlyoutItem { Text = texts.VapourSynthSmartQuickFixItem };
         quickFixItem.Click += async (_, _) => await RunUiActionAsync(() => ExecuteEditorCommandAsync("quickFix"));
-        SmartInsertMenuFlyout.Items.Add(quickFixItem);
+        ScriptToolsMenuFlyout.Items.Add(quickFixItem);
+
+        var wordWrapItem = new MenuFlyoutItem { Text = texts.VapourSynthToggleWordWrapItem };
+        wordWrapItem.Click += async (_, _) => await RunUiActionAsync(() => ExecuteEditorCommandAsync("toggleWordWrap"));
+        ScriptToolsMenuFlyout.Items.Add(wordWrapItem);
+    }
+
+    private async Task ReloadActiveDocumentFromDiskAsync()
+    {
+        if (!TryGetActiveEditorContext(out var pane, out var tab) || !tab.CanReload)
+        {
+            return;
+        }
+
+        await CaptureEditorStateAsync(pane);
+        if (tab.HasUnsavedChanges && XamlRoot is not null)
+        {
+            var texts = ViewModel.Texts;
+            var confirmDialog = new ContentDialog
+            {
+                XamlRoot = XamlRoot,
+                RequestedTheme = ActualTheme,
+                Title = texts.VapourSynthReloadDiscardTitle,
+                Content = new TextBlock
+                {
+                    Text = texts.VapourSynthReloadDiscardMessage,
+                    TextWrapping = TextWrapping.Wrap
+                },
+                PrimaryButtonText = texts.VapourSynthReloadDiscardPrimary,
+                CloseButtonText = texts.CancelButton,
+                DefaultButton = ContentDialogButton.Close
+            };
+
+            if (await confirmDialog.ShowAsync() != ContentDialogResult.Primary)
+            {
+                return;
+            }
+        }
+
+        await ViewModel.ReloadDocumentAsync();
+        await RefreshWorkspaceTabsAsync();
     }
 
     private static SmartScriptEditResult ApplySmartFilterTemplate(string script, SmartFilterTemplate template, bool isChinese)
@@ -869,84 +1266,6 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         }
     }
 
-    private async Task RunScriptBenchmarkAsync()
-    {
-        if (!TryGetActiveEditorContext(out var pane, out var tab))
-        {
-            return;
-        }
-
-        await CaptureEditorStateAsync(pane);
-        if (_isDisposed || !ViewModel.Tabs.Contains(tab))
-        {
-            return;
-        }
-
-        _benchmarkCancellationTokenSource?.Cancel();
-        _benchmarkCancellationTokenSource?.Dispose();
-        var benchmarkCts = new CancellationTokenSource(TimeSpan.FromMinutes(2));
-        _benchmarkCancellationTokenSource = benchmarkCts;
-
-        var workingDir = !string.IsNullOrWhiteSpace(tab.CurrentFilePath)
-            ? (Path.GetDirectoryName(tab.CurrentFilePath) ?? AppContext.BaseDirectory)
-            : AppContext.BaseDirectory;
-        LogExpander.IsExpanded = true;
-        ViewModel.SetWorkspaceStatus(tab, static t => t.VapourSynthSmartBenchmarkRunningStatus);
-        ViewModel.AppendPreviewLog(tab, new VapourSynthPreviewLogEntry(
-            DateTimeOffset.Now,
-            VapourSynthPreviewLogLevel.Information,
-            "Benchmark",
-            ViewModel.Texts.VapourSynthSmartBenchmarkRunningStatus));
-
-        VapourSynthScriptBenchmarkResult result;
-        try
-        {
-            result = await _languageService.BenchmarkScriptAsync(
-                tab.CurrentFilePath,
-                tab.CurrentContent ?? string.Empty,
-                workingDir,
-                sampleFrames: 100,
-                outputIndex: 0,
-                benchmarkCts.Token);
-        }
-        catch (OperationCanceledException)
-        {
-            return;
-        }
-
-        if (_isDisposed || !ReferenceEquals(_benchmarkCancellationTokenSource, benchmarkCts) || !ViewModel.Tabs.Contains(tab))
-        {
-            return;
-        }
-
-        if (result.Succeeded)
-        {
-            var summary = ViewModel.Texts.VapourSynthSmartBenchmarkDoneStatus(
-                result.Fps,
-                result.FramesRendered,
-                result.ElapsedSeconds,
-                result.Width,
-                result.Height,
-                result.FormatName);
-            ViewModel.SetWorkspaceStatus(tab, _ => summary);
-            ViewModel.AppendPreviewLog(tab, new VapourSynthPreviewLogEntry(
-                DateTimeOffset.Now,
-                VapourSynthPreviewLogLevel.Information,
-                "Benchmark",
-                summary));
-        }
-        else
-        {
-            var err = ViewModel.Texts.VapourSynthSmartBenchmarkFailedStatus(result.ErrorMessage ?? "Unknown error");
-            ViewModel.SetWorkspaceStatus(tab, _ => err);
-            ViewModel.AppendPreviewLog(tab, new VapourSynthPreviewLogEntry(
-                DateTimeOffset.Now,
-                VapourSynthPreviewLogLevel.Error,
-                "Benchmark",
-                err));
-        }
-    }
-
     public async Task CreateScriptFromDroppedVideoAsync(string videoFilePath)
     {
         if (string.IsNullOrWhiteSpace(videoFilePath))
@@ -998,6 +1317,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
 
         await CaptureEditorStateAsync(pane);
         ScheduleDiagnostics(pane);
+        RefreshPipelineStrip();
         await pane.FocusEditorAsync();
         ViewModel.SetWorkspaceStatus(tab, texts => texts.VapourSynthSmartEditAppliedStatus(editResult.ResolvedVariableName, editResult.TargetLineNumber));
         return editResult;
@@ -1052,7 +1372,8 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
     private async Task<bool> SaveDocumentAsync(
         VapourSynthEditorPaneView pane,
         VapourSynthWorkspaceTabViewModel tab,
-        bool captureEditorState = true)
+        bool captureEditorState = true,
+        bool allowPreviewAutoReload = true)
     {
         if (captureEditorState)
         {
@@ -1066,10 +1387,14 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
 
         if (string.IsNullOrWhiteSpace(tab.CurrentFilePath))
         {
-            return await SaveDocumentAsAsync(pane, tab, captureEditorState: false);
+            return await SaveDocumentAsAsync(pane, tab, captureEditorState: false, allowPreviewAutoReload: allowPreviewAutoReload);
         }
 
         await ViewModel.SaveTabAsync(tab);
+        if (allowPreviewAutoReload)
+        {
+            await TryAutoReloadPreviewAfterSaveAsync(tab);
+        }
         await FocusEditorIfStillBoundAsync(pane, tab);
         return true;
     }
@@ -1087,7 +1412,8 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
     private async Task<bool> SaveDocumentAsAsync(
         VapourSynthEditorPaneView pane,
         VapourSynthWorkspaceTabViewModel tab,
-        bool captureEditorState = true)
+        bool captureEditorState = true,
+        bool allowPreviewAutoReload = true)
     {
         if (captureEditorState)
         {
@@ -1106,6 +1432,10 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         }
 
         await ViewModel.SaveTabAsAsync(tab, filePath);
+        if (allowPreviewAutoReload)
+        {
+            await TryAutoReloadPreviewAfterSaveAsync(tab);
+        }
         await FocusEditorIfStillBoundAsync(pane, tab);
         return true;
     }
@@ -1181,54 +1511,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         _previewLogTab = previewTab;
         var request = CreatePreviewOpenRequest(previewTab, out var displayName);
         var previewWindow = GetOrCreatePreviewWindow();
-        previewWindow.SmartEditScriptAsync = async rewriter =>
-        {
-            if (_isDisposed || !ViewModel.Tabs.Contains(previewTab))
-            {
-                return null;
-            }
-
-            VapourSynthEditorPaneView? targetPane = IsPaneBoundToTab(LeftEditorPane, previewTab)
-                ? LeftEditorPane
-                : (IsPaneBoundToTab(RightEditorPane, previewTab) ? RightEditorPane : null);
-
-            if (targetPane is not null)
-            {
-                await CaptureEditorStateAsync(targetPane);
-            }
-
-            if (_isDisposed || !ViewModel.Tabs.Contains(previewTab))
-            {
-                return null;
-            }
-
-            var currentText = previewTab.CurrentContent ?? string.Empty;
-            var editResult = rewriter(currentText);
-            if (string.Equals(editResult.UpdatedScript, currentText, StringComparison.Ordinal))
-            {
-                return editResult;
-            }
-
-            if (targetPane is not null && IsPaneBoundToTab(targetPane, previewTab))
-            {
-                var applied = await targetPane.ApplySmartDocumentEditAsync(editResult.UpdatedScript, editResult.TargetLineNumber);
-                if (applied)
-                {
-                    await CaptureEditorStateAsync(targetPane);
-                    ScheduleDiagnostics(targetPane);
-                    return editResult;
-                }
-
-                return null;
-            }
-
-            // Tab is currently backgrounded; update its ViewModel buffer directly without touching another tab's editor pane.
-            var updatedScript = editResult.UpdatedScript;
-            var lineCount = Math.Max(1, updatedScript.Count(static ch => ch == '\n') + 1);
-            var targetLine = Math.Clamp(editResult.TargetLineNumber, 1, lineCount);
-            previewTab.ApplyEditorBuffer(updatedScript, targetLine, 1, lineCount, updatedScript.Length);
-            return editResult;
-        };
+        BindPreviewWindowCallbacks(previewWindow, previewTab);
 
         var mainWindowViewModel = App.GetService<MainWindow>().ViewModel;
         var opened = await previewWindow.OpenOrRefreshAsync(
@@ -1273,6 +1556,8 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
 
         var previewWindow = GetOrCreatePreviewWindow();
         previewWindow.SmartEditScriptAsync = null;
+        previewWindow.RefreshRequestAsync = null;
+        previewWindow.InsertTextAtCursorAsync = null;
         return await previewWindow.OpenOrRefreshAsync(
             request,
             mainWindow.ViewModel.SettingsModule.CurrentLanguagePreference,
@@ -1283,6 +1568,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
     public void UpdatePreviewPresentation(AppLanguage language, AppThemePreference themePreference)
     {
         _previewWindow?.ApplyPresentation(language, themePreference);
+        RefreshPipelineStrip(force: true);
     }
 
     public void UpdateEditorPresentation(ElementTheme actualTheme)
@@ -1292,7 +1578,11 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             return;
         }
 
-        DispatcherQueue.TryEnqueue(() => _ = ApplyEditorThemeAsync(actualTheme));
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            _ = ApplyEditorThemeAsync(actualTheme);
+            RefreshPipelineStrip(force: true);
+        });
     }
 
     private async void PreviewWindow_PreviewWindowClosed(object? sender, EventArgs e)
@@ -1343,6 +1633,13 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         return _previewWindow;
     }
 
+    private static string GetWritableScriptWorkingDirectory()
+    {
+        var cacheDir = Path.Combine(App.GetService<LocalAppPaths>().DataRootPath, "vapoursynth-preview", "cache");
+        Directory.CreateDirectory(cacheDir);
+        return cacheDir;
+    }
+
     private VapourSynthPreviewOpenRequest CreatePreviewOpenRequest(VapourSynthWorkspaceTabViewModel tab, out string displayName)
     {
         var sourceFilePath = tab.CurrentFilePath;
@@ -1355,7 +1652,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             : null;
         var normalizedWorkingDirectory = Directory.Exists(workingDirectory)
             ? workingDirectory!
-            : AppContext.BaseDirectory;
+            : GetWritableScriptWorkingDirectory();
 
         return new VapourSynthPreviewOpenRequest(
             sourceFilePath,
@@ -1783,6 +2080,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             await PushDocumentToEditorAsync(RightEditorPane);
         }
 
+        RefreshPipelineStrip();
         await FocusEditorAsync();
     }
 
@@ -2166,9 +2464,6 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         Unloaded -= UserControl_Unloaded;
         WorkspaceRoot.KeyDown -= WorkspaceRoot_KeyDown;
         CancelPendingDiagnostics();
-        _benchmarkCancellationTokenSource?.Cancel();
-        _benchmarkCancellationTokenSource?.Dispose();
-        _benchmarkCancellationTokenSource = null;
         StopEditorPaneLayoutTransition();
         _previewService.LogEmitted -= PreviewService_LogEmitted;
         LeftEditorPane.Dispose();

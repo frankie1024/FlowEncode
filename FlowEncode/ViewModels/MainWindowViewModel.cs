@@ -1410,21 +1410,19 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 ? _appPaths.RootPath
                 : WorkspaceRootPath;
             var currentSettings = _settingsService.Load();
-            var settings = RequestValidation.NormalizeAppSettings(new AppSettings(
-                PreferSystemEncoders,
-                AutoCheckUpdatesOnStartup,
-                CurrentThemePreference,
-                CurrentLanguagePreference,
-                _hasCompletedSetupGuide,
-                workspaceRootPathToSave,
-                new Dictionary<string, string>(_manualToolPaths, StringComparer.OrdinalIgnoreCase),
-                currentSettings.HasRunInitialVsPluginDependencyUpdate,
-                GetMaxConcurrentEncodingJobCount(),
-                QueueCompletionAction,
-                currentSettings.PreviewScalingAlgorithm,
-                currentSettings.LastFileDialogDirectory,
-                currentSettings.DeewOptions,
-                EnableMcpAutomation));
+            var settings = RequestValidation.NormalizeAppSettings(currentSettings with
+            {
+                PreferSystemEncoders = PreferSystemEncoders,
+                AutoCheckUpdatesOnStartup = AutoCheckUpdatesOnStartup,
+                Theme = CurrentThemePreference,
+                Language = CurrentLanguagePreference,
+                HasSeenSetupGuide = _hasCompletedSetupGuide,
+                WorkspaceRootPath = workspaceRootPathToSave,
+                ManualToolPaths = new Dictionary<string, string>(_manualToolPaths, StringComparer.OrdinalIgnoreCase),
+                MaxConcurrentEncodingJobs = GetMaxConcurrentEncodingJobCount(),
+                QueueCompletionAction = QueueCompletionAction,
+                EnableMcpAutomation = EnableMcpAutomation
+            });
 
             var workspaceRootActivated = !string.IsNullOrWhiteSpace(_preparedWorkspaceRootPath)
                 && string.Equals(

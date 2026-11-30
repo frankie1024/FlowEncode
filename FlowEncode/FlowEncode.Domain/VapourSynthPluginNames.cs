@@ -9,7 +9,7 @@ public static class VapourSynthPluginNames
     public static IReadOnlyList<string> Required { get; } = Array.AsReadOnly(new[] { FillBorders, PngExport });
 
     public static IReadOnlyList<string> DefaultPlugins { get; } = Array.AsReadOnly<string>(
-        [.. Required, "vapoursynth-autocrop", "vapoursynth-cas", "vapoursynth-dedot", "vapoursynth-edgefixer", "vapoursynth-scxvid"]);
+        [.. Required, "vapoursynth-autocrop", "vapoursynth-cas", "vapoursynth-dedot", "vapoursynth-edgefixer", "vapoursynth-scxvid", "nativeres"]);
 
     public static string? Normalize(string? value)
     {
@@ -19,5 +19,5 @@ public static class VapourSynthPluginNames
             : null;
     }
 
-    public static bool IsManagedSeparately(string name) => name is "vapoursynth" or "vsjetpack" or "awsmfunc" or "pip" or "setuptools" or "wheel";
+    public static bool IsManagedSeparately(string name) => name is "vapoursynth" or "vsjetpack" or "awsmfunc" or "numpy" or "pip" or "setuptools" or "wheel";
 }

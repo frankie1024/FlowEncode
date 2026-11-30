@@ -122,8 +122,6 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             : [name, $"vapoursynth=={runtimeVersion}"];
         IReadOnlyList<string> upgradeOptions = upgrade ? ["--upgrade"] : [];
 
-        // Remember the request even if pip is interrupted after writing the package.
-        LocalVapourSynthPluginList.Track(_paths, name);
         ReportProgress(progress, kind, 10, upgrade ? $"Updating {name}..." : $"Installing {name}...");
         await RunProcessAsync(pythonPath,
             ["-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--progress-bar", "off",
@@ -135,6 +133,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
 
         if (string.IsNullOrWhiteSpace(await QueryPythonDistributionVersionAsync(pythonPath, name, cancellationToken, propagateProbeFailure: true)))
             throw new InvalidOperationException($"pip completed, but {name} could not be found in the selected Python environment.");
+        LocalVapourSynthPluginList.Track(_paths, name);
         if (isRequired)
         {
             await RunProcessAsync(pythonPath, ["-c", ProcessToolProbeService.VapourSynthUtilityPluginsProbeScript, "--only", name],
@@ -158,6 +157,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             onError: line => ReportProgress(progress, kind, 50, line));
         if (!string.IsNullOrWhiteSpace(await QueryPythonDistributionVersionAsync(pythonPath, name, cancellationToken, propagateProbeFailure: true)))
             throw new InvalidOperationException($"{name} is still installed in the selected Python environment.");
+        LocalVapourSynthPluginList.Untrack(_paths, name);
         ReportProgress(progress, kind, 100, $"{name} was removed.");
     }
 
@@ -186,6 +186,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             SetupDependencyKind.Awsmfunc => InstallPythonPackageAsync(kind, "awsmfunc", progress, cancellationToken, useBaseline),
             SetupDependencyKind.Vsjetpack => InstallPythonPackageAsync(kind, VapourSynthToolchainPolicy.VsjetpackPackageSpec, progress, cancellationToken),
             SetupDependencyKind.VapourSynthUtilityPlugins => InstallVapourSynthUtilityPluginsAsync(progress, cancellationToken),
+            SetupDependencyKind.PythonLsp => InstallPythonLspAsync(progress, cancellationToken),
             SetupDependencyKind.FfmpegBundle => InstallLatestToolAsync(ExternalToolKind.Ffmpeg, kind, progress, cancellationToken, useBaseline),
             SetupDependencyKind.X264 => InstallLatestEncoderAsync(EncoderKind.X264, kind, progress, cancellationToken, useBaseline),
             SetupDependencyKind.X265 => InstallLatestEncoderAsync(EncoderKind.X265, kind, progress, cancellationToken, useBaseline),
@@ -199,7 +200,8 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             or SetupDependencyKind.VapourSynth
             or SetupDependencyKind.Awsmfunc
             or SetupDependencyKind.Vsjetpack
-            or SetupDependencyKind.VapourSynthUtilityPlugins)
+            or SetupDependencyKind.VapourSynthUtilityPlugins
+            or SetupDependencyKind.PythonLsp)
         {
             pythonPath = await ResolvePreferredPythonAsync(cancellationToken);
         }
@@ -219,6 +221,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             SetupDependencyKind.VapourSynth => UninstallPythonPackageAsync(kind, "vapoursynth", progress, cancellationToken),
             SetupDependencyKind.Awsmfunc => UninstallPythonPackageAsync(kind, "awsmfunc", progress, cancellationToken),
             SetupDependencyKind.Vsjetpack => UninstallPythonPackageAsync(kind, "vsjetpack", progress, cancellationToken),
+            SetupDependencyKind.PythonLsp => UninstallPythonLspAsync(progress, cancellationToken),
             SetupDependencyKind.FfmpegBundle => UninstallManagedToolAsync(ExternalToolKind.Ffmpeg, kind, progress, cancellationToken),
             SetupDependencyKind.X264 => UninstallManagedEncoderAsync(EncoderKind.X264, kind, progress, cancellationToken),
             SetupDependencyKind.X265 => UninstallManagedEncoderAsync(EncoderKind.X265, kind, progress, cancellationToken),
@@ -236,6 +239,11 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
 
     public bool CanUninstall(SetupDependencyKind kind)
     {
+        if (kind == SetupDependencyKind.PythonLsp)
+        {
+            return PythonLspBootstrapper.HasManagedPackage;
+        }
+
         var componentKey = kind switch
         {
             SetupDependencyKind.Python312 => CliEnvironmentIntegrationService.GetPythonComponentKey(),
@@ -331,6 +339,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             BuildAwsmfuncStatus(readiness, localContext.AwsmfuncVersion, pypiVersions, localContext.CompatiblePythonReady),
             BuildVsjetpackStatus(readiness, localContext.CompatiblePythonReady),
             BuildVapourSynthUtilityPluginsStatus(readiness, localContext.CompatiblePythonReady),
+            BuildPythonLspStatus(readiness, localContext.CompatiblePythonReady),
             BuildFfmpegBundleStatus(readiness, toolUpdates),
             BuildEncoderStatus(readiness, RegisteredToolKind.X264, encoderUpdates),
             BuildEncoderStatus(readiness, RegisteredToolKind.X265, encoderUpdates),
@@ -428,11 +437,23 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         bool targetPythonReady)
     {
         var probe = GetToolResult(readiness, RegisteredToolKind.Vspipe);
+        var numpy = GetToolResult(readiness, RegisteredToolKind.PythonModuleNumpy);
         var latestVersion = "R" + VapourSynthToolchainPolicy.VapourSynthVersion;
+        var numpyProblem = numpy.State is ReadinessState.Missing or ReadinessState.Partial or ReadinessState.Misconfigured;
+        var effectiveState = probe.State == ReadinessState.Ready && numpyProblem
+            ? ReadinessState.Partial
+            : probe.State;
+        var detail = numpyProblem
+            ? string.Join(Environment.NewLine, new[]
+            {
+                BuildToolDetail(probe),
+                $"numpy: {BuildToolDetail(numpy)}"
+            }.Where(static line => !string.IsNullOrWhiteSpace(line)))
+            : BuildToolDetail(probe);
 
         return new SetupDependencyStatus(
             SetupDependencyKind.VapourSynth,
-            probe.State,
+            effectiveState,
             NormalizeVapourSynthVersion(probe.DetectedVersion),
             latestVersion,
             AreVersionsComparableAndDifferent(probe.DetectedVersion, latestVersion),
@@ -440,7 +461,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             VapourSynthToolchainPolicy.ReleaseUrl,
             true,
             targetPythonReady,
-            BuildToolDetail(probe));
+            detail);
     }
 
     private SetupDependencyStatus BuildAwsmfuncStatus(
@@ -479,6 +500,24 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             false, pythonPath, string.Empty, true, canInstall,
             probe.PythonPackages is null ? probe.FailureReason : string.Empty,
             PythonPackages: probe.PythonPackages);
+    }
+
+    private static SetupDependencyStatus BuildPythonLspStatus(
+        EnvironmentReadinessReport readiness,
+        bool targetPythonReady)
+    {
+        var probe = GetToolResult(readiness, RegisteredToolKind.PythonModuleJediLsp);
+        return new SetupDependencyStatus(
+            SetupDependencyKind.PythonLsp,
+            probe.State,
+            probe.DetectedVersion,
+            string.Empty,
+            false,
+            probe.ExecutablePath,
+            probe.ReleaseUrl,
+            true,
+            targetPythonReady,
+            BuildToolDetail(probe));
     }
 
     private SetupDependencyStatus BuildVsjetpackStatus(
@@ -768,6 +807,27 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
 
         await EnsureVspipeCliLauncherAsync(pythonPath, cancellationToken, useBaseline);
 
+        ReportProgress(progress, SetupDependencyKind.VapourSynth, 92, "Installing numpy...");
+        var installedRuntime = await QueryPythonDistributionVersionAsync(pythonPath, "vapoursynth", cancellationToken);
+        await RunProcessAsync(
+            pythonPath,
+            [
+                "-m", "pip", "install",
+                "--disable-pip-version-check", "--progress-bar", "off",
+                "--only-binary=:all:",
+                "-c", WriteVapourSynthConstraints(installedRuntime),
+                "numpy"
+            ],
+            cancellationToken,
+            timeoutMs: 300_000,
+            onOutput: line => ReportProgress(progress, SetupDependencyKind.VapourSynth, 95, line),
+            onError: line => ReportProgress(progress, SetupDependencyKind.VapourSynth, 95, line));
+        await RunProcessAsync(
+            pythonPath,
+            ["-c", ProcessToolProbeService.NumpyProbeScript],
+            cancellationToken,
+            timeoutMs: 30_000);
+
         ReportProgress(progress, SetupDependencyKind.VapourSynth, 100, "VapourSynth is ready.");
     }
 
@@ -793,14 +853,55 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         IReadOnlyList<string> arguments =
             ["-m", "pip", "install", "--upgrade", "--force-reinstall", "--no-deps", "--only-binary=:all:",
                 "--disable-pip-version-check", "--progress-bar", "off",
-                "--extra-index-url", VapourSynthToolchainPolicy.VsWheelsIndex, .. VapourSynthPluginNames.DefaultPlugins];
+                "--extra-index-url", VapourSynthToolchainPolicy.VsWheelsIndex, .. VapourSynthPluginNames.Required];
 
-        ReportProgress(progress, kind, 10, "Installing the default VapourSynth plugins...");
+        ReportProgress(progress, kind, 10, "Installing required VapourSynth plugins...");
         await RunProcessAsync(pythonPath, arguments, cancellationToken, timeoutMs: 600_000,
             onOutput: line => ReportProgress(progress, kind, MapPipProgress(line, 100), line),
             onError: line => ReportProgress(progress, kind, MapPipProgress(line, 100), line));
         await RunProcessAsync(pythonPath, ["-c", ProcessToolProbeService.VapourSynthUtilityPluginsProbeScript], cancellationToken, timeoutMs: 30_000);
-        ReportProgress(progress, kind, 100, "The default VapourSynth plugins are installed.");
+        ReportProgress(progress, kind, 100, "Required VapourSynth plugins are installed.");
+    }
+
+    private async Task InstallPythonLspAsync(
+        IProgress<SetupInstallProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        const SetupDependencyKind kind = SetupDependencyKind.PythonLsp;
+        var pythonPath = await ResolveCompatiblePythonAsync(cancellationToken);
+        ReportProgress(progress, kind, 20, "Installing jedi-language-server...");
+        using var bootstrapper = new PythonLspBootstrapper(PythonLspBootstrapper.DefaultRuntimeRootPath);
+        await bootstrapper.EnsurePackagePathAsync(pythonPath, cancellationToken);
+        ReportProgress(progress, kind, 100, "Python LSP is ready.");
+    }
+
+    private static async Task UninstallPythonLspAsync(
+        IProgress<SetupInstallProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        const SetupDependencyKind kind = SetupDependencyKind.PythonLsp;
+        var packagesPath = PythonLspBootstrapper.DefaultPackagesPath;
+        var installLock = PythonLspBootstrapper.GetInstallLock(packagesPath);
+        await installLock.WaitAsync(cancellationToken);
+        try
+        {
+            await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ReportProgress(progress, kind, 30, "Removing app-managed Python LSP packages...");
+                if (Directory.Exists(packagesPath))
+                {
+                    Directory.Delete(packagesPath, recursive: true);
+                }
+
+                ReportProgress(progress, kind, 100, "App-managed Python LSP packages were removed.");
+            }, cancellationToken);
+        }
+        finally
+        {
+            installLock.Release();
+        }
     }
 
     private async Task InstallLatestEncoderAsync(
@@ -1064,7 +1165,8 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         IReadOnlyList<string> arguments;
         if (kind == SetupDependencyKind.Vsjetpack)
         {
-            arguments = VapourSynthToolchainPolicy.VsjetpackInstallArguments();
+            var installedRuntime = await QueryPythonDistributionVersionAsync(pythonPath, "vapoursynth", cancellationToken);
+            arguments = VapourSynthToolchainPolicy.VsjetpackInstallArguments(WriteVapourSynthConstraints(installedRuntime));
         }
         else if (useBaseline)
         {
@@ -1075,7 +1177,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             arguments = ["-m", "pip", "install", "--upgrade", "--disable-pip-version-check", "--progress-bar", "off", packageSpec];
         }
         if (kind == SetupDependencyKind.Awsmfunc)
-            arguments = [.. arguments, .. VapourSynthPluginNames.Required];
+            arguments = [.. arguments, "--extra-index-url", VapourSynthToolchainPolicy.VsWheelsIndex, .. VapourSynthPluginNames.Required];
 
         await RunProcessAsync(
             pythonPath,
@@ -1112,10 +1214,13 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             [distributionName]);
     }
 
-    private string WriteVapourSynthConstraints()
+    private string WriteVapourSynthConstraints(string? installedRuntimeVersion = null)
     {
         var path = Path.Combine(_paths.DownloadsRootPath, "vapoursynth-runtime-constraints.txt");
-        PersistentFileWriter.WriteAllText(path, VapourSynthToolchainPolicy.Constraints, new System.Text.UTF8Encoding(false));
+        var constraint = string.IsNullOrWhiteSpace(installedRuntimeVersion)
+            ? VapourSynthToolchainPolicy.Constraints
+            : "vapoursynth==" + installedRuntimeVersion.Trim();
+        PersistentFileWriter.WriteAllText(path, constraint, new System.Text.UTF8Encoding(false));
         return path;
     }
 

@@ -1,8 +1,9 @@
 using System;
-using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Geometry;
 using Microsoft.Graphics.Canvas.Text;
+using Windows.Foundation;
+using Windows.Graphics.DirectX;
 using Windows.UI;
 
 namespace FlowEncode;
@@ -13,6 +14,8 @@ internal enum PreviewScopeKind
     Waveform,
     Vectorscope
 }
+
+internal readonly record struct PreviewScopeCropRect(int Left, int Top, int Width, int Height);
 
 internal static class PreviewScopesRenderer
 {
@@ -29,7 +32,9 @@ internal static class PreviewScopesRenderer
         PreviewScopeKind kind,
         byte[]? bgraPixels,
         int frameWidth,
-        int frameHeight)
+        int frameHeight,
+        PreviewScopeCropRect? cropRect = null,
+        int matrixCode = 1)
     {
         session.Clear(Color.FromArgb(255, 16, 18, 22));
         if (width < 20 || height < 20 || bgraPixels is null || frameWidth <= 0 || frameHeight <= 0)
@@ -42,18 +47,50 @@ internal static class PreviewScopesRenderer
             return;
         }
 
+        var region = NormalizeRegion(frameWidth, frameHeight, cropRect);
+        if (region.Width <= 0 || region.Height <= 0)
+        {
+            return;
+        }
+
+        var (kr, kg, kb, matrixLabel) = ResolveMatrixCoefficients(matrixCode);
+
         switch (kind)
         {
             case PreviewScopeKind.Histogram:
-                RenderHistogram(session, width, height, bgraPixels, frameWidth, frameHeight);
+                RenderHistogram(session, width, height, bgraPixels, frameWidth, region, kr, kg, kb);
                 break;
             case PreviewScopeKind.Waveform:
-                RenderWaveform(session, width, height, bgraPixels, frameWidth, frameHeight);
+                RenderWaveform(session, width, height, bgraPixels, frameWidth, region, kr, kg, kb, matrixLabel);
                 break;
             case PreviewScopeKind.Vectorscope:
-                RenderVectorscope(session, width, height, bgraPixels, frameWidth, frameHeight);
+                RenderVectorscope(session, width, height, bgraPixels, frameWidth, region, kr, kg, kb, matrixLabel);
                 break;
         }
+    }
+
+    private static PreviewScopeCropRect NormalizeRegion(int frameWidth, int frameHeight, PreviewScopeCropRect? cropRect)
+    {
+        if (cropRect is null)
+        {
+            return new PreviewScopeCropRect(0, 0, frameWidth, frameHeight);
+        }
+
+        var left = Math.Clamp(cropRect.Value.Left, 0, Math.Max(0, frameWidth - 1));
+        var top = Math.Clamp(cropRect.Value.Top, 0, Math.Max(0, frameHeight - 1));
+        var right = Math.Clamp(left + cropRect.Value.Width, left + 1, frameWidth);
+        var bottom = Math.Clamp(top + cropRect.Value.Height, top + 1, frameHeight);
+        return new PreviewScopeCropRect(left, top, right - left, bottom - top);
+    }
+
+    private static (double Kr, double Kg, double Kb, string Label) ResolveMatrixCoefficients(int matrixCode)
+    {
+        return matrixCode switch
+        {
+            5 or 6 => (0.2990, 0.5870, 0.1140, "BT.601"),
+            9 or 10 => (0.2627, 0.6780, 0.0593, "BT.2020"),
+            _ => (0.2126, 0.7152, 0.0722, "BT.709")
+        };
     }
 
     private static void RenderHistogram(
@@ -61,28 +98,32 @@ internal static class PreviewScopesRenderer
         float width,
         float height,
         byte[] bgra,
-        int frameWidth,
-        int frameHeight)
+        int frameStrideWidth,
+        PreviewScopeCropRect region,
+        double kr,
+        double kg,
+        double kb)
     {
         var histR = new int[256];
         var histG = new int[256];
         var histB = new int[256];
         var histY = new int[256];
 
-        // Subsample so even 4K frames compute in < 3ms.
-        var stepX = Math.Max(1, frameWidth / 400);
-        var stepY = Math.Max(1, frameHeight / 225);
+        var stepX = Math.Max(1, region.Width / 400);
+        var stepY = Math.Max(1, region.Height / 225);
+        var endY = region.Top + region.Height;
+        var endX = region.Left + region.Width;
 
-        for (var y = 0; y < frameHeight; y += stepY)
+        for (var y = region.Top; y < endY; y += stepY)
         {
-            var rowOffset = y * frameWidth * 4;
-            for (var x = 0; x < frameWidth; x += stepX)
+            var rowOffset = y * frameStrideWidth * 4;
+            for (var x = region.Left; x < endX; x += stepX)
             {
                 var i = rowOffset + x * 4;
                 var b = bgra[i];
                 var g = bgra[i + 1];
                 var r = bgra[i + 2];
-                var luma = (int)Math.Clamp(Math.Round(0.2126 * r + 0.7152 * g + 0.0722 * b), 0, 255);
+                var luma = (int)Math.Clamp(Math.Round(kr * r + kg * g + kb * b), 0, 255);
                 histR[r]++;
                 histG[g]++;
                 histB[b]++;
@@ -107,34 +148,27 @@ internal static class PreviewScopesRenderer
         var plotW = Math.Max(1f, width - padLeft - padRight);
         var plotH = Math.Max(1f, height - padTop - padBottom);
 
-        // Background frame and horizontal grid lines
+        // Background frame and 25% / 50% / 75% grid lines (full-range RGB 0..255)
         session.DrawRectangle(padLeft, padTop, plotW, plotH, Color.FromArgb(45, 255, 255, 255), 1f);
         for (var g = 1; g <= 3; g++)
         {
             var gy = padTop + plotH * (g / 4f);
-            session.DrawLine(padLeft, gy, padLeft + plotW, gy, Color.FromArgb(32, 255, 255, 255), 1f);
+            session.DrawLine(padLeft, gy, padLeft + plotW, gy, Color.FromArgb(28, 255, 255, 255), 1f);
+            var gx = padLeft + plotW * (g / 4f);
+            session.DrawLine(gx, padTop, gx, padTop + plotH, Color.FromArgb(g == 2 ? (byte)55 : (byte)30, 255, 255, 255), 1f);
         }
-
-        // Legal range (16 & 235) and midpoint (128) guides
-        var x16 = padLeft + (16f / 255f) * plotW;
-        var x128 = padLeft + (128f / 255f) * plotW;
-        var x235 = padLeft + (235f / 255f) * plotW;
-        session.DrawLine(x16, padTop, x16, padTop + plotH, Color.FromArgb(110, 90, 185, 255), 1f);
-        session.DrawLine(x128, padTop, x128, padTop + plotH, Color.FromArgb(40, 255, 255, 255), 1f);
-        session.DrawLine(x235, padTop, x235, padTop + plotH, Color.FromArgb(110, 255, 105, 105), 1f);
 
         DrawHistogramCurve(session, histB, peak, padLeft, padTop, plotW, plotH, Color.FromArgb(170, 80, 160, 255), fill: false);
         DrawHistogramCurve(session, histG, peak, padLeft, padTop, plotW, plotH, Color.FromArgb(170, 80, 230, 135), fill: false);
         DrawHistogramCurve(session, histR, peak, padLeft, padTop, plotW, plotH, Color.FromArgb(170, 255, 95, 95), fill: false);
         DrawHistogramCurve(session, histY, peak, padLeft, padTop, plotW, plotH, Color.FromArgb(205, 240, 244, 250), fill: true);
 
-        // Bottom scale labels
         var labelY = padTop + plotH + 4f;
         var labelColor = Color.FromArgb(165, 210, 220, 235);
         session.DrawText("0", padLeft, labelY, labelColor, AxisLabelFormat);
-        session.DrawText("16", x16 + 2f, labelY, Color.FromArgb(190, 110, 195, 255), AxisLabelFormat);
-        session.DrawText("128", x128 - 10f, labelY, labelColor, AxisLabelFormat);
-        session.DrawText("235", x235 - 24f, labelY, Color.FromArgb(190, 255, 125, 125), AxisLabelFormat);
+        session.DrawText("64", padLeft + plotW * 0.25f - 7f, labelY, labelColor, AxisLabelFormat);
+        session.DrawText("128", padLeft + plotW * 0.50f - 10f, labelY, labelColor, AxisLabelFormat);
+        session.DrawText("192", padLeft + plotW * 0.75f - 10f, labelY, labelColor, AxisLabelFormat);
         session.DrawText("255", padLeft + plotW - 22f, labelY, labelColor, AxisLabelFormat);
     }
 
@@ -181,31 +215,37 @@ internal static class PreviewScopesRenderer
         float width,
         float height,
         byte[] bgra,
-        int frameWidth,
-        int frameHeight)
+        int frameStrideWidth,
+        PreviewScopeCropRect region,
+        double kr,
+        double kg,
+        double kb,
+        string matrixLabel)
     {
-        var padLeft = 32f;
+        var padLeft = 34f;
         var padRight = 12f;
         var padTop = 14f;
         var padBottom = 14f;
         var plotW = Math.Max(1f, width - padLeft - padRight);
         var plotH = Math.Max(1f, height - padTop - padBottom);
 
-        const int cols = 240;
+        const int cols = 256;
         const int rows = 180;
         var density = new int[cols * rows];
-        var stepX = Math.Max(1, frameWidth / cols);
-        var stepY = Math.Max(1, frameHeight / 240);
+        var stepX = Math.Max(1, region.Width / cols);
+        var stepY = Math.Max(1, region.Height / 240);
+        var endY = region.Top + region.Height;
+        var endX = region.Left + region.Width;
         var maxDensity = 1;
 
-        for (var y = 0; y < frameHeight; y += stepY)
+        for (var y = region.Top; y < endY; y += stepY)
         {
-            var rowOffset = y * frameWidth * 4;
-            for (var x = 0; x < frameWidth; x += stepX)
+            var rowOffset = y * frameStrideWidth * 4;
+            for (var x = region.Left; x < endX; x += stepX)
             {
                 var i = rowOffset + x * 4;
-                var luma = 0.2126 * bgra[i + 2] + 0.7152 * bgra[i + 1] + 0.0722 * bgra[i];
-                var cx = Math.Clamp((int)((long)x * cols / frameWidth), 0, cols - 1);
+                var luma = kr * bgra[i + 2] + kg * bgra[i + 1] + kb * bgra[i];
+                var cx = Math.Clamp((int)((long)(x - region.Left) * cols / region.Width), 0, cols - 1);
                 var ry = Math.Clamp((int)(luma / 255.0 * (rows - 1)), 0, rows - 1);
                 var idx = ry * cols + cx;
                 var count = ++density[idx];
@@ -216,28 +256,27 @@ internal static class PreviewScopesRenderer
             }
         }
 
-        // Border and horizontal grid lines
+        // Border and 0% / 25% / 50% / 75% / 100% IRE guides (full-range RGB)
         session.DrawRectangle(padLeft, padTop, plotW, plotH, Color.FromArgb(45, 255, 255, 255), 1f);
-        var y16 = padTop + plotH * (1f - 16f / 255f);
-        var y128 = padTop + plotH * (1f - 128f / 255f);
-        var y235 = padTop + plotH * (1f - 235f / 255f);
-        session.DrawLine(padLeft, y16, padLeft + plotW, y16, Color.FromArgb(115, 90, 185, 255), 1f);
-        session.DrawLine(padLeft, y128, padLeft + plotW, y128, Color.FromArgb(40, 255, 255, 255), 1f);
-        session.DrawLine(padLeft, y235, padLeft + plotW, y235, Color.FromArgb(115, 255, 105, 105), 1f);
+        var y75 = padTop + plotH * 0.25f;
+        var y50 = padTop + plotH * 0.50f;
+        var y25 = padTop + plotH * 0.75f;
+        session.DrawLine(padLeft, y75, padLeft + plotW, y75, Color.FromArgb(30, 255, 255, 255), 1f);
+        session.DrawLine(padLeft, y50, padLeft + plotW, y50, Color.FromArgb(52, 255, 255, 255), 1f);
+        session.DrawLine(padLeft, y25, padLeft + plotW, y25, Color.FromArgb(30, 255, 255, 255), 1f);
 
-        session.DrawText("255", 4f, padTop - 4f, Color.FromArgb(150, 200, 210, 225), AxisLabelFormat);
-        session.DrawText("235", 4f, y235 - 7f, Color.FromArgb(190, 255, 125, 125), AxisLabelFormat);
-        session.DrawText("128", 4f, y128 - 7f, Color.FromArgb(145, 200, 210, 225), AxisLabelFormat);
-        session.DrawText("16", 8f, y16 - 7f, Color.FromArgb(190, 110, 195, 255), AxisLabelFormat);
-        session.DrawText("0", 12f, padTop + plotH - 10f, Color.FromArgb(150, 200, 210, 225), AxisLabelFormat);
+        var labelColor = Color.FromArgb(155, 200, 210, 225);
+        session.DrawText("100", 4f, padTop - 5f, labelColor, AxisLabelFormat);
+        session.DrawText("75", 8f, y75 - 7f, labelColor, AxisLabelFormat);
+        session.DrawText("50", 8f, y50 - 7f, labelColor, AxisLabelFormat);
+        session.DrawText("25", 8f, y25 - 7f, labelColor, AxisLabelFormat);
+        session.DrawText("0", 12f, padTop + plotH - 10f, labelColor, AxisLabelFormat);
 
-        var cellW = Math.Max(1.6f, plotW / cols);
-        var cellH = Math.Max(1.6f, plotH / rows);
+        var pixels = new byte[cols * rows * 4];
         var logMax = Math.Log(1.0 + maxDensity);
-
         for (var ry = 0; ry < rows; ry++)
         {
-            var drawY = padTop + plotH - ((ry + 1) / (float)rows) * plotH;
+            var bmpRow = (rows - 1 - ry) * cols * 4;
             var rowBase = ry * cols;
             for (var cx = 0; cx < cols; cx++)
             {
@@ -249,10 +288,23 @@ internal static class PreviewScopesRenderer
 
                 var intensity = Math.Clamp(Math.Log(1.0 + count) / logMax, 0.22, 1.0);
                 var alpha = (byte)(intensity * 245);
-                var drawX = padLeft + (cx / (float)cols) * plotW;
-                session.FillRectangle(drawX, drawY, cellW, cellH, Color.FromArgb(alpha, 110, 238, 175));
+                var p = bmpRow + cx * 4;
+                // Premultiplied BGRA for CanvasBitmap
+                pixels[p] = (byte)(175 * alpha / 255);
+                pixels[p + 1] = (byte)(238 * alpha / 255);
+                pixels[p + 2] = (byte)(110 * alpha / 255);
+                pixels[p + 3] = alpha;
             }
         }
+
+        using var bitmap = CanvasBitmap.CreateFromBytes(
+            session.Device,
+            pixels,
+            cols,
+            rows,
+            DirectXPixelFormat.B8G8R8A8UIntNormalized);
+        session.DrawImage(bitmap, new Rect(padLeft, padTop, plotW, plotH));
+        session.DrawText(matrixLabel, padLeft + plotW - 44f, padTop + 2f, Color.FromArgb(135, 190, 205, 225), AxisLabelFormat);
     }
 
     private static void RenderVectorscope(
@@ -260,14 +312,17 @@ internal static class PreviewScopesRenderer
         float width,
         float height,
         byte[] bgra,
-        int frameWidth,
-        int frameHeight)
+        int frameStrideWidth,
+        PreviewScopeCropRect region,
+        double kr,
+        double kg,
+        double kb,
+        string matrixLabel)
     {
         var centerX = width / 2f;
         var centerY = height / 2f;
         var radius = Math.Max(16f, Math.Min(width, height) / 2f - 18f);
 
-        // Outer graticule and axes
         var gridColor = Color.FromArgb(75, 255, 255, 255);
         session.DrawCircle(centerX, centerY, radius, gridColor, 1.2f);
         session.DrawCircle(centerX, centerY, radius * 0.75f, Color.FromArgb(38, 255, 255, 255), 1f);
@@ -275,39 +330,44 @@ internal static class PreviewScopesRenderer
         session.DrawLine(centerX - radius, centerY, centerX + radius, centerY, gridColor, 1f);
         session.DrawLine(centerX, centerY - radius, centerX, centerY + radius, gridColor, 1f);
 
-        // BT.709 75% color bar target markers (R, Mg, B, Cy, G, Yl)
-        DrawVectorTarget(session, centerX, centerY, radius, -0.1146, 0.5000, "R", Color.FromArgb(200, 255, 95, 95));
-        DrawVectorTarget(session, centerX, centerY, radius, 0.3854, 0.4542, "Mg", Color.FromArgb(200, 240, 110, 255));
-        DrawVectorTarget(session, centerX, centerY, radius, 0.5000, -0.0458, "B", Color.FromArgb(200, 95, 165, 255));
-        DrawVectorTarget(session, centerX, centerY, radius, 0.1146, -0.5000, "Cy", Color.FromArgb(200, 85, 235, 245));
-        DrawVectorTarget(session, centerX, centerY, radius, -0.3854, -0.4542, "G", Color.FromArgb(200, 90, 235, 130));
-        DrawVectorTarget(session, centerX, centerY, radius, -0.5000, 0.0458, "Yl", Color.FromArgb(200, 250, 230, 85));
+        var invCb = 0.5 / (1.0 - kb);
+        var invCr = 0.5 / (1.0 - kr);
+
+        // 75% color bar target markers computed dynamically for the active matrix
+        DrawVectorTargetForRgb(session, centerX, centerY, radius, 1, 0, 0, kr, kg, kb, invCb, invCr, "R", Color.FromArgb(200, 255, 95, 95));
+        DrawVectorTargetForRgb(session, centerX, centerY, radius, 1, 0, 1, kr, kg, kb, invCb, invCr, "Mg", Color.FromArgb(200, 240, 110, 255));
+        DrawVectorTargetForRgb(session, centerX, centerY, radius, 0, 0, 1, kr, kg, kb, invCb, invCr, "B", Color.FromArgb(200, 95, 165, 255));
+        DrawVectorTargetForRgb(session, centerX, centerY, radius, 0, 1, 1, kr, kg, kb, invCb, invCr, "Cy", Color.FromArgb(200, 85, 235, 245));
+        DrawVectorTargetForRgb(session, centerX, centerY, radius, 0, 1, 0, kr, kg, kb, invCb, invCr, "G", Color.FromArgb(200, 90, 235, 130));
+        DrawVectorTargetForRgb(session, centerX, centerY, radius, 1, 1, 0, kr, kg, kb, invCb, invCr, "Yl", Color.FromArgb(200, 250, 230, 85));
 
         const int grid = 160;
         var density = new int[grid * grid];
         var sumR = new int[grid * grid];
         var sumG = new int[grid * grid];
         var sumB = new int[grid * grid];
-        var stepX = Math.Max(1, frameWidth / 300);
-        var stepY = Math.Max(1, frameHeight / 200);
+        var stepX = Math.Max(1, region.Width / 300);
+        var stepY = Math.Max(1, region.Height / 200);
+        var endY = region.Top + region.Height;
+        var endX = region.Left + region.Width;
         var maxDensity = 1;
 
-        for (var y = 0; y < frameHeight; y += stepY)
+        for (var y = region.Top; y < endY; y += stepY)
         {
-            var rowOffset = y * frameWidth * 4;
-            for (var x = 0; x < frameWidth; x += stepX)
+            var rowOffset = y * frameStrideWidth * 4;
+            for (var x = region.Left; x < endX; x += stepX)
             {
                 var i = rowOffset + x * 4;
                 var b = bgra[i];
                 var g = bgra[i + 1];
                 var r = bgra[i + 2];
 
-                // BT.709 normalized Cb (U) & Cr (V) in [-0.5, 0.5]
                 var rf = r / 255.0;
                 var gf = g / 255.0;
                 var bf = b / 255.0;
-                var cb = -0.1146 * rf - 0.3854 * gf + 0.5 * bf;
-                var cr = 0.5 * rf - 0.4542 * gf - 0.0458 * bf;
+                var luma = kr * rf + kg * gf + kb * bf;
+                var cb = (bf - luma) * invCb;
+                var cr = (rf - luma) * invCr;
 
                 var gx = Math.Clamp((int)((cb + 0.5) * (grid - 1)), 0, grid - 1);
                 var gy = Math.Clamp((int)((0.5 - cr) * (grid - 1)), 0, grid - 1);
@@ -323,12 +383,11 @@ internal static class PreviewScopesRenderer
             }
         }
 
+        var pixels = new byte[grid * grid * 4];
         var logMax = Math.Log(1.0 + maxDensity);
-        var dotSize = Math.Max(2.0f, (radius * 2f) / grid);
         for (var gy = 0; gy < grid; gy++)
         {
             var rowBase = gy * grid;
-            var py = centerY + (((gy / (float)(grid - 1)) - 0.5f) * 2f) * radius;
             for (var gx = 0; gx < grid; gx++)
             {
                 var idx = rowBase + gx;
@@ -338,27 +397,49 @@ internal static class PreviewScopesRenderer
                     continue;
                 }
 
-                var px = centerX + (((gx / (float)(grid - 1)) - 0.5f) * 2f) * radius;
                 var intensity = Math.Clamp(Math.Log(1.0 + count) / logMax, 0.25, 1.0);
                 var alpha = (byte)(intensity * 245);
-                var avgR = (byte)Math.Clamp(sumR[idx] / count + 45, 75, 255);
-                var avgG = (byte)Math.Clamp(sumG[idx] / count + 45, 75, 255);
-                var avgB = (byte)Math.Clamp(sumB[idx] / count + 45, 75, 255);
-                session.FillRectangle(px - dotSize / 2f, py - dotSize / 2f, dotSize, dotSize, Color.FromArgb(alpha, avgR, avgG, avgB));
+                var avgR = Math.Clamp(sumR[idx] / count + 45, 75, 255);
+                var avgG = Math.Clamp(sumG[idx] / count + 45, 75, 255);
+                var avgB = Math.Clamp(sumB[idx] / count + 45, 75, 255);
+                var p = idx * 4;
+                // Premultiplied BGRA for CanvasBitmap
+                pixels[p] = (byte)(avgB * alpha / 255);
+                pixels[p + 1] = (byte)(avgG * alpha / 255);
+                pixels[p + 2] = (byte)(avgR * alpha / 255);
+                pixels[p + 3] = alpha;
             }
         }
+
+        using var bitmap = CanvasBitmap.CreateFromBytes(
+            session.Device,
+            pixels,
+            grid,
+            grid,
+            DirectXPixelFormat.B8G8R8A8UIntNormalized);
+        session.DrawImage(bitmap, new Rect(centerX - radius, centerY - radius, radius * 2f, radius * 2f));
+        session.DrawText(matrixLabel, 8f, 6f, Color.FromArgb(135, 190, 205, 225), AxisLabelFormat);
     }
 
-    private static void DrawVectorTarget(
+    private static void DrawVectorTargetForRgb(
         CanvasDrawingSession session,
         float centerX,
         float centerY,
         float radius,
-        double cb,
-        double cr,
+        double r,
+        double g,
+        double b,
+        double kr,
+        double kg,
+        double kb,
+        double invCb,
+        double invCr,
         string label,
         Color color)
     {
+        var luma = kr * r + kg * g + kb * b;
+        var cb = (b - luma) * invCb;
+        var cr = (r - luma) * invCr;
         var tx = centerX + (float)(cb * 1.5 * radius);
         var ty = centerY - (float)(cr * 1.5 * radius);
         session.DrawRectangle(tx - 5f, ty - 5f, 10f, 10f, color, 1.1f);

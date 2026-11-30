@@ -41,7 +41,7 @@ public sealed record PreviewRenderOptions(
     bool ToneMapHdr = false,
     double ToneMapTargetNits = 203.0,
     bool SeparateFields = false,
-    bool FftSpectrum = false,
+    bool LegalRangeAlert = false,
     double SubpixelOffsetX = 0.0,
     double SubpixelOffsetY = 0.0)
 {
@@ -51,7 +51,7 @@ public sealed record PreviewRenderOptions(
         PlaneMode == PreviewPlaneMode.Rgb
         && !ToneMapHdr
         && !SeparateFields
-        && !FftSpectrum
+        && !LegalRangeAlert
         && Math.Abs(SubpixelOffsetX) < 0.0001
         && Math.Abs(SubpixelOffsetY) < 0.0001;
 

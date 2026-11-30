@@ -102,7 +102,13 @@ public sealed class VapourSynthWorkspaceViewModel : ObservableObject
 
     public Visibility WorkspaceStatusVisibility => ActiveTab?.WorkspaceStatusVisibility ?? Visibility.Collapsed;
 
-    public string LogText => ActiveTab?.LogText ?? Texts.VapourSynthLogEmptyPlaceholder;
+    public string LogText => ActiveTab?.LogText ?? string.Empty;
+
+    public bool HasLogEntries => ActiveTab?.HasLogEntries ?? false;
+
+    public string LogHintText => HasLogEntries
+        ? Texts.VapourSynthLogJumpHint
+        : Texts.VapourSynthLogEmptyPlaceholder;
 
     public string EditorStatusText => ActiveTab?.EditorStatusText ?? Texts.VapourSynthEditorCursorStatus(1, 1, 1, 0, false);
 
@@ -859,6 +865,8 @@ public sealed class VapourSynthWorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(WorkspaceStatusText));
         OnPropertyChanged(nameof(WorkspaceStatusVisibility));
         OnPropertyChanged(nameof(LogText));
+        OnPropertyChanged(nameof(HasLogEntries));
+        OnPropertyChanged(nameof(LogHintText));
         OnPropertyChanged(nameof(EditorStatusText));
         OnPropertyChanged(nameof(HeaderStatusText));
         OnPropertyChanged(nameof(CanReload));

@@ -144,7 +144,9 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                     string.IsNullOrWhiteSpace(output.FormatName) ? "Unknown" : output.FormatName,
                     output.BitsPerSample,
                     output.IsHdr,
-                    string.IsNullOrWhiteSpace(output.HdrTransferName) ? null : output.HdrTransferName))
+                    string.IsNullOrWhiteSpace(output.HdrTransferName) ? null : output.HdrTransferName,
+                    output.SubsamplingW,
+                    output.SubsamplingH))
                 .OrderBy(static output => output.Index)
                 .ToArray()
                 ?? [];
@@ -158,9 +160,7 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
             Volatile.Write(ref _activeSessionState, 1);
             return new VapourSynthPreviewSessionInfo(
                 outputs,
-                response.HasVsAlign,
-                response.HasCambi,
-                response.HasNativeRes);
+                response.HasCambi);
         }
         catch (Exception)
         {
@@ -224,60 +224,79 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                 effectiveOptions.ToneMapHdr ? true : null,
                 effectiveOptions.ToneMapHdr ? effectiveOptions.ToneMapTargetNits : null,
                 effectiveOptions.SeparateFields ? true : null,
-                effectiveOptions.FftSpectrum ? true : null,
+                effectiveOptions.LegalRangeAlert ? true : null,
                 Math.Abs(effectiveOptions.SubpixelOffsetX) >= 0.0001 ? effectiveOptions.SubpixelOffsetX : null,
                 Math.Abs(effectiveOptions.SubpixelOffsetY) >= 0.0001 ? effectiveOptions.SubpixelOffsetY : null);
             var commandJson = JsonSerializer.Serialize(command, JsonOptions);
-            await _hostSession.WriteLineAsync(commandJson, cancellationToken).ConfigureAwait(false);
+            HostResponseDto response;
+            try
+            {
+                await _hostSession.WriteLineAsync(commandJson, cancellationToken).ConfigureAwait(false);
+                response = await ReadResponseAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch
+            {
+                await CloseHostCoreAsync().ConfigureAwait(false);
+                throw;
+            }
 
-            var response = await ReadResponseAsync(cancellationToken).ConfigureAwait(false);
             helperRenderStopwatch.Stop();
-            if (!string.Equals(response.Type, "frame", StringComparison.Ordinal))
+            if (string.Equals(response.Type, "error", StringComparison.Ordinal) && response.RequestId == requestId)
             {
+                // Keep the host alive on single-frame decode/filter errors so the user can step to other frames.
                 throw new InvalidOperationException(GetResponseErrorMessage(response)
-                    ?? "Preview helper returned an invalid frame response.");
+                    ?? "Preview helper failed to render this frame.");
             }
 
-            if (response.RequestId != requestId)
+            try
             {
-                throw new InvalidOperationException("Preview helper returned a mismatched frame response.");
-            }
+                if (!string.Equals(response.Type, "frame", StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(GetResponseErrorMessage(response)
+                        ?? "Preview helper returned an invalid frame response.");
+                }
 
-            var expectedPixelBytes = checked(response.Width * response.Height * 4);
-            if (response.PixelBytes <= 0 || response.PixelBytes != expectedPixelBytes)
+                if (response.RequestId != requestId)
+                {
+                    throw new InvalidOperationException("Preview helper returned a mismatched frame response.");
+                }
+
+                var expectedPixelBytes = checked(response.Width * response.Height * 4);
+                if (response.PixelBytes <= 0 || response.PixelBytes != expectedPixelBytes)
+                {
+                    throw new InvalidOperationException("Preview helper did not produce a frame buffer.");
+                }
+
+                var transportReadStopwatch = Stopwatch.StartNew();
+                var pixels = await _frameTransportSession.ReadFrameAsync(
+                    response.PixelBytes,
+                    reusablePixelBuffer,
+                    cancellationToken).ConfigureAwait(false);
+                transportReadStopwatch.Stop();
+
+                var properties = response.Properties?
+                    .Select(static item => new VapourSynthPreviewFrameProperty(
+                        item.Key ?? string.Empty,
+                        item.Value ?? string.Empty))
+                    .ToArray()
+                    ?? [];
+
+                return new VapourSynthPreviewFrameData(
+                    response.OutputIndex,
+                    response.FrameNumber,
+                    response.Width,
+                    response.Height,
+                    pixels,
+                    response.FrameType,
+                    properties,
+                    helperRenderStopwatch.Elapsed,
+                    transportReadStopwatch.Elapsed);
+            }
+            catch
             {
-                throw new InvalidOperationException("Preview helper did not produce a frame buffer.");
+                await CloseHostCoreAsync().ConfigureAwait(false);
+                throw;
             }
-
-            var transportReadStopwatch = Stopwatch.StartNew();
-            var pixels = await _frameTransportSession.ReadFrameAsync(
-                response.PixelBytes,
-                reusablePixelBuffer,
-                cancellationToken).ConfigureAwait(false);
-            transportReadStopwatch.Stop();
-
-            var properties = response.Properties?
-                .Select(static item => new VapourSynthPreviewFrameProperty(
-                    item.Key ?? string.Empty,
-                    item.Value ?? string.Empty))
-                .ToArray()
-                ?? [];
-
-            return new VapourSynthPreviewFrameData(
-                response.OutputIndex,
-                response.FrameNumber,
-                response.Width,
-                response.Height,
-                pixels,
-                response.FrameType,
-                properties,
-                helperRenderStopwatch.Elapsed,
-                transportReadStopwatch.Elapsed);
-        }
-        catch
-        {
-            await CloseHostCoreAsync().ConfigureAwait(false);
-            throw;
         }
         finally
         {
@@ -293,6 +312,7 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         int initialOffset = 0,
         int searchRadius = 120,
         bool verifyMultiAnchor = true,
+        string syncMode = "time",
         CancellationToken cancellationToken = default)
     {
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -310,7 +330,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                 baseFrameB,
                 initialOffset,
                 searchRadius,
-                verifyMultiAnchor);
+                verifyMultiAnchor,
+                string.IsNullOrWhiteSpace(syncMode) ? "time" : syncMode);
             var response = await SendCommandAndReadResponseAsync(command, requestId, cancellationToken).ConfigureAwait(false);
             if (!string.Equals(response.Type, "temporalAlignment", StringComparison.Ordinal))
             {
@@ -375,6 +396,9 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         int frameNumber,
         int x,
         int y,
+        bool separateFields = false,
+        double subpixelOffsetX = 0.0,
+        double subpixelOffsetY = 0.0,
         CancellationToken cancellationToken = default)
     {
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -389,7 +413,10 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                 outputIndex,
                 frameNumber,
                 x,
-                y);
+                y,
+                separateFields,
+                subpixelOffsetX,
+                subpixelOffsetY);
             var response = await SendCommandAndReadResponseAsync(command, requestId, cancellationToken).ConfigureAwait(false);
             if (!string.Equals(response.Type, "pixelSample", StringComparison.Ordinal))
             {
@@ -521,7 +548,9 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                 response.P10Score,
                 response.MinScore,
                 response.ElapsedMs,
-                entries);
+                entries,
+                response.HigherIsWorse,
+                string.IsNullOrWhiteSpace(response.FallbackReason) ? null : response.FallbackReason);
         }
         finally
         {
@@ -531,7 +560,7 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
 
     public async Task<PreviewAutoCropResult> AutoDetectCropAsync(
         int outputIndex,
-        int sampleCount = 12,
+        int sampleCount = 24,
         CancellationToken cancellationToken = default)
     {
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -544,7 +573,7 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                 "autoDetectCrop",
                 requestId,
                 outputIndex,
-                Math.Clamp(sampleCount, 3, 30));
+                Math.Clamp(sampleCount, 3, 48));
             var response = await SendCommandAndReadResponseAsync(command, requestId, cancellationToken).ConfigureAwait(false);
             if (!string.Equals(response.Type, "autoCrop", StringComparison.Ordinal))
             {
@@ -622,6 +651,130 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         finally
         {
             _stateLock.Release();
+        }
+    }
+
+    public async Task<IReadOnlyList<PreviewEmbeddedChapter>> ReadEmbeddedChaptersAsync(
+        string mediaFilePath,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(mediaFilePath) || !File.Exists(mediaFilePath))
+        {
+            return [];
+        }
+
+        var ffprobePath = await FindMediaToolAsync(RegisteredToolKind.Ffprobe, cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(ffprobePath) || !File.Exists(ffprobePath))
+        {
+            return [];
+        }
+
+        try
+        {
+            using var process = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = ffprobePath,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    StandardOutputEncoding = Encoding.UTF8,
+                    StandardErrorEncoding = Encoding.UTF8
+                }
+            };
+            process.StartInfo.ArgumentList.Add("-v");
+            process.StartInfo.ArgumentList.Add("error");
+            process.StartInfo.ArgumentList.Add("-show_chapters");
+            process.StartInfo.ArgumentList.Add("-of");
+            process.StartInfo.ArgumentList.Add("json");
+            process.StartInfo.ArgumentList.Add("-i");
+            process.StartInfo.ArgumentList.Add(mediaFilePath);
+
+            if (!process.Start())
+            {
+                return [];
+            }
+
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
+            var stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
+            var stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
+            try
+            {
+                await process.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                try
+                {
+                    if (!process.HasExited)
+                    {
+                        process.Kill(entireProcessTree: true);
+                    }
+                }
+                catch
+                {
+                }
+                throw;
+            }
+            var stdout = await stdoutTask.ConfigureAwait(false);
+            _ = await stderrTask.ConfigureAwait(false);
+            if (process.ExitCode != 0 || string.IsNullOrWhiteSpace(stdout))
+            {
+                return [];
+            }
+
+            using var doc = JsonDocument.Parse(stdout);
+            if (!doc.RootElement.TryGetProperty("chapters", out var chaptersElement)
+                || chaptersElement.ValueKind != JsonValueKind.Array)
+            {
+                return [];
+            }
+
+            var chapters = new List<PreviewEmbeddedChapter>();
+            var index = 0;
+            foreach (var item in chaptersElement.EnumerateArray())
+            {
+                index++;
+                if (!item.TryGetProperty("start_time", out var startProp))
+                {
+                    continue;
+                }
+
+                var startRaw = startProp.ValueKind == JsonValueKind.String
+                    ? startProp.GetString()
+                    : startProp.GetRawText();
+                if (!double.TryParse(startRaw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
+                    || double.IsNaN(seconds)
+                    || double.IsInfinity(seconds)
+                    || seconds < 0)
+                {
+                    continue;
+                }
+
+                string? title = null;
+                if (item.TryGetProperty("tags", out var tags)
+                    && tags.ValueKind == JsonValueKind.Object
+                    && tags.TryGetProperty("title", out var titleProp)
+                    && titleProp.ValueKind == JsonValueKind.String)
+                {
+                    title = titleProp.GetString()?.Trim();
+                }
+
+                chapters.Add(new PreviewEmbeddedChapter(
+                    string.IsNullOrWhiteSpace(title) ? $"Chapter {index:D2}" : title,
+                    TimeSpan.FromSeconds(seconds)));
+            }
+
+            return chapters
+                .OrderBy(static c => c.StartTime)
+                .ToArray();
+        }
+        catch
+        {
+            return [];
         }
     }
 
@@ -848,7 +1001,7 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         return sessionPath;
     }
 
-    private static string NormalizeWorkingDirectory(string? workingDirectory, string? sourceFilePath)
+    private string NormalizeWorkingDirectory(string? workingDirectory, string? sourceFilePath)
     {
         var normalizedWorkingDirectory = NormalizeAbsolutePath(workingDirectory);
         if (!string.IsNullOrWhiteSpace(normalizedWorkingDirectory) && Directory.Exists(normalizedWorkingDirectory))
@@ -864,7 +1017,9 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
             return sourceDirectory;
         }
 
-        return AppContext.BaseDirectory;
+        var fallbackDirectory = Path.Combine(_sessionRootPath, "cache");
+        Directory.CreateDirectory(fallbackDirectory);
+        return fallbackDirectory;
     }
 
     private static string? NormalizeAbsolutePath(string? path)
@@ -1033,7 +1188,7 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         bool? ToneMapHdr = null,
         double? ToneMapTargetNits = null,
         bool? SeparateFields = null,
-        bool? FftSpectrum = null,
+        bool? LegalRangeAlert = null,
         double? SubpixelOffsetX = null,
         double? SubpixelOffsetY = null);
 
@@ -1046,7 +1201,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         int BaseFrameB,
         int InitialOffset,
         int SearchRadius,
-        bool VerifyMultiAnchor);
+        bool VerifyMultiAnchor,
+        string SyncMode);
 
     private sealed record SpatialAlignCommandDto(
         string Command,
@@ -1062,7 +1218,10 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         int OutputIndex,
         int FrameNumber,
         int X,
-        int Y);
+        int Y,
+        bool SeparateFields = false,
+        double SubpixelOffsetX = 0.0,
+        double SubpixelOffsetY = 0.0);
 
     private sealed record ExportFrameItemDto(
         int OutputIndex,
@@ -1133,11 +1292,7 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
 
         public List<HostPropertyDto>? Properties { get; set; }
 
-        public bool HasVsAlign { get; set; }
-
         public bool HasCambi { get; set; }
-
-        public bool HasNativeRes { get; set; }
 
         public int FrameOffset { get; set; }
 
@@ -1196,6 +1351,10 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         public double MinScore { get; set; }
 
         public List<HostWorstFrameDto>? WorstFrames { get; set; }
+
+        public bool HigherIsWorse { get; set; }
+
+        public string? FallbackReason { get; set; }
 
         public int CropLeft { get; set; }
 
@@ -1256,6 +1415,10 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         public bool IsHdr { get; set; }
 
         public string? HdrTransferName { get; set; }
+
+        public int SubsamplingW { get; set; }
+
+        public int SubsamplingH { get; set; }
     }
 
     private sealed class HostPropertyDto

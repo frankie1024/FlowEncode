@@ -26,7 +26,9 @@ public sealed record PreviewWorstFrameScanResult(
     double P10Score,
     double MinScore,
     double ElapsedMs,
-    IReadOnlyList<PreviewWorstFrameEntry> WorstFrames);
+    IReadOnlyList<PreviewWorstFrameEntry> WorstFrames,
+    bool HigherIsWorse = false,
+    string? FallbackReason = null);
 
 public sealed record PreviewAutoCropResult(
     int Left,
@@ -112,17 +114,19 @@ public static class PreviewSceningFormatter
     public static string FormatReplaceRanges(
         IReadOnlyList<PreviewSceneRange> ranges,
         string clipVariable = "clip",
-        string filteredVariable = "flt")
+        string filteredVariable = "flt",
+        string? targetVariable = null)
     {
         if (ranges.Count == 0)
         {
             return $"# No scene ranges marked for {clipVariable}";
         }
 
+        var lhs = string.IsNullOrWhiteSpace(targetVariable) ? clipVariable : targetVariable.Trim();
         var tuples = ranges
             .OrderBy(static r => r.StartFrame)
             .Select(static r => $"({r.StartFrame}, {r.EndFrame})");
-        return $"{clipVariable} = replace_ranges({clipVariable}, {filteredVariable}, [{string.Join(", ", tuples)}])";
+        return $"{lhs} = replace_ranges({clipVariable}, {filteredVariable}, [{string.Join(", ", tuples)}])";
     }
 
     public static string FormatEncoderZones(IReadOnlyList<PreviewSceneRange> ranges)
@@ -147,30 +151,10 @@ public static class PreviewSceningFormatter
             return string.Empty;
         }
 
+        // Av1an zones use half-open [start, end) frame ranges and require an encoder token.
         var lines = ranges
             .OrderBy(static r => r.StartFrame)
-            .Select(static r => $"{r.StartFrame} {r.EndFrame} -q 18");
-        return string.Join(Environment.NewLine, lines);
-    }
-
-    public static string FormatCropAndBbmodSnippet(
-        int left,
-        int top,
-        int right,
-        int bottom,
-        string clipVariable = "clip")
-    {
-        var lines = new List<string>
-        {
-            "import awsmfunc as awf"
-        };
-
-        if (left > 0 || top > 0 || right > 0 || bottom > 0)
-        {
-            lines.Add($"{clipVariable} = core.std.CropRel({clipVariable}, left={left}, right={right}, top={top}, bottom={bottom})");
-        }
-
-        lines.Add($"{clipVariable} = awf.bbmod({clipVariable}, top=2, bottom=2, left=2, right=2, thresh=32, blur=20)");
+            .Select(static r => $"{r.StartFrame} {r.EndFrame + 1} svt-av1 --crf 18");
         return string.Join(Environment.NewLine, lines);
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 namespace FlowEncode.Controls.Shared;
 
@@ -38,6 +39,16 @@ internal static class UiTokens
         return new Duration(TimeSpan.FromMilliseconds(GetDouble(key)));
     }
 
+    public static Brush GetThemeBrush(FrameworkElement element, string key)
+    {
+        if (TryGetThemeResource(element, key, out var value) && value is Brush brush)
+        {
+            return brush;
+        }
+
+        return (Brush)Microsoft.UI.Xaml.Application.Current.Resources[key];
+    }
+
     public static bool TryGetThemeResource(FrameworkElement element, string key, out object? value)
     {
         value = null;
@@ -47,12 +58,19 @@ internal static class UiTokens
         }
 
         var themeKey = element.ActualTheme == ElementTheme.Dark ? "Dark" : "Light";
-        if (TryGetThemeResource(element.Resources, themeKey, key, out value))
+        if (TryGetThemeResource(element.Resources, themeKey, key, out value)
+            || TryGetThemeResource(Microsoft.UI.Xaml.Application.Current?.Resources, themeKey, key, out value))
         {
             return true;
         }
 
-        return TryGetThemeResource(Microsoft.UI.Xaml.Application.Current?.Resources, themeKey, key, out value);
+        if (element.ActualTheme == ElementTheme.Dark)
+        {
+            return TryGetThemeResource(element.Resources, "Default", key, out value)
+                || TryGetThemeResource(Microsoft.UI.Xaml.Application.Current?.Resources, "Default", key, out value);
+        }
+
+        return false;
     }
 
     private static bool TryGetThemeResource(ResourceDictionary? resources, string themeKey, string key, out object? value)

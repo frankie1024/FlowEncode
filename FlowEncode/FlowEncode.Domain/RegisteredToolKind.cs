@@ -19,5 +19,7 @@ public enum RegisteredToolKind
     Deew,
     Dee,
     OpusExt,
-    VapourSynthUtilityPlugins
+    VapourSynthUtilityPlugins,
+    PythonModuleNumpy,
+    PythonModuleJediLsp
 }

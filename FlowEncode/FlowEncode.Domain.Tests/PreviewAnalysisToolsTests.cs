@@ -47,16 +47,28 @@ public sealed class PreviewAnalysisToolsTests
         Assert.AreEqual("--zones 100,500,b=1.1/2400,3600,b=1.25", zones);
 
         var av1an = PreviewSceningFormatter.FormatAv1anZones(ranges);
-        StringAssert.Contains(av1an, "100 500 -q 18");
-        StringAssert.Contains(av1an, "2400 3600 -q 18");
+        StringAssert.Contains(av1an, "100 501 svt-av1 --crf 18");
+        StringAssert.Contains(av1an, "2400 3601 svt-av1 --crf 18");
     }
 
     [TestMethod]
-    public void FormatCropAndBbmodSnippet_IncludesImportCropAndBbmod()
+    public void PreviewCompareScriptBuilder_IncludesNativeFallbackAndInlineScriptSupport()
     {
-        var snippet = PreviewSceningFormatter.FormatCropAndBbmodSnippet(0, 140, 0, 140, "src");
-        StringAssert.Contains(snippet, "import awsmfunc as awf");
-        StringAssert.Contains(snippet, "core.std.CropRel(src, left=0, right=0, top=140, bottom=140)");
-        StringAssert.Contains(snippet, "awf.bbmod(src");
+        var twoSource = PreviewCompareScriptBuilder.BuildTwoSourceCompareScript("a.mkv", "b.mkv", "A", "B");
+        StringAssert.Contains(twoSource, "bs.VideoSource");
+        StringAssert.Contains(twoSource, "lsmas.LWLibavSource");
+        StringAssert.Contains(twoSource, "ffms2.Source");
+
+        var inlineVsFile = PreviewCompareScriptBuilder.BuildScriptVsFileCompareScript(
+            "clip.set_output(1)",
+            "unsaved.vpy",
+            ".",
+            preferredOutputIndexA: 1,
+            sourceBPath: "ref.mkv",
+            labelA: "Draft",
+            labelB: "Ref");
+        StringAssert.Contains(inlineVsFile, "_flowencode_eval_script_code");
+        StringAssert.Contains(inlineVsFile, "clip.set_output(1)");
+        StringAssert.Contains(inlineVsFile, ", 1)");
     }
 }

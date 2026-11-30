@@ -24,6 +24,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition x:Name="EditorRowDefinition" Height="*" />
                 <RowDefinition Height="1" />
                 <RowDefinition Height="Auto" />
@@ -89,7 +90,15 @@
                             <SymbolIcon Symbol="Add" />
                         </AppBarButton.Icon>
                         <AppBarButton.Flyout>
-                            <MenuFlyout x:Name="SmartInsertMenuFlyout" Opening="SmartInsertMenuFlyout_Opening" />
+                            <MenuFlyout x:Name="SmartInsertMenuFlyout" Placement="BottomEdgeAlignedLeft" Opening="SmartInsertMenuFlyout_Opening" />
+                        </AppBarButton.Flyout>
+                    </AppBarButton>
+                    <AppBarButton x:Name="ScriptToolsButton" Label="{Binding Texts.VapourSynthScriptToolsButton}">
+                        <AppBarButton.Icon>
+                            <SymbolIcon Symbol="Setting" />
+                        </AppBarButton.Icon>
+                        <AppBarButton.Flyout>
+                            <MenuFlyout x:Name="ScriptToolsMenuFlyout" Placement="BottomEdgeAlignedLeft" Opening="ScriptToolsMenuFlyout_Opening" />
                         </AppBarButton.Flyout>
                     </AppBarButton>
                 </CommandBar>
@@ -111,7 +120,7 @@
                                 <TextBlock VerticalAlignment="Center" Text="{Binding Texts.VapourSynthRepairAnalyzeButton}" />
                             </StackPanel>
                             <SplitButton.Flyout>
-                                <MenuFlyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft">
                                     <MenuFlyoutItem Click="DeepScanRepairsButton_Click" Text="{Binding Texts.VapourSynthRepairDeepButton}">
                                         <MenuFlyoutItem.Icon>
                                             <SymbolIcon Symbol="Find" />
@@ -263,7 +272,49 @@
                 </Grid>
             </Border>
 
-            <Grid Grid.Row="3" x:Name="EditorSurfaceHost" ColumnSpacing="1">
+            <Border
+                x:Name="PipelineStripBorder"
+                Grid.Row="3"
+                Padding="16,4,12,4"
+                Background="{ThemeResource CardBrush}"
+                BorderBrush="{ThemeResource CardBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Visibility="Collapsed">
+                <Grid ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        FontSize="12"
+                        Foreground="{ThemeResource SubtleTextBrush}"
+                        Text="{Binding Texts.VapourSynthPipelineHeader}" />
+                    <ScrollViewer
+                        Grid.Column="1"
+                        HorizontalScrollBarVisibility="Auto"
+                        HorizontalScrollMode="Enabled"
+                        VerticalScrollBarVisibility="Disabled"
+                        VerticalScrollMode="Disabled">
+                        <StackPanel
+                            x:Name="PipelineNodesPanel"
+                            Orientation="Horizontal"
+                            Spacing="4"
+                            VerticalAlignment="Center" />
+                    </ScrollViewer>
+                    <Button
+                        Grid.Column="2"
+                        Padding="8,3"
+                        FontSize="12"
+                        Click="PreviewNodeAtCursorButton_Click"
+                        IsEnabled="{Binding CanRunScriptAction}"
+                        ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewNodeAtCursorItem}"
+                        Content="{Binding Texts.VapourSynthPipelinePreviewNodeButton}" />
+                </Grid>
+            </Border>
+
+            <Grid Grid.Row="4" x:Name="EditorSurfaceHost" ColumnSpacing="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="LeftEditorColumnDefinition" Width="*" />
                     <ColumnDefinition x:Name="RightEditorColumnDefinition" Width="0" />
@@ -276,11 +327,11 @@
                     Visibility="Collapsed" />
             </Grid>
 
-            <Border Grid.Row="4" Background="{ThemeResource CardBorderBrush}" />
+            <Border Grid.Row="5" Background="{ThemeResource CardBorderBrush}" />
 
             <shared:AnimatedExpander
                 x:Name="LogExpander"
-                Grid.Row="5"
+                Grid.Row="6"
                 ContentMargin="0"
                 HeaderPadding="16,4,8,4"
                 HorizontalAlignment="Stretch"
@@ -314,20 +365,36 @@
                             <TextBlock
                                 VerticalAlignment="Center"
                                 Foreground="{ThemeResource SubtleTextBrush}"
-                                Text="{Binding Texts.VapourSynthLogEmptyPlaceholder}"
+                                Text="{Binding LogHintText}"
                                 TextTrimming="CharacterEllipsis" />
 
-                            <Button
+                            <StackPanel
                                 Grid.Column="1"
-                                Style="{StaticResource StandardButtonStyle}"
-                                Click="ClearLogButton_Click"
-                                AutomationProperties.Name="{Binding Texts.VapourSynthClearLogButton}"
-                                ToolTipService.ToolTip="{Binding Texts.VapourSynthClearLogButton}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <SymbolIcon Symbol="Delete" />
-                                    <TextBlock Text="{Binding Texts.VapourSynthClearLogButton}" />
-                                </StackPanel>
-                            </Button>
+                                Orientation="Horizontal"
+                                Spacing="8">
+                                <Button
+                                    Style="{StaticResource StandardButtonStyle}"
+                                    Click="CopyLogButton_Click"
+                                    IsEnabled="{Binding HasLogEntries}"
+                                    AutomationProperties.Name="{Binding Texts.VapourSynthCopyLogButton}"
+                                    ToolTipService.ToolTip="{Binding Texts.VapourSynthCopyLogButton}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <SymbolIcon Symbol="Copy" />
+                                        <TextBlock Text="{Binding Texts.VapourSynthCopyLogButton}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button
+                                    Style="{StaticResource StandardButtonStyle}"
+                                    Click="ClearLogButton_Click"
+                                    IsEnabled="{Binding HasLogEntries}"
+                                    AutomationProperties.Name="{Binding Texts.VapourSynthClearLogButton}"
+                                    ToolTipService.ToolTip="{Binding Texts.VapourSynthClearLogButton}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <SymbolIcon Symbol="Delete" />
+                                        <TextBlock Text="{Binding Texts.VapourSynthClearLogButton}" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
                         </Grid>
 
                         <TextBox
@@ -337,6 +404,7 @@
                             AcceptsReturn="True"
                             Background="Transparent"
                             BorderThickness="0"
+                            DoubleTapped="LogTextBox_DoubleTapped"
                             FontFamily="{StaticResource AppMonoFont}"
                             IsReadOnly="True"
                             IsSpellCheckEnabled="False"

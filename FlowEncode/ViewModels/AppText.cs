@@ -348,8 +348,146 @@ public sealed class AppText
         "已切换到样片输出。按 F9 试压，再点一次「sample取样」可恢复整片。",
         "Switched to sample output. Press F9 for a test encode, or select Sample Frames again to restore the full clip.");
     public string VapourSynthSmartSamplingDisabledStatus => Pick("已恢复整片输出。", "Restored full-length output.");
+    public string VapourSynthSmartFrameInfoItem => Pick("FrameInfo 帧信息叠加", "FrameInfo Overlay");
+    public string VapourSynthSmartFrameInfoComment => Pick(
+        "将下方开关改为 False 可关闭帧信息叠加。",
+        "Set the switch below to False to disable the FrameInfo overlay.");
+    public string VapourSynthSmartFrameInfoEnabledStatus => Pick(
+        "已开启 FrameInfo 帧信息叠加，再点一次可关闭。",
+        "Enabled FrameInfo overlay. Select again to turn it off.");
+    public string VapourSynthSmartFrameInfoDisabledStatus => Pick(
+        "已关闭 FrameInfo 帧信息叠加。",
+        "Disabled FrameInfo overlay.");
+    public string VapourSynthAutoReloadPreviewOnSaveItem => Pick(
+        "保存时自动刷新预览",
+        "Auto-Reload Preview on Save");
+    public string VapourSynthPreviewAutoReloadedStatus => Pick(
+        "已保存并刷新预览窗口。",
+        "Saved and reloaded the preview window.");
+    public string VapourSynthPipelineHeader => Pick("滤镜链", "Pipeline");
+    public string VapourSynthPreviewNodeAtCursorItem => Pick(
+        "预览光标所在节点（Shift+F5）",
+        "Preview Node at Cursor (Shift+F5)");
+    public string VapourSynthPipelinePreviewNodeButton => Pick("预览当前节点", "Preview Node");
+    public string VapourSynthPipelinePreviewNodeItem => Pick("预览此节点（不改动脚本）", "Preview This Node (Non-Destructive)");
+    public string VapourSynthPipelineCompareNodeItem => Pick("与上一步前后对比（A/B）", "Compare With Previous Step (A/B)");
+    public string VapourSynthPipelineJumpToLineItem => Pick("跳转到定义行", "Go to Definition");
+    public string VapourSynthPipelineNodeTooltip(string variableName, int lineNumber, string summary) => IsChinese
+        ? $"{variableName}（第 {lineNumber} 行）· {summary}\n单击跳转，右键可单独预览或 A/B 对比"
+        : $"{variableName} (line {lineNumber}) · {summary}\nClick to jump; right-click to preview or A/B compare";
+    public string VapourSynthPipelineNodePreviewOpenedStatus(string variableName, int lineNumber) => IsChinese
+        ? $"正在预览节点 {variableName}（第 {lineNumber} 行），原脚本未改动。"
+        : $"Previewing node {variableName} (line {lineNumber}) without modifying the script.";
+    public string VapourSynthPipelineNoNodeStatus => Pick(
+        "当前脚本中未找到可预览的画面节点。",
+        "No previewable clip node was found in the current script.");
+    public string VapourSynthPluginBrowserItem => Pick("插件与函数速查…", "Plugin & Function Browser...");
+    public string VapourSynthPluginBrowserTitle => Pick("已安装插件与函数速查", "Installed Plugins & Functions");
+    public string VapourSynthPluginBrowserSearchPlaceholder => Pick(
+        "输入插件命名空间或函数名，如 deband、resize、DFTTest…",
+        "Filter by namespace or function name (e.g. deband, resize, DFTTest)...");
+    public string VapourSynthPluginBrowserSummary(int pluginCount, int functionCount, int matchedCount) => IsChinese
+        ? $"已加载 {pluginCount} 个插件、{functionCount} 个函数（当前显示 {matchedCount} 项）"
+        : $"{pluginCount} plugins, {functionCount} functions loaded ({matchedCount} shown)";
+    public string VapourSynthPluginBrowserInsertButton => Pick("插入到编辑器", "Insert into Editor");
+    public string VapourSynthPluginBrowserCopyButton => Pick("复制名称", "Copy Name");
+    public string VapourSynthPluginBrowserRuntimeLoading => Pick(
+        "尚未获取到 VapourSynth 运行时插件列表，请先配置环境或刷新运行时缓存。",
+        "VapourSynth runtime plugins have not been loaded yet. Configure the runtime or refresh the cache first.");
+    public string VapourSynthPluginBrowserNoSelection => Pick(
+        "选择左侧函数可查看参数签名与说明。",
+        "Select a function to view its signature, parameters, and documentation.");
+    public string VapourSynthPluginBrowserCopiedStatus(string qualifiedName) => IsChinese
+        ? $"已复制函数名：{qualifiedName}"
+        : $"Copied function name: {qualifiedName}";
+    public string VapourSynthMySnippetsMenu => Pick("我的片段", "My Snippets");
+    public string VapourSynthSaveSelectionAsSnippetItem => Pick("将选中代码存为个人片段…", "Save Selection as Snippet...");
+    public string VapourSynthManageUserLibraryItem => Pick("在模板库中管理…", "Manage in Template Library...");
+    public string VapourSynthScriptTemplatesMenu => Pick("脚本模板", "Script Templates");
+    public string VapourSynthSaveAsScriptTemplateItem => Pick("将当前脚本存为模板…", "Save Current Script as Template...");
+    public string VapourSynthUserSnippetEmptyHint => Pick("暂无个人片段", "No custom snippets yet");
+    public string VapourSynthScriptTemplateEmptyHint => Pick("暂无脚本模板", "No script templates yet");
+    public string VapourSynthSaveSnippetDialogTitle => Pick("保存个人滤镜片段", "Save Custom Filter Snippet");
+    public string VapourSynthSaveTemplateDialogTitle => Pick("保存脚本模板", "Save Script Template");
+    public string VapourSynthLibraryNameHeader => Pick("名称", "Name");
+    public string VapourSynthLibraryOutputVarHeader => Pick("输出变量名（可选）", "Output Variable (Optional)");
+    public string VapourSynthLibraryOutputVarPlaceholder => Pick("留空则原样插入，填写如 denoise 可自动重命名", "Leave blank to insert as-is, or enter a name such as denoise");
+    public string VapourSynthLibraryImportHeader => Pick("依赖导入行（可选）", "Import Statement (Optional)");
+    public string VapourSynthLibraryImportPlaceholder => Pick("例如 from vsdenoise import DFTTest", "e.g. from vsdenoise import DFTTest");
+    public string VapourSynthLibraryCodeHeader => Pick("代码内容（可用 {clip} 指代当前画面变量）", "Code (use {clip} for the current clip variable)");
+    public string VapourSynthLibraryScriptContentHeader => Pick("脚本内容（.vpy）", "Script Content (.vpy)");
+    public string VapourSynthDeleteButton => Pick("删除", "Delete");
+    public string CloseButton => Pick("关闭", "Close");
+    public string TemplatesCategoryEncodingProfiles => Pick("压制参数模板", "Encoding Profiles");
+    public string TemplatesCategoryVsScriptTemplates => Pick("VS 脚本模板", "VS Script Templates");
+    public string TemplatesCategoryVsUserSnippets => Pick("VS 个人片段", "VS Filter Snippets");
+    public string TemplatesVsScriptsSearchPlaceholder => Pick("按名称或代码搜索脚本模板…", "Search script templates by name or code...");
+    public string TemplatesVsSnippetsSearchPlaceholder => Pick("按名称、输出变量或代码搜索片段…", "Search snippets by name, output variable, or code...");
+    public string TemplatesVsScriptEditorTitle => Pick("脚本模板编辑", "Script Template Editor");
+    public string TemplatesVsSnippetEditorTitle => Pick("滤镜片段编辑", "Filter Snippet Editor");
+    public string TemplatesVsOpenInEditorButton => Pick("在编辑器中打开", "Open in Editor");
+    public string TemplatesVsInsertToEditorButton => Pick("插入到当前脚本", "Insert into Script");
+    public string TemplatesVsImportVpyButton => Pick("导入 .vpy", "Import .vpy");
+    public string TemplatesVsExportVpyButton => Pick("导出 .vpy", "Export .vpy");
+    public string TemplatesVsPinnedBadge => Pick("已置顶", "Pinned");
+    public string TemplatesVsPinButton => Pick("固定置顶", "Pin to Top");
+    public string TemplatesVsUnpinButton => Pick("取消置顶", "Unpin");
+    public string TemplatesVsLineCountBadge(int count) => IsChinese ? $"{count} 行" : count == 1 ? "1 line" : $"{count} lines";
+    public string TemplatesVsEmptyScriptsDescription => Pick(
+        "可在下方新建，或在 VapourSynth 编辑器将当前脚本存为模板。",
+        "Create one here or save the current script from the VapourSynth editor.");
+    public string TemplatesVsEmptySnippetsDescription => Pick(
+        "可在下方新建，或在 VapourSynth 编辑器选中代码存为个人片段。",
+        "Create one here or save selected code from the VapourSynth editor.");
+    public string TemplatesVsSearchEmptyDescription => Pick(
+        "未找到匹配项，可调整或清空搜索关键词。",
+        "No matches found. Try another keyword or clear the search box.");
+    public string TemplatesVsScriptImportedStatus(string name) => IsChinese
+        ? $"已导入脚本模板：{name}"
+        : $"Imported script template: {name}";
+    public string TemplatesVsScriptExportedStatus(string path) => IsChinese
+        ? $"已导出到：{path}"
+        : $"Exported to: {path}";
+    public string TemplatesVsItemDeletedStatus(string name) => IsChinese
+        ? $"已删除：{name}"
+        : $"Deleted: {name}";
+    public string VapourSynthSnippetSavedStatus(string name) => IsChinese
+        ? $"已保存个人片段：{name}"
+        : $"Saved custom snippet: {name}";
+    public string VapourSynthTemplateSavedStatus(string name) => IsChinese
+        ? $"已保存脚本模板：{name}"
+        : $"Saved script template: {name}";
+    public string VapourSynthTemplateAppliedStatus(string name) => IsChinese
+        ? $"已从模板新建脚本：{name}"
+        : $"Created new script from template: {name}";
+    public string VapourSynthEncodePreflightTitle => Pick("压制前检查", "Pre-Encode Check");
+    public string VapourSynthEncodePreflightIntro => Pick(
+        "当前脚本检测到以下可能影响成片的项目：",
+        "The current script has items that may affect the final encode:");
+    public string VapourSynthEncodePreflightSamplingItem => Pick(
+        "• 已开启 sample 取样：直接压制只会输出样片片段（可自动关闭）。",
+        "• Smart Sampling is enabled: encoding now will output only sampled segments (can be disabled automatically).");
+    public string VapourSynthEncodePreflightAbItem => Pick(
+        "• 已开启 A/B 前后对比：脚本当前输出的是对比分支（可自动还原）。",
+        "• A/B Before/After Compare is active: the script outputs comparison clips (can be restored automatically).");
+    public string VapourSynthEncodePreflightFrameInfoItem => Pick(
+        "• 已开启 FrameInfo 帧信息叠加：会把帧号与类型水印压进正片（可自动关闭）。",
+        "• FrameInfo overlay is enabled: frame numbers and types will be burned into the encode (can be disabled automatically).");
+    public string VapourSynthEncodePreflightManualOverlayItem => Pick(
+        "• 检测到手动调用的 FrameInfo / Subtitle / Text 叠加，请确认是否为正式压制所需。",
+        "• Detected a manual FrameInfo / Subtitle / Text overlay. Confirm it is intended for the final encode.");
+    public string VapourSynthEncodePreflightMultiOutputItem(int count) => IsChinese
+        ? $"• 检测到 {count} 处 set_output()，压制只会使用 0 号输出。"
+        : $"• Found {count} set_output() calls. Encoding will only use output index 0.";
+    public string VapourSynthEncodePreflight16BitItem => Pick(
+        "• 脚本似乎升到了 16-bit 但末尾未降位，多数编码器需要 8-bit 或 10-bit 输入。",
+        "• The script appears to promote to 16-bit without dithering down; most encoders expect 8-bit or 10-bit input.");
+    public string VapourSynthEncodePreflightOddCropItem => Pick(
+        "• 检测到奇数裁切像素，在 YUV 4:2:0 画面上会导致裁切报错。",
+        "• Detected an odd crop value, which fails on YUV 4:2:0 video.");
+    public string VapourSynthEncodePreflightAutoFixButton => Pick("关闭调试项并压制", "Disable Debug Items & Encode");
+    public string VapourSynthEncodePreflightContinueButton => Pick("仍然继续压制", "Encode Anyway");
     public string VapourSynthSmartToggleAbCompareItem => Pick("切换当前行前后对比（A/B）", "Toggle Filter Before/After Compare (A/B)");
-    public string VapourSynthSmartBenchmarkItem => Pick("脚本测速（片中 100 帧 FPS）", "Benchmark Script (100 Mid-Clip Frames)");
     public string VapourSynthSmartRenameSymbolItem => Pick("重命名变量（F2）", "Rename Symbol (F2)");
     public string VapourSynthSmartQuickFixItem => Pick("快速修复（Ctrl+.）", "Quick Fix (Ctrl+.)");
     public string VapourSynthSmartMissingDepSuffix(string depName) => IsChinese
@@ -361,15 +499,6 @@ public sealed class AppText
     public string VapourSynthSmartAbRestoredStatus => Pick(
         "已恢复单路输出。",
         "Restored single-output script.");
-    public string VapourSynthSmartBenchmarkRunningStatus => Pick(
-        "正在片中抽跑 100 帧测速…",
-        "Benchmarking 100 mid-clip frames...");
-    public string VapourSynthSmartBenchmarkDoneStatus(double fps, int frames, double elapsedSec, int width, int height, string formatName) => IsChinese
-        ? $"测速完成：{fps:0.##} fps（{frames} 帧 / {elapsedSec:0.##}s · {width}×{height} {formatName}）"
-        : $"Benchmark: {fps:0.##} fps ({frames} frames in {elapsedSec:0.##}s · {width}x{height} {formatName})";
-    public string VapourSynthSmartBenchmarkFailedStatus(string error) => IsChinese
-        ? $"脚本测速失败：{error}"
-        : $"Script benchmark failed: {error}";
     public string VapourSynthSmartEditAppliedStatus(string variableName, int lineNumber) => IsChinese
         ? $"已插入 {variableName}（第 {lineNumber} 行），按 Ctrl+Z 可撤销。"
         : $"Inserted for {variableName} (line {lineNumber}). Press Ctrl+Z to undo.";
@@ -469,30 +598,39 @@ public sealed class AppText
     public string VapourSynthPreviewCopyFrameButton => Pick("复制帧", "Copy Frame");
     public string VapourSynthPreviewFilterHeader => Pick("预览滤镜", "Preview Filter");
     public string VapourSynthPreviewFilterHint => Pick(
-        "按 F 切换滤镜，按 Shift+F 反向切换；点开菜单可切换单平面、HDR 预览映射与源诊断。",
-        "Press F / Shift+F to cycle filters, or open the menu for raw planes, HDR tone mapping, and diagnostics.");
+        "按 F / Shift+F 切换原图、Y/U/V 平面与诊断滤镜，按 Alt+F 重置全部预览滤镜。",
+        "Press F / Shift+F to cycle original, Y/U/V planes, and diagnostic filters; Alt+F resets all.");
 
     internal string VapourSynthPreviewFilterLabel(PreviewDisplayFilter filter) => filter switch
     {
-        PreviewDisplayFilter.Luma => Pick("亮度", "Luma"),
-        PreviewDisplayFilter.Chroma => Pick("色度", "Chroma"),
-        PreviewDisplayFilter.Solar1 => "Solar ×1",
-        PreviewDisplayFilter.Solar2 => "Solar ×2",
-        PreviewDisplayFilter.Residual => Pick("残差", "Residual"),
         PreviewDisplayFilter.ShadowBoost => Pick("暗场提亮", "Shadow Boost"),
-        PreviewDisplayFilter.LegalRangeAlert => Pick("范围越界", "Legal Range"),
-        PreviewDisplayFilter.EdgeHighlight => Pick("边缘高亮", "Edge Highlight"),
+        PreviewDisplayFilter.Solar => Pick("Solar 色带", "Solar (Banding)"),
+        PreviewDisplayFilter.EdgeHighlight => Pick("边缘/高频", "Edge / Detail"),
         _ => Pick("原图", "Original")
     };
-    public string VapourSynthPreviewPlaneSubmenuHeader => Pick("原始平面", "Raw Plane");
-    public string VapourSynthPreviewPlaneModeLabel(PreviewPlaneMode mode) => mode switch
+    public string VapourSynthPreviewLegalRangeLabel => Pick("范围越界", "Legal Range");
+    public string VapourSynthPreviewPlaneModeLabel(PreviewPlaneMode mode, bool isRgbSource = false) => (mode, isRgbSource) switch
     {
-        PreviewPlaneMode.Y => Pick("Y 亮度平面", "Y Luma Plane"),
-        PreviewPlaneMode.U => Pick("U 色度平面", "U Chroma Plane"),
-        PreviewPlaneMode.V => Pick("V 色度平面", "V Chroma Plane"),
-        _ => Pick("完整画面 (RGB)", "Full Image (RGB)")
+        (PreviewPlaneMode.Y, true) => Pick("R 红色平面", "R Red Plane"),
+        (PreviewPlaneMode.U, true) => Pick("G 绿色平面", "G Green Plane"),
+        (PreviewPlaneMode.V, true) => Pick("B 蓝色平面", "B Blue Plane"),
+        (PreviewPlaneMode.Y, false) => Pick("Y 亮度平面", "Y Luma Plane"),
+        (PreviewPlaneMode.U, false) => Pick("U 色度平面", "U Chroma Plane"),
+        (PreviewPlaneMode.V, false) => Pick("V 色度平面", "V Chroma Plane"),
+        _ => Pick("原图", "Original")
+    };
+    public string VapourSynthPreviewPlaneShortTag(PreviewPlaneMode mode, bool isRgbSource = false) => (mode, isRgbSource) switch
+    {
+        (PreviewPlaneMode.Y, true) => "R",
+        (PreviewPlaneMode.U, true) => "G",
+        (PreviewPlaneMode.V, true) => "B",
+        (PreviewPlaneMode.Y, false) => "Y",
+        (PreviewPlaneMode.U, false) => "U",
+        (PreviewPlaneMode.V, false) => "V",
+        _ => string.Empty
     };
     public string VapourSynthPreviewHdrToneMapToggle => Pick("HDR 转 SDR 预览映射", "HDR to SDR Tone Map");
+    public string VapourSynthPreviewHdrNotDetectedSuffix => Pick("（当前非 HDR）", " (Not HDR)");
     public string VapourSynthPreviewHdrTargetNitsSubmenuHeader => Pick("HDR 映射亮度", "HDR Target Peak");
     public string VapourSynthPreviewHdrBannerMessage(string? transferName) => IsChinese
         ? (string.IsNullOrWhiteSpace(transferName)
@@ -504,7 +642,7 @@ public sealed class AppText
     public string VapourSynthPreviewHdrBannerEnableButton => Pick("开启映射", "Enable");
     public string VapourSynthPreviewHdrBannerDismissButton => Pick("关闭提示", "Dismiss");
     public string VapourSynthPreviewSeparateFieldsToggle => Pick("分场检查（顶/底场）", "Separate Fields (Top/Bottom)");
-    public string VapourSynthPreviewFftSpectrumToggle => Pick("FFT 频谱", "FFT Spectrum");
+    public string VapourSynthPreviewResetFiltersMenu => Pick("重置全部预览滤镜", "Reset Preview Filters");
     public string VapourSynthPreviewExportMenuTooltip => Pick("保存当前帧，或展开选择复制与批量导出", "Save current frame, or open menu to copy or export all outputs");
     public string VapourSynthPreviewCompareHeader => Pick("对比", "Compare");
     public string VapourSynthPreviewCompareHint => Pick(
@@ -588,17 +726,24 @@ public sealed class AppText
     public string VapourSynthPreviewScopeSourceA => Pick("A 路", "Output A");
     public string VapourSynthPreviewScopeSourceB => Pick("B 路", "Output B");
     public string VapourSynthPreviewScopeHint => Pick(
-        "仅在展开示波器页签时计算；参考线标记 16 / 235 合法范围。",
-        "Computed only while Scopes is open. Guides mark 16 / 235 legal range.");
+        "仅在展开示波器时计算；基于裁切后、滤镜前的画面，参考线标记 0–100% 范围。",
+        "Computed only while Scopes is open, using pre-filter cropped frames with 0–100% guides.");
+    public string VapourSynthPreviewPropsSearchPlaceholder => Pick("筛选属性名或值…", "Filter props by key or value...");
+    public string VapourSynthPreviewPropsCopyButton => Pick("复制", "Copy");
+    public string VapourSynthPreviewPropsCopiedStatus => Pick("已复制帧属性。", "Frame props copied.");
+    public string VapourSynthPreviewPropsOnlyDiffsToggle => Pick("仅差异", "Diffs Only");
+    public string VapourSynthPreviewPropsNoDiffs => Pick("A/B 当前帧属性完全一致。", "Output A and B have identical frame properties.");
+    public string VapourSynthPreviewPropsNoMatches => Pick("没有匹配的帧属性。", "No matching frame properties.");
+    public string VapourSynthPreviewPropsDiffsHeader => Pick("── A / B 差异属性 ──", "── A / B Differences ──");
     public string VapourSynthPreviewInspectorTabBasket => Pick("对比篮", "Basket");
-    public string VapourSynthPreviewBookmarkFrameMenu => Pick("收藏当前帧 (B)", "Bookmark Frame (B)");
+    public string VapourSynthPreviewBookmarkFrameMenu => Pick("收藏当前帧", "Bookmark Frame");
     public string VapourSynthPreviewOpenBasketMenu => Pick("对比篮 / 导出 HTML / slow.pics", "Compare Basket / HTML / slow.pics");
     public string VapourSynthPreviewBasketAddCurrentButton => Pick("收藏当前帧", "Add Current");
     public string VapourSynthPreviewBasketSampleButton => Pick("片中抽 8 帧", "Sample 8");
     public string VapourSynthPreviewBasketClearButton => Pick("清空", "Clear");
     public string VapourSynthPreviewBasketEmptyHint => Pick(
-        "按 B 收藏当前帧，或点“片中抽 8 帧”快速填充。随后可一键导出离线 HTML 对比页或上传到 slow.pics。",
-        "Press B to bookmark frames or click Sample 8, then export an offline HTML comparison or upload to slow.pics.");
+        "按 B 收藏当前帧，或点“片中抽 8 帧”快速填充。随后可导出离线 HTML 对比页或 slow.pics 图包。",
+        "Press B to bookmark frames or click Sample 8, then export an offline HTML comparison or a slow.pics PNG folder.");
     public string VapourSynthPreviewBasketModeHint(int frameCount) => IsChinese
         ? (frameCount <= PreviewComparisonExportCoordinator.AutoSingleFileFrameThreshold
             ? $"当前 {frameCount} 帧（≤ 10 帧默认导出单文件便携 HTML）"
@@ -607,28 +752,21 @@ public sealed class AppText
             ? $"{frameCount} frame(s) (<= 10: single self-contained HTML)"
             : $"{frameCount} frame(s) (> 10: folder mode with images/)");
     public string VapourSynthPreviewExportHtmlButton => Pick("导出离线 HTML", "Export Offline HTML");
-    public string VapourSynthPreviewUploadSlowPicsButton => Pick("上传到 slow.pics", "Upload to slow.pics");
+    public string VapourSynthPreviewExportSlowPicsButton => Pick("导出 slow.pics 图包", "Export slow.pics PNGs");
     public string VapourSynthPreviewBookmarkedAddedStatus(int frame, int total) =>
         IsChinese ? $"已收藏第 {frame} 帧到对比篮（共 {total} 帧）。" : $"Bookmarked frame {frame} ({total} total).";
     public string VapourSynthPreviewBookmarkedRemovedStatus(int frame, int total) =>
         IsChinese ? $"已从对比篮移除第 {frame} 帧（剩余 {total} 帧）。" : $"Removed frame {frame} from basket ({total} left).";
     public string VapourSynthPreviewBasketExportingStatus(int totalImages) =>
-        IsChinese ? $"正在高速导出 {totalImages} 张无损 PNG…" : $"Exporting {totalImages} lossless PNG frames...";
+        IsChinese ? $"正在导出 {totalImages} 张无损 PNG…" : $"Exporting {totalImages} lossless PNG frames...";
     public string VapourSynthPreviewHtmlExportedStatus(string path, int count, double elapsedMs) =>
         IsChinese ? $"离线对比页已导出（{count} 张图，{elapsedMs / 1000.0:0.0}s）：{path}" : $"Offline HTML exported ({count} images, {elapsedMs / 1000.0:0.0}s): {path}";
-    public string VapourSynthPreviewSlowPicsDialogTitle => Pick("上传对比图到 slow.pics", "Upload Comparison to slow.pics");
-    public string VapourSynthPreviewSlowPicsCollectionHeader => Pick("对比标题", "Collection Title");
-    public string VapourSynthPreviewSlowPicsPublicToggle => Pick("公开显示在 slow.pics 列表（默认仅持链接可见）", "List publicly on slow.pics (off = unlisted by default)");
-    public string VapourSynthPreviewSlowPicsOptimizeToggle => Pick("允许 slow.pics 压缩优化图片体积", "Allow slow.pics to optimize image size");
-    public string VapourSynthPreviewSlowPicsConfirmSummary(int frames, int outputs) => IsChinese
-        ? $"即将渲染并上传 {frames} 组画面 × {outputs} 路输出（共 {frames * outputs} 张无损 PNG）。本地 PNG 副本也会保留在导出目录中。"
-        : $"Will render and upload {frames} frame(s) x {outputs} output(s) ({frames * outputs} lossless PNGs). Local PNG copies are kept.";
-    public string VapourSynthPreviewSlowPicsConfirmButton => Pick("确认上传", "Upload");
-    public string VapourSynthPreviewSlowPicsUploadingStatus => Pick("正在上传到 slow.pics…", "Uploading to slow.pics...");
-    public string VapourSynthPreviewSlowPicsSuccessStatus(string url) =>
-        IsChinese ? $"上传成功，已复制链接：{url}" : $"Uploaded and copied link: {url}";
-    public string VapourSynthPreviewSlowPicsFailedStatus(string error, string localDir) =>
-        IsChinese ? $"slow.pics 上传失败（{error}），本地 PNG 已保留在：{localDir}" : $"slow.pics upload failed ({error}). Local PNGs saved at: {localDir}";
+    public string VapourSynthPreviewSlowPicsExportedStatus(string folderPath, int count, double elapsedMs) =>
+        IsChinese
+            ? $"已导出 slow.pics 图包（{count} 张 PNG，{elapsedMs / 1000.0:0.0}s），已打开目录与网页：{folderPath}"
+            : $"Exported {count} PNGs for slow.pics ({elapsedMs / 1000.0:0.0}s); opened folder & slow.pics: {folderPath}";
+    public string VapourSynthPreviewCancelButton => Pick("取消", "Cancel");
+    public string VapourSynthPreviewCancelledStatus => Pick("已取消当前操作。", "Operation cancelled.");
     public string VapourSynthPreviewInspectorTabWorst => Pick("检错", "QC");
     public string VapourSynthPreviewInspectorTabScenes => Pick("场景", "Scenes");
     public string VapourSynthPreviewWorstSkipHeader => Pick("跳过首尾", "Skip Ends");
@@ -648,15 +786,31 @@ public sealed class AppText
         : (adjusted
             ? $"Scanning {sampleCount} sampled frames (short clip: skipping {appliedSkipMinutes:0.#} min each end)..."
             : $"Scanning {sampleCount} sampled frames (skipping {appliedSkipMinutes:0.#} min each end)...");
-    public string VapourSynthPreviewWorstSummary(string metric, string backend, int count, double median, double p10, double min, double elapsedMs) => IsChinese
-        ? $"{metric}（{backend}）· {count} 帧 · {elapsedMs / 1000.0:0.0}s | 中位 {median:0.##} · P10 {p10:0.##} · 最低 {min:0.##}"
-        : $"{metric} ({backend}) · {count}f · {elapsedMs / 1000.0:0.0}s | Med {median:0.##} · P10 {p10:0.##} · Min {min:0.##}";
+    public string VapourSynthPreviewWorstSummary(string metric, string backend, int count, double median, double p10OrP90, double minOrMax, double elapsedMs, bool higherIsWorse = false, int? targetOutputIndex = null)
+    {
+        var targetPart = targetOutputIndex is int outIdx
+            ? (IsChinese ? $" · 输出 {outIdx}" : $" · Out {outIdx}")
+            : string.Empty;
+        if (higherIsWorse)
+        {
+            return IsChinese
+                ? $"{metric}（{backend}{targetPart}）· {count} 帧 · {elapsedMs / 1000.0:0.0}s | 中位 {median:0.##} · P90 {p10OrP90:0.##} · 最高 {minOrMax:0.##}"
+                : $"{metric} ({backend}{targetPart}) · {count}f · {elapsedMs / 1000.0:0.0}s | Med {median:0.##} · P90 {p10OrP90:0.##} · Max {minOrMax:0.##}";
+        }
+
+        return IsChinese
+            ? $"{metric}（{backend}{targetPart}）· {count} 帧 · {elapsedMs / 1000.0:0.0}s | 中位 {median:0.##} · P10 {p10OrP90:0.##} · 最低 {minOrMax:0.##}"
+            : $"{metric} ({backend}{targetPart}) · {count}f · {elapsedMs / 1000.0:0.0}s | Med {median:0.##} · P10 {p10OrP90:0.##} · Min {minOrMax:0.##}";
+    }
     public string VapourSynthPreviewWorstAddedToBasketStatus(int count) =>
         IsChinese ? $"已将前 {count} 个最差帧加入对比篮。" : $"Added top {count} worst frames to Compare Basket.";
     public string VapourSynthPreviewWorstFailedStatus(string error) =>
         IsChinese ? $"抽样检测失败：{error}" : $"Worst-frame scan failed: {error}";
     public string VapourSynthPreviewSceneMarkInButton => Pick("起点 (I)", "In (I)");
     public string VapourSynthPreviewSceneMarkOutButton => Pick("终点 (O)", "Out (O)");
+    public string VapourSynthPreviewSceneNeedInStatus => Pick("请先按 I 记下起点帧，再按 O 记下终点帧。", "Press I to mark the start frame before pressing O.");
+    public string VapourSynthPreviewSceneDuplicateStatus(int startFrame, int endFrame) =>
+        IsChinese ? $"场景区间 #{startFrame}–#{endFrame} 已存在。" : $"Scene range #{startFrame}–#{endFrame} already exists.";
     public string VapourSynthPreviewSceneEmptyHint => Pick(
         "按 I 记下起点帧，再按 O 记下终点帧即可添加场景区间；支持一键复制 replace_ranges、x264/x265 --zones 与 Av1an zones。",
         "Press I for start and O for end to add scene ranges, then copy replace_ranges, --zones, or Av1an zones.");
@@ -667,7 +821,18 @@ public sealed class AppText
     public string VapourSynthPreviewSceneCopyAv1anZonesButton => Pick("复制 Av1an zones", "Copy Av1an zones");
     public string VapourSynthPreviewSceneCopiedStatus => Pick("已复制场景区间代码。", "Scene ranges copied.");
     public string VapourSynthPreviewAutoCropButton => Pick("自动黑边", "AutoCrop");
-    public string VapourSynthPreviewCopyCropBbmodButton => Pick("Crop+bbmod", "Crop+bbmod");
+    public string VapourSynthPreviewCropOverlayToggle => Pick("黑边遮罩", "Overlay");
+    public string VapourSynthPreviewCropOverlayTooltip => Pick(
+        "开启后在原画面上用半透明遮罩标出裁切边界；关闭后直接预览裁切结果。",
+        "Show semi-transparent crop borders on the original frame; turn off to preview the cropped image.");
+    public string VapourSynthPreviewCropOddWarning(int stepW, int stepH) => IsChinese
+        ? $"当前格式要求 {stepW}×{stepH} 对齐，奇数裁切可能导致 VapourSynth 报错。"
+        : $"Current format requires {stepW}×{stepH} alignment; odd crop values may fail in VapourSynth.";
+    public string VapourSynthPreviewPreviousChapterButton => Pick("上一章", "Previous Chapter");
+    public string VapourSynthPreviewEmbeddedChaptersLoadedStatus(int count) => IsChinese
+        ? $"已读取媒体内嵌章节（共 {count} 条）。"
+        : $"Loaded {count} embedded chapter(s) from media.";
+    public string VapourSynthPreviewReturnToScriptButton => Pick("返回原脚本", "Return to Script");
     public string VapourSynthPreviewAutoCropRunningStatus => Pick("正在片中抽样检测黑边…", "Detecting letterbox borders...");
     public string VapourSynthPreviewAutoCropDoneStatus(int left, int top, int right, int bottom, double elapsedMs) => IsChinese
         ? $"自动黑边检测完成：左 {left}、上 {top}、右 {right}、下 {bottom}（{elapsedMs:0} ms）。"
@@ -727,6 +892,27 @@ public sealed class AppText
             ? $"── {slot}：输出 {outputIndex} · 第 {frameNumber} 帧 ──"
             : $"── {slot}: Output {outputIndex} · Frame {frameNumber} ──";
     public string VapourSynthPreviewInsertFrameButton => Pick("插入帧号", "Insert Frame");
+    public string VapourSynthPreviewQuickSnapshotMenu => Pick("快速截图", "Quick Snapshot");
+    public string VapourSynthPreviewShortcutsButton => Pick("查看快捷键 (F1)", "Keyboard shortcuts (F1)");
+    public string VapourSynthPreviewShortcutsTitle => Pick("预览快捷键", "Preview Shortcuts");
+    public string VapourSynthPreviewInsertedFrameStatus(int frameNumber) =>
+        IsChinese ? $"已将帧号 {frameNumber} 插入编辑器。" : $"Inserted frame {frameNumber} into the editor.";
+    public string VapourSynthPreviewCopiedFrameNumberStatus(int frameNumber) =>
+        IsChinese ? $"已复制帧号 {frameNumber}。" : $"Copied frame number {frameNumber}.";
+    public string VapourSynthScriptToolsButton => Pick("脚本工具", "Script Tools");
+    public string VapourSynthReloadFromDiskItem => Pick("从磁盘重新加载", "Reload from Disk");
+    public string VapourSynthReloadDiscardTitle => Pick("放弃未保存修改？", "Discard unsaved changes?");
+    public string VapourSynthReloadDiscardMessage => Pick("当前标签有未保存修改。重新加载会覆盖编辑器里的内容。", "This tab has unsaved changes. Reloading from disk will overwrite your edits.");
+    public string VapourSynthReloadDiscardPrimary => Pick("重新加载", "Reload");
+    public string VapourSynthRefreshRuntimeCacheItem => Pick("刷新插件与语言缓存", "Refresh Plugin & Language Cache");
+    public string VapourSynthRefreshRuntimeCacheDoneStatus => Pick("已刷新插件与语言缓存。", "Plugin and language cache refreshed.");
+    public string VapourSynthToggleWordWrapItem => Pick("切换自动换行（Alt+Z）", "Toggle Word Wrap (Alt+Z)");
+    public string VapourSynthCopyFilePathMenu => Pick("复制文件路径", "Copy File Path");
+    public string VapourSynthRevealInExplorerMenu => Pick("在资源管理器中显示", "Reveal in Explorer");
+    public string VapourSynthCopiedFilePathStatus => Pick("已复制文件路径。", "File path copied.");
+    public string VapourSynthCopyLogButton => Pick("复制日志", "Copy Log");
+    public string VapourSynthCopiedLogStatus => Pick("已复制日志。", "Log copied.");
+    public string VapourSynthLogJumpHint => Pick("双击含行号的日志可跳转到对应代码行。", "Double-click a log line with a line number to jump to it.");
     public string VapourSynthPreviewAdvancedSettingsButton => Pick("高级设置", "Advanced");
     public string VapourSynthPreviewTimelineButton => Pick("时间线", "Timeline");
     public string VapourSynthPreviewCropButton => Pick("裁剪助手", "Crop");
@@ -788,7 +974,6 @@ public sealed class AppText
     public string VapourSynthPreviewCropHeightHeader => Pick("高", "Height");
     public string VapourSynthPreviewCropRightHeader => Pick("右", "Right");
     public string VapourSynthPreviewCropBottomHeader => Pick("下", "Bottom");
-    public string VapourSynthPreviewCropZoomHeader => Pick("裁剪缩放 (%)", "Crop Zoom (%)");
     public string VapourSynthPreviewCopyCropCommandButton => Pick("复制裁剪命令", "Copy Crop");
     public string VapourSynthPreviewPasteCropCommandButton => Pick("插入裁剪命令", "Insert Crop");
     public string VapourSynthPreviewAdvancedSettingsTitle => Pick("预览高级设置", "Preview Advanced Settings");
@@ -1873,21 +2058,23 @@ public sealed class AppText
     public string OtherPluginsTitle => Pick("其他插件", "Other Plugins");
     public string OtherPluginsPackagePrompt => Pick("输入包名（如 vsfpng），安装到当前 VapourSynth 的 Python 环境", "Enter a package name (e.g. vsfpng) to install it in the current VapourSynth Python environment");
     public string OtherPluginsNeedsRuntime => Pick("请先安装 Python 和 VapourSynth。", "Install Python and VapourSynth first.");
+    public string OtherPluginsRequiredMissing => Pick("缺少应用必装插件（vapoursynth-fillborders、vsfpng），可点击右侧按钮安装。", "Required app plugins (vapoursynth-fillborders, vsfpng) are missing. Click the button on the right to install them.");
     public string OtherPluginsInvalidName => Pick("请输入一个包名，例如 vsfpng。", "Enter a package name such as vsfpng.");
     public string OtherPluginsManagedSeparately(string name) => Pick($"{name} 由 Python 或 VapourSynth 的依赖设置管理。", $"{name} is managed through the Python or VapourSynth dependency settings.");
     public string OtherPluginsUnavailableForUpdate => Pick("当前 Python 环境中找不到要更新的插件。", "The plugin to update could not be found in the current Python environment.");
     public string OtherPluginsUnavailableForUninstall => Pick("当前 Python 环境中找不到可卸载的插件。", "The plugin is no longer available to uninstall in the current Python environment.");
     public string OtherPluginUninstallLabel(string name) => Pick($"卸载 {name}", $"Uninstall {name}");
     public string OtherPluginUninstallMessage(string name) => Pick($"从当前 Python 环境卸载 {name}？使用它的脚本可能无法运行。", $"Uninstall {name} from the current Python environment? Scripts that use it may stop working.");
-    public string OtherPluginStatus(PythonPackageStatus package, bool checkedPackage, bool requiresLoadCheck)
+    public string OtherPluginStatus(PythonPackageStatus package, bool checkedPackage, bool requiresLoadCheck, bool isRequired = false)
     {
-        if (!checkedPackage)
-            return Pick("尚未检测", "Not checked");
-        if (package.IsReady)
-            return requiresLoadCheck ? Pick("已加载", "Loaded") : Pick("已安装", "Installed");
-        return string.IsNullOrWhiteSpace(package.InstalledVersion)
-            ? Pick("未安装", "Not installed")
-            : Pick("已安装，未加载", "Installed, not loaded");
+        var baseStatus = !checkedPackage
+            ? Pick("尚未检测", "Not checked")
+            : package.IsReady
+                ? (requiresLoadCheck ? Pick("已加载", "Loaded") : Pick("已安装", "Installed"))
+                : string.IsNullOrWhiteSpace(package.InstalledVersion)
+                    ? Pick("未安装", "Not installed")
+                    : Pick("已安装，未加载", "Installed, not loaded");
+        return isRequired ? Pick($"必装 · {baseStatus}", $"Required · {baseStatus}") : baseStatus;
     }
     public string JetpackPackagesTitle => Pick("JET 插件与依赖", "JET plugins and dependencies");
     public string JetpackPackagesSearch => Pick("按名称或版本搜索", "Search by name or version");

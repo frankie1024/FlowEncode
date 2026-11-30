@@ -202,6 +202,28 @@ public sealed partial class VapourSynthEditorPaneView : UserControl, IDisposable
         await EditorWebView.ExecuteScriptAsync($"window.vsWorkspaceHost.loadLanguageFeatures({payload}, {locale});");
     }
 
+    public async Task LoadUserSnippetsAsync(object snippets)
+    {
+        if (!IsEditorReady)
+        {
+            return;
+        }
+
+        var payload = JsonSerializer.Serialize(snippets, VapourSynthWorkspaceView.BridgeJsonOptions);
+        await EditorWebView.ExecuteScriptAsync($"window.vsWorkspaceHost.loadUserSnippets({payload});");
+    }
+
+    public async Task<string> GetSelectedTextAsync()
+    {
+        if (!IsEditorReady)
+        {
+            return string.Empty;
+        }
+
+        var resultJson = await EditorWebView.ExecuteScriptAsync("window.vsWorkspaceHost.getSelectedText();");
+        return JsonSerializer.Deserialize<string>(resultJson) ?? string.Empty;
+    }
+
     public async Task ApplyThemeAsync(ElementTheme actualTheme)
     {
         if (!IsEditorReady)
@@ -226,6 +248,18 @@ public sealed partial class VapourSynthEditorPaneView : UserControl, IDisposable
 
         var commandJson = JsonSerializer.Serialize(command);
         await EditorWebView.ExecuteScriptAsync($"window.vsWorkspaceHost.executeCommand({commandJson});");
+    }
+
+    public async Task<bool> RevealLineAsync(int lineNumber)
+    {
+        if (!IsEditorReady)
+        {
+            return false;
+        }
+
+        var targetLine = Math.Max(1, lineNumber);
+        var resultJson = await EditorWebView.ExecuteScriptAsync($"window.vsWorkspaceHost.revealLine({targetLine});");
+        return JsonSerializer.Deserialize<bool>(resultJson);
     }
 
     public async Task FocusEditorAsync()

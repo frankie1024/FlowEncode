@@ -10,7 +10,85 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
     <ScrollViewer x:Name="TemplatesScroller" VerticalScrollBarVisibility="Auto">
-        <StackPanel x:Name="ContentStack" Padding="{StaticResource AppPagePadding}" Spacing="{StaticResource AppSpacingL}">
+        <StackPanel x:Name="ContentStack" Padding="{StaticResource AppPagePadding}" Spacing="{StaticResource AppSpacingM}">
+            <Border
+                x:Name="TemplatesCategoryBar"
+                HorizontalAlignment="Left"
+                Padding="4"
+                Background="{ThemeResource SubtleFillColorSecondaryBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource AppCardCornerRadius}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Button
+                        x:Name="EncodingProfilesSegmentButton"
+                        Padding="14,7"
+                        CornerRadius="{StaticResource AppControlCornerRadius}"
+                        BorderThickness="1"
+                        Click="EncodingProfilesSegmentButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon x:Name="EncodingProfilesSegmentIcon" Symbol="Setting" />
+                            <TextBlock
+                                x:Name="EncodingProfilesSegmentText"
+                                VerticalAlignment="Center"
+                                Text="{Binding Texts.TemplatesCategoryEncodingProfiles}" />
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        x:Name="VsScriptTemplatesSegmentButton"
+                        Padding="14,7"
+                        CornerRadius="{StaticResource AppControlCornerRadius}"
+                        BorderThickness="1"
+                        Click="VsScriptTemplatesSegmentButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon x:Name="VsScriptTemplatesSegmentIcon" Symbol="Document" />
+                            <TextBlock
+                                x:Name="VsScriptTemplatesSegmentText"
+                                VerticalAlignment="Center"
+                                Text="{Binding Texts.TemplatesCategoryVsScriptTemplates}" />
+                            <Border
+                                Padding="6,1"
+                                VerticalAlignment="Center"
+                                Background="{ThemeResource SubtleFillColorTertiaryBrush}"
+                                CornerRadius="999">
+                                <TextBlock
+                                    x:Name="VsScriptTemplatesCountText"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="0" />
+                            </Border>
+                        </StackPanel>
+                    </Button>
+                    <Button
+                        x:Name="VsUserSnippetsSegmentButton"
+                        Padding="14,7"
+                        CornerRadius="{StaticResource AppControlCornerRadius}"
+                        BorderThickness="1"
+                        Click="VsUserSnippetsSegmentButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <SymbolIcon x:Name="VsUserSnippetsSegmentIcon" Symbol="Library" />
+                            <TextBlock
+                                x:Name="VsUserSnippetsSegmentText"
+                                VerticalAlignment="Center"
+                                Text="{Binding Texts.TemplatesCategoryVsUserSnippets}" />
+                            <Border
+                                Padding="6,1"
+                                VerticalAlignment="Center"
+                                Background="{ThemeResource SubtleFillColorTertiaryBrush}"
+                                CornerRadius="999">
+                                <TextBlock
+                                    x:Name="VsUserSnippetsCountText"
+                                    FontSize="11"
+                                    FontWeight="SemiBold"
+                                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                    Text="0" />
+                            </Border>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Border>
+
             <Grid x:Name="TemplatesWorkspaceGrid" ColumnSpacing="{StaticResource AppSpacingL}" RowSpacing="{StaticResource AppSpacingL}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -31,7 +109,13 @@
                         <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppSubsectionTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.TemplateLibraryTitle}" />
                         <TextBox Grid.Row="1" PlaceholderText="{Binding Texts.TemplateSearchPlaceholder}" Text="{Binding TemplateSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <Grid Grid.Row="2">
-                            <ListView x:Name="TemplateLibraryList" MinHeight="160" ItemsSource="{Binding TemplateLibraryItems}" SelectionChanged="TemplateLibraryList_SelectionChanged" SelectionMode="Single" ScrollViewer.VerticalScrollBarVisibility="Auto">
+                            <ListView x:Name="TemplateLibraryList" MinHeight="160" ItemsSource="{Binding TemplateLibraryItems}" SelectionChanged="TemplateLibraryList_SelectionChanged" SelectionMode="Single" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.HorizontalScrollMode="Disabled">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Padding" Value="0" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
                                 <ListView.ItemContainerTransitions>
                                     <TransitionCollection>
                                         <AddDeleteThemeTransition />
@@ -43,13 +127,13 @@
                                         <Border Margin="{StaticResource AppBottomSpacingM}" Padding="{StaticResource AppInsetPanelPadding}" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
                                             <Grid ColumnSpacing="{StaticResource AppSpacingM}">
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" MinWidth="0" />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <StackPanel Spacing="{StaticResource AppSpacingS}">
+                                                <StackPanel Spacing="{StaticResource AppSpacingS}" MinWidth="0">
                                                     <Grid ColumnSpacing="{StaticResource AppSpacingS}">
                                                         <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="*" MinWidth="0" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppBodyLargeFontSize}" FontWeight="SemiBold" Text="{Binding Name}" TextWrapping="WrapWholeWords" />
@@ -210,6 +294,224 @@
                             Texts="{Binding Texts}" />
                     </StackPanel>
                     </ScrollViewer>
+                </Border>
+            </Grid>
+
+            <Grid
+                x:Name="VsLibraryWorkspaceGrid"
+                ColumnSpacing="{StaticResource AppSpacingL}"
+                RowSpacing="{StaticResource AppSpacingL}"
+                Visibility="Collapsed">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="VsLibraryPrimaryColumn" Width="0.94*" />
+                    <ColumnDefinition x:Name="VsLibrarySecondaryColumn" Width="1.06*" />
+                </Grid.ColumnDefinitions>
+
+                <Border
+                    x:Name="VsLibraryListPanel"
+                    Grid.Row="0"
+                    Grid.Column="0"
+                    Padding="{StaticResource AppCardPadding}"
+                    Background="{ThemeResource CardBrush}"
+                    BorderBrush="{ThemeResource CardBorderBrush}"
+                    BorderThickness="{StaticResource AppCardBorderThickness}"
+                    CornerRadius="{StaticResource AppLargeCornerRadius}">
+                    <Grid RowSpacing="{StaticResource AppSpacingM}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <TextBlock
+                            x:Name="VsLibraryListTitleText"
+                            FontFamily="{StaticResource AppDisplayFont}"
+                            FontSize="{StaticResource AppSubsectionTitleFontSize}"
+                            FontWeight="SemiBold"
+                            TextTrimming="CharacterEllipsis"
+                            MaxLines="1" />
+                        <TextBox
+                            x:Name="VsLibrarySearchBox"
+                            Grid.Row="1"
+                            HorizontalAlignment="Stretch"
+                            TextChanged="VsLibrarySearchBox_TextChanged" />
+                        <Grid Grid.Row="2" MinWidth="0">
+                            <ListView
+                                x:Name="VsLibraryListView"
+                                MinHeight="160"
+                                SelectionMode="Single"
+                                SelectionChanged="VsLibraryListView_SelectionChanged"
+                                ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                ScrollViewer.HorizontalScrollMode="Disabled">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Padding" Value="0" />
+                                        <Setter Property="MinHeight" Value="0" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
+                            </ListView>
+
+                            <StackPanel
+                                x:Name="VsLibraryEmptyStatePanel"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                MaxWidth="320"
+                                Spacing="{StaticResource AppSpacingS}"
+                                Visibility="Collapsed">
+                                <SymbolIcon HorizontalAlignment="Center" Symbol="Add" Foreground="{ThemeResource AppAccentBrush}" />
+                                <TextBlock
+                                    x:Name="VsLibraryEmptyTitleText"
+                                    HorizontalAlignment="Center"
+                                    FontSize="{StaticResource AppCardTitleFontSize}"
+                                    FontWeight="SemiBold"
+                                    TextAlignment="Center"
+                                    TextWrapping="WrapWholeWords" />
+                                <TextBlock
+                                    x:Name="VsLibraryEmptyDescriptionText"
+                                    HorizontalAlignment="Center"
+                                    Foreground="{ThemeResource SubtleTextBrush}"
+                                    TextAlignment="Center"
+                                    TextWrapping="WrapWholeWords" />
+                                <Button
+                                    x:Name="VsLibraryEmptyActionButton"
+                                    Style="{StaticResource StandardButtonStyle}"
+                                    HorizontalAlignment="Center"
+                                    Click="VsLibraryNewButton_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingXS}">
+                                        <SymbolIcon Symbol="Add" />
+                                        <TextBlock Text="{Binding Texts.NewButton}" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Grid>
+                </Border>
+
+                <Border
+                    x:Name="VsLibraryEditorPanel"
+                    Grid.Row="0"
+                    Grid.Column="1"
+                    Padding="{StaticResource AppCardPadding}"
+                    Background="{ThemeResource CardBrush}"
+                    BorderBrush="{ThemeResource CardBorderBrush}"
+                    BorderThickness="{StaticResource AppCardBorderThickness}"
+                    CornerRadius="{StaticResource AppLargeCornerRadius}">
+                    <Grid RowSpacing="{StaticResource AppSpacingM}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <Grid x:Name="VsEditorHeaderGrid" ColumnSpacing="{StaticResource AppSpacingM}" RowSpacing="{StaticResource AppSpacingS}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MinWidth="0" />
+                                <ColumnDefinition x:Name="VsEditorActionsColumn" Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="VsLibraryEditorTitleText"
+                                VerticalAlignment="Center"
+                                FontFamily="{StaticResource AppDisplayFont}"
+                                FontSize="{StaticResource AppSubsectionTitleFontSize}"
+                                FontWeight="SemiBold"
+                                TextTrimming="CharacterEllipsis"
+                                MaxLines="1" />
+                            <CommandBar
+                                x:Name="VsLibraryEditorCommandBar"
+                                Grid.Column="1"
+                                Background="Transparent"
+                                DefaultLabelPosition="Right"
+                                IsDynamicOverflowEnabled="True"
+                                OverflowButtonVisibility="Auto">
+                                <AppBarButton Icon="Add" Label="{Binding Texts.NewButton}" Click="VsLibraryNewButton_Click" />
+                                <AppBarButton x:Name="VsLibrarySaveButton" Icon="Save" Label="{Binding Texts.SaveButton}" Click="VsLibrarySaveButton_Click" />
+                                <AppBarButton
+                                    x:Name="VsLibraryApplyToEditorButton"
+                                    Icon="Play"
+                                    Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}"
+                                    Click="VsLibraryApplyToEditorButton_Click" />
+                                <AppBarButton
+                                    x:Name="VsLibraryImportVpyButton"
+                                    Icon="OpenFile"
+                                    Label="{Binding Texts.TemplatesVsImportVpyButton}"
+                                    Click="VsLibraryImportVpyButton_Click" />
+                                <AppBarButton
+                                    x:Name="VsLibraryExportVpyButton"
+                                    Icon="SaveLocal"
+                                    Label="{Binding Texts.TemplatesVsExportVpyButton}"
+                                    Click="VsLibraryExportVpyButton_Click" />
+                            </CommandBar>
+                        </Grid>
+
+                        <TextBlock
+                            x:Name="VsLibraryStatusText"
+                            Grid.Row="1"
+                            FontSize="12"
+                            Foreground="{ThemeResource SubtleTextBrush}"
+                            TextTrimming="CharacterEllipsis"
+                            MaxLines="1"
+                            Visibility="Collapsed" />
+
+                        <ScrollViewer
+                            Grid.Row="2"
+                            VerticalScrollBarVisibility="Auto"
+                            HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Spacing="{StaticResource AppSpacingM}" MinWidth="0">
+                                <Grid x:Name="VsSnippetNameOutputGrid" ColumnSpacing="{StaticResource AppSpacingM}" RowSpacing="{StaticResource AppSpacingM}">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" MinWidth="0" />
+                                        <ColumnDefinition x:Name="VsSnippetOutputColumn" Width="*" MinWidth="0" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox
+                                        x:Name="VsDraftNameTextBox"
+                                        Header="{Binding Texts.VapourSynthLibraryNameHeader}"
+                                        HorizontalAlignment="Stretch"
+                                        TextChanged="VsDraftFields_TextChanged" />
+                                    <TextBox
+                                        x:Name="VsDraftOutputVarTextBox"
+                                        Grid.Column="1"
+                                        Header="{Binding Texts.VapourSynthLibraryOutputVarHeader}"
+                                        PlaceholderText="{Binding Texts.VapourSynthLibraryOutputVarPlaceholder}"
+                                        FontFamily="{StaticResource AppMonoFont}"
+                                        HorizontalAlignment="Stretch"
+                                        TextChanged="VsDraftFields_TextChanged" />
+                                </Grid>
+
+                                <TextBox
+                                    x:Name="VsDraftImportLineTextBox"
+                                    Header="{Binding Texts.VapourSynthLibraryImportHeader}"
+                                    PlaceholderText="{Binding Texts.VapourSynthLibraryImportPlaceholder}"
+                                    FontFamily="{StaticResource AppMonoFont}"
+                                    HorizontalAlignment="Stretch"
+                                    TextChanged="VsDraftFields_TextChanged" />
+
+                                <TextBox
+                                    x:Name="VsDraftCodeTextBox"
+                                    AcceptsReturn="True"
+                                    TextWrapping="Wrap"
+                                    MinHeight="280"
+                                    MaxHeight="480"
+                                    FontFamily="{StaticResource AppMonoFont}"
+                                    HorizontalAlignment="Stretch"
+                                    ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                    ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                    TextChanged="VsDraftFields_TextChanged" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
                 </Border>
             </Grid>
         </StackPanel>

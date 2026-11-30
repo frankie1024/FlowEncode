@@ -14,28 +14,199 @@ def make_luma_clip(clip, format_id=vs.GRAYS, pixel_range="full"):
     return clip.std.ShufflePlanes(0, vs.GRAY).resize.Point(format=format_id, range_s=pixel_range)
 
 
-def crop_samples(clip, luma_clip, sample_indices):
-    edges_by_frame = {}
+def _side_views(pixels):
+    return (pixels.T, pixels, pixels.T[::-1], pixels[::-1])
+
+
+def _estimate_bar_baselines(outer_stats):
+    """Estimate per-side dark border floor and noise level across sampled frames."""
+    baselines = []
+    thresholds = []
+    total = len(outer_stats)
+    min_support = max(1, (total + 1) // 2)
+    for side in range(4):
+        dark_meds = []
+        dark_noises = []
+        for stats in outer_stats:
+            med, noise = stats[side]
+            if med <= 0.14 and noise <= 0.030:
+                dark_meds.append(med)
+                dark_noises.append(noise)
+        if len(dark_meds) >= min_support:
+            q25, q75 = np.percentile(dark_meds, (25, 75))
+            if q75 - q25 <= 0.030:
+                floor = max(0.0, float(np.median(dark_meds)))
+                noise = float(np.median(dark_noises))
+                delta = max(5.0 / 255.0, min(0.035, 3.5 * noise))
+                baselines.append(floor)
+                thresholds.append(floor + delta)
+                continue
+        baselines.append(0.0)
+        thresholds.append(5.0 / 255.0)
+    return tuple(baselines), tuple(thresholds)
+
+
+def _aggregate_side_edge(values, robust_outliers=False):
+    ordered = sorted(values)
+    if not robust_outliers or len(ordered) < 8:
+        return ordered[0]
+
+    max_outliers = min(2, len(ordered) // 10)
+    min_consensus = len(ordered) * 0.60
+    for skip in range(1, max_outliers + 1):
+        candidate = ordered[skip]
+        if candidate - ordered[0] < 4:
+            continue
+        consensus = sum(1 for value in ordered if candidate <= value <= candidate + 2)
+        if consensus >= min_consensus:
+            return candidate
+    return ordered[0]
+
+
+def _trim_soft_dark_borders(luma_clip, frame_indices, exact, baselines):
+    """Trim 1–3 px dark/gray transition lines consistently attenuated right inside the crop edge."""
+    left, top, right, bottom = exact
+    width, height = luma_clip.width, luma_clip.height
+    active_w = width - left - right
+    active_h = height - top - bottom
+    if active_w < 24 or active_h < 24 or not frame_indices:
+        return exact
+
+    max_trims = tuple(min(3 if edge > 0 else 2, (active_w if side in (0, 2) else active_h) // 4)
+                      for side, edge in enumerate(exact))
+    if not any(max_trims):
+        return exact
+
+    strips_by_side = [[], [], [], []]
+    for frame_idx in frame_indices:
+        with luma_clip.get_frame(frame_idx) as frame:
+            pixels = np.asarray(frame[0], dtype=np.float32)
+            active = pixels[top:height - bottom, left:width - right]
+            for side, view in enumerate(_side_views(active)):
+                max_w = max_trims[side]
+                if max_w <= 0 or view.shape[0] < max_w + 3:
+                    continue
+                margin = view.shape[1] // 10
+                inner = view[:max_w + 2, margin:view.shape[1] - margin]
+                if inner.shape[1] >= 16:
+                    strips_by_side[side].append(inner.copy())
+
+    trimmed = list(exact)
+    for side in range(4):
+        strips = strips_by_side[side]
+        max_w = max_trims[side]
+        if not strips or max_w <= 0:
+            continue
+        bar_floor = baselines[side]
+        ratio_limit = 0.82 if exact[side] > 0 else 0.72
+        min_votes = min(3, len(strips))
+        span = strips[0].shape[1]
+        min_pixels = max(8, int(span * 0.08))
+
+        for trim_w in range(max_w, 0, -1):
+            voting_frames = 0
+            line_votes = [0] * trim_w
+            pooled_dark = [0] * trim_w
+            pooled_total = [0] * trim_w
+            pooled_ratios = [[] for _ in range(trim_w)]
+
+            for strip in strips:
+                ref_a = strip[trim_w]
+                ref_b = strip[trim_w + 1]
+                ref = np.minimum(ref_a, ref_b)
+                above_floor = ref - bar_floor
+                mask = (np.abs(ref_b - ref_a) <= 0.045) & (above_floor >= 0.060)
+                count = int(np.count_nonzero(mask))
+                if count < min_pixels:
+                    continue
+                voting_frames += 1
+                ref_m = ref[mask]
+                above_m = above_floor[mask]
+                line_meds = [float(np.median(strip[r, mask])) for r in range(trim_w)]
+                monotonic = all(line_meds[r] <= line_meds[r + 1] + 0.015 for r in range(trim_w - 1))
+                for r in range(trim_w):
+                    vals = strip[r, mask]
+                    drop = ref_m - vals
+                    ratio = (vals - bar_floor) / above_m
+                    darkened = drop > np.maximum(6.0 / 255.0, 0.14 * above_m)
+                    dark_count = int(np.count_nonzero(darkened))
+                    pooled_dark[r] += dark_count
+                    pooled_total[r] += count
+                    pooled_ratios[r].append(float(np.median(ratio)))
+                    if monotonic and dark_count >= count * 0.75 and float(np.median(ratio)) <= ratio_limit:
+                        line_votes[r] += 1
+
+            if voting_frames < min_votes:
+                continue
+            if all(
+                line_votes[r] >= voting_frames * 0.75
+                and pooled_total[r] > 0
+                and pooled_dark[r] >= pooled_total[r] * 0.75
+                and float(np.median(pooled_ratios[r])) <= ratio_limit
+                for r in range(trim_w)
+            ):
+                trimmed[side] += trim_w
+                break
+
+    if trimmed[0] + trimmed[2] >= width - 16 or trimmed[1] + trimmed[3] >= height - 16:
+        return exact
+    return tuple(trimmed)
+
+
+def crop_samples(clip, luma_clip, sample_indices, progress=lambda: None, *, trim_soft_borders=False, robust_outliers=False):
+    sample_indices = list(sample_indices)
+    profiles = []
+    outer_stats = []
     for frame_idx in sample_indices:
         with luma_clip.get_frame(frame_idx) as frame:
-            above_black = np.asarray(frame[0]) > (5.0 / 255.0)
-        h, w = above_black.shape
+            pixels = np.asarray(frame[0], dtype=np.float32)
+            h, w = pixels.shape
+            frame_outer = []
+            for view in _side_views(pixels):
+                outer = view[0]
+                med = float(np.median(outer))
+                noise = 1.4826 * float(np.median(np.abs(outer - med)))
+                frame_outer.append((med, noise))
+            outer_stats.append(frame_outer)
+            k_row = max(1, int(np.ceil(w * 0.10)))
+            k_col = max(1, int(np.ceil(h * 0.10)))
+            row_kth = np.partition(pixels, w - k_row, axis=1)[:, w - k_row].copy()
+            col_kth = np.partition(pixels, h - k_col, axis=0)[h - k_col, :].copy()
+            profiles.append((frame_idx, h, w, row_kth, col_kth))
+        progress()
+
+    if not profiles:
+        return (0, 0, 0, 0), (0, 0, 0, 0), {}
+
+    baselines, thresholds = _estimate_bar_baselines(outer_stats)
+    thresh_l, thresh_t, thresh_r, thresh_b = thresholds
+
+    edges_by_frame = {}
+    for frame_idx, h, w, row_kth, col_kth in profiles:
         # Require coverage across the line so isolated bright pixels in the bars don't stop detection.
-        rows = np.flatnonzero(np.count_nonzero(above_black, axis=1) >= w * 0.10)
-        cols = np.flatnonzero(np.count_nonzero(above_black, axis=0) >= h * 0.10)
-        if rows.size and cols.size:
-            edges_by_frame[frame_idx] = (int(cols[0]), int(rows[0]), w - 1 - int(cols[-1]), h - 1 - int(rows[-1]))
+        cols_l = np.flatnonzero(col_kth > thresh_l)
+        cols_r = np.flatnonzero(col_kth > thresh_r)
+        rows_t = np.flatnonzero(row_kth > thresh_t)
+        rows_b = np.flatnonzero(row_kth > thresh_b)
+        if cols_l.size and cols_r.size and rows_t.size and rows_b.size:
+            left = int(cols_l[0])
+            top = int(rows_t[0])
+            right = w - 1 - int(cols_r[-1])
+            bottom = h - 1 - int(rows_b[-1])
+            if left + right < w and top + bottom < h:
+                edges_by_frame[frame_idx] = (left, top, right, bottom)
 
     if not edges_by_frame:
         return (0, 0, 0, 0), (0, 0, 0, 0), edges_by_frame
 
-    # Use the widest sampled active picture, then round down only where required by chroma subsampling.
-    left, top, right, bottom = map(min, zip(*edges_by_frame.values()))
-    if left + right >= clip.width - 16 or top + bottom >= clip.height - 16:
+    # Use the widest sampled active picture (with optional outlier guard), then round down for chroma subsampling.
+    exact = tuple(_aggregate_side_edge(side, robust_outliers=robust_outliers) for side in zip(*edges_by_frame.values()))
+    if exact[0] + exact[2] >= clip.width - 16 or exact[1] + exact[3] >= clip.height - 16:
         return (0, 0, 0, 0), (0, 0, 0, 0), edges_by_frame
+    if trim_soft_borders:
+        exact = _trim_soft_dark_borders(luma_clip, list(edges_by_frame), exact, baselines)
     step_x = 1 << clip.format.subsampling_w
     step_y = 1 << clip.format.subsampling_h
-    exact = (left, top, right, bottom)
     aligned = tuple(value // step * step for value, step in zip(exact, (step_x, step_y, step_x, step_y)))
     return aligned, exact, edges_by_frame
 
@@ -48,7 +219,7 @@ def edge_arguments(edges):
     return ", ".join(f"{name}={pixels}" for name, pixels in edge_args(edges).items())
 
 
-def corroborate_crop(luma, bounds, frames):
+def corroborate_crop(luma, bounds, frames, progress=lambda: None):
     if not hasattr(getattr(vs.core, "acrop", None), "CropValues"):
         return []
 
@@ -63,12 +234,13 @@ def corroborate_crop(luma, bounds, frames):
                 edges = tuple(int(frame.props[f"Crop{side.title()}Value"]) for side in limits)
             if edges == bounds[index]:
                 corroborated.append(index)
+            progress()
         return corroborated
     except (vs.Error, KeyError):
         return []
 
 
-def stable_scene_samples(luma, frames):
+def stable_scene_samples(luma, frames, progress=lambda: None):
     if len(frames) < 4 or not hasattr(getattr(vs.core, "scxvid", None), "Scxvid"):
         return frames
 
@@ -86,6 +258,7 @@ def stable_scene_samples(luma, frames):
                         break
             else:
                 stable.append(index)
+            progress()
         if len(stable) >= max(3, len(frames) // 2):
             return stable
     except vs.Error:
@@ -99,14 +272,18 @@ def dirty_line_width(edge):
     edge = edge[:4, margin:edge.shape[1] - margin]
     if edge.shape[0] < 4 or edge.shape[1] < 16:
         return 0
+    min_smooth = max(16, int(edge.shape[1] * 0.20))
     for width in (2, 1):
         interior = edge[width]
         delta = edge[:width] - interior
         baseline = edge[width + 1] - interior
+        nearby_agrees = np.abs(baseline) < 6.0 / 255.0
+        smooth_count = int(np.count_nonzero(nearby_agrees))
+        if smooth_count < min_smooth:
+            continue
         for sign in (-1, 1):
             bright_or_dark = np.min(delta * sign, axis=0) > 6.0 / 255.0
-            nearby_agrees = np.abs(baseline) < 4.0 / 255.0
-            if np.mean(bright_or_dark & nearby_agrees) >= 0.80:
+            if np.count_nonzero(bright_or_dark & nearby_agrees) >= smooth_count * 0.80:
                 return width
     return 0
 
@@ -151,7 +328,7 @@ def apply_statements(clip, statements):
     return scope["_fe_repair_clip"]
 
 
-def verify_suggestion(kind, clip, statements, frames, edges=None, expected_size=None):
+def verify_suggestion(kind, clip, statements, frames, edges=None, expected_size=None, progress=lambda: None):
     result = {"kind": kind, "frames": frames, "statements": statements, "edges": edges or []}
     try:
         candidate = apply_statements(clip, statements)
@@ -162,6 +339,7 @@ def verify_suggestion(kind, clip, statements, frames, edges=None, expected_size=
         for index in frames:
             with candidate.get_frame(index):
                 pass
+            progress()
     except Exception as error:
         result["failure"] = str(error)
     return result
@@ -171,7 +349,7 @@ def spread_sample(frames):
     return list(dict.fromkeys([frames[0], frames[len(frames) // 2], frames[-1]]))
 
 
-def verify_crop_repair(clip, aligned, exact, frames):
+def verify_crop_repair(clip, aligned, exact, frames, progress=lambda: None):
     statements = []
     if any(aligned):
         statements.append(f"_fe_repair_clip = _fe_repair_clip.std.Crop({edge_arguments(aligned)})")
@@ -190,7 +368,7 @@ def verify_crop_repair(clip, aligned, exact, frames):
             f"src_left={left}, src_top={top}, src_width={active_width}, src_height={active_height}, dither_type='error_diffusion')",
         ])
 
-    suggestion = verify_suggestion("crop", clip, statements, frames, exact, expected_size=(width, height))
+    suggestion = verify_suggestion("crop", clip, statements, frames, exact, expected_size=(width, height), progress=progress)
     suggestion["remainder"] = remainder
     suggestion["alphaStatements"] = [f"_fe_repair_alpha = _fe_repair_alpha.std.Crop({edge_arguments(exact)})"]
     if (width, height) != (active_width, active_height):
@@ -198,7 +376,7 @@ def verify_crop_repair(clip, aligned, exact, frames):
     return suggestion
 
 
-def verify_edge_repair(clip, edges, frames, plane=0, kind="edge"):
+def verify_edge_repair(clip, edges, frames, plane=0, kind="edge", progress=lambda: None):
     def luma_only(filter_call):
         if clip.format.color_family != vs.YUV:
             return [f"_fe_repair_clip = _fe_repair_clip{filter_call}"]
@@ -213,26 +391,26 @@ def verify_edge_repair(clip, edges, frames, plane=0, kind="edge"):
 
     args = edge_arguments(edges)
     if clip.format.color_family != vs.RGB and hasattr(getattr(vs.core, "edgefixer", None), "Continuity"):
-        edgefixer = verify_suggestion(kind, clip, luma_only(f".edgefixer.Continuity({args}, radius=16)"), frames, edges)
+        edgefixer = verify_suggestion(kind, clip, luma_only(f".edgefixer.Continuity({args}, radius=16)"), frames, edges, progress=progress)
         if not edgefixer.get("failure"):
             return edgefixer
 
-    return verify_suggestion(kind, clip, luma_only(f".fb.FillBorders({args}, mode='fixborders')"), frames, edges)
+    return verify_suggestion(kind, clip, luma_only(f".fb.FillBorders({args}, mode='fixborders')"), frames, edges, progress=progress)
 
 
-def manual_comparisons(clip, frames):
+def manual_comparisons(clip, frames, progress=lambda: None):
     if not frames:
         return []
     suggestions = []
     frames = spread_sample(frames)
     if hasattr(getattr(vs.core, "cas", None), "CAS"):
         suggestions.append(verify_suggestion("cas", clip,
-            ["_fe_repair_clip = _fe_repair_clip.cas.CAS(sharpness=0.3)"], frames))
+            ["_fe_repair_clip = _fe_repair_clip.cas.CAS(sharpness=0.3)"], frames, progress=progress))
     fmt = clip.format
     if (fmt.color_family in (vs.YUV, vs.GRAY) and fmt.sample_type == vs.INTEGER and clip.num_frames >= 5
             and hasattr(getattr(vs.core, "dedot", None), "Dedot")):
         suggestions.append(verify_suggestion("dedot", clip,
-            ["_fe_repair_clip = _fe_repair_clip.dedot.Dedot()"], frames))
+            ["_fe_repair_clip = _fe_repair_clip.dedot.Dedot()"], frames, progress=progress))
     return [dict(suggestion, method="manual") for suggestion in suggestions if not suggestion.get("failure")]
 
 
@@ -326,7 +504,7 @@ def analyze_repairs(clip, sample_indices=None, *, chapters=(), pgs=False, ffmpeg
     windows = []
     if sample_indices is None:
         sample_indices, windows = sample_windows(luma_clip, chapters, progress)
-    aligned, exact, bounds = crop_samples(clip, luma_clip, sample_indices)
+    aligned, exact, bounds = crop_samples(clip, luma_clip, sample_indices, progress)
     variable_crop = any(max(side) - min(side) >= 8 for side in zip(*bounds.values()))
     processed = clip
     active_luma = luma_clip.std.Crop(**edge_args(exact)) if any(exact) else luma_clip
@@ -350,8 +528,8 @@ def analyze_repairs(clip, sample_indices=None, *, chapters=(), pgs=False, ffmpeg
         closest = sorted(bounds, key=lambda frame: sum(a - b for a, b in zip(bounds[frame], exact)))
         candidate_frames = sorted(closest[:max(3, len(closest) // 2)])
         candidate_frames = spread_sample(candidate_frames)
-        confirmed = corroborate_crop(luma_clip, bounds, candidate_frames)
-        suggestion = verify_crop_repair(clip, aligned, exact, confirmed or candidate_frames)
+        confirmed = corroborate_crop(luma_clip, bounds, candidate_frames, progress)
+        suggestion = verify_crop_repair(clip, aligned, exact, confirmed or candidate_frames, progress)
         if subtitle_frames:
             suggestion["statements"] = []
         if confirmed:
@@ -369,7 +547,7 @@ def analyze_repairs(clip, sample_indices=None, *, chapters=(), pgs=False, ffmpeg
                                            [(index, index) for index in alternates], "aspect-change",
                                            value=sum(bounds[narrowest]) - sum(bounds[widest])))
 
-    scene_frames = set(stable_scene_samples(active_luma, list(bounds)))
+    scene_frames = set(stable_scene_samples(active_luma, list(bounds), progress))
     dirty_by_frame = {}
     alias_scores = []
     ring_scores = []
@@ -419,7 +597,7 @@ def analyze_repairs(clip, sample_indices=None, *, chapters=(), pgs=False, ffmpeg
             frames = [index for index, sides in dirty_by_frame.items()
                       if all(width == 0 or sides[i] == width for i, width in enumerate(dirty_edges))]
             if frames:
-                suggestion = attach_evidence(verify_edge_repair(processed, dirty_edges, spread_sample(frames)),
+                suggestion = attach_evidence(verify_edge_repair(processed, dirty_edges, spread_sample(frames), progress=progress),
                                              [(0, clip.num_frames - 1)], "edge-consensus", value=len(frames), total=len(dirty_by_frame))
                 suggestion.update(occurrence_scope(dirty_by_frame, frames, clip.num_frames))
                 if windows and suggestion["scope"] != "widespread":
@@ -440,7 +618,7 @@ def analyze_repairs(clip, sample_indices=None, *, chapters=(), pgs=False, ffmpeg
 
                 ranges = confirm_local_ranges(windows, hits, confirm_edges, progress)
                 frames = spread_sample(sorted(hits))
-                suggestion = verify_edge_repair(processed, edges, frames, kind="local-edge")
+                suggestion = verify_edge_repair(processed, edges, frames, kind="local-edge", progress=progress)
                 attach_evidence(suggestion, ranges, "edge-consensus", value=count, total=len(dirty_by_frame))
                 suggestions.append(dict(suggestion, **occurrence_scope(dirty_by_frame, hits, clip.num_frames)))
 
@@ -477,7 +655,7 @@ def analyze_repairs(clip, sample_indices=None, *, chapters=(), pgs=False, ffmpeg
             scope = occurrence_scope([index for index, _ in plane_edges], hits, clip.num_frames)
             frames = spread_sample(hits)
             if scope["scope"] == "widespread":
-                suggestion = verify_edge_repair(active_source, chroma_edges, frames, plane, "chroma-edge")
+                suggestion = verify_edge_repair(active_source, chroma_edges, frames, plane, "chroma-edge", progress=progress)
                 attach_evidence(suggestion, [(0, clip.num_frames - 1)], "chroma-edge" + str(plane), value=len(hits))
             else:
                 suggestion = detected("chroma-edge", frames, merge_ranges((n, n) for n in hits), "chroma-edge" + str(plane), value=len(hits))
@@ -496,7 +674,7 @@ def analyze_repairs(clip, sample_indices=None, *, chapters=(), pgs=False, ffmpeg
                 return not frame.props.get("_FieldBased", 0) and staircase_count(np.asarray(frame[0])) >= 2
 
         local_ranges = confirm_local_ranges(windows, anchors, confirm_aliasing, progress)
-        suggestion = attach_evidence(verify_suggestion("aa", clip, fix, frames), local_ranges,
+        suggestion = attach_evidence(verify_suggestion("aa", clip, fix, frames, progress=progress), local_ranges,
                                      "staircase", value=max(score for score, _ in alias_scores))
         suggestions.append(dict(suggestion, **occurrence_scope(scene_frames, [index for _, index in alias_scores], clip.num_frames)))
 
@@ -513,7 +691,7 @@ def analyze_repairs(clip, sample_indices=None, *, chapters=(), pgs=False, ffmpeg
             if kind == "interlace" and clip.format.color_family != vs.RGB:
                 # Bwdif field 0/1 produces one output frame per source frame with bottom/top field first.
                 statements = [f"_fe_repair_clip = _fe_repair_clip.bwdif.Bwdif(field={int(method == 'idet-tff')})"]
-            finding = verify_suggestion(kind, clip, statements, preview_frames) if statements else {
+            finding = verify_suggestion(kind, clip, statements, preview_frames, progress=progress) if statements else {
                 "kind": kind, "frames": preview_frames, "statements": [], "edges": []}
             finding = attach_evidence(finding, ranges, method, value=sum(row[4] for row in matching), total=sum(row[5] for row in matching))
             suggestions.append(dict(finding, **occurrence_scope(field_centers, hits, clip.num_frames)))
@@ -531,7 +709,7 @@ def analyze_repairs(clip, sample_indices=None, *, chapters=(), pgs=False, ffmpeg
         except (OSError, RuntimeError, subprocess.TimeoutExpired):
             pass
         try:
-            native = native_candidate(active_source, sorted(scene_frames))
+            native = native_candidate(active_source, sorted(scene_frames), progress)
             if native:
                 hits = [index for index, _ in native]
                 suggestions.append(detected("native", hits, [(n, n) for n in hits], "native", value=native[0][1]))
@@ -542,7 +720,7 @@ def analyze_repairs(clip, sample_indices=None, *, chapters=(), pgs=False, ffmpeg
               "chapterCount": len(chapters), "windowCount": len(windows), "hasPgs": pgs and any(exact),
               "fieldScanFailure": field_failure, "suggestions": suggestions}
     frames = sorted(scene_frames)
-    result["suggestions"].extend(manual_comparisons(clip, frames))
+    result["suggestions"].extend(manual_comparisons(clip, frames, progress))
     return result, (clip, processed, frames, ffmpeg, windows, (exact[0], exact[1]) if crop_usable else (0, 0))
 
 
@@ -562,22 +740,31 @@ def analyze_banding(clip, active_clip, frames, ffmpeg=None, windows=(), offset=(
 
         # CAMBI uses 10-bit luma code values. Keep the current resolution for the measurement.
         luma = make_luma_clip(active_clip, vs.GRAY10, "limited")
-        cambi = None if ffmpeg else luma.akarin.Cambi()
+        use_ffmpeg = bool(ffmpeg)
+        cambi = None if use_ffmpeg else luma.akarin.Cambi()
         scores = {}
 
         def measure(indices):
-            if ffmpeg:
+            nonlocal use_ffmpeg, cambi
+            if use_ffmpeg:
                 for start in range(0, len(indices), 6):
                     group = indices[start:start + 6]
-                    try:
-                        measured, _ = cambi_ffmpeg(ffmpeg, luma, group, pq)
-                    except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired):
-                        if pq:
-                            raise
-                        fallback = luma.akarin.Cambi()
+                    if use_ffmpeg:
+                        try:
+                            measured, _ = cambi_ffmpeg(ffmpeg, luma, group, pq)
+                        except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired):
+                            if pq:
+                                raise
+                            use_ffmpeg = False
+                            cambi = luma.akarin.Cambi()
+                            measured = {}
+                            for index in group:
+                                with cambi.get_frame(index) as frame:
+                                    measured[index] = float(frame.props["CAMBI"])
+                    else:
                         measured = {}
                         for index in group:
-                            with fallback.get_frame(index) as frame:
+                            with cambi.get_frame(index) as frame:
                                 measured[index] = float(frame.props["CAMBI"])
                     scores.update(measured)
                     progress()
@@ -598,7 +785,7 @@ def analyze_banding(clip, active_clip, frames, ffmpeg=None, windows=(), offset=(
             fix = ["from vsdeband import f3k_deband as _fe_f3k_deband",
                    "_fe_repair_clip = _fe_f3k_deband(_fe_repair_clip, radius=16, thr=32, grain=0)"]
             region = None
-            if ffmpeg:
+            if use_ffmpeg:
                 try:
                     _, region = cambi_ffmpeg(ffmpeg, luma, worst[:1], pq, heatmaps=True)
                 except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired):
@@ -607,7 +794,7 @@ def analyze_banding(clip, active_clip, frames, ffmpeg=None, windows=(), offset=(
                 x, y = offset
                 region = [region[0] + x, region[1] + y, region[2] + x, region[3] + y]
             ranges = merge_ranges((index, index) for _, index in banding_scores)
-            suggestion = attach_evidence(verify_suggestion("deband", clip, fix, worst), ranges,
+            suggestion = attach_evidence(verify_suggestion("deband", clip, fix, worst, progress=progress), ranges,
                                          "cambi-pq" if pq else "cambi-sdr", region, value=max(banding_scores)[0])
             result["suggestions"].append(dict(suggestion, **occurrence_scope(frames, seed_frames, clip.num_frames)))
     except Exception as error:

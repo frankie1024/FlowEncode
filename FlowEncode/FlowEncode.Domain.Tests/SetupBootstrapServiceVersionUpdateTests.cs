@@ -18,6 +18,11 @@ public sealed class SetupBootstrapServiceVersionUpdateTests
             "--progress-bar", "off", "vsjetpack[full]", "--extra-index-url",
             "https://jaded-encoding-thaumaturgy.github.io/vs-wheels/simple" }, arguments.ToArray());
         Assert.IsFalse(ToolchainBaseline.HasBaseline(SetupDependencyKind.Vsjetpack));
+
+        var constrained = VapourSynthToolchainPolicy.VsjetpackInstallArguments(@"C:\temp\constraints.txt");
+        CollectionAssert.AreEqual(new[] { "-m", "pip", "install", "--upgrade", "--disable-pip-version-check",
+            "--progress-bar", "off", "--constraint", @"C:\temp\constraints.txt", "vsjetpack[full]", "--extra-index-url",
+            "https://jaded-encoding-thaumaturgy.github.io/vs-wheels/simple" }, constrained.ToArray());
     }
 
     [TestMethod]

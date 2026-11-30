@@ -34,11 +34,7 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
     public VapourSynthWorkspaceLanguageService(IToolProbeService toolProbeService)
     {
         _toolProbeService = toolProbeService;
-        _pythonLspRootPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "FlowEncode",
-            "VapourSynthEditor",
-            "python-lsp");
+        _pythonLspRootPath = PythonLspBootstrapper.DefaultRuntimeRootPath;
         _stubsDirectoryPath = Path.Combine(_pythonLspRootPath, "stubs");
         _pythonLspBootstrapper = new PythonLspBootstrapper(_pythonLspRootPath);
     }
@@ -215,51 +211,6 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
         }
     }
 
-    public async Task<VapourSynthScriptBenchmarkResult> BenchmarkScriptAsync(
-        string? filePath,
-        string content,
-        string workingDirectory,
-        int sampleFrames = 100,
-        int outputIndex = 0,
-        CancellationToken cancellationToken = default)
-    {
-        try
-        {
-            var helperPath = GetHelperPath("benchmark_script.py");
-            var payload = new ScriptBenchmarkRequest(
-                string.IsNullOrWhiteSpace(filePath) ? "<untitled.vpy>" : filePath,
-                content ?? string.Empty,
-                string.IsNullOrWhiteSpace(workingDirectory) ? AppContext.BaseDirectory : workingDirectory,
-                Math.Clamp(sampleFrames, 10, 500),
-                outputIndex);
-
-            return await RunHelperAsync<VapourSynthScriptBenchmarkResult>(
-                helperPath,
-                payload,
-                cancellationToken);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return new VapourSynthScriptBenchmarkResult(
-                false,
-                outputIndex,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                string.Empty,
-                0,
-                ex.Message);
-        }
-    }
-
     private async Task<T> RunHelperAsync<T>(
         string helperPath,
         object? inputPayload,
@@ -268,6 +219,8 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
     {
         pythonPath ??= await ResolvePythonPathAsync(cancellationToken);
 
+        var helperWorkDir = Path.Combine(_pythonLspRootPath, "work");
+        Directory.CreateDirectory(helperWorkDir);
         var startInfo = new ProcessStartInfo
         {
             FileName = pythonPath,
@@ -276,7 +229,7 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true,
-            WorkingDirectory = Path.GetDirectoryName(helperPath) ?? AppContext.BaseDirectory,
+            WorkingDirectory = helperWorkDir,
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8
         };
@@ -509,11 +462,4 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
     }
 
     private sealed record ScriptDiagnosticRequest(string FilePath, string Content);
-
-    private sealed record ScriptBenchmarkRequest(
-        string FilePath,
-        string Content,
-        string WorkingDirectory,
-        int SampleFrames,
-        int OutputIndex);
 }

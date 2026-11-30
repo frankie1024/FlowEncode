@@ -10,6 +10,7 @@ namespace FlowEncode.Infrastructure;
 public sealed class ProcessToolProbeService : IToolProbeService
 {
     private const int ProbeTimeoutMilliseconds = 5000;
+    private const int PythonModuleProbeTimeoutMilliseconds = 20000;
     private const string PythonPackageListPrefix = "FLOWENCODE_PACKAGES ";
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -263,6 +264,8 @@ public sealed class ProcessToolProbeService : IToolProbeService
         {
             RegisteredToolKind.PythonModuleVsjetpack => VsjetpackFullProbeScript,
             RegisteredToolKind.PythonModuleAwsmfunc => AwsmfuncProbeScript,
+            RegisteredToolKind.PythonModuleNumpy => NumpyProbeScript,
+            RegisteredToolKind.PythonModuleJediLsp => JediLspProbeScript,
             RegisteredToolKind.VapourSynthUtilityPlugins => VapourSynthUtilityPluginsProbeScript,
             _ => string.Join(
             "\n",
@@ -287,14 +290,18 @@ public sealed class ProcessToolProbeService : IToolProbeService
 
         try
         {
-            var startInfo = CreatePythonModuleProcessStartInfo(candidate.Path, definition.Kind == RegisteredToolKind.VapourSynthUtilityPlugins
-                ? ["-c", script, .. LocalVapourSynthPluginList.Read(_paths)]
-                : ["-c", script]);
+            IReadOnlyList<string> probeArguments = definition.Kind switch
+            {
+                RegisteredToolKind.VapourSynthUtilityPlugins => ["-c", script, .. LocalVapourSynthPluginList.Read(_paths)],
+                RegisteredToolKind.PythonModuleJediLsp => ["-c", script, PythonLspBootstrapper.DefaultPackagesPath],
+                _ => ["-c", script]
+            };
+            var startInfo = CreatePythonModuleProcessStartInfo(candidate.Path, probeArguments);
 
             using var _ = ErrorDialogSuppression.Enter();
             var result = ProcessProbeRunner.Run(
                 startInfo,
-                TimeSpan.FromMilliseconds(ProbeTimeoutMilliseconds),
+                TimeSpan.FromMilliseconds(PythonModuleProbeTimeoutMilliseconds),
                 "Python module probe timed out.");
 
             var output = string.Concat(
@@ -377,8 +384,54 @@ public sealed class ProcessToolProbeService : IToolProbeService
         import awsmfunc
         """;
 
+    internal const string NumpyProbeScript = """
+        import importlib.metadata as metadata
+        import importlib.util
+        import sys
+
+        if importlib.util.find_spec('numpy') is None:
+            sys.exit(3)
+
+        try:
+            version = metadata.version('numpy')
+        except metadata.PackageNotFoundError:
+            version = 'Detected'
+        import numpy
+        print(version)
+        """;
+
+    internal const string JediLspProbeScript = """
+        import importlib.metadata as metadata
+        import importlib.util
+        import os
+        import sys
+
+        extra_path = sys.argv[1] if len(sys.argv) > 1 else ''
+        spec = importlib.util.find_spec('jedi_language_server')
+        search_paths = None
+        if spec is None and extra_path and os.path.isdir(extra_path):
+            sys.path.insert(0, extra_path)
+            spec = importlib.util.find_spec('jedi_language_server')
+            search_paths = [extra_path]
+
+        if spec is None:
+            sys.exit(3)
+
+        version = 'Detected'
+        try:
+            version = metadata.version('jedi-language-server')
+        except metadata.PackageNotFoundError:
+            if search_paths:
+                for dist in metadata.distributions(path=search_paths):
+                    if (dist.metadata.get('Name') or '').lower() == 'jedi-language-server':
+                        version = dist.version
+                        break
+        print(version)
+        """;
+
     internal const string VapourSynthUtilityPluginsProbeScript = """
         import importlib.metadata as metadata
+        import importlib.util
         import json
         import sys
 
@@ -389,6 +442,15 @@ public sealed class ProcessToolProbeService : IToolProbeService
             core = None
 
         required = {'vapoursynth-fillborders': ('fb', 'FillBorders'), 'vsfpng': ('fpng', 'Write')}
+        plugin_checks = {
+            **required,
+            'vapoursynth-autocrop': ('acrop', 'CropValues'),
+            'vapoursynth-cas': ('cas', 'CAS'),
+            'vapoursynth-dedot': ('dedot', 'Dedot'),
+            'vapoursynth-edgefixer': ('edgefixer', 'Continuity'),
+            'vapoursynth-scxvid': ('scxvid', 'Scxvid'),
+        }
+        python_modules = {'nativeres': 'nativeres'}
         only = sys.argv[2] if len(sys.argv) == 3 and sys.argv[1] == '--only' else None
         packages = []
         for name in [only] if only else dict.fromkeys([*required, *sys.argv[1:]]):
@@ -397,9 +459,15 @@ public sealed class ProcessToolProbeService : IToolProbeService
             except metadata.PackageNotFoundError:
                 version = ''
 
-            if name in required:
-                namespace, function = required[name]
+            if name in plugin_checks:
+                namespace, function = plugin_checks[name]
                 loaded = callable(getattr(getattr(core, namespace, None), function, None))
+                if name not in required and not version and not loaded:
+                    continue
+            elif name in python_modules:
+                loaded = importlib.util.find_spec(python_modules[name]) is not None
+                if not version and not loaded:
+                    continue
             else:
                 if not version:
                     continue
@@ -430,8 +498,12 @@ public sealed class ProcessToolProbeService : IToolProbeService
             print('The vsjetpack distribution metadata is missing.', file=sys.stderr)
             sys.exit(4)
 
-        from pip._vendor.packaging.requirements import Requirement
-        from pip._vendor.packaging.utils import canonicalize_name
+        try:
+            from packaging.requirements import Requirement
+            from packaging.utils import canonicalize_name
+        except ImportError:
+            from pip._vendor.packaging.requirements import Requirement
+            from pip._vendor.packaging.utils import canonicalize_name
 
         print(jet.version)
         distributions = {'vsjetpack': jet}
@@ -878,6 +950,13 @@ public sealed class ProcessToolProbeService : IToolProbeService
         foreach (var candidate in EnumerateCandidates(definition, manualToolPaths).OrderBy(static item => item.Path, StringComparer.OrdinalIgnoreCase))
         {
             AppendCandidateFingerprint(builder, candidate.Path, candidate.Source, candidate.SourceLabel);
+        }
+
+        if (definition.Kind == RegisteredToolKind.PythonModuleJediLsp)
+        {
+            builder.Append("lsp-packages:")
+                .Append(PythonLspBootstrapper.HasManagedPackage)
+                .AppendLine();
         }
 
         return builder.ToString();
@@ -1425,6 +1504,12 @@ public sealed class ProcessToolProbeService : IToolProbeService
                 break;
             case RegisteredToolKind.PythonModuleVsjetpack:
                 Add("vsjetpack");
+                break;
+            case RegisteredToolKind.PythonModuleNumpy:
+                Add("numpy");
+                break;
+            case RegisteredToolKind.PythonModuleJediLsp:
+                Add("jedi-language-server");
                 break;
         }
 

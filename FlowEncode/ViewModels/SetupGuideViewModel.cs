@@ -898,7 +898,8 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                     BuildSetupDependencyItem(SetupDependencyKind.VapourSynth),
                     BuildSetupDependencyItem(SetupDependencyKind.Awsmfunc),
                     BuildSetupDependencyItem(SetupDependencyKind.Vsjetpack),
-                    BuildSetupDependencyItem(SetupDependencyKind.VapourSynthUtilityPlugins)
+                    BuildSetupDependencyItem(SetupDependencyKind.VapourSynthUtilityPlugins),
+                    BuildSetupDependencyItem(SetupDependencyKind.PythonLsp)
                 ]),
             CreateCard(
                 2,
@@ -1073,6 +1074,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                 SetupDependencyKind.VapourSynth => RegisteredToolKind.Vspipe,
                 SetupDependencyKind.Awsmfunc => RegisteredToolKind.PythonModuleAwsmfunc,
                 SetupDependencyKind.Vsjetpack => RegisteredToolKind.PythonModuleVsjetpack,
+                SetupDependencyKind.PythonLsp => RegisteredToolKind.PythonModuleJediLsp,
                 SetupDependencyKind.FfmpegBundle => RegisteredToolKind.Ffmpeg,
                 SetupDependencyKind.X264 => RegisteredToolKind.X264,
                 SetupDependencyKind.X265 => RegisteredToolKind.X265,
@@ -1131,11 +1133,16 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         var checkJetpackUpdatesManually = kind == SetupDependencyKind.Vsjetpack && status.State == ReadinessState.Ready && !hasUpdateAvailable;
         var canUninstall = canManage && CanUninstallSetupDependency(kind, status, isInstalled);
         var showUninstall = canUninstall || (canManage && isInstalled && (HasLocalManagedUninstallScope(kind)
-            || kind is SetupDependencyKind.Python312 or SetupDependencyKind.VapourSynth or SetupDependencyKind.Awsmfunc or SetupDependencyKind.Vsjetpack));
+            || kind is SetupDependencyKind.Python312 or SetupDependencyKind.VapourSynth or SetupDependencyKind.Awsmfunc or SetupDependencyKind.Vsjetpack or SetupDependencyKind.PythonLsp));
         var isManualPinned = canManage && HasManualPinnedSetupDependency(kind);
         var statusText = BuildSetupStatusText(kind, status);
         var warningText = BuildSetupWarningText(kind, status, isInstalled, canUninstall, isManualPinned);
         var primaryActionText = GetSetupPrimaryActionText(kind, status, isInstalled, hasUpdateAvailable);
+        var showSettingsPrimaryAction = canManage
+            && !ToolchainBaseline.IsRecommendedInstallation(status)
+            && (kind == SetupDependencyKind.VapourSynthUtilityPlugins
+                ? status.State != ReadinessState.Ready
+                : RequiresSetupDependencyManualImport(kind) || showPrimaryAction);
 
         return new SetupGuideDependencyItemViewModel(
             kind,
@@ -1148,8 +1155,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             status.ExecutablePath,
             status.ReleaseUrl,
             primaryActionText,
-            canManage && kind != SetupDependencyKind.VapourSynthUtilityPlugins && !ToolchainBaseline.IsRecommendedInstallation(status)
-                && (RequiresSetupDependencyManualImport(kind) || showPrimaryAction),
+            showSettingsPrimaryAction,
             canManage && IsSetupPrimaryActionEnabled(kind, status, isInstalled),
             showUninstall,
             canUninstall,
@@ -1158,7 +1164,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             Texts.Pick("更多", "More"),
             Texts.Pick("更新工具（不推荐）", "Update tool (not recommended)"),
             canManage && (checkJetpackUpdatesManually
-                || (isInstalled && kind is not (SetupDependencyKind.Vsjetpack or SetupDependencyKind.VapourSynthUtilityPlugins)
+                || (isInstalled && kind is not (SetupDependencyKind.Vsjetpack or SetupDependencyKind.VapourSynthUtilityPlugins or SetupDependencyKind.PythonLsp)
                     && showPrimaryAction && !ToolchainBaseline.HasBaseline(kind) && !RequiresSetupDependencyManualImport(kind))),
             ToolchainBaseline.HasBaseline(kind) ? Texts.RecommendedVersionHelp : string.Empty)
         {
@@ -1242,11 +1248,12 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                 true,
                 true,
                 string.Join(Environment.NewLine, [BuildToolProbeDetail(python), $"pip: {BuildToolProbeDetail(pip)}"])),
-            SetupDependencyKind.VapourSynth => BuildFallbackToolStatus(kind, RegisteredToolKind.Vspipe, compatiblePythonReady),
+            SetupDependencyKind.VapourSynth => BuildFallbackVapourSynthStatus(compatiblePythonReady),
             SetupDependencyKind.Awsmfunc => BuildFallbackToolStatus(kind, RegisteredToolKind.PythonModuleAwsmfunc, compatiblePythonReady),
             SetupDependencyKind.Vsjetpack => BuildFallbackToolStatus(kind, RegisteredToolKind.PythonModuleVsjetpack, compatiblePythonReady),
             SetupDependencyKind.VapourSynthUtilityPlugins => BuildFallbackToolStatus(kind, RegisteredToolKind.VapourSynthUtilityPlugins,
                 compatiblePythonReady && GetToolResult(RegisteredToolKind.Vspipe).IsReady),
+            SetupDependencyKind.PythonLsp => BuildFallbackToolStatus(kind, RegisteredToolKind.PythonModuleJediLsp, compatiblePythonReady),
             SetupDependencyKind.FfmpegBundle => new SetupDependencyStatus(
                 kind,
                 ResolveCompositeSetupState(GetToolResult(RegisteredToolKind.Ffmpeg), GetToolResult(RegisteredToolKind.Ffprobe)),
@@ -1272,6 +1279,35 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             SetupDependencyKind.OpusExt => BuildFallbackToolStatus(kind, RegisteredToolKind.OpusExt, true, installSupported: false),
             _ => new SetupDependencyStatus(kind, ReadinessState.Unknown, string.Empty, string.Empty, false, string.Empty, string.Empty, false, false, string.Empty)
         };
+    }
+
+    private SetupDependencyStatus BuildFallbackVapourSynthStatus(bool compatiblePythonReady)
+    {
+        var vspipe = GetToolResult(RegisteredToolKind.Vspipe);
+        var numpy = GetToolResult(RegisteredToolKind.PythonModuleNumpy);
+        var numpyProblem = numpy.State is ReadinessState.Missing or ReadinessState.Partial or ReadinessState.Misconfigured;
+        var effectiveState = vspipe.State == ReadinessState.Ready && numpyProblem
+            ? ReadinessState.Partial
+            : vspipe.State;
+        var detail = numpyProblem
+            ? string.Join(Environment.NewLine, new[]
+            {
+                BuildToolProbeDetail(vspipe),
+                $"numpy: {BuildToolProbeDetail(numpy)}"
+            }.Where(static line => !string.IsNullOrWhiteSpace(line)))
+            : BuildToolProbeDetail(vspipe);
+
+        return new SetupDependencyStatus(
+            SetupDependencyKind.VapourSynth,
+            effectiveState,
+            vspipe.DetectedVersion,
+            string.Empty,
+            false,
+            vspipe.ExecutablePath,
+            vspipe.ReleaseUrl,
+            true,
+            compatiblePythonReady,
+            detail);
     }
 
     private SetupDependencyStatus BuildFallbackToolStatus(
@@ -1337,6 +1373,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             SetupDependencyKind.Awsmfunc => "awsmfunc",
             SetupDependencyKind.Vsjetpack => "vsjetpack[full]",
             SetupDependencyKind.VapourSynthUtilityPlugins => Texts.OtherPluginsTitle,
+            SetupDependencyKind.PythonLsp => "Python LSP (jedi-language-server)",
             SetupDependencyKind.FfmpegBundle => "FFmpeg / FFprobe",
             SetupDependencyKind.X264 => "x264",
             SetupDependencyKind.X265 => "x265",
@@ -1356,15 +1393,17 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
     {
         if (kind == SetupDependencyKind.VapourSynthUtilityPlugins)
         {
-            return status.IsInstallEnabled || status.State == ReadinessState.Ready
-                ? string.Empty
+            if (status.State == ReadinessState.Ready)
+                return string.Empty;
+            return status.IsInstallEnabled
+                ? Texts.OtherPluginsRequiredMissing
                 : Texts.OtherPluginsNeedsRuntime;
         }
 
         if (status.State == ReadinessState.Ready)
             return string.Empty;
 
-        if (kind is SetupDependencyKind.VapourSynth or SetupDependencyKind.Awsmfunc or SetupDependencyKind.Vsjetpack
+        if (kind is SetupDependencyKind.VapourSynth or SetupDependencyKind.Awsmfunc or SetupDependencyKind.Vsjetpack or SetupDependencyKind.PythonLsp
             && !status.IsInstallEnabled)
         {
             return Texts.Pick("请先安装 Python 3.13 x64 或更高版本。", "Install Python 3.13 x64 or newer first.");
@@ -1373,6 +1412,13 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         return kind switch
         {
             SetupDependencyKind.Python312 => BuildPythonStatusText(status),
+            SetupDependencyKind.VapourSynth when status.State == ReadinessState.Partial
+                && status.Detail.Contains("numpy", StringComparison.OrdinalIgnoreCase) =>
+                Texts.Pick("已检测到 VapourSynth，但缺少 numpy（预览与脚本分析需要它）。点击右侧按钮补装。",
+                    "VapourSynth is detected, but numpy is missing (required for preview and script analysis). Click the button to repair."),
+            SetupDependencyKind.PythonLsp =>
+                Texts.Pick("为 VapourSynth 编辑器提供 Python 补全和悬停提示（可选，打开编辑器时也会自动准备）。",
+                    "Provides Python completion and hover help in the VapourSynth editor (optional; also prepared automatically when opening the editor)."),
             SetupDependencyKind.Dee => Texts.Pick(
                 $"按音频任务准备所需的授权 DEE {DeewToolchain.MinimumDeeVersion} 或更新版本。",
                 $"Provide the licensed DEE {DeewToolchain.MinimumDeeVersion} or newer components required by your audio tasks."),
@@ -1405,11 +1451,13 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         return packages.Select(package =>
         {
             var hasVersion = !string.IsNullOrWhiteSpace(package.InstalledVersion);
-            var requiresLoadCheck = VapourSynthPluginNames.Required.Contains(package.Name);
+            var isRequired = VapourSynthPluginNames.Required.Contains(package.Name);
+            var requiresLoadCheck = VapourSynthPluginNames.DefaultPlugins.Contains(package.Name)
+                && !string.Equals(package.Name, "nativeres", StringComparison.OrdinalIgnoreCase);
             return new OtherVapourSynthPluginItem(
                 package.Name,
                 hasVersion ? $"{package.Name} {package.InstalledVersion}" : package.Name,
-                Texts.OtherPluginStatus(package, probed is not null, requiresLoadCheck),
+                Texts.OtherPluginStatus(package, probed is not null, requiresLoadCheck, isRequired),
                 Texts.InstallButton,
                 Texts.UpdateButton,
                 Texts.UninstallButton,
@@ -1443,7 +1491,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         }
 
         if (status.IsInstallSupported && !status.IsInstallEnabled
-            && kind is not (SetupDependencyKind.VapourSynth or SetupDependencyKind.Awsmfunc or SetupDependencyKind.Vsjetpack or SetupDependencyKind.VapourSynthUtilityPlugins))
+            && kind is not (SetupDependencyKind.VapourSynth or SetupDependencyKind.Awsmfunc or SetupDependencyKind.Vsjetpack or SetupDependencyKind.VapourSynthUtilityPlugins or SetupDependencyKind.PythonLsp))
         {
             warnings.Add(Texts.Pick(
                 "当前未找到带完整性校验的自动安装包，请稍后重新检查更新或打开发布页手动安装。",
@@ -1483,6 +1531,13 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         if (RequiresSetupDependencyManualImport(kind))
         {
             return Texts.ImportButton;
+        }
+
+        if (kind == SetupDependencyKind.VapourSynthUtilityPlugins)
+        {
+            return status.State is ReadinessState.Partial or ReadinessState.Misconfigured
+                ? Texts.Pick("修复必装插件", "Repair required plugins")
+                : Texts.Pick("安装必装插件", "Install required plugins");
         }
 
         if (kind == SetupDependencyKind.Vsjetpack)
@@ -1639,9 +1694,11 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                 package.IsReady || !string.IsNullOrWhiteSpace(package.InstalledVersion)) == true,
             SetupDependencyKind.VapourSynth or
             SetupDependencyKind.Awsmfunc or
-            SetupDependencyKind.Vsjetpack => !string.IsNullOrWhiteSpace(status.InstalledVersion)
-                || !string.IsNullOrWhiteSpace(status.ExecutablePath)
-                || status.State is ReadinessState.Ready or ReadinessState.Partial or ReadinessState.Misconfigured,
+            SetupDependencyKind.Vsjetpack or
+            SetupDependencyKind.PythonLsp => status.State != ReadinessState.Missing
+                && (!string.IsNullOrWhiteSpace(status.InstalledVersion)
+                    || !string.IsNullOrWhiteSpace(status.ExecutablePath)
+                    || status.State is ReadinessState.Ready or ReadinessState.Partial or ReadinessState.Misconfigured),
             _ => !string.IsNullOrWhiteSpace(status.ExecutablePath)
                 || status.State is ReadinessState.Ready or ReadinessState.Partial or ReadinessState.Misconfigured
         };
@@ -1669,7 +1726,8 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             SetupDependencyKind.VapourSynthUtilityPlugins => false,
             SetupDependencyKind.VapourSynth or
             SetupDependencyKind.Awsmfunc or
-            SetupDependencyKind.Vsjetpack => _setupBootstrapService.CanUninstall(kind),
+            SetupDependencyKind.Vsjetpack or
+            SetupDependencyKind.PythonLsp => _setupBootstrapService.CanUninstall(kind),
             SetupDependencyKind.X264 => HasManagedEncoderBinary(EncoderKind.X264),
             SetupDependencyKind.X265 => HasManagedEncoderBinary(EncoderKind.X265),
             SetupDependencyKind.SvtAv1 => HasManagedEncoderBinary(EncoderKind.SvtAv1),

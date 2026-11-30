@@ -29,12 +29,26 @@ public sealed partial class TemplatesView : UserControl
     {
         InitializeComponent();
         TemplatesScroller.SizeChanged += (_, _) => UpdateWorkspaceHeight();
+        Loaded += (_, _) =>
+        {
+            RefreshVapourSynthUserLibrary();
+            UpdateCategorySegmentVisuals();
+        };
+        ActualThemeChanged += (_, _) =>
+        {
+            UpdateCategorySegmentVisuals();
+            if (_activeCategory != TemplatesCategory.EncodingProfiles)
+            {
+                RenderVsLibraryView();
+            }
+        };
     }
 
     public void ApplyLayout(bool stackedWorkspace, bool compactForms, Thickness contentPadding)
     {
         ContentStack.Padding = contentPadding;
         _stackedWorkspace = stackedWorkspace;
+        _compactForms = compactForms;
         TemplatesWorkspaceGrid.ColumnSpacing = stackedWorkspace ? 0 : UiTokens.SpacingL;
         TemplatesWorkspaceGrid.RowSpacing = stackedWorkspace ? UiTokens.SpacingL : 0;
         TemplatesPrimaryColumn.Width = new GridLength(1, GridUnitType.Star);
@@ -45,6 +59,17 @@ public sealed partial class TemplatesView : UserControl
         Grid.SetRow(TemplateEditorPanel, stackedWorkspace ? 1 : 0);
         Grid.SetColumn(TemplateEditorPanel, stackedWorkspace ? 0 : 1);
         Grid.SetColumnSpan(TemplateEditorPanel, stackedWorkspace ? 2 : 1);
+
+        VsLibraryWorkspaceGrid.ColumnSpacing = stackedWorkspace ? 0 : UiTokens.SpacingL;
+        VsLibraryWorkspaceGrid.RowSpacing = stackedWorkspace ? UiTokens.SpacingL : 0;
+        VsLibraryPrimaryColumn.Width = new GridLength(1, GridUnitType.Star);
+        VsLibrarySecondaryColumn.Width = stackedWorkspace
+            ? new GridLength(0)
+            : new GridLength(1, GridUnitType.Star);
+
+        Grid.SetRow(VsLibraryEditorPanel, stackedWorkspace ? 1 : 0);
+        Grid.SetColumn(VsLibraryEditorPanel, stackedWorkspace ? 0 : 1);
+        Grid.SetColumnSpan(VsLibraryEditorPanel, stackedWorkspace ? 2 : 1);
 
         ConfigureTwoItemGrid(TemplateEditorHeaderGrid, TemplateEditorActionsColumn, TemplateEditorCommandBar, compactForms, GridLength.Auto);
         ConfigureTwoItemGrid(TemplateMetadataGrid, TemplateNotesColumn, TemplateNotesTextBox, compactForms, new GridLength(1, GridUnitType.Star));
@@ -57,19 +82,25 @@ public sealed partial class TemplatesView : UserControl
         Grid.SetRow(TemplateBitrateContainer, 0);
         Grid.SetColumn(TemplateBitrateContainer, 0);
         TemplateQualityBitrateGrid.RowSpacing = 0;
+        ApplyVsEditorFormLayout();
         UpdateWorkspaceHeight();
     }
 
     private void UpdateWorkspaceHeight()
     {
-        var availableHeight = TemplatesScroller.ActualHeight - ContentStack.Padding.Top - ContentStack.Padding.Bottom;
+        var selectorHeight = TemplatesCategoryBar.ActualHeight > 0
+            ? TemplatesCategoryBar.ActualHeight + ContentStack.Spacing
+            : 56;
+        var availableHeight = TemplatesScroller.ActualHeight - ContentStack.Padding.Top - ContentStack.Padding.Bottom - selectorHeight;
         if (availableHeight <= 0) return;
 
         // Keep both cards aligned while long libraries and advanced settings
         // scroll independently, without moving the entire page.
-        var height = Math.Max(520, Math.Floor(availableHeight));
+        var height = Math.Max(480, Math.Floor(availableHeight));
         TemplateLibraryPanel.Height = _stackedWorkspace ? Math.Clamp(availableHeight * 0.42, 260, 360) : height;
         TemplateEditorPanel.Height = _stackedWorkspace ? double.NaN : height;
+        VsLibraryListPanel.Height = _stackedWorkspace ? Math.Clamp(availableHeight * 0.42, 260, 360) : height;
+        VsLibraryEditorPanel.Height = _stackedWorkspace ? double.NaN : height;
     }
 
     public void InitializeSelectionIfLoaded()

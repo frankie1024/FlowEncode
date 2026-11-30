@@ -74,6 +74,100 @@ class RepairTests(unittest.TestCase):
                 aligned, exact, _ = crop_samples(clip, make_luma_clip(clip), range(6))
                 self.assertEqual((aligned, exact), (expected, edges))
 
+    def test_crop_detects_elevated_wrong_range_and_noisy_black_bars(self):
+        edges = (6, 18, 8, 20)
+        # 1) Limited-range Y=16 bars mistakenly tagged as full range (_Range=1 -> 16/255 = 0.063 > 5/255).
+        wrong_range = make_clip(vs.YUV420P8, letterbox(edges, black=16, content=120), width=160, height=120, full=True, length=10)
+        aligned, exact, _ = crop_samples(wrong_range, make_luma_clip(wrong_range), range(10))
+        self.assertEqual((aligned, exact), (edges, edges))
+
+        # 2) Elevated gray-black bars (Y=26 limited -> ~0.046 > 5/255).
+        elevated = make_clip(vs.YUV420P8, letterbox(edges, black=26, content=140), width=160, height=120, full=False, length=10)
+        aligned, exact, _ = crop_samples(elevated, make_luma_clip(elevated), range(10))
+        self.assertEqual((aligned, exact), (edges, edges))
+
+        # 3) Grainy/noisy black bars where >15% of bar pixels exceed 5/255.
+        rng = np.random.default_rng(42)
+        noise_frames = [rng.normal(0.0, 2.8, size=(120, 160)) for _ in range(10)]
+
+        def noisy_bar(index, pixels):
+            bar = np.clip(np.rint(18 + noise_frames[index]), 12, 30).astype(np.uint8)
+            pixels[:] = bar
+            pixels[18:120 - 20, 6:160 - 8] = 135
+
+        noisy = make_clip(vs.YUV420P8, noisy_bar, width=160, height=120, full=False, length=10)
+        aligned, exact, _ = crop_samples(noisy, make_luma_clip(noisy), range(10))
+        self.assertEqual((aligned, exact), (edges, edges))
+
+    def test_auto_crop_trims_soft_gray_transition_borders_without_overcropping(self):
+        from preview_host import PreviewSession
+
+        # 20px pure black + 2px feathered gray-black transition (top/bottom) -> exact 22px clean crop.
+        script = """import numpy as np
+import vapoursynth as vs
+base = vs.core.std.BlankClip(format=vs.YUV420P8, width=160, height=120, length=16).std.SetFrameProps(_Range=0)
+def paint(n, f):
+    out = f.copy()
+    y = np.asarray(out[0])
+    y[:] = 16
+    x = np.arange(160, dtype=np.float32)
+    scene = np.clip(90 + 35 * np.sin((x + n * 17) / 14.0) + (n % 4) * 18, 60, 215)
+    y[22:-22, :] = scene[None, :].astype(np.uint8)
+    # 2px attenuated gray-black soft borders on top & bottom (rows 20..21 and -22..-21)
+    y[20, :] = np.rint(16 + (scene - 16) * 0.25).astype(np.uint8)
+    y[21, :] = np.rint(16 + (scene - 16) * 0.65).astype(np.uint8)
+    y[-21, :] = np.rint(16 + (scene - 16) * 0.25).astype(np.uint8)
+    y[-22, :] = np.rint(16 + (scene - 16) * 0.65).astype(np.uint8)
+    return out
+base.std.ModifyFrame(clips=base, selector=paint).set_output(0)
+
+# Clean full-frame clip with gentle lens vignette and no dark borders -> must remain (0, 0, 0, 0).
+clean = vs.core.std.BlankClip(format=vs.YUV420P8, width=160, height=120, length=16).std.SetFrameProps(_Range=0)
+def paint_clean(n, f):
+    out = f.copy()
+    y = np.asarray(out[0])
+    yy, xx = np.indices((120, 160), dtype=np.float32)
+    vignette = 1.0 - 0.15 * (((yy - 60) / 60.0) ** 2 + ((xx - 80) / 80.0) ** 2) * 0.5
+    base_val = 95 + (n % 5) * 20
+    y[:] = np.clip(np.rint(16 + (base_val - 16) * vignette), 16, 235).astype(np.uint8)
+    return out
+clean.std.ModifyFrame(clips=clean, selector=paint_clean).set_output(1)
+"""
+        with TemporaryDirectory() as directory:
+            session = PreviewSession({"content": script, "workingDirectory": directory})
+            res_soft = session.auto_detect_crop(0, sample_count=16)
+            self.assertEqual((res_soft["cropLeft"], res_soft["cropTop"], res_soft["cropRight"], res_soft["cropBottom"]),
+                             (0, 22, 0, 22))
+            self.assertIsNone(res_soft["cropRepair"])
+
+            res_clean = session.auto_detect_crop(1, sample_count=16)
+            self.assertEqual((res_clean["cropLeft"], res_clean["cropTop"], res_clean["cropRight"], res_clean["cropBottom"]),
+                             (0, 0, 0, 0))
+
+    def test_auto_crop_ignores_isolated_outlier_but_preserves_imax(self):
+        # 1) 16 frames with (0, 20, 0, 20), 1 frame has a wide bright subtitle/flash inside bottom bar.
+        def with_outlier(index, pixels):
+            pixels[:] = 16
+            pixels[20:-20, :] = 130
+            if index == 7:
+                pixels[-12:-6, 20:140] = 220
+
+        clip_outlier = make_clip(vs.YUV420P8, with_outlier, width=160, height=120, length=16)
+        aligned, exact, _ = crop_samples(clip_outlier, make_luma_clip(clip_outlier), range(16), robust_outliers=True)
+        self.assertEqual((aligned, exact), ((0, 20, 0, 20), (0, 20, 0, 20)))
+
+        # 2) Genuine IMAX: 4 out of 16 frames (25%) are full-screen -> must NOT crop them away.
+        def imax(index, pixels):
+            if index % 4 == 0:
+                pixels[:] = 130
+                return
+            pixels[:] = 16
+            pixels[20:-20, :] = 130
+
+        clip_imax = make_clip(vs.YUV420P8, imax, width=160, height=120, length=16)
+        aligned, exact, _ = crop_samples(clip_imax, make_luma_clip(clip_imax), range(16), robust_outliers=True)
+        self.assertEqual((aligned, exact), ((0, 0, 0, 0), (0, 0, 0, 0)))
+
     def test_odd_border_recipe_removes_black_and_keeps_420(self):
         if not hasattr(getattr(vs.core, "fb", None), "FillBorders"):
             self.skipTest("FillBorders is unavailable.")
@@ -247,6 +341,173 @@ base.std.ModifyFrame(clips=base, selector=paint).set_output(0)
         self.assertEqual((crop["cropTop"], crop["cropBottom"]), (20, 20))
         self.assertEqual(crop["cropRepair"]["edges"], [0, 21, 0, 21])
         self.assertNotIn("failure", crop["cropRepair"])
+
+    def test_diagnose_script_ignores_repair_block_output_and_alpha_odd_crop(self):
+        script = """import vapoursynth as vs
+core = vs.core
+src = core.std.BlankClip(format=vs.YUV420P8, width=80, height=102, length=3)
+src.set_output(0)
+
+# FlowEncode picture repairs
+import vapoursynth as _fe_repair_vs
+_fe_repair_output = _fe_repair_vs.get_output(0)
+def _fe_apply_picture_repairs(_fe_repair_clip):
+    return _fe_repair_clip
+_fe_repaired = _fe_apply_picture_repairs(_fe_repair_output.clip)
+_fe_repair_alpha = _fe_repair_output.alpha
+if _fe_repair_alpha is not None:
+    _fe_repair_alpha = _fe_repair_alpha.std.Crop(top=21, bottom=21)
+_fe_repaired.set_output(0, alpha=_fe_repair_alpha, alt_output=_fe_repair_output.alt_output)
+"""
+        result = subprocess.run([sys.executable, HELPER / "diagnose_script.py"],
+                                input=json.dumps({"filePath": "<test.vpy>", "content": script}),
+                                text=True, capture_output=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        codes = [item["code"] for item in payload["diagnostics"]]
+        self.assertNotIn("vapoursynth-duplicate-output-index", codes)
+        self.assertNotIn("vapoursynth-odd-crop", codes)
+
+    def test_hdr_tonemap_handles_unspecified_matrix_and_primaries(self):
+        from preview_host import PreviewSession
+
+        script = """import vapoursynth as vs
+clip = vs.core.std.BlankClip(format=vs.YUV420P10, width=64, height=64, length=2)
+clip = clip.std.SetFrameProps(_Matrix=2, _Transfer=16, _Primaries=2, _Range=0)
+clip.set_output(0)
+"""
+        with TemporaryDirectory() as directory:
+            session = PreviewSession({"content": script, "workingDirectory": directory})
+            render_clip = session._prepare_render_clip(0, tone_map_hdr=True, tone_map_target_nits=203.0)
+            with render_clip.get_frame(0) as frame:
+                self.assertEqual(frame.format.id, vs.RGB24)
+
+    def test_smart_sampling_handles_short_and_long_clips(self):
+        try:
+            import awsmfunc as awf
+        except ImportError:
+            self.skipTest("awsmfunc is unavailable.")
+
+        for length in (50, 240, 20000):
+            with self.subTest(length=length):
+                src = vs.core.std.BlankClip(format=vs.YUV420P8, width=64, height=64, length=length)
+                sample = src
+                _sample_offset = min(5000, max(0, (src.num_frames - 100) // 3))
+                if src.num_frames > _sample_offset * 2 + 100:
+                    sample = awf.SelectRangeEvery(src, every=3000, length=100, offset=[_sample_offset, _sample_offset])
+                self.assertGreater(sample.num_frames, 0)
+                with sample.get_frame(0):
+                    pass
+
+    def test_preview_legal_range_alert_uses_native_yuv_codes(self):
+        from preview_host import PreviewSession
+
+        script = """import vapoursynth as vs
+import numpy as np
+base = vs.core.std.BlankClip(format=vs.YUV420P10, width=64, height=16, length=1)
+def paint(n, f):
+    out = f.copy()
+    y = np.asarray(out[0])
+    y[:, :20] = 64     # legal 10-bit black (16 << 2)
+    y[:, 20:40] = 940  # legal 10-bit white (235 << 2)
+    y[:, 40:52] = 40   # below legal black -> cyan
+    y[:, 52:] = 980    # above legal white -> red
+    return out
+base.std.ModifyFrame(clips=base, selector=paint).set_output(0)
+"""
+        with TemporaryDirectory() as directory:
+            session = PreviewSession({"content": script, "workingDirectory": directory})
+            raw_path = Path(directory) / "frame.bgra"
+            session.render_frame(0, 0, raw_path=str(raw_path), legal_range_alert=True)
+            bgra = np.fromfile(raw_path, dtype=np.uint8).reshape(16, 64, 4)
+            # Legal black & white must remain neutral gray (R == G == B) with zero false alerts.
+            self.assertEqual(int(bgra[4, 10, 0]), int(bgra[4, 10, 2]))
+            self.assertEqual(int(bgra[4, 30, 0]), int(bgra[4, 30, 2]))
+            # Underflow -> cyan (B=255, G=184, R=0), overflow -> red (B=41, G=41, R=255).
+            self.assertEqual(tuple(int(v) for v in bgra[4, 45, :3]), (255, 184, 0))
+            self.assertEqual(tuple(int(v) for v in bgra[4, 58, :3]), (41, 41, 255))
+
+    def test_preview_separate_fields_and_float_chroma_plane(self):
+        from preview_host import PreviewSession
+
+        script = """import vapoursynth as vs
+import numpy as np
+# Progressive clip without _FieldBased: alternating top/bottom lines.
+base = vs.core.std.BlankClip(format=vs.YUV420P8, width=32, height=16, length=1)
+def paint_lines(n, f):
+    out = f.copy()
+    y = np.asarray(out[0])
+    y[0::2, :] = 40
+    y[1::2, :] = 200
+    return out
+base.std.ModifyFrame(clips=base, selector=paint_lines).set_output(0)
+
+# 32-bit float YUV with negative chroma U = -0.25 (should map around 64, not crush to 0).
+flt = vs.core.std.BlankClip(format=vs.YUV444PS, width=16, height=16, length=1, color=[0.5, -0.25, 0.25])
+flt.set_output(1)
+"""
+        with TemporaryDirectory() as directory:
+            session = PreviewSession({"content": script, "workingDirectory": directory})
+            fields_path = Path(directory) / "fields.bgra"
+            session.render_frame(0, 0, raw_path=str(fields_path), separate_fields=True)
+            fields_bgra = np.fromfile(fields_path, dtype=np.uint8).reshape(16, 32, 4)
+            # Top half should be much darker than bottom half (fields actually separated!).
+            self.assertLess(int(fields_bgra[2, 10, 0]), 80)
+            self.assertGreater(int(fields_bgra[13, 10, 0]), 180)
+
+            u_path = Path(directory) / "u.bgra"
+            session.render_frame(1, 0, raw_path=str(u_path), plane_mode="u")
+            u_bgra = np.fromfile(u_path, dtype=np.uint8).reshape(16, 16, 4)
+            self.assertGreater(int(u_bgra[4, 4, 0]), 50)
+            self.assertLess(int(u_bgra[4, 4, 0]), 80)
+
+    def test_preview_sample_pixel_and_spatial_align_fixes(self):
+        from preview_host import PreviewSession
+
+        script = """import vapoursynth as vs
+import numpy as np
+# Clip A: 128x64 with alternating field rows and bright bar at x=40..56
+base = vs.core.std.BlankClip(format=vs.YUV420P8, width=128, height=64, length=4)
+def paint_a(n, f):
+    out = f.copy()
+    y = np.asarray(out[0])
+    y[0::2, :] = 40
+    y[1::2, :] = 200
+    y[:, 40:56] = 220
+    return out
+a = base.std.ModifyFrame(clips=base, selector=paint_a)
+# Clip B: half-resolution (64x32) version of Clip A (mismatched resolution spatial align)
+b = a.resize.Spline36(width=64, height=32)
+a.set_output(0)
+b.set_output(1)
+"""
+        with TemporaryDirectory() as directory:
+            session = PreviewSession({"content": script, "workingDirectory": directory})
+            outputs = session.describe_outputs()
+            self.assertEqual((outputs[0]["subsamplingW"], outputs[0]["subsamplingH"]), (1, 1))
+
+            # SeparateFields sample_pixel: top half (y=2) should read ~40, bottom half (y=40) should read ~200.
+            s_top = session.sample_pixel(0, 0, 10, 2, separate_fields=True)
+            s_bot = session.sample_pixel(0, 0, 10, 40, separate_fields=True)
+            self.assertEqual(int(round(s_top["plane0Raw"])), 40)
+            self.assertEqual(int(round(s_bot["plane0Raw"])), 200)
+
+            # Spatial alignment across mismatched resolutions (128x64 vs 64x32) should report ~0 shift.
+            aligned = session.auto_align_spatial(0, 1, 0, 0)
+            self.assertLess(abs(aligned["offsetX"]), 0.5)
+            self.assertLess(abs(aligned["offsetY"]), 0.5)
+
+            # Subprocess ready payload must omit removed hasNativeRes.
+            startup = Path(directory) / "startup.json"
+            startup.write_text(json.dumps({"content": script}), encoding="utf-8")
+            proc = subprocess.run(
+                [sys.executable, HELPER / "preview_host.py", startup],
+                input='{"command":"close"}\n',
+                text=True, capture_output=True, timeout=30,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            ready = json.loads(proc.stdout.splitlines()[0])
+            self.assertNotIn("hasNativeRes", ready)
 
 
 if __name__ == "__main__":

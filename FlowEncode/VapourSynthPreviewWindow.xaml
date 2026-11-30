@@ -59,6 +59,22 @@
                             Background="Transparent"
                             VerticalAlignment="Center"
                             Width="{Binding PreviewImageWidth}" />
+                        <Canvas
+                            x:Name="CropOverlayCanvas"
+                            Width="{Binding PreviewImageWidth}"
+                            Height="{Binding PreviewImageHeight}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed" />
+                        <Canvas
+                            x:Name="PipetteReticleCanvas"
+                            Width="{Binding PreviewImageWidth}"
+                            Height="{Binding PreviewImageHeight}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            IsHitTestVisible="False"
+                            Visibility="Collapsed" />
                     </Grid>
                 </ScrollViewer>
 
@@ -183,6 +199,22 @@
                                     Background="Transparent"
                                     VerticalAlignment="Center"
                                     Width="{Binding PreviewImageWidth}" />
+                                <Canvas
+                                    x:Name="LeftCropOverlayCanvas"
+                                    Width="{Binding PreviewImageWidth}"
+                                    Height="{Binding PreviewImageHeight}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    IsHitTestVisible="False"
+                                    Visibility="Collapsed" />
+                                <Canvas
+                                    x:Name="LeftPipetteReticleCanvas"
+                                    Width="{Binding PreviewImageWidth}"
+                                    Height="{Binding PreviewImageHeight}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    IsHitTestVisible="False"
+                                    Visibility="Collapsed" />
                             </Grid>
                         </ScrollViewer>
                         <Border
@@ -237,6 +269,22 @@
                                     Background="Transparent"
                                     VerticalAlignment="Center"
                                     Width="{Binding SecondaryPreviewImageWidth}" />
+                                <Canvas
+                                    x:Name="RightCropOverlayCanvas"
+                                    Width="{Binding SecondaryPreviewImageWidth}"
+                                    Height="{Binding SecondaryPreviewImageHeight}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    IsHitTestVisible="False"
+                                    Visibility="Collapsed" />
+                                <Canvas
+                                    x:Name="RightPipetteReticleCanvas"
+                                    Width="{Binding SecondaryPreviewImageWidth}"
+                                    Height="{Binding SecondaryPreviewImageHeight}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    IsHitTestVisible="False"
+                                    Visibility="Collapsed" />
                             </Grid>
                         </ScrollViewer>
                         <Border
@@ -412,10 +460,37 @@
                         Visibility="{Binding InspectorPropsVisibility}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
+                        <Grid ColumnSpacing="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                x:Name="PropsSearchBox"
+                                PlaceholderText="{Binding Texts.VapourSynthPreviewPropsSearchPlaceholder}"
+                                Text="{Binding PropsSearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <ToggleButton
+                                x:Name="PropsOnlyDiffsToggleButton"
+                                Grid.Column="1"
+                                Content="{Binding Texts.VapourSynthPreviewPropsOnlyDiffsToggle}"
+                                IsChecked="{Binding PropsOnlyDiffs, Mode=TwoWay}"
+                                Padding="8,4"
+                                Visibility="{Binding PropsOnlyDiffsVisibility}" />
+                            <Button
+                                x:Name="CopyPropsButton"
+                                Grid.Column="2"
+                                Click="CopyPropsButton_Click"
+                                Content="{Binding Texts.VapourSynthPreviewPropsCopyButton}"
+                                Padding="8,4" />
+                        </Grid>
+
                         <Border
+                            Grid.Row="1"
                             Padding="8,6"
                             Background="{ThemeResource CardAltBrush}"
                             BorderBrush="{ThemeResource CardBorderBrush}"
@@ -431,7 +506,7 @@
                         </Border>
 
                         <TextBox
-                            Grid.Row="1"
+                            Grid.Row="2"
                             AcceptsReturn="True"
                             Background="Transparent"
                             BorderThickness="0"
@@ -451,6 +526,7 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
                         <Grid ColumnSpacing="4">
@@ -459,27 +535,30 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Button
+                            <ToggleButton
                                 x:Name="ScopeHistogramButton"
                                 Click="ScopeModeButton_Click"
                                 Content="{Binding Texts.VapourSynthPreviewScopeHistogram}"
                                 HorizontalAlignment="Stretch"
+                                IsChecked="{Binding IsHistogramScopeActive, Mode=OneWay}"
                                 Padding="4,4"
                                 Tag="histogram" />
-                            <Button
+                            <ToggleButton
                                 x:Name="ScopeWaveformButton"
                                 Grid.Column="1"
                                 Click="ScopeModeButton_Click"
                                 Content="{Binding Texts.VapourSynthPreviewScopeWaveform}"
                                 HorizontalAlignment="Stretch"
+                                IsChecked="{Binding IsWaveformScopeActive, Mode=OneWay}"
                                 Padding="4,4"
                                 Tag="waveform" />
-                            <Button
+                            <ToggleButton
                                 x:Name="ScopeVectorscopeButton"
                                 Grid.Column="2"
                                 Click="ScopeModeButton_Click"
                                 Content="{Binding Texts.VapourSynthPreviewScopeVectorscope}"
                                 HorizontalAlignment="Stretch"
+                                IsChecked="{Binding IsVectorscopeActive, Mode=OneWay}"
                                 Padding="4,4"
                                 Tag="vectorscope" />
                         </Grid>
@@ -523,6 +602,13 @@
                                 Draw="ScopeCanvas_Draw"
                                 SizeChanged="ScopeCanvas_SizeChanged" />
                         </Border>
+
+                        <TextBlock
+                            Grid.Row="3"
+                            FontSize="11"
+                            Foreground="{ThemeResource SubtleTextBrush}"
+                            Text="{Binding Texts.VapourSynthPreviewScopeHint}"
+                            TextWrapping="Wrap" />
                     </Grid>
 
                     <Grid
@@ -621,11 +707,17 @@
                                 HorizontalAlignment="Stretch"
                                 IsEnabled="{Binding CanExportBasket}" />
                             <Button
-                                x:Name="UploadSlowPicsButton"
-                                Click="UploadSlowPicsButton_Click"
-                                Content="{Binding Texts.VapourSynthPreviewUploadSlowPicsButton}"
+                                x:Name="ExportSlowPicsButton"
+                                Click="ExportSlowPicsButton_Click"
+                                Content="{Binding Texts.VapourSynthPreviewExportSlowPicsButton}"
                                 HorizontalAlignment="Stretch"
                                 IsEnabled="{Binding CanExportBasket}" />
+                            <Button
+                                x:Name="CancelBasketExportButton"
+                                Click="CancelBasketExportButton_Click"
+                                Content="{Binding Texts.VapourSynthPreviewCancelButton}"
+                                HorizontalAlignment="Stretch"
+                                Visibility="{Binding BasketExportCancelVisibility}" />
                         </StackPanel>
 
                         <TextBlock
@@ -681,13 +773,24 @@
                                 SelectedItem="{Binding SelectedWorstMetricOption, Mode=TwoWay}" />
                         </Grid>
 
-                        <Button
-                            x:Name="StartWorstScanButton"
-                            Grid.Row="1"
-                            Click="StartWorstScanButton_Click"
-                            Content="{Binding Texts.VapourSynthPreviewWorstStartButton}"
-                            HorizontalAlignment="Stretch"
-                            IsEnabled="{Binding CanStartWorstScan}" />
+                        <Grid Grid.Row="1" ColumnSpacing="6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Button
+                                x:Name="StartWorstScanButton"
+                                Click="StartWorstScanButton_Click"
+                                Content="{Binding Texts.VapourSynthPreviewWorstStartButton}"
+                                HorizontalAlignment="Stretch"
+                                IsEnabled="{Binding CanStartWorstScan}" />
+                            <Button
+                                x:Name="CancelWorstScanButton"
+                                Grid.Column="1"
+                                Click="CancelWorstScanButton_Click"
+                                Content="{Binding Texts.VapourSynthPreviewCancelButton}"
+                                Visibility="{Binding WorstScanCancelVisibility}" />
+                        </Grid>
 
                         <TextBlock
                             Grid.Row="2"
@@ -711,10 +814,11 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <StackPanel>
-                                                <TextBlock FontFamily="{StaticResource AppMonoFont}" FontSize="12" Text="{Binding Timecode}" />
-                                                <TextBlock FontSize="11" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding FrameNumber}" />
-                                            </StackPanel>
+                                            <TextBlock
+                                                FontFamily="{StaticResource AppMonoFont}"
+                                                FontSize="12"
+                                                Text="{Binding Timecode}"
+                                                VerticalAlignment="Center" />
                                             <TextBlock
                                                 Grid.Column="1"
                                                 FontFamily="{StaticResource AppMonoFont}"
@@ -1201,14 +1305,25 @@
                     Padding="10,4"
                     VerticalAlignment="Center" />
 
-                <TextBlock
+                <StackPanel
                     Grid.Column="11"
-                    Foreground="{ThemeResource SubtleTextBrush}"
                     HorizontalAlignment="Right"
-                    MaxLines="1"
-                    Text="{Binding CompareInfoText}"
-                    TextTrimming="CharacterEllipsis"
-                    VerticalAlignment="Center" />
+                    Orientation="Horizontal"
+                    Spacing="8"
+                    VerticalAlignment="Center">
+                    <TextBlock
+                        Foreground="{ThemeResource SubtleTextBrush}"
+                        MaxLines="1"
+                        Text="{Binding CompareInfoText}"
+                        TextTrimming="CharacterEllipsis"
+                        VerticalAlignment="Center" />
+                    <Button
+                        x:Name="ReturnToScriptButton"
+                        Click="ReturnToScriptButton_Click"
+                        Content="{Binding Texts.VapourSynthPreviewReturnToScriptButton}"
+                        Padding="8,4"
+                        Visibility="{Binding ReturnToScriptVisibility}" />
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -1221,147 +1336,149 @@
             BorderThickness="{StaticResource AppCardBorderThickness}"
             CornerRadius="{StaticResource AppCardCornerRadius}"
             Visibility="{Binding CropPanelVisibility}">
-            <Grid ColumnSpacing="6">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="110" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="70" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="70" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="70" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="70" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="70" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="70" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="86" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
+            <StackPanel Spacing="6">
+                <Grid ColumnSpacing="6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="110" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="70" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="70" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
 
-                <TextBlock VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropModeHeader}" />
-                <ComboBox
-                    x:Name="CropModeComboBox"
-                    Grid.Column="1"
-                    AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropModeHeader}"
-                    DisplayMemberPath="Label"
-                    ItemsSource="{Binding CropModes}"
-                    SelectedItem="{Binding SelectedCropMode, Mode=TwoWay}"
-                    SelectionChanged="CropModeComboBox_SelectionChanged"
-                    VerticalAlignment="Center" />
+                    <TextBlock VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropModeHeader}" />
+                    <ComboBox
+                        x:Name="CropModeComboBox"
+                        Grid.Column="1"
+                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropModeHeader}"
+                        DisplayMemberPath="Label"
+                        ItemsSource="{Binding CropModes}"
+                        SelectedItem="{Binding SelectedCropMode, Mode=TwoWay}"
+                        SelectionChanged="CropModeComboBox_SelectionChanged"
+                        VerticalAlignment="Center" />
 
-                <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropLeftHeader}" />
-                <NumberBox
-                    x:Name="CropLeftBox"
-                    Grid.Column="3"
-                    AcceptsExpression="False"
-                    AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropLeftHeader}"
-                    Minimum="0"
-                    SpinButtonPlacementMode="Hidden"
-                    ValueChanged="CropLeftBox_ValueChanged"
-                    VerticalAlignment="Center" />
-                <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropTopHeader}" />
-                <NumberBox
-                    x:Name="CropTopBox"
-                    Grid.Column="5"
-                    AcceptsExpression="False"
-                    AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropTopHeader}"
-                    Minimum="0"
-                    SpinButtonPlacementMode="Hidden"
-                    ValueChanged="CropTopBox_ValueChanged"
-                    VerticalAlignment="Center" />
-                <TextBlock Grid.Column="6" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropWidthHeader}" />
-                <NumberBox
-                    x:Name="CropWidthBox"
-                    Grid.Column="7"
-                    AcceptsExpression="False"
-                    AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropWidthHeader}"
-                    Minimum="1"
-                    SpinButtonPlacementMode="Hidden"
-                    ValueChanged="CropWidthBox_ValueChanged"
-                    VerticalAlignment="Center" />
-                <TextBlock Grid.Column="8" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropHeightHeader}" />
-                <NumberBox
-                    x:Name="CropHeightBox"
-                    Grid.Column="9"
-                    AcceptsExpression="False"
-                    AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropHeightHeader}"
-                    Minimum="1"
-                    SpinButtonPlacementMode="Hidden"
-                    ValueChanged="CropHeightBox_ValueChanged"
-                    VerticalAlignment="Center" />
-                <TextBlock Grid.Column="10" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropRightHeader}" />
-                <NumberBox
-                    x:Name="CropRightBox"
-                    Grid.Column="11"
-                    AcceptsExpression="False"
-                    AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropRightHeader}"
-                    Minimum="0"
-                    SpinButtonPlacementMode="Hidden"
-                    ValueChanged="CropRightBox_ValueChanged"
-                    VerticalAlignment="Center" />
-                <TextBlock Grid.Column="12" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropBottomHeader}" />
-                <NumberBox
-                    x:Name="CropBottomBox"
-                    Grid.Column="13"
-                    AcceptsExpression="False"
-                    AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropBottomHeader}"
-                    Minimum="0"
-                    SpinButtonPlacementMode="Hidden"
-                    ValueChanged="CropBottomBox_ValueChanged"
-                    VerticalAlignment="Center" />
-                <TextBlock Grid.Column="14" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropZoomHeader}" />
-                <NumberBox
-                    x:Name="CropZoomBox"
-                    Grid.Column="15"
-                    AcceptsExpression="False"
-                    AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropZoomHeader}"
-                    Minimum="10"
-                    SmallChange="10"
-                    SpinButtonPlacementMode="Hidden"
-                    ValueChanged="CropZoomBox_ValueChanged"
-                    VerticalAlignment="Center" />
-                <StackPanel Grid.Column="16" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                    <Button
-                        x:Name="AutoCropButton"
-                        Click="AutoCropButton_Click"
-                        Content="{Binding Texts.VapourSynthPreviewAutoCropButton}"
-                        Padding="8,4" />
-                    <Button
-                        x:Name="CopyCropCommandButton"
-                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCopyCropCommandButton}"
-                        Click="CopyCropCommandButton_Click"
-                        Padding="8,4"
-                        ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewCopyCropCommandButton}">
-                        <StackPanel Orientation="Horizontal" Spacing="4">
-                            <SymbolIcon Symbol="Copy" />
-                            <TextBlock Text="{Binding Texts.VapourSynthPreviewCopyCropCommandButton}" />
-                        </StackPanel>
-                    </Button>
-                    <Button
-                        x:Name="InsertCropToEditorButton"
-                        Click="InsertCropToEditorButton_Click"
-                        Content="{Binding Texts.VapourSynthPreviewInsertToEditorButton}"
-                        Padding="8,4" />
-                    <Button
-                        x:Name="CopyCropBbmodButton"
-                        Click="CopyCropBbmodButton_Click"
-                        Content="{Binding Texts.VapourSynthPreviewCopyCropBbmodButton}"
-                        Padding="8,4" />
-                </StackPanel>
+                    <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropLeftHeader}" />
+                    <NumberBox
+                        x:Name="CropLeftBox"
+                        Grid.Column="3"
+                        AcceptsExpression="False"
+                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropLeftHeader}"
+                        Minimum="0"
+                        SpinButtonPlacementMode="Hidden"
+                        ValueChanged="CropLeftBox_ValueChanged"
+                        VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropTopHeader}" />
+                    <NumberBox
+                        x:Name="CropTopBox"
+                        Grid.Column="5"
+                        AcceptsExpression="False"
+                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropTopHeader}"
+                        Minimum="0"
+                        SpinButtonPlacementMode="Hidden"
+                        ValueChanged="CropTopBox_ValueChanged"
+                        VerticalAlignment="Center" />
+                    <TextBlock x:Name="CropWidthLabel" Grid.Column="6" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropWidthHeader}" />
+                    <NumberBox
+                        x:Name="CropWidthBox"
+                        Grid.Column="7"
+                        Width="70"
+                        AcceptsExpression="False"
+                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropWidthHeader}"
+                        Minimum="1"
+                        SpinButtonPlacementMode="Hidden"
+                        ValueChanged="CropWidthBox_ValueChanged"
+                        VerticalAlignment="Center" />
+                    <TextBlock x:Name="CropHeightLabel" Grid.Column="8" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropHeightHeader}" />
+                    <NumberBox
+                        x:Name="CropHeightBox"
+                        Grid.Column="9"
+                        Width="70"
+                        AcceptsExpression="False"
+                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropHeightHeader}"
+                        Minimum="1"
+                        SpinButtonPlacementMode="Hidden"
+                        ValueChanged="CropHeightBox_ValueChanged"
+                        VerticalAlignment="Center" />
+                    <TextBlock x:Name="CropRightLabel" Grid.Column="10" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropRightHeader}" />
+                    <NumberBox
+                        x:Name="CropRightBox"
+                        Grid.Column="11"
+                        Width="70"
+                        AcceptsExpression="False"
+                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropRightHeader}"
+                        Minimum="0"
+                        SpinButtonPlacementMode="Hidden"
+                        ValueChanged="CropRightBox_ValueChanged"
+                        VerticalAlignment="Center" />
+                    <TextBlock x:Name="CropBottomLabel" Grid.Column="12" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewCropBottomHeader}" />
+                    <NumberBox
+                        x:Name="CropBottomBox"
+                        Grid.Column="13"
+                        Width="70"
+                        AcceptsExpression="False"
+                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCropBottomHeader}"
+                        Minimum="0"
+                        SpinButtonPlacementMode="Hidden"
+                        ValueChanged="CropBottomBox_ValueChanged"
+                        VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="14" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <ToggleButton
+                            x:Name="CropOverlayToggleButton"
+                            Click="CropOverlayToggleButton_Click"
+                            Content="{Binding Texts.VapourSynthPreviewCropOverlayToggle}"
+                            IsChecked="{Binding IsCropOverlayMode, Mode=TwoWay}"
+                            Padding="8,4"
+                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewCropOverlayTooltip}" />
+                        <Button
+                            x:Name="AutoCropButton"
+                            Click="AutoCropButton_Click"
+                            Content="{Binding Texts.VapourSynthPreviewAutoCropButton}"
+                            Padding="8,4" />
+                        <Button
+                            x:Name="CopyCropCommandButton"
+                            AutomationProperties.Name="{Binding Texts.VapourSynthPreviewCopyCropCommandButton}"
+                            Click="CopyCropCommandButton_Click"
+                            Padding="8,4"
+                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewCopyCropCommandButton}">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <SymbolIcon Symbol="Copy" />
+                                <TextBlock Text="{Binding Texts.VapourSynthPreviewCopyCropCommandButton}" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            x:Name="InsertCropToEditorButton"
+                            Click="InsertCropToEditorButton_Click"
+                            Content="{Binding Texts.VapourSynthPreviewInsertToEditorButton}"
+                            Padding="8,4" />
+                    </StackPanel>
+
+                    <TextBlock
+                        Grid.Column="15"
+                        Foreground="{ThemeResource SubtleTextBrush}"
+                        HorizontalAlignment="Right"
+                        Text="{Binding ResolutionText}"
+                        TextTrimming="CharacterEllipsis"
+                        VerticalAlignment="Center" />
+                </Grid>
 
                 <TextBlock
-                    Grid.Column="18"
-                    Foreground="{ThemeResource SubtleTextBrush}"
-                    Text="{Binding ResolutionText}"
-                    TextTrimming="CharacterEllipsis"
-                    VerticalAlignment="Center" />
-            </Grid>
+                    FontSize="11.5"
+                    Foreground="#FFE6A23C"
+                    Text="{Binding CropOddWarningText}"
+                    TextWrapping="Wrap"
+                    Visibility="{Binding CropOddWarningVisibility}" />
+            </StackPanel>
         </Border>
 
         <Border
@@ -1382,7 +1499,7 @@
                 <Grid ColumnSpacing="6">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="156" />
+                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="108" />
                         <ColumnDefinition Width="Auto" />
@@ -1398,15 +1515,17 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <TextBlock VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewOutputHeader}" />
+                    <TextBlock VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewOutputHeader}" Visibility="{Binding SingleOutputSelectorVisibility}" />
                     <ComboBox
                         x:Name="OutputSelectorComboBox"
                         Grid.Column="1"
+                        Width="156"
                         AutomationProperties.Name="{Binding Texts.VapourSynthPreviewOutputHeader}"
                         DisplayMemberPath="Label"
                         ItemsSource="{Binding Outputs}"
                         SelectionChanged="OutputSelectorComboBox_SelectionChanged"
-                        VerticalAlignment="Center" />
+                        VerticalAlignment="Center"
+                        Visibility="{Binding SingleOutputSelectorVisibility}" />
 
                     <TextBlock Grid.Column="2" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewFrameHeader}" />
                     <NumberBox
@@ -1504,6 +1623,16 @@
                         MinWidth="0"
                         VerticalAlignment="Center">
                         <AppBarButton
+                            x:Name="ReturnToScriptCommandBarButton"
+                            Click="ReturnToScriptButton_Click"
+                            Label="{Binding Texts.VapourSynthPreviewReturnToScriptButton}"
+                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewReturnToScriptButton}"
+                            Visibility="{Binding ReturnToScriptVisibility}">
+                            <AppBarButton.Icon>
+                                <SymbolIcon Symbol="Back" />
+                            </AppBarButton.Icon>
+                        </AppBarButton>
+                        <AppBarButton
                             x:Name="ReloadPreviewButton"
                             Click="ReloadPreviewButton_Click"
                             Label="{Binding Texts.VapourSynthReloadButton}"
@@ -1523,18 +1652,27 @@
                                 <SplitButton.Flyout>
                                     <MenuFlyout>
                                         <MenuFlyoutItem
-                                            Click="SaveSnapshotMenuItem_Click"
-                                            Text="{Binding Texts.VapourSynthPreviewSaveFrameButton}">
+                                            Click="QuickSaveSnapshotMenuItem_Click"
+                                            KeyboardAcceleratorTextOverride="S"
+                                            Text="{Binding Texts.VapourSynthPreviewQuickSnapshotMenu}">
                                             <MenuFlyoutItem.Icon>
-                                                <SymbolIcon Symbol="SaveLocal" />
+                                                <SymbolIcon Symbol="Camera" />
                                             </MenuFlyoutItem.Icon>
                                         </MenuFlyoutItem>
                                         <MenuFlyoutItem
                                             x:Name="CopyFrameButton"
                                             Click="CopyFrameButton_Click"
+                                            KeyboardAcceleratorTextOverride="Ctrl+C"
                                             Text="{Binding Texts.VapourSynthPreviewCopyFrameButton}">
                                             <MenuFlyoutItem.Icon>
                                                 <SymbolIcon Symbol="Copy" />
+                                            </MenuFlyoutItem.Icon>
+                                        </MenuFlyoutItem>
+                                        <MenuFlyoutItem
+                                            Click="InsertFrameNumberMenuItem_Click"
+                                            Text="{Binding Texts.VapourSynthPreviewInsertFrameButton}">
+                                            <MenuFlyoutItem.Icon>
+                                                <SymbolIcon Symbol="Edit" />
                                             </MenuFlyoutItem.Icon>
                                         </MenuFlyoutItem>
                                         <MenuFlyoutSeparator />
@@ -1549,6 +1687,7 @@
                                         <MenuFlyoutSeparator />
                                         <MenuFlyoutItem
                                             Click="BasketAddCurrentButton_Click"
+                                            KeyboardAcceleratorTextOverride="B"
                                             Text="{Binding Texts.VapourSynthPreviewBookmarkFrameMenu}">
                                             <MenuFlyoutItem.Icon>
                                                 <SymbolIcon Symbol="Add" />
@@ -1772,6 +1911,15 @@
                                 </AppBarButton.Icon>
                             </AppBarButton>
                             <AppBarButton
+                                x:Name="PreviousChapterButton"
+                                Click="PreviousChapterButton_Click"
+                                Label="{Binding Texts.VapourSynthPreviewPreviousChapterButton}"
+                                ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewPreviousChapterButton}">
+                                <AppBarButton.Icon>
+                                    <SymbolIcon Symbol="Back" />
+                                </AppBarButton.Icon>
+                            </AppBarButton>
+                            <AppBarButton
                                 x:Name="NextChapterButton"
                                 Click="NextChapterButton_Click"
                                 Label="{Binding Texts.VapourSynthPreviewNextChapterButton}"
@@ -1823,8 +1971,7 @@
 
                     <Grid
                         x:Name="FrameSliderHost"
-                        Grid.Column="8"
-                        PointerPressed="FrameSliderHost_PointerPressed">
+                        Grid.Column="8">
                         <Slider
                             x:Name="FrameSlider"
                             AutomationProperties.Name="{Binding Texts.VapourSynthPreviewFrameHeader}"

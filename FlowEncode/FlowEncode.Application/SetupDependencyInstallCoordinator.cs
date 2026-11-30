@@ -81,13 +81,14 @@ public sealed class SetupDependencyInstallCoordinator
 
     private static bool UsesPythonEnvironment(SetupDependencyKind kind) => kind is
         SetupDependencyKind.Python312 or SetupDependencyKind.VapourSynth or
-        SetupDependencyKind.Awsmfunc or SetupDependencyKind.Vsjetpack or SetupDependencyKind.VapourSynthUtilityPlugins;
+        SetupDependencyKind.Awsmfunc or SetupDependencyKind.Vsjetpack or
+        SetupDependencyKind.VapourSynthUtilityPlugins or SetupDependencyKind.PythonLsp;
 
     private static IReadOnlyList<SetupDependencyKind> GetPrerequisites(SetupDependencyKind kind) => kind switch
     {
         SetupDependencyKind.Awsmfunc or SetupDependencyKind.Vsjetpack or SetupDependencyKind.VapourSynthUtilityPlugins =>
             [SetupDependencyKind.Python312, SetupDependencyKind.VapourSynth],
-        SetupDependencyKind.VapourSynth => [SetupDependencyKind.Python312],
+        SetupDependencyKind.VapourSynth or SetupDependencyKind.PythonLsp => [SetupDependencyKind.Python312],
         _ => []
     };
 }

@@ -329,16 +329,30 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         return await _shellSections.WaitForMaterializedAsync(tag);
     }
 
+    private bool? _pendingTemplatesVapourSynthSnippetsTab;
+
     private void ShowShellSection(string tag)
     {
         _activeShellSectionTag = MainShellSections.Normalize(tag);
         _shellSections.Show(_activeShellSectionTag);
+        UpdateContextualVsNavigationVisibility(_activeShellSectionTag);
     }
 
     private void ShowShellSection(string tag, MainWindowShellSectionTransitionKind transitionKind)
     {
         _activeShellSectionTag = MainShellSections.Normalize(tag);
         _shellSections.Show(_activeShellSectionTag, transitionKind);
+        UpdateContextualVsNavigationVisibility(_activeShellSectionTag);
+    }
+
+    private void UpdateContextualVsNavigationVisibility(string activeTag)
+    {
+        var visibility = string.Equals(activeTag, MainShellSections.VapourSynthWorkspace, StringComparison.Ordinal)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        VsQuickLinksSeparator.Visibility = visibility;
+        VsQuickScriptTemplatesNavItem.Visibility = visibility;
+        VsQuickUserSnippetsNavItem.Visibility = visibility;
     }
 
     private void ApplyVapourSynthWorkspacePresentationIfLoaded()
@@ -521,11 +535,13 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
 
     private static bool IsQuickCompareFilePair(string pathA, string pathB)
     {
-        var typeA = AppLaunchActivation.ClassifyFilePath(pathA);
-        var typeB = AppLaunchActivation.ClassifyFilePath(pathB);
-        var validA = typeA is DragDropPayloadType.Video or DragDropPayloadType.Script;
-        var validB = typeB is DragDropPayloadType.Video or DragDropPayloadType.Script;
-        return validA && validB && (typeA == DragDropPayloadType.Video || typeB == DragDropPayloadType.Video);
+        var typeA = AppLaunchActivation.ClassifyFilePath(pathA, forVapourSynthWorkspace: true);
+        var typeB = AppLaunchActivation.ClassifyFilePath(pathB, forVapourSynthWorkspace: true);
+        var isVideoA = typeA is DragDropPayloadType.Video or DragDropPayloadType.VapourSynthVideo;
+        var isVideoB = typeB is DragDropPayloadType.Video or DragDropPayloadType.VapourSynthVideo;
+        var validA = isVideoA || typeA == DragDropPayloadType.Script;
+        var validB = isVideoB || typeB == DragDropPayloadType.Script;
+        return validA && validB && (isVideoA || isVideoB);
     }
 
     public async Task HandleExternalVapourSynthOpenAsync(string filePath)
@@ -568,6 +584,26 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         ActivateAndBringToFront();
     }
 
+    private async void ShellNavigationView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        try
+        {
+            var tag = args.InvokedItemContainer?.Tag?.ToString();
+            if (string.Equals(tag, "quick-vs-scripts", StringComparison.Ordinal))
+            {
+                await OpenTemplatesPageForVapourSynthAsync(showSnippetsTab: false);
+            }
+            else if (string.Equals(tag, "quick-vs-snippets", StringComparison.Ordinal))
+            {
+                await OpenTemplatesPageForVapourSynthAsync(showSnippetsTab: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            await ReportNonFatalWindowExceptionAsync("Failed to invoke contextual navigation item", ViewModel.Texts.ErrorSelectionFailedTitle, ex);
+        }
+    }
+
     private async void ShellNavigationView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
         try
@@ -578,6 +614,18 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
                 ?? (ShellNavigationView.SelectedItem as NavigationViewItem)?.Tag?.ToString()
                 ?? MainShellSections.Dashboard;
             await NavigateToShellSectionAsync(tag);
+            if (string.Equals(MainShellSections.Normalize(tag), MainShellSections.Templates, StringComparison.Ordinal))
+            {
+                if (_pendingTemplatesVapourSynthSnippetsTab is bool showSnippetsTab)
+                {
+                    _pendingTemplatesVapourSynthSnippetsTab = null;
+                    TemplatesPanel?.SelectVapourSynthSection(showSnippetsTab);
+                }
+                else
+                {
+                    TemplatesPanel?.SelectEncodingProfilesSection();
+                }
+            }
         }
         catch (Exception ex)
         {
@@ -1523,6 +1571,58 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
     {
         EnsureShellSectionControl(MainShellSections.Overview);
         OverviewPanel?.SetSavedTemplateQuickSelection(template);
+    }
+
+    async Task ITemplatesViewHost.OpenVapourSynthScriptTemplateAsync(VapourSynthUserScriptTemplate template)
+    {
+        SelectNavigationItem(MainShellSections.VapourSynthWorkspace);
+        if (await WaitForShellSectionMaterializedAsync(MainShellSections.VapourSynthWorkspace)
+            && VapourSynthWorkspacePanel is not null)
+        {
+            await VapourSynthWorkspacePanel.OpenScriptTemplateAsync(template);
+        }
+    }
+
+    async Task ITemplatesViewHost.InsertVapourSynthUserSnippetAsync(VapourSynthUserSnippet snippet)
+    {
+        SelectNavigationItem(MainShellSections.VapourSynthWorkspace);
+        if (await WaitForShellSectionMaterializedAsync(MainShellSections.VapourSynthWorkspace)
+            && VapourSynthWorkspacePanel is not null)
+        {
+            await VapourSynthWorkspacePanel.InsertUserSnippetAsync(snippet);
+        }
+    }
+
+    async Task ITemplatesViewHost.NotifyVapourSynthUserLibraryChangedAsync()
+    {
+        if (VapourSynthWorkspacePanel is not null)
+        {
+            await VapourSynthWorkspacePanel.ReloadUserLibraryAsync();
+        }
+    }
+
+    public async Task OpenTemplatesPageForVapourSynthAsync(bool showSnippetsTab)
+    {
+        var isAlreadySelected = (ShellNavigationView.SelectedItem as NavigationViewItem)?.Tag?.ToString() is string currentTag
+            && string.Equals(MainShellSections.Normalize(currentTag), MainShellSections.Templates, StringComparison.Ordinal);
+        if (isAlreadySelected)
+        {
+            _pendingTemplatesVapourSynthSnippetsTab = null;
+            if (await WaitForShellSectionMaterializedAsync(MainShellSections.Templates))
+            {
+                TemplatesPanel?.SelectVapourSynthSection(showSnippetsTab);
+            }
+            return;
+        }
+
+        _pendingTemplatesVapourSynthSnippetsTab = showSnippetsTab;
+        SelectNavigationItem(MainShellSections.Templates);
+        await WaitForShellSectionMaterializedAsync(MainShellSections.Templates);
+    }
+
+    public void NotifyTemplatesVapourSynthLibraryChanged()
+    {
+        TemplatesPanel?.RefreshVapourSynthUserLibrary();
     }
 
     void IOverviewViewHost.SetTemplateLibrarySelection(TemplateLibraryItemViewModel? templateItem)

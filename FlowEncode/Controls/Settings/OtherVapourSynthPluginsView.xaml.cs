@@ -33,7 +33,10 @@ public sealed partial class OtherVapourSynthPluginsView : UserControl
     private async void InstallPlugin_Click(object sender, RoutedEventArgs e)
     {
         if (DataContext is SetupGuideDependencyItemViewModel { CanInstallOtherPlugins: true })
-            await ChangePluginAsync(PackageName.Text, VapourSynthPluginAction.Install);
+        {
+            if (await ChangePluginAsync(PackageName.Text, VapourSynthPluginAction.Install))
+                PackageName.Text = string.Empty;
+        }
     }
 
     private async void InstallListedPlugin_Click(object sender, RoutedEventArgs e)
@@ -54,11 +57,12 @@ public sealed partial class OtherVapourSynthPluginsView : UserControl
             await ChangePluginAsync(name, VapourSynthPluginAction.Uninstall);
     }
 
-    private Task ChangePluginAsync(string name, VapourSynthPluginAction action)
+    private async Task<bool> ChangePluginAsync(string name, VapourSynthPluginAction action)
     {
         if (Module is not { } module)
-            return Task.CompletedTask;
+            return false;
 
+        var succeeded = false;
         var texts = module.Texts;
         var (operation, errorTitle) = action switch
         {
@@ -66,7 +70,7 @@ public sealed partial class OtherVapourSynthPluginsView : UserControl
             VapourSynthPluginAction.Uninstall => ("Uninstall VapourSynth plugin", texts.ErrorUninstallFailedTitle),
             _ => ("Install VapourSynth plugin", texts.ErrorInstallFailedTitle)
         };
-        return SetupDependencyInteractionHelper.RunGuardedAsync(
+        await SetupDependencyInteractionHelper.RunGuardedAsync(
             module, this, nameof(OtherVapourSynthPluginsView), operation, errorTitle, async () =>
             {
                 if (action == VapourSynthPluginAction.Uninstall && !await SetupDependencyInteractionHelper.ShowConfirmationAsync(
@@ -79,6 +83,9 @@ public sealed partial class OtherVapourSynthPluginsView : UserControl
                 var error = await module.ChangeVapourSynthPluginAsync(name, action);
                 if (!string.IsNullOrWhiteSpace(error))
                     await SetupDependencyInteractionHelper.ShowMessageAsync(module, this, errorTitle, error);
+                else
+                    succeeded = true;
             });
+        return succeeded;
     }
 }

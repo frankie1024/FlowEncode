@@ -18,6 +18,7 @@ namespace FlowEncode.Controls.VapourSynth;
 public sealed partial class VapourSynthWorkspaceView
 {
     private CancellationTokenSource? _repairAnalysisCancellation;
+    private (VapourSynthWorkspaceTabViewModel Tab, VapourSynthPreviewOpenRequest Request, VapourSynthPreviewOutputInfo Output, PreviewRepairAnalysisResult Analysis)? _pendingRepairReview;
 
     private static string? FindRepairMediaSource(VapourSynthPreviewOpenRequest request)
     {
@@ -26,8 +27,30 @@ public sealed partial class VapourSynthWorkspaceView
         {
             return null;
         }
-        var resolvedPath = Path.GetFullPath(path, request.WorkingDirectory);
-        return File.Exists(resolvedPath) ? resolvedPath : null;
+
+        try
+        {
+            var resolvedPath = Path.GetFullPath(path, request.WorkingDirectory);
+            return File.Exists(resolvedPath) ? resolvedPath : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private async Task ShowPendingRepairReviewAsync()
+    {
+        if (_pendingRepairReview is not { } pending || XamlRoot is null || _isDisposed)
+        {
+            return;
+        }
+
+        _pendingRepairReview = null;
+        if (ViewModel.Tabs.Contains(pending.Tab))
+        {
+            await ReviewRepairsAsync(pending.Tab, pending.Request, pending.Output, pending.Analysis, CancellationToken.None);
+        }
     }
 
     private async void AnalyzeRepairsButton_Click(SplitButton sender, SplitButtonClickEventArgs e)
@@ -77,11 +100,17 @@ public sealed partial class VapourSynthWorkspaceView
                 await CaptureEditorStateAsync(pane);
                 request = CreatePreviewOpenRequest(tab, out _);
                 using var analyzer = CreateRepairPreviewService();
-                var session = await analyzer.OpenSessionAsync(request, cancellation.Token);
-                output = session.Outputs.FirstOrDefault(static item => item.Index == 0) ?? session.Outputs[0];
-                var mediaSource = FindRepairMediaSource(request);
-                analysis = await analyzer.AnalyzeRepairsAsync(output.Index, cancellation.Token, mediaSource, deep, playlist);
-                await analyzer.CloseSessionAsync(cancellation.Token);
+                try
+                {
+                    var session = await analyzer.OpenSessionAsync(request, cancellation.Token);
+                    output = session.Outputs.FirstOrDefault(static item => item.Index == 0) ?? session.Outputs[0];
+                    var mediaSource = FindRepairMediaSource(request);
+                    analysis = await analyzer.AnalyzeRepairsAsync(output.Index, cancellation.Token, mediaSource, deep, playlist);
+                }
+                finally
+                {
+                    await analyzer.CloseSessionAsync(CancellationToken.None);
+                }
             }
             finally
             {
@@ -115,6 +144,7 @@ public sealed partial class VapourSynthWorkspaceView
     {
         if (XamlRoot is not { } root)
         {
+            _pendingRepairReview = (tab, request, output, analysis);
             return;
         }
 
@@ -245,7 +275,9 @@ public sealed partial class VapourSynthWorkspaceView
                 if (ranges.Length > 3)
                 {
                     ToolTipService.SetToolTip(intervals, string.Join(Environment.NewLine, ranges.Select(range =>
-                        $"{FormatRepairTimestamp(range.Start, output)}–{FormatRepairTimestamp(range.End, output)}")));
+                        range.Start == range.End
+                            ? FormatRepairTimestamp(range.Start, output)
+                            : $"{FormatRepairTimestamp(range.Start, output)}–{FormatRepairTimestamp(range.End, output)}")));
                 }
                 row.Children.Add(intervals);
             }
@@ -300,6 +332,8 @@ public sealed partial class VapourSynthWorkspaceView
                             var previewWindow = GetOrCreatePreviewWindow();
                             _previewLogTab = tab;
                             previewWindow.SmartEditScriptAsync = null;
+                            previewWindow.RefreshRequestAsync = null;
+                            previewWindow.InsertTextAtCursorAsync = null;
                             var main = App.GetService<MainWindow>().ViewModel.SettingsModule;
                             var opened = await previewWindow.OpenOrRefreshAsync(
                                 request with { Content = suggestion.CanApply ? comparison + labels : comparison },
@@ -404,14 +438,20 @@ public sealed partial class VapourSynthWorkspaceView
             {
                 var candidate = VapourSynthRepairScriptBuilder.Build(request.Content, output.Index, repairs);
                 using var validator = CreateRepairPreviewService();
-                await validator.OpenSessionAsync(request with { Content = candidate.UpdatedScript }, cancellationToken);
-                byte[]? reusablePixels = null;
-                foreach (var frame in repairs.Select(static repair => repair.Frames[0]).Distinct())
+                try
                 {
-                    var rendered = await validator.RenderFrameAsync(output.Index, frame, reusablePixels, cancellationToken);
-                    reusablePixels = rendered.Pixels;
+                    await validator.OpenSessionAsync(request with { Content = candidate.UpdatedScript }, cancellationToken);
+                    byte[]? reusablePixels = null;
+                    foreach (var frame in repairs.Where(static repair => repair.Frames.Length > 0).Select(static repair => repair.Frames[0]).Distinct())
+                    {
+                        var rendered = await validator.RenderFrameAsync(output.Index, frame, reusablePixels, cancellationToken);
+                        reusablePixels = rendered.Pixels;
+                    }
                 }
-                await validator.CloseSessionAsync(cancellationToken);
+                finally
+                {
+                    await validator.CloseSessionAsync(CancellationToken.None);
+                }
                 verifiedDraft = candidate;
             }
             catch (Exception error)

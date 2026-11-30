@@ -453,7 +453,7 @@ def build_static_diagnostics(tree, source, runtime_index):
                             add_diag(diag)
 
             # Check odd pixel crop values on std.CropRel / std.CropAbs / std.Crop
-            if ns == "std" and fn in ("CropRel", "CropAbs", "Crop"):
+            if ns == "std" and fn in ("CropRel", "CropAbs", "Crop") and raw_chain[0] != "_fe_repair_alpha":
                 for kw in node.keywords:
                     if kw.arg in ("left", "right", "top", "bottom", "width", "height"):
                         if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, int) and not isinstance(kw.value.value, bool):
@@ -612,15 +612,16 @@ def build_variable_flow_diagnostics(tree, source):
         loc = locate_segment(var_node, source, var_name)
 
         if out_idx in seen_output_indices:
-            prev_line = seen_output_indices[out_idx]
-            diagnostics.append({
-                "code": "vapoursynth-duplicate-output-index",
-                "severity": "warning",
-                "message": f"Output index {out_idx} overwrites earlier set_output({out_idx}) on line {prev_line}.",
-                "source": "vapoursynth-flow",
-                "relatedText": f"set_output({out_idx})",
-                **loc,
-            })
+            if var_name != "_fe_repaired":
+                prev_line = seen_output_indices[out_idx]
+                diagnostics.append({
+                    "code": "vapoursynth-duplicate-output-index",
+                    "severity": "warning",
+                    "message": f"Output index {out_idx} overwrites earlier set_output({out_idx}) on line {prev_line}.",
+                    "source": "vapoursynth-flow",
+                    "relatedText": f"set_output({out_idx})",
+                    **loc,
+                })
         else:
             seen_output_indices[out_idx] = var_node.lineno
 

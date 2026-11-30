@@ -36,16 +36,6 @@ public interface IVapourSynthWorkspaceLanguageService
         string? triggerCharacter = null,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<VapourSynthPythonSignatureHelp?>(null);
-
-    Task<VapourSynthScriptBenchmarkResult> BenchmarkScriptAsync(
-        string? filePath,
-        string content,
-        string workingDirectory,
-        int sampleFrames = 100,
-        int outputIndex = 0,
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(new VapourSynthScriptBenchmarkResult(false, outputIndex, 0, 0, 0, 0, 0, 0, 0, string.Empty, 0, "Benchmarking is not supported."));
-
 }
 
 public sealed record VapourSynthLanguageFeaturesSnapshot(
@@ -143,18 +133,4 @@ public sealed record VapourSynthPythonSignatureHelp(
     IReadOnlyList<VapourSynthPythonSignatureItem> Signatures,
     int ActiveSignature,
     int ActiveParameter);
-
-public sealed record VapourSynthScriptBenchmarkResult(
-    bool Succeeded,
-    int OutputIndex,
-    int FramesRendered,
-    int StartFrame,
-    int TotalFrames,
-    double ElapsedSeconds,
-    double Fps,
-    int Width,
-    int Height,
-    string FormatName,
-    int BitsPerSample,
-    string? ErrorMessage);
 

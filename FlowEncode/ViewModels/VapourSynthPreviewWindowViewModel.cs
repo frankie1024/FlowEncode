@@ -33,9 +33,10 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     private double _frameSliderMaximum;
     private bool _isFramePropsVisible;
     private bool _isCropPanelVisible;
+    private bool _isCropOverlayMode = true;
+    private string _cropOddWarningText = string.Empty;
     private bool _silentSnapshotEnabled;
     private double _zoomRatio;
-    private double _cropZoomPercentage;
     private double _displayScale = 1.0;
     private double _viewportWidth;
     private double _viewportHeight;
@@ -70,9 +71,16 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     private double _worstSkipMinutes = 10.0;
     private int _worstSampleCount = 80;
     private string _worstMetric = "xpsnr";
-    private bool _hasVsAlign;
     private bool _hasCambi;
-    private bool _hasNativeRes;
+    private bool _canReturnToBoundScript;
+    private string _propsSearchText = string.Empty;
+    private bool _propsOnlyDiffs;
+    private IReadOnlyList<VapourSynthPreviewFrameProperty> _lastPrimaryProps = [];
+    private IReadOnlyList<VapourSynthPreviewFrameProperty> _lastSecondaryProps = [];
+    private int _lastPropsPrimaryOutputIndex;
+    private int _lastPropsPrimaryFrameNumber;
+    private int? _lastPropsSecondaryOutputIndex;
+    private int? _lastPropsSecondaryFrameNumber;
     private int? _pendingSceneStartFrame;
     private StringChoiceOption? _selectedWorstSkipOption;
     private StringChoiceOption? _selectedWorstSampleOption;
@@ -85,7 +93,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     private bool _toneMapHdr;
     private double _toneMapTargetNits = 203.0;
     private bool _separateFields;
-    private bool _fftSpectrum;
+    private bool _legalRangeAlert;
     private bool _isHdrDetected;
     private string? _hdrTransferName;
     private bool _isHdrBannerDismissed;
@@ -130,7 +138,6 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         _framePropsText = _texts.VapourSynthPreviewFramePropsPlaceholder;
         _stepSize = 1;
         _zoomRatio = 1.0;
-        _cropZoomPercentage = 200;
         _timeStepSeconds = 1.0;
         _snapshotTemplate = "{scriptName}-out{output}-frame{frame}";
         Outputs = [];
@@ -338,9 +345,73 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             {
                 RecomputeImageLayout();
                 OnPropertyChanged(nameof(CropPanelVisibility));
+                OnPropertyChanged(nameof(CropOddWarningVisibility));
             }
         }
     }
+
+    public bool IsCropOverlayMode
+    {
+        get => _isCropOverlayMode;
+        set => SetProperty(ref _isCropOverlayMode, value);
+    }
+
+    public string CropOddWarningText
+    {
+        get => _cropOddWarningText;
+        set
+        {
+            if (SetProperty(ref _cropOddWarningText, value))
+            {
+                OnPropertyChanged(nameof(CropOddWarningVisibility));
+            }
+        }
+    }
+
+    public Visibility CropOddWarningVisibility =>
+        _isCropPanelVisible && !string.IsNullOrWhiteSpace(_cropOddWarningText)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    public bool CanReturnToBoundScript
+    {
+        get => _canReturnToBoundScript;
+        set
+        {
+            if (SetProperty(ref _canReturnToBoundScript, value))
+            {
+                OnPropertyChanged(nameof(ReturnToScriptVisibility));
+            }
+        }
+    }
+
+    public Visibility ReturnToScriptVisibility => _canReturnToBoundScript ? Visibility.Visible : Visibility.Collapsed;
+
+    public string PropsSearchText
+    {
+        get => _propsSearchText;
+        set
+        {
+            if (SetProperty(ref _propsSearchText, value ?? string.Empty))
+            {
+                RebuildFormattedFrameProps();
+            }
+        }
+    }
+
+    public bool PropsOnlyDiffs
+    {
+        get => _propsOnlyDiffs;
+        set
+        {
+            if (SetProperty(ref _propsOnlyDiffs, value))
+            {
+                RebuildFormattedFrameProps();
+            }
+        }
+    }
+
+    public Visibility PropsOnlyDiffsVisibility => IsCompareModeActive ? Visibility.Visible : Visibility.Collapsed;
 
     public Visibility FramePropsVisibility => _isFramePropsVisible ? Visibility.Visible : Visibility.Collapsed;
 
@@ -353,19 +424,6 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         {
             var normalized = Math.Clamp(value, 0.05, 16.0);
             if (SetProperty(ref _zoomRatio, normalized))
-            {
-                RecomputeImageLayout();
-            }
-        }
-    }
-
-    public double CropZoomPercentage
-    {
-        get => _cropZoomPercentage;
-        set
-        {
-            var normalized = Math.Clamp(value, 10, 800);
-            if (SetProperty(ref _cropZoomPercentage, normalized))
             {
                 RecomputeImageLayout();
             }
@@ -537,27 +595,6 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
                 _selectedTemporalSearchRadiusOption = TemporalSearchRadii.FirstOrDefault(o => o.Value == normalized.ToString())
                     ?? TemporalSearchRadii.FirstOrDefault();
                 OnPropertyChanged(nameof(SelectedTemporalSearchRadiusOption));
-        WorstSkipOptions.Clear();
-        WorstSkipOptions.Add(new StringChoiceOption("10", "10 min"));
-        WorstSkipOptions.Add(new StringChoiceOption("5", "5 min"));
-        WorstSkipOptions.Add(new StringChoiceOption("2", "2 min"));
-        WorstSkipOptions.Add(new StringChoiceOption("0", "0 min"));
-        _selectedWorstSkipOption = WorstSkipOptions.FirstOrDefault(o => o.Value == ((int)_worstSkipMinutes).ToString()) ?? WorstSkipOptions[0];
-        OnPropertyChanged(nameof(SelectedWorstSkipOption));
-
-        WorstSampleOptions.Clear();
-        WorstSampleOptions.Add(new StringChoiceOption("40", "40f"));
-        WorstSampleOptions.Add(new StringChoiceOption("80", "80f"));
-        WorstSampleOptions.Add(new StringChoiceOption("150", "150f"));
-        _selectedWorstSampleOption = WorstSampleOptions.FirstOrDefault(o => o.Value == _worstSampleCount.ToString()) ?? WorstSampleOptions[1];
-        OnPropertyChanged(nameof(SelectedWorstSampleOption));
-
-        WorstMetricOptions.Clear();
-        WorstMetricOptions.Add(new StringChoiceOption("xpsnr", "XPSNR"));
-        WorstMetricOptions.Add(new StringChoiceOption("ssimulacra2", "SSIMULACRA2"));
-        WorstMetricOptions.Add(new StringChoiceOption("psnr", "PSNR"));
-        _selectedWorstMetricOption = WorstMetricOptions.FirstOrDefault(o => o.Value == _worstMetric) ?? WorstMetricOptions[0];
-        OnPropertyChanged(nameof(SelectedWorstMetricOption));
             }
         }
     }
@@ -715,9 +752,12 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             if (SetProperty(ref _isWorstScanBusy, value))
             {
                 OnPropertyChanged(nameof(CanStartWorstScan));
+                OnPropertyChanged(nameof(WorstScanCancelVisibility));
             }
         }
     }
+
+    public Visibility WorstScanCancelVisibility => _isWorstScanBusy ? Visibility.Visible : Visibility.Collapsed;
 
     private bool IsSingleOutputCambiSelected =>
         Outputs.Count >= 1 && string.Equals(_worstMetric, "cambi", StringComparison.OrdinalIgnoreCase);
@@ -849,9 +889,12 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             if (SetProperty(ref _isExportBusy, value))
             {
                 OnPropertyChanged(nameof(CanExportBasket));
+                OnPropertyChanged(nameof(BasketExportCancelVisibility));
             }
         }
     }
+
+    public Visibility BasketExportCancelVisibility => _isExportBusy ? Visibility.Visible : Visibility.Collapsed;
 
     public bool CanExportBasket => !_isExportBusy && BookmarkedFrames.Count > 0 && Outputs.Count > 0;
 
@@ -893,9 +936,20 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
                 "vectorscope" => "vectorscope",
                 _ => "histogram"
             };
-            SetProperty(ref _selectedScopeMode, normalized);
+            if (SetProperty(ref _selectedScopeMode, normalized))
+            {
+                OnPropertyChanged(nameof(IsHistogramScopeActive));
+                OnPropertyChanged(nameof(IsWaveformScopeActive));
+                OnPropertyChanged(nameof(IsVectorscopeActive));
+            }
         }
     }
+
+    public bool IsHistogramScopeActive => string.Equals(_selectedScopeMode, "histogram", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsWaveformScopeActive => string.Equals(_selectedScopeMode, "waveform", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsVectorscopeActive => string.Equals(_selectedScopeMode, "vectorscope", StringComparison.OrdinalIgnoreCase);
 
     public bool ScopeUseSecondary
     {
@@ -992,25 +1046,25 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         set => SetProperty(ref _separateFields, value);
     }
 
-    public bool FftSpectrum
+    public bool LegalRangeAlert
     {
-        get => _fftSpectrum;
-        set => SetProperty(ref _fftSpectrum, value);
+        get => _legalRangeAlert;
+        set => SetProperty(ref _legalRangeAlert, value);
     }
 
     public PreviewRenderOptions CurrentRenderOptions => new(
         _planeMode,
-        _toneMapHdr,
+        _toneMapHdr && _isHdrDetected,
         _toneMapTargetNits,
         _separateFields,
-        _fftSpectrum);
+        _legalRangeAlert);
 
     public PreviewRenderOptions SecondaryRenderOptions => new(
         _planeMode,
-        _toneMapHdr,
+        _toneMapHdr && _isHdrDetected,
         _toneMapTargetNits,
         _separateFields,
-        _fftSpectrum,
+        _legalRangeAlert,
         _subpixelOffsetX,
         _subpixelOffsetY);
 
@@ -1173,6 +1227,8 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
 
     public Visibility CompareBarVisibility => IsCompareModeActive ? Visibility.Visible : Visibility.Collapsed;
 
+    public Visibility SingleOutputSelectorVisibility => IsCompareModeActive ? Visibility.Collapsed : Visibility.Visible;
+
     public Visibility SingleViewportVisibility => IsSideBySideMode && !_isTemporaryFlipToB ? Visibility.Collapsed : Visibility.Visible;
 
     public Visibility SideBySideViewportVisibility => IsSideBySideMode && !_isTemporaryFlipToB ? Visibility.Visible : Visibility.Collapsed;
@@ -1207,7 +1263,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             ? Windows.UI.Color.FromArgb(255, 255, 183, 77)
             : Windows.UI.Color.FromArgb(255, 79, 195, 247));
 
-    public Visibility ActiveFlipBadgeVisibility => _showFrameInfoHud && IsCompareModeActive && (IsFlickerMode || _isTemporaryFlipToB)
+    public Visibility ActiveFlipBadgeVisibility => _showFrameInfoHud && ((IsCompareModeActive && IsFlickerMode) || _isTemporaryFlipToB)
         ? Visibility.Visible
         : Visibility.Collapsed;
 
@@ -1307,29 +1363,15 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
 
     public bool HasChapters => Chapters.Count > 0;
 
-    public bool HasVsAlign
-    {
-        get => _hasVsAlign;
-        private set => SetProperty(ref _hasVsAlign, value);
-    }
-
     public bool HasCambi
     {
         get => _hasCambi;
         private set => SetProperty(ref _hasCambi, value);
     }
 
-    public bool HasNativeRes
+    public void ApplySessionCapabilities(bool hasCambi)
     {
-        get => _hasNativeRes;
-        private set => SetProperty(ref _hasNativeRes, value);
-    }
-
-    public void ApplySessionCapabilities(bool hasVsAlign, bool hasCambi, bool hasNativeRes)
-    {
-        HasVsAlign = hasVsAlign;
         HasCambi = hasCambi;
-        HasNativeRes = hasNativeRes;
         RebuildWorstMetricOptions();
     }
 
@@ -1373,6 +1415,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         RaiseCompareStatePropertyChanges();
         UpdateCompareBadges();
         RebuildChapterLabels();
+        RebuildFormattedFrameProps();
     }
 
     public string WindowTitleDocumentName { get; private set; } = "VapourSynth";
@@ -1497,15 +1540,13 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
 
         if (IsCompareModeActive && secondaryOutputInfo is not null && secondaryFrameData is not null)
         {
-            var propsA = FormatFrameProperties(frameData.Properties);
-            var propsB = FormatFrameProperties(secondaryFrameData.Properties);
-            FramePropsText = string.Join(
-                Environment.NewLine,
-                Texts.VapourSynthPreviewComparePropsSectionHeader("A", outputInfo.Index, frameData.FrameNumber),
-                propsA,
-                string.Empty,
-                Texts.VapourSynthPreviewComparePropsSectionHeader("B", secondaryOutputInfo.Index, secondaryFrameData.FrameNumber),
-                propsB);
+            _lastPrimaryProps = frameData.Properties;
+            _lastSecondaryProps = secondaryFrameData.Properties;
+            _lastPropsPrimaryOutputIndex = outputInfo.Index;
+            _lastPropsPrimaryFrameNumber = frameData.FrameNumber;
+            _lastPropsSecondaryOutputIndex = secondaryOutputInfo.Index;
+            _lastPropsSecondaryFrameNumber = secondaryFrameData.FrameNumber;
+            RebuildFormattedFrameProps();
 
             var frameHint = Texts.VapourSynthPreviewCompareSecondaryFrameHint(secondaryOutputInfo.Index, secondaryFrameData.FrameNumber);
             var secondaryDisplayW = secondaryDisplayWidth > 0 ? secondaryDisplayWidth : secondaryFrameData.Width;
@@ -1520,7 +1561,13 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         }
         else
         {
-            FramePropsText = FormatFrameProperties(frameData.Properties);
+            _lastPrimaryProps = frameData.Properties;
+            _lastSecondaryProps = [];
+            _lastPropsPrimaryOutputIndex = outputInfo.Index;
+            _lastPropsPrimaryFrameNumber = frameData.FrameNumber;
+            _lastPropsSecondaryOutputIndex = null;
+            _lastPropsSecondaryFrameNumber = null;
+            RebuildFormattedFrameProps();
             HasCompareDimensionMismatch = false;
             CompareInfoText = string.Empty;
             _secondaryFrameWidth = 0;
@@ -1538,11 +1585,193 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         RaiseTimelinePropertyChanges();
     }
 
-    private string FormatFrameProperties(IReadOnlyList<VapourSynthPreviewFrameProperty> properties)
+    private void RebuildFormattedFrameProps()
     {
-        return properties.Count == 0
-            ? Texts.VapourSynthPreviewFramePropsEmpty
-            : string.Join(Environment.NewLine, properties.Select(static property => $"{property.Key} = {property.Value}"));
+        var query = _propsSearchText?.Trim() ?? string.Empty;
+        var hasSecondary = IsCompareModeActive && _lastPropsSecondaryOutputIndex.HasValue && _lastPropsSecondaryFrameNumber.HasValue;
+
+        if (!hasSecondary)
+        {
+            FramePropsText = FormatFilteredProperties(_lastPrimaryProps, query);
+            return;
+        }
+
+        var mapA = _lastPrimaryProps.ToDictionary(static p => p.Key, static p => p.Value, StringComparer.Ordinal);
+        var mapB = _lastSecondaryProps.ToDictionary(static p => p.Key, static p => p.Value, StringComparer.Ordinal);
+        var allKeys = mapA.Keys.Union(mapB.Keys, StringComparer.Ordinal).OrderBy(static k => k, StringComparer.Ordinal).ToArray();
+
+        var diffLines = new List<string>();
+        foreach (var key in allKeys)
+        {
+            mapA.TryGetValue(key, out var valA);
+            mapB.TryGetValue(key, out var valB);
+            if (string.Equals(valA, valB, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var dispA = valA is null ? "<none>" : FormatDecodedPropValue(key, valA);
+            var dispB = valB is null ? "<none>" : FormatDecodedPropValue(key, valB);
+            var line = $"{key}: A={dispA} | B={dispB}";
+            if (MatchesPropQuery(key, dispA + " " + dispB, query))
+            {
+                diffLines.Add(line);
+            }
+        }
+
+        if (_propsOnlyDiffs)
+        {
+            if (diffLines.Count == 0)
+            {
+                FramePropsText = string.IsNullOrEmpty(query)
+                    ? Texts.VapourSynthPreviewPropsNoDiffs
+                    : Texts.VapourSynthPreviewPropsNoMatches;
+            }
+            else
+            {
+                FramePropsText = string.Join(
+                    Environment.NewLine,
+                    new[] { Texts.VapourSynthPreviewPropsDiffsHeader }.Concat(diffLines));
+            }
+            return;
+        }
+
+        var sections = new List<string>();
+        if (diffLines.Count > 0)
+        {
+            sections.Add(Texts.VapourSynthPreviewPropsDiffsHeader);
+            sections.AddRange(diffLines);
+            sections.Add(string.Empty);
+        }
+
+        sections.Add(Texts.VapourSynthPreviewComparePropsSectionHeader("A", _lastPropsPrimaryOutputIndex, _lastPropsPrimaryFrameNumber));
+        sections.Add(FormatFilteredProperties(_lastPrimaryProps, query));
+        sections.Add(string.Empty);
+        sections.Add(Texts.VapourSynthPreviewComparePropsSectionHeader("B", _lastPropsSecondaryOutputIndex!.Value, _lastPropsSecondaryFrameNumber!.Value));
+        sections.Add(FormatFilteredProperties(_lastSecondaryProps, query));
+        FramePropsText = string.Join(Environment.NewLine, sections);
+    }
+
+    private string FormatFilteredProperties(IReadOnlyList<VapourSynthPreviewFrameProperty> properties, string query)
+    {
+        if (properties.Count == 0)
+        {
+            return Texts.VapourSynthPreviewFramePropsEmpty;
+        }
+
+        var lines = new List<string>(properties.Count);
+        foreach (var property in properties)
+        {
+            var decoded = FormatDecodedPropValue(property.Key, property.Value);
+            if (MatchesPropQuery(property.Key, decoded, query))
+            {
+                lines.Add($"{property.Key} = {decoded}");
+            }
+        }
+
+        return lines.Count == 0
+            ? Texts.VapourSynthPreviewPropsNoMatches
+            : string.Join(Environment.NewLine, lines);
+    }
+
+    private static bool MatchesPropQuery(string key, string value, string query)
+    {
+        if (string.IsNullOrEmpty(query))
+        {
+            return true;
+        }
+
+        return key.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || value.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static string FormatDecodedPropValue(string key, string rawValue)
+    {
+        if (!int.TryParse(rawValue, out var code))
+        {
+            return rawValue;
+        }
+
+        var label = key switch
+        {
+            "_Matrix" => code switch
+            {
+                0 => "RGB",
+                1 => "BT.709",
+                2 => "Unspecified",
+                4 => "FCC",
+                5 => "BT.470bg / 601",
+                6 => "SMPTE 170M / 601",
+                7 => "SMPTE 240M",
+                8 => "YCgCo",
+                9 => "BT.2020 NCL",
+                10 => "BT.2020 CL",
+                12 => "Chroma NCL",
+                13 => "Chroma CL",
+                14 => "ICtCp",
+                _ => null
+            },
+            "_Transfer" => code switch
+            {
+                1 => "BT.709",
+                2 => "Unspecified",
+                4 => "BT.470m",
+                5 => "BT.470bg",
+                6 => "SMPTE 170M",
+                8 => "Linear",
+                13 => "sRGB",
+                14 => "BT.2020 10-bit",
+                15 => "BT.2020 12-bit",
+                16 => "ST 2084 (PQ)",
+                18 => "ARIB STD-B67 (HLG)",
+                _ => null
+            },
+            "_Primaries" => code switch
+            {
+                1 => "BT.709",
+                2 => "Unspecified",
+                4 => "BT.470m",
+                5 => "BT.470bg",
+                6 => "SMPTE 170M",
+                8 => "Film",
+                9 => "BT.2020",
+                11 => "DCI-P3",
+                12 => "Display P3",
+                _ => null
+            },
+            "_Range" => code switch
+            {
+                0 => "Limited",
+                1 => "Full",
+                _ => null
+            },
+            "_ColorRange" => code switch
+            {
+                0 => "Full",
+                1 => "Limited",
+                _ => null
+            },
+            "_FieldBased" => code switch
+            {
+                0 => "Progressive",
+                1 => "Bottom Field First (BFF)",
+                2 => "Top Field First (TFF)",
+                _ => null
+            },
+            "_ChromaLocation" => code switch
+            {
+                0 => "Left",
+                1 => "Center",
+                2 => "Top Left",
+                3 => "Top",
+                4 => "Bottom Left",
+                5 => "Bottom",
+                _ => null
+            },
+            _ => null
+        };
+
+        return label is null ? rawValue : $"{rawValue} ({label})";
     }
 
     private void ApplyOutputMetadata(VapourSynthPreviewOutputInfo outputInfo, string resolutionText)
@@ -1594,7 +1823,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
 
     private void RebuildChoiceLists()
     {
-        var previousZoomValue = _selectedZoomMode?.Value ?? "actual";
+        var previousZoomValue = _selectedZoomMode?.Value ?? "fit";
         var previousTimelineValue = _selectedTimelineMode?.Value ?? "frames";
         var previousCropModeValue = _selectedCropMode?.Value ?? "relative";
         var previousOutputSyncValue = _selectedOutputSyncMode?.Value ?? "timeline";
@@ -1719,6 +1948,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDifferenceMode));
         OnPropertyChanged(nameof(IsFlickerMode));
         OnPropertyChanged(nameof(CompareBarVisibility));
+        OnPropertyChanged(nameof(SingleOutputSelectorVisibility));
         OnPropertyChanged(nameof(SingleViewportVisibility));
         OnPropertyChanged(nameof(SideBySideViewportVisibility));
         OnPropertyChanged(nameof(WipeOverlayVisibility));
@@ -1735,6 +1965,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(CanStartWorstScan));
         OnPropertyChanged(nameof(WorstNeedsCompareVisibility));
         OnPropertyChanged(nameof(CompareButtonTooltip));
+        OnPropertyChanged(nameof(PropsOnlyDiffsVisibility));
     }
 
     private void UpdateCompareBadges(int? primaryFrame = null, int? secondaryFrame = null)
@@ -1840,7 +2071,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             return;
         }
 
-        var useAlignedCanvas = (IsWipeMode || IsDifferenceMode || IsFlickerMode)
+        var useAlignedCanvas = (IsWipeMode || IsDifferenceMode || IsFlickerMode || _isTemporaryFlipToB)
             && _secondaryFrameWidth > 0
             && _secondaryFrameHeight > 0;
         var primaryCanvasWidth = useAlignedCanvas
@@ -1850,7 +2081,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             ? Math.Max(_sourceFrameHeight, _secondaryFrameHeight)
             : _sourceFrameHeight;
 
-        var mode = _selectedZoomMode?.Value ?? "actual";
+        var mode = _selectedZoomMode?.Value ?? "fit";
         var displayScale = _displayScale > 0 ? _displayScale : 1.0;
         var effectiveViewportWidth = PreviewCompareCoordinator.ComputeEffectiveViewportWidth(
             _viewportWidth,
@@ -1878,11 +2109,6 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             }
         }
 
-        if (_isCropPanelVisible)
-        {
-            ratio *= _cropZoomPercentage / 100.0;
-        }
-
         if (ratio <= 0 || double.IsNaN(ratio) || double.IsInfinity(ratio))
         {
             ratio = 1.0 / displayScale;
@@ -1901,10 +2127,6 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
                 var scaleX = effectiveViewportWidth / _secondaryFrameWidth;
                 var scaleY = _viewportHeight / _secondaryFrameHeight;
                 secondaryRatio = Math.Min(scaleX, scaleY);
-                if (_isCropPanelVisible)
-                {
-                    secondaryRatio *= _cropZoomPercentage / 100.0;
-                }
             }
             else
             {

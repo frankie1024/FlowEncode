@@ -39,7 +39,9 @@ public sealed record PreviewRepairSuggestion(
     int ScopeSamples = 0)
 {
     public bool CanApply => Failure is null && Statements.Length > 0;
-    public bool ApplyToRanges => Kind is "aa" or "deband" or "interlace" or "local-edge" && Ranges is { Length: > 0 };
+    public bool ApplyToRanges => Ranges is { Length: > 0 }
+        && (Kind == "local-edge"
+            || (Kind is "aa" or "deband" or "interlace" && !string.Equals(Scope, "widespread", StringComparison.Ordinal)));
     public bool UsesCroppedEdges => Kind is "edge" or "local-edge" or "chroma-edge";
 }
 
@@ -157,7 +159,17 @@ public static class VapourSynthRepairScriptBuilder
         return merged;
     }
 
-    public static string FormatSnippet(IReadOnlyList<PreviewRepairSuggestion> selected, string clipVariable = "clip") =>
-        string.Join(Environment.NewLine, selected.SelectMany(static suggestion => suggestion.Statements)
-            .Select(statement => statement.Replace("_fe_repair_clip", clipVariable, StringComparison.Ordinal)));
+    public static string FormatSnippet(IReadOnlyList<PreviewRepairSuggestion> selected, string clipVariable = "clip")
+    {
+        var statements = selected
+            .SelectMany(static suggestion => suggestion.Statements)
+            .Select(statement => statement.Replace("_fe_repair_clip", clipVariable, StringComparison.Ordinal))
+            .ToList();
+        var imports = statements
+            .Where(static line => line.StartsWith("import ", StringComparison.Ordinal) || line.StartsWith("from ", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal);
+        var body = statements
+            .Where(static line => !line.StartsWith("import ", StringComparison.Ordinal) && !line.StartsWith("from ", StringComparison.Ordinal));
+        return string.Join(Environment.NewLine, imports.Concat(body));
+    }
 }

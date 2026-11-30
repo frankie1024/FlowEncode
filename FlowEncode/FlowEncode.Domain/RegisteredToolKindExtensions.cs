@@ -17,6 +17,8 @@ public static class RegisteredToolKindExtensions
             RegisteredToolKind.PythonModuleAwsmfunc => "awsmfunc",
             RegisteredToolKind.PythonModuleVsjetpack => "vsjetpack",
             RegisteredToolKind.VapourSynthUtilityPlugins => "vapoursynth-fillborders / vsfpng",
+            RegisteredToolKind.PythonModuleNumpy => "numpy",
+            RegisteredToolKind.PythonModuleJediLsp => "jedi-language-server",
             RegisteredToolKind.Avs2PipeMod => "Avs2Pipemod",
             RegisteredToolKind.Av1an => "Av1an",
             RegisteredToolKind.DgDemux => "DGDemux",

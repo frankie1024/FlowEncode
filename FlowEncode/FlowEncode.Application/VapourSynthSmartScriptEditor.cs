@@ -51,7 +51,9 @@ public static partial class VapourSynthSmartScriptEditor
             file [ \t]* = [ \t]* (?<literal>[rR]"[^"\r\n]+"|"(?:[^"\\\r\n]|\\.)+") [ \t]* \r?\n
             \w+ [ \t]* = [ \t]* core\.(?:lsmas\.LWLibavSource|ffms2\.Source)\( [ \t]* file [ \t]* \)
             |
-            \w+ [ \t]* = [ \t]* \w+\.BestSource\(\)\.source\( (?<literal>[rR]"[^"\r\n]+"), [ \t]* bits=None \)
+            \w+ [ \t]* = [ \t]* core\.(?:lsmas\.LWLibavSource|ffms2\.Source)\( [ \t]* (?<literal>[rR]"[^"\r\n]+"|"(?:[^"\\\r\n]|\\.)+") [ \t]* (?:,[^)\r\n]*)? \)
+            |
+            \w+ [ \t]* = [ \t]* \w+\.(?:BestSource|LSMAS|FFMS2)\(\)\.source\( [ \t]* (?<literal>[rR]"[^"\r\n]+"|"(?:[^"\\\r\n]|\\.)+") (?:,[^)\r\n]*)? \)
         )
         [ \t]* \r?$
         """,
@@ -59,7 +61,7 @@ public static partial class VapourSynthSmartScriptEditor
 
     private static readonly HashSet<string> VideoSourceExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".mkv", ".mp4", ".mov", ".m4v", ".webm", ".avi", ".flv", ".y4m", ".yuv", ".avs",
+        ".mkv", ".mp4", ".mov", ".m4v", ".webm", ".avi", ".flv", ".y4m",
         ".m2ts", ".mts", ".ts", ".vob", ".mpg", ".mpeg", ".m2v", ".mpv", ".vc1",
         ".avc", ".h264", ".264", ".hevc", ".h265", ".265", ".ivf", ".obu"
     };
@@ -68,6 +70,27 @@ public static partial class VapourSynthSmartScriptEditor
     {
         "core", "vs", "os", "sys", "math", "Path", "path"
     };
+
+    private static readonly HashSet<string> PythonKeywords = new(StringComparer.Ordinal)
+    {
+        "False", "None", "True", "and", "as", "assert", "async", "await",
+        "break", "class", "continue", "def", "del", "elif", "else", "except",
+        "finally", "for", "from", "global", "if", "import", "in", "is",
+        "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try",
+        "while", "with", "yield"
+    };
+
+    private static readonly Regex DefOrClassRegex = new(
+        @"^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+(?<name>[A-Za-z_][A-Za-z0-9_]*)\b",
+        RegexOptions.Compiled);
+
+    private static readonly Regex BoundAssignmentTargetsRegex = new(
+        @"^[ \t]*(?<targets>[A-Za-z_][A-Za-z0-9_]*(?:[ \t]*,[ \t]*[A-Za-z_][A-Za-z0-9_]*)*)[ \t]*(?::[^=]+)?=(?!=)",
+        RegexOptions.Compiled);
+
+    private static readonly Regex IdentifierRegex = new(
+        @"[A-Za-z_][A-Za-z0-9_]*",
+        RegexOptions.Compiled);
 
     public static SmartScriptOutputTarget ResolveOutputTarget(string script, int outputIndex = 0)
     {
@@ -136,13 +159,10 @@ public static partial class VapourSynthSmartScriptEditor
         var addedImport = EnsureVapourSynthRuntime(lines, needsCore: true, needsVs: false, out _);
         var target = ResolveOutputTarget(string.Join(newline, lines), outputIndex);
         var varName = target.VariableName;
-        var statement = isAbsolute
-            ? $"{varName} = core.std.CropAbs({varName}, width={widthOrRight}, height={heightOrBottom}, left={left}, top={top})"
-            : $"{varName} = core.std.CropRel({varName}, left={left}, right={widthOrRight}, top={top}, bottom={heightOrBottom})";
 
         // Update existing crop statement for this same variable in place if present before set_output.
         var existingCropRegex = new Regex(
-            $@"^(?<indent>[ \t]*){Regex.Escape(varName)}\s*=\s*(?:core\.std\.Crop(?:Rel|Abs)?|{Regex.Escape(varName)}\.std\.Crop(?:Rel|Abs)?)\s*\(",
+            $@"^(?<indent>[ \t]*){Regex.Escape(varName)}\s*=\s*(?:core\.std\.Crop(?:Rel|Abs)?|(?<recv>[A-Za-z_][A-Za-z0-9_]*)\.std\.Crop(?:Rel|Abs)?)\s*\(",
             RegexOptions.Compiled);
 
         var searchLimit = Math.Min(target.SetOutputLineIndex, lines.Count);
@@ -152,7 +172,12 @@ public static partial class VapourSynthSmartScriptEditor
             if (m.Success)
             {
                 var endIdx = FindStatementEndLineIndex(lines, i);
-                lines[i] = m.Groups["indent"].Value + statement;
+                var existingStatement = string.Join(" ", lines.Skip(i).Take(endIdx - i + 1));
+                var inputClip = m.Groups["recv"].Success
+                    ? m.Groups["recv"].Value
+                    : ExtractCropInputClip(existingStatement, varName);
+                var updatedStatement = BuildCropStatement(varName, inputClip, isAbsolute, left, top, widthOrRight, heightOrBottom);
+                lines[i] = m.Groups["indent"].Value + updatedStatement;
                 if (endIdx > i)
                 {
                     lines.RemoveRange(i + 1, endIdx - i);
@@ -168,53 +193,17 @@ public static partial class VapourSynthSmartScriptEditor
         }
 
         addedImport |= EnsureBaseClipIfMissing(lines, ref target, out var appendOutputAfterInsert);
+        var oldVar = target.VariableName;
+        var boundNames = CollectBoundIdentifiers(lines, oldVar);
+        var targetVar = ResolveUniqueVariableName("cropped", boundNames);
+        var statement = BuildCropStatement(targetVar, oldVar, isAbsolute, left, top, widthOrRight, heightOrBottom);
         var insertAt = InsertBeforeOutput(lines, target.SetOutputLineIndex, [statement]);
-        if (appendOutputAfterInsert)
-        {
-            lines.Insert(insertAt + 1, $"{varName}.set_output()");
-        }
+        FinalizeOutputLine(lines, target, insertAt, 1, oldVar, targetVar, appendOutputAfterInsert);
 
         return new SmartScriptEditResult(
             string.Join(newline, lines),
             insertAt + 1,
-            varName,
-            UpdatedInPlace: false,
-            AddedImport: addedImport);
-    }
-
-    public static SmartScriptEditResult ApplyCropAndBbmod(
-        string script,
-        int outputIndex,
-        int left,
-        int top,
-        int right,
-        int bottom)
-    {
-        var lines = SplitLines(script ?? string.Empty, out var newline);
-        var needsCrop = left > 0 || top > 0 || right > 0 || bottom > 0;
-        var addedImport = EnsureVapourSynthRuntime(lines, needsCore: needsCrop, needsVs: false, out _);
-        addedImport |= EnsureImportModule(lines, "awsmfunc", "awf", out var alias);
-        var target = ResolveOutputTarget(string.Join(newline, lines), outputIndex);
-        addedImport |= EnsureBaseClipIfMissing(lines, ref target, out var appendOutputAfterInsert);
-        var varName = target.VariableName;
-
-        var statements = new List<string>();
-        if (needsCrop)
-        {
-            statements.Add($"{varName} = core.std.CropRel({varName}, left={left}, right={right}, top={top}, bottom={bottom})");
-        }
-
-        statements.Add($"{varName} = {alias}.bbmod({varName}, top=2, bottom=2, left=2, right=2, thresh=32, blur=20)");
-        var insertAt = InsertBeforeOutput(lines, target.SetOutputLineIndex, statements);
-        if (appendOutputAfterInsert)
-        {
-            lines.Insert(insertAt + statements.Count, $"{varName}.set_output()");
-        }
-
-        return new SmartScriptEditResult(
-            string.Join(newline, lines),
-            insertAt + 1,
-            varName,
+            targetVar,
             UpdatedInPlace: false,
             AddedImport: addedImport);
     }
@@ -228,41 +217,44 @@ public static partial class VapourSynthSmartScriptEditor
     {
         var lines = SplitLines(script ?? string.Empty, out var newline);
         var target = ResolveOutputTarget(script ?? string.Empty, outputIndex);
-        var varName = target.VariableName;
-
-        var statements = new List<string>();
-        if (frameOffset > 0)
+        var hasSubpixel = Math.Abs(subpixelOffsetX) >= 0.0005 || Math.Abs(subpixelOffsetY) >= 0.0005;
+        if (frameOffset == 0 && !hasSubpixel)
         {
-            statements.Add($"{varName} = {varName}[{frameOffset}:]");
-        }
-        else if (frameOffset < 0)
-        {
-            statements.Add($"{varName} = {varName}[0] * {-frameOffset} + {varName}");
-        }
-
-        if (Math.Abs(subpixelOffsetX) >= 0.0005 || Math.Abs(subpixelOffsetY) >= 0.0005)
-        {
-            statements.Add(string.Create(
-                CultureInfo.InvariantCulture,
-                $"{varName} = {varName}.resize.Spline36(src_left={subpixelOffsetX:0.###}, src_top={subpixelOffsetY:0.###})"));
-        }
-
-        if (statements.Count == 0)
-        {
-            return new SmartScriptEditResult(script ?? string.Empty, Math.Max(1, target.SetOutputLineIndex), varName, false, false);
+            return new SmartScriptEditResult(script ?? string.Empty, Math.Max(1, target.SetOutputLineIndex), target.VariableName, false, false);
         }
 
         var addedImport = EnsureBaseClipIfMissing(lines, ref target, out var appendOutputAfterInsert);
-        var insertAt = InsertBeforeOutput(lines, target.SetOutputLineIndex, statements);
-        if (appendOutputAfterInsert)
+        var oldVar = target.VariableName;
+        var boundNames = CollectBoundIdentifiers(lines, oldVar);
+        var targetVar = ResolveUniqueVariableName("aligned", boundNames);
+
+        var statements = new List<string>();
+        var currentVar = oldVar;
+        if (frameOffset > 0)
         {
-            lines.Insert(insertAt + statements.Count, $"{varName}.set_output()");
+            statements.Add($"{targetVar} = {currentVar}[{frameOffset}:]");
+            currentVar = targetVar;
         }
+        else if (frameOffset < 0)
+        {
+            statements.Add($"{targetVar} = {currentVar}[0] * {-frameOffset} + {currentVar}");
+            currentVar = targetVar;
+        }
+
+        if (hasSubpixel)
+        {
+            statements.Add(string.Create(
+                CultureInfo.InvariantCulture,
+                $"{targetVar} = {currentVar}.resize.Spline36(src_left={subpixelOffsetX:0.###}, src_top={subpixelOffsetY:0.###})"));
+        }
+
+        var insertAt = InsertBeforeOutput(lines, target.SetOutputLineIndex, statements);
+        FinalizeOutputLine(lines, target, insertAt, statements.Count, oldVar, targetVar, appendOutputAfterInsert);
 
         return new SmartScriptEditResult(
             string.Join(newline, lines),
             insertAt + 1,
-            varName,
+            targetVar,
             UpdatedInPlace: false,
             AddedImport: addedImport);
     }
@@ -277,15 +269,17 @@ public static partial class VapourSynthSmartScriptEditor
         var addedImport = EnsureFromImportSymbol(lines, "vstools", "replace_ranges", out var resolvedFunc);
         var target = ResolveOutputTarget(string.Join(newline, lines), outputIndex);
         addedImport |= EnsureBaseClipIfMissing(lines, ref target, out var appendOutputAfterInsert);
-        var varName = target.VariableName;
+        var oldVar = target.VariableName;
+        var boundNames = CollectBoundIdentifiers(lines, oldVar, resolvedFunc, filteredVariable);
+        var targetVar = ranges.Count > 0 ? ResolveUniqueVariableName("replaced", boundNames) : oldVar;
 
         var statements = new List<string>(2);
         if (!IsVariableDefinedBefore(lines, filteredVariable, target.SetOutputLineIndex))
         {
-            statements.Add($"{filteredVariable} = {varName}  # 在此替换为目标滤镜处理后的画面");
+            statements.Add($"{filteredVariable} = {oldVar}  # 在此替换为目标滤镜处理后的画面");
         }
 
-        var formatted = PreviewSceningFormatter.FormatReplaceRanges(ranges, varName, filteredVariable);
+        var formatted = PreviewSceningFormatter.FormatReplaceRanges(ranges, oldVar, filteredVariable, targetVar);
         if (!string.Equals(resolvedFunc, "replace_ranges", StringComparison.Ordinal))
         {
             formatted = formatted.Replace("= replace_ranges(", $"= {resolvedFunc}(", StringComparison.Ordinal);
@@ -293,15 +287,12 @@ public static partial class VapourSynthSmartScriptEditor
 
         statements.Add(formatted);
         var insertAt = InsertBeforeOutput(lines, target.SetOutputLineIndex, statements);
-        if (appendOutputAfterInsert)
-        {
-            lines.Insert(insertAt + statements.Count, $"{varName}.set_output()");
-        }
+        FinalizeOutputLine(lines, target, insertAt, statements.Count, oldVar, targetVar, appendOutputAfterInsert);
 
         return new SmartScriptEditResult(
             string.Join(newline, lines),
             insertAt + 1,
-            varName,
+            targetVar,
             UpdatedInPlace: false,
             AddedImport: addedImport);
     }
@@ -315,26 +306,27 @@ public static partial class VapourSynthSmartScriptEditor
         var addedImport = EnsureVapourSynthRuntime(lines, needsCore: true, needsVs: false, out _);
         var target = ResolveOutputTarget(string.Join(newline, lines), outputIndex);
         addedImport |= EnsureBaseClipIfMissing(lines, ref target, out var appendOutputAfterInsert);
-        var varName = target.VariableName;
+        var oldVar = target.VariableName;
+        var boundNames = CollectBoundIdentifiers(lines, oldVar, filteredVariable);
+        var maskVar = ResolveUniqueVariableName("mask", boundNames);
+        boundNames.Add(maskVar);
+        var targetVar = ResolveUniqueVariableName("merged", boundNames);
 
         var statements = new List<string>(3);
         if (!IsVariableDefinedBefore(lines, filteredVariable, target.SetOutputLineIndex))
         {
-            statements.Add($"{filteredVariable} = {varName}  # 在此替换为目标滤镜处理后的画面");
+            statements.Add($"{filteredVariable} = {oldVar}  # 在此替换为目标滤镜处理后的画面");
         }
 
-        statements.Add($"mask = {varName}.std.Prewitt().std.Maximum()");
-        statements.Add($"{varName} = core.std.MaskedMerge({filteredVariable}, {varName}, mask)");
+        statements.Add($"{maskVar} = {oldVar}.std.Prewitt().std.Maximum()");
+        statements.Add($"{targetVar} = core.std.MaskedMerge({filteredVariable}, {oldVar}, {maskVar})");
         var insertAt = InsertBeforeOutput(lines, target.SetOutputLineIndex, statements);
-        if (appendOutputAfterInsert)
-        {
-            lines.Insert(insertAt + statements.Count, $"{varName}.set_output()");
-        }
+        FinalizeOutputLine(lines, target, insertAt, statements.Count, oldVar, targetVar, appendOutputAfterInsert);
 
         return new SmartScriptEditResult(
             string.Join(newline, lines),
             insertAt + 1,
-            varName,
+            targetVar,
             UpdatedInPlace: false,
             AddedImport: addedImport);
     }
@@ -385,9 +377,9 @@ public static partial class VapourSynthSmartScriptEditor
                 existing.Groups["variable"].Value, UpdatedInPlace: true, AddedImport: false);
         }
 
-        var names = Regex.Matches(script, @"\b[A-Za-z_]\w*\b").Select(static match => match.Value).ToHashSet(StringComparer.Ordinal);
+        var names = CollectBoundIdentifiers(SplitLines(script, out _));
         var sample = "sample";
-        for (var suffix = 2; names.Contains(sample) || names.Contains($"{sample}_enabled"); suffix++)
+        for (var suffix = 2; names.Contains(sample) || names.Contains($"{sample}_enabled") || names.Contains($"_{sample}_offset"); suffix++)
         {
             sample = $"sample{suffix}";
         }
@@ -413,7 +405,9 @@ public static partial class VapourSynthSmartScriptEditor
                 $"{sample}_enabled = True  {SmartSamplingMarker}",
                 "{target} = {var}",
                 $"if {sample}_enabled:",
-                "    {target} = {alias}.SelectRangeEvery({var}, every=3000, length=100, offset=[5000, 5000])"
+                $"    _{sample}_offset = min(5000, max(0, ({{var}}.num_frames - 100) // 3))",
+                $"    if {{var}}.num_frames > _{sample}_offset * 2 + 100:",
+                $"        {{target}} = {{alias}}.SelectRangeEvery({{var}}, every=3000, length=100, offset=[_{sample}_offset, _{sample}_offset])"
             ],
             importModule: "awsmfunc", importAlias: alias, derivedVariableName: sample, comments: comments);
     }
@@ -427,7 +421,8 @@ public static partial class VapourSynthSmartScriptEditor
         string? fromModule = null,
         string? fromSymbol = null,
         string? derivedVariableName = null,
-        IReadOnlyList<string>? comments = null)
+        IReadOnlyList<string>? comments = null,
+        string? rawImportLine = null)
     {
         var lines = SplitLines(script ?? string.Empty, out var newline);
         var addedImport = false;
@@ -455,19 +450,38 @@ public static partial class VapourSynthSmartScriptEditor
         {
             addedImport |= EnsureFromImportSymbol(lines, fromModule, fromSymbol, out resolvedSymbol);
         }
+        else if (!string.IsNullOrWhiteSpace(rawImportLine))
+        {
+            var trimmedRaw = rawImportLine.Trim();
+            var alreadyImported = lines.Any(line =>
+            {
+                var t = line.Trim();
+                return !t.StartsWith('#') && string.Equals(t, trimmedRaw, StringComparison.Ordinal);
+            });
+            if (!alreadyImported)
+            {
+                lines.Insert(FindAfterLastImportIndex(lines), trimmedRaw);
+                addedImport = true;
+            }
+        }
 
         var target = ResolveOutputTarget(string.Join(newline, lines), outputIndex);
         addedImport |= EnsureBaseClipIfMissing(lines, ref target, out var appendOutputAfterInsert);
         var oldVar = target.VariableName;
-        var targetVar = string.IsNullOrWhiteSpace(derivedVariableName) ? oldVar : derivedVariableName.Trim();
-
         const string filteredVariable = "flt";
+        var usesFilteredClip = statementTemplatesWithPlaceholders.Any(static statement => statement.Contains("{filtered}", StringComparison.Ordinal));
+        var boundNames = CollectBoundIdentifiers(lines, oldVar, vsAlias, resolvedAlias, resolvedSymbol, usesFilteredClip ? filteredVariable : null);
+        var targetVar = string.IsNullOrWhiteSpace(derivedVariableName)
+            ? oldVar
+            : ResolveUniqueVariableName(derivedVariableName.Trim(), boundNames);
+        boundNames.Add(targetVar);
+
         var temp = oldVar + "_work";
-        for (var suffix = 2; IsVariableDefinedBefore(lines, temp, target.SetOutputLineIndex); suffix++)
+        for (var suffix = 2; boundNames.Contains(temp); suffix++)
             temp = $"{oldVar}_work{suffix}";
 
         var statements = new List<string>(statementTemplatesWithPlaceholders.Count + 1);
-        if (statementTemplatesWithPlaceholders.Any(static statement => statement.Contains("{filtered}", StringComparison.Ordinal))
+        if (usesFilteredClip
             && !IsVariableDefinedBefore(lines, filteredVariable, target.SetOutputLineIndex))
         {
             statements.Add($"{filteredVariable} = {oldVar}  # Replace with the filtered clip");
@@ -491,6 +505,11 @@ public static partial class VapourSynthSmartScriptEditor
                 .Replace("{symbol}", resolvedSymbol, StringComparison.Ordinal);
             if (!string.IsNullOrEmpty(vsAlias) && !string.Equals(vsAlias, "vs", StringComparison.Ordinal))
                 expanded = Regex.Replace(expanded, @"\bvs\.", $"{vsAlias}.");
+            if (!string.IsNullOrWhiteSpace(importAlias) && !string.IsNullOrWhiteSpace(resolvedAlias)
+                && !string.Equals(importAlias, resolvedAlias, StringComparison.Ordinal))
+            {
+                expanded = Regex.Replace(expanded, $@"\b{Regex.Escape(importAlias)}\.", $"{resolvedAlias}.");
+            }
             if (!string.IsNullOrWhiteSpace(fromSymbol) && !string.IsNullOrWhiteSpace(resolvedSymbol)
                 && !string.Equals(fromSymbol, resolvedSymbol, StringComparison.Ordinal))
             {
@@ -500,23 +519,7 @@ public static partial class VapourSynthSmartScriptEditor
         }
 
         var insertAt = InsertBeforeOutput(lines, target.SetOutputLineIndex, statements);
-        if (appendOutputAfterInsert)
-        {
-            lines.Insert(insertAt + statements.Count, $"{targetVar}.set_output()");
-        }
-        else if (target.FoundSetOutput && !string.Equals(targetVar, oldVar, StringComparison.Ordinal))
-        {
-            var newOutputLineIndex = target.SetOutputLineIndex + statements.Count;
-            if (newOutputLineIndex < lines.Count)
-            {
-                var line = lines[newOutputLineIndex];
-                var match = SetOutputMethodRegex.Match(line);
-                if (match.Success && string.Equals(match.Groups["var"].Value, oldVar, StringComparison.Ordinal))
-                {
-                    lines[newOutputLineIndex] = $"{match.Groups["indent"].Value}{targetVar}.set_output({match.Groups["args"].Value})";
-                }
-            }
-        }
+        FinalizeOutputLine(lines, target, insertAt, statements.Count, oldVar, targetVar, appendOutputAfterInsert);
 
         return new SmartScriptEditResult(
             string.Join(newline, lines),
@@ -572,6 +575,18 @@ public static partial class VapourSynthSmartScriptEditor
 
     private const string AbCompareMarker = "# [FlowEncode A/B]";
     private const string AbCompareSavedPrefix = "# [FlowEncode A/B saved] ";
+
+    public static bool IsBeforeAfterCompareEnabled(string script)
+    {
+        if (string.IsNullOrEmpty(script))
+        {
+            return false;
+        }
+
+        var lines = SplitLines(script, out _);
+        return lines.Any(static l => l.Contains(AbCompareMarker, StringComparison.Ordinal)
+            || l.TrimStart().StartsWith(AbCompareSavedPrefix, StringComparison.Ordinal));
+    }
 
     public static SmartScriptEditResult ToggleBeforeAfterCompare(string script, int cursorLineNumber)
     {
@@ -665,7 +680,10 @@ public static partial class VapourSynthSmartScriptEditor
         for (var i = 0; i < targetLineIdx; i++)
         {
             var m = AssignmentRegex.Match(lines[i]);
-            if (m.Success && m.Groups["indent"].Value.Length == 0 && !NonClipVariableNames.Contains(m.Groups["var"].Value))
+            if (m.Success
+                && m.Groups["indent"].Value.Length == 0
+                && !NonClipVariableNames.Contains(m.Groups["var"].Value)
+                && !IsPureLiteralRhs(m.Groups["rhs"].Value))
             {
                 earlierVars.Add(m.Groups["var"].Value);
             }
@@ -733,9 +751,7 @@ public static partial class VapourSynthSmartScriptEditor
             lines.Clear();
         }
 
-        var hasCore = lines.Any(static l =>
-            Regex.IsMatch(l, @"^[ \t]*core\s*=")
-            || Regex.IsMatch(l, @"^[ \t]*from\s+vapoursynth\s+import\b.*\bcore\b"));
+        var hasCore = HasCoreBinding(lines);
 
         var hasVsImport = false;
         for (var i = 0; i < lines.Count; i++)
@@ -1001,10 +1017,10 @@ public static partial class VapourSynthSmartScriptEditor
             i = endIdx;
         }
 
-        if (lines.Any(line => Regex.IsMatch(StripInlineComment(line), $@"\b{Regex.Escape(symbolName)}\b")))
+        if (IsIdentifierUsedInCode(lines, symbolName))
         {
             resolvedSymbol = "jet_" + symbolName;
-            for (var suffix = 2; IsVariableDefinedBefore(lines, resolvedSymbol, lines.Count); suffix++)
+            for (var suffix = 2; IsIdentifierUsedInCode(lines, resolvedSymbol); suffix++)
                 resolvedSymbol = $"jet_{symbolName}{suffix}";
         }
         var aliasSuffix = resolvedSymbol == symbolName ? string.Empty : $" as {resolvedSymbol}";
@@ -1012,10 +1028,429 @@ public static partial class VapourSynthSmartScriptEditor
         return true;
     }
 
+    private static bool HasCoreBinding(List<string> lines)
+    {
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (Regex.IsMatch(lines[i], @"^[ \t]*core\s*="))
+            {
+                return true;
+            }
+
+            if (!IsTopLevelImportStart(lines[i]))
+            {
+                continue;
+            }
+
+            var endIdx = FindStatementEndLineIndex(lines, i);
+            var combined = endIdx > i
+                ? string.Join(" ", lines.Skip(i).Take(endIdx - i + 1).Select(static l => StripInlineComment(l).Trim()))
+                    .Replace("(", " ", StringComparison.Ordinal)
+                    .Replace(")", " ", StringComparison.Ordinal)
+                : StripInlineComment(lines[i]);
+
+            var fromMatch = FromImportRegex.Match(combined);
+            if (fromMatch.Success
+                && fromMatch.Groups["mod"].Value is "vapoursynth" or "vstools")
+            {
+                foreach (var entry in fromMatch.Groups["names"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    var aliasMatch = Regex.Match(entry, @"^(?<orig>[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+(?<alias>[A-Za-z_][A-Za-z0-9_]*))?$");
+                    if (aliasMatch.Success)
+                    {
+                        var boundName = aliasMatch.Groups["alias"].Success
+                            ? aliasMatch.Groups["alias"].Value
+                            : aliasMatch.Groups["orig"].Value;
+                        if (string.Equals(boundName, "core", StringComparison.Ordinal))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            i = endIdx;
+        }
+
+        return false;
+    }
+
+    private static bool IsIdentifierUsedInCode(List<string> lines, string identifier)
+    {
+        var pattern = $@"\b{Regex.Escape(identifier)}\b";
+        return lines.Any(line => Regex.IsMatch(StripCommentsAndStrings(line), pattern));
+    }
+
     private static string StripInlineComment(string line)
     {
-        var hashIdx = line.IndexOf('#');
-        return hashIdx >= 0 ? line[..hashIdx] : line;
+        char? quote = null;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var ch = line[i];
+            if (quote.HasValue)
+            {
+                if (ch == '\\')
+                {
+                    i++;
+                    continue;
+                }
+
+                if (ch == quote.Value)
+                {
+                    quote = null;
+                }
+
+                continue;
+            }
+
+            if (ch is '"' or '\'')
+            {
+                quote = ch;
+            }
+            else if (ch == '#')
+            {
+                return line[..i];
+            }
+        }
+
+        return line;
+    }
+
+    private static string StripCommentsAndStrings(string line)
+    {
+        var chars = new char[line.Length];
+        var length = 0;
+        char? quote = null;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var ch = line[i];
+            if (quote.HasValue)
+            {
+                if (ch == '\\')
+                {
+                    i++;
+                    continue;
+                }
+
+                if (ch == quote.Value)
+                {
+                    quote = null;
+                }
+
+                continue;
+            }
+
+            if (ch is '"' or '\'')
+            {
+                quote = ch;
+                chars[length++] = ' ';
+                continue;
+            }
+
+            if (ch == '#')
+            {
+                break;
+            }
+
+            chars[length++] = ch;
+        }
+
+        return new string(chars, 0, length);
+    }
+
+    private static string BuildCropStatement(
+        string targetVar,
+        string inputClip,
+        bool isAbsolute,
+        int left,
+        int top,
+        int widthOrRight,
+        int heightOrBottom)
+    {
+        return isAbsolute
+            ? $"{targetVar} = core.std.CropAbs({inputClip}, width={widthOrRight}, height={heightOrBottom}, left={left}, top={top})"
+            : $"{targetVar} = core.std.CropRel({inputClip}, left={left}, right={widthOrRight}, top={top}, bottom={heightOrBottom})";
+    }
+
+    private static string ExtractCropInputClip(string statementText, string fallbackVar)
+    {
+        var openParen = statementText.IndexOf('(');
+        if (openParen < 0)
+        {
+            return fallbackVar;
+        }
+
+        var args = SplitTopLevelArguments(statementText, openParen + 1);
+        foreach (var arg in args)
+        {
+            var clipKeyword = Regex.Match(arg, @"^clip\s*=\s*(?<val>.+)$");
+            if (clipKeyword.Success)
+            {
+                var value = clipKeyword.Groups["val"].Value.Trim();
+                if (!string.IsNullOrEmpty(value))
+                {
+                    return value;
+                }
+            }
+        }
+
+        if (args.Count > 0 && !HasTopLevelEquals(args[0]))
+        {
+            var positional = args[0].Trim();
+            if (!string.IsNullOrEmpty(positional))
+            {
+                return positional;
+            }
+        }
+
+        return fallbackVar;
+    }
+
+    private static List<string> SplitTopLevelArguments(string text, int startIndex)
+    {
+        var result = new List<string>();
+        var depth = 0;
+        char? quote = null;
+        var argStart = startIndex;
+
+        for (var i = startIndex; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (quote.HasValue)
+            {
+                if (ch == '\\')
+                {
+                    i++;
+                    continue;
+                }
+                if (ch == quote.Value)
+                {
+                    quote = null;
+                }
+                continue;
+            }
+
+            if (ch == '#')
+            {
+                break;
+            }
+
+            if (ch is '"' or '\'')
+            {
+                quote = ch;
+            }
+            else if (ch is '(' or '[' or '{')
+            {
+                depth++;
+            }
+            else if (ch is ')' or ']' or '}')
+            {
+                if (depth == 0)
+                {
+                    var last = text[argStart..i].Trim();
+                    if (!string.IsNullOrEmpty(last))
+                    {
+                        result.Add(last);
+                    }
+                    return result;
+                }
+                depth--;
+            }
+            else if (ch == ',' && depth == 0)
+            {
+                result.Add(text[argStart..i].Trim());
+                argStart = i + 1;
+            }
+        }
+
+        var tail = text[argStart..].Trim();
+        if (!string.IsNullOrEmpty(tail))
+        {
+            result.Add(tail);
+        }
+        return result;
+    }
+
+    private static bool HasTopLevelEquals(string text)
+    {
+        var depth = 0;
+        char? quote = null;
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (quote.HasValue)
+            {
+                if (ch == '\\')
+                {
+                    i++;
+                    continue;
+                }
+                if (ch == quote.Value)
+                {
+                    quote = null;
+                }
+                continue;
+            }
+
+            if (ch is '"' or '\'')
+            {
+                quote = ch;
+            }
+            else if (ch is '(' or '[' or '{')
+            {
+                depth++;
+            }
+            else if (ch is ')' or ']' or '}')
+            {
+                depth = Math.Max(0, depth - 1);
+            }
+            else if (ch == '=' && depth == 0)
+            {
+                var nextIsEq = i + 1 < text.Length && text[i + 1] == '=';
+                var prevIsOp = i > 0 && text[i - 1] is '!' or '<' or '>' or '=' or ':';
+                if (!nextIsEq && !prevIsOp)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static HashSet<string> CollectBoundIdentifiers(List<string> lines, params string?[] extraReserved)
+    {
+        var bound = new HashSet<string>(NonClipVariableNames, StringComparer.Ordinal);
+        bound.UnionWith(PythonKeywords);
+        foreach (var name in extraReserved)
+        {
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                bound.Add(name.Trim());
+            }
+        }
+
+        for (var i = 0; i < lines.Count; i++)
+        {
+            if (IsTopLevelImportStart(lines[i]))
+            {
+                var endIdx = FindStatementEndLineIndex(lines, i);
+                var combined = endIdx > i
+                    ? string.Join(" ", lines.Skip(i).Take(endIdx - i + 1).Select(static l => StripInlineComment(l).Trim()))
+                        .Replace("(", " ", StringComparison.Ordinal)
+                        .Replace(")", " ", StringComparison.Ordinal)
+                    : StripInlineComment(lines[i]);
+
+                var fromMatch = FromImportRegex.Match(combined);
+                if (fromMatch.Success)
+                {
+                    foreach (var entry in fromMatch.Groups["names"].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        var aliasMatch = Regex.Match(entry, @"^(?<orig>[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+(?<alias>[A-Za-z_][A-Za-z0-9_]*))?$");
+                        if (aliasMatch.Success)
+                        {
+                            bound.Add(aliasMatch.Groups["alias"].Success
+                                ? aliasMatch.Groups["alias"].Value
+                                : aliasMatch.Groups["orig"].Value);
+                        }
+                    }
+                }
+                else if (combined.TrimStart().StartsWith("import ", StringComparison.Ordinal))
+                {
+                    var importList = combined.TrimStart()["import ".Length..];
+                    foreach (var entry in importList.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    {
+                        var modMatch = Regex.Match(entry, @"^(?<mod>[A-Za-z_][A-Za-z0-9_\.]*)(?:\s+as\s+(?<alias>[A-Za-z_][A-Za-z0-9_]*))?$");
+                        if (modMatch.Success)
+                        {
+                            bound.Add(modMatch.Groups["alias"].Success
+                                ? modMatch.Groups["alias"].Value
+                                : modMatch.Groups["mod"].Value.Split('.')[0]);
+                        }
+                    }
+                }
+
+                i = endIdx;
+                continue;
+            }
+
+            var code = StripCommentsAndStrings(lines[i]);
+            if (string.IsNullOrWhiteSpace(code))
+            {
+                continue;
+            }
+
+            var defMatch = DefOrClassRegex.Match(code);
+            if (defMatch.Success)
+            {
+                bound.Add(defMatch.Groups["name"].Value);
+                continue;
+            }
+
+            var outMatch = SetOutputMethodRegex.Match(code);
+            if (outMatch.Success)
+            {
+                bound.Add(outMatch.Groups["var"].Value);
+            }
+
+            var assignMatch = BoundAssignmentTargetsRegex.Match(code);
+            if (assignMatch.Success)
+            {
+                foreach (Match idMatch in IdentifierRegex.Matches(assignMatch.Groups["targets"].Value))
+                {
+                    bound.Add(idMatch.Value);
+                }
+            }
+        }
+
+        return bound;
+    }
+
+    private static string ResolveUniqueVariableName(string baseName, HashSet<string> boundNames)
+    {
+        var candidate = baseName.Trim();
+        if (!boundNames.Contains(candidate))
+        {
+            return candidate;
+        }
+
+        var separator = candidate.Length > 0 && char.IsAsciiDigit(candidate[^1]) ? "_" : string.Empty;
+        for (var suffix = 2; ; suffix++)
+        {
+            var next = $"{candidate}{separator}{suffix}";
+            if (!boundNames.Contains(next))
+            {
+                return next;
+            }
+        }
+    }
+
+    private static void FinalizeOutputLine(
+        List<string> lines,
+        SmartScriptOutputTarget target,
+        int insertAt,
+        int insertedCount,
+        string oldVar,
+        string targetVar,
+        bool appendOutputAfterInsert)
+    {
+        if (appendOutputAfterInsert)
+        {
+            lines.Insert(insertAt + insertedCount, $"{targetVar}.set_output()");
+        }
+        else if (target.FoundSetOutput && !string.Equals(targetVar, oldVar, StringComparison.Ordinal))
+        {
+            var newOutputLineIndex = target.SetOutputLineIndex + insertedCount;
+            if (newOutputLineIndex < lines.Count)
+            {
+                var line = lines[newOutputLineIndex];
+                var match = SetOutputMethodRegex.Match(line);
+                if (match.Success && string.Equals(match.Groups["var"].Value, oldVar, StringComparison.Ordinal))
+                {
+                    lines[newOutputLineIndex] = $"{match.Groups["indent"].Value}{targetVar}.set_output({match.Groups["args"].Value})";
+                }
+            }
+        }
     }
 
     private static int InsertBeforeOutput(List<string> lines, int outputLineIndex, IReadOnlyList<string> statements)

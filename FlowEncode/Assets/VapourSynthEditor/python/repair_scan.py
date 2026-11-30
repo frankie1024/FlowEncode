@@ -181,12 +181,14 @@ def field_findings(ffmpeg, clip, luma, windows, progress=lambda: None):
     for first, last, middle in windows:
         start, end = max(first, middle - 10), min(last, middle + 10)
         if end - start < 12:
+            progress()
             continue
         raw = b"".join(read_gray(reduced, range(start, end + 1)))
         pixels = np.frombuffer(raw, dtype=np.uint8).reshape(-1, reduced.height, reduced.width)
         small = pixels[:, ::8, ::8].astype(np.int16)
         movement = float(np.median(np.abs(np.diff(small, axis=0)).mean(axis=(1, 2))))
         if movement < 1.0:
+            progress()
             continue
         result = run_media_tool(ffmpeg, ["-v", "error", "-f", "rawvideo", "-pixel_format", "gray", "-video_size",
                                          f"{reduced.width}x{reduced.height}", "-i", "pipe:0", "-vf",
@@ -252,6 +254,7 @@ def block_findings(ffmpeg, luma, frames, windows, progress):
         return []
     gray = luma.resize.Point(format=vs.GRAY8, range_s="full")
     measurements = measure_blocks(ffmpeg, gray, frames, progress)
+    measured_cache = dict(zip(frames, measurements, strict=True))
     # Compare each sample to its neighbors, avoiding a global threshold across different productions.
     findings = {}
     bounds = {middle: (start, end) for start, end, middle in windows}
@@ -264,8 +267,13 @@ def block_findings(ffmpeg, luma, frames, windows, progress):
             findings[index] = max(strength, findings.get(index, 0))
             start, end = bounds.get(index, (index, index))
             neighbors = list(range(max(start, index - 4), min(end, index + 4) + 1))
-            for frame, (value, grid) in zip(neighbors, measure_blocks(ffmpeg, gray, neighbors, progress), strict=True):
-                hit = block_strength(value, grid, baseline)
+            missing = [frame for frame in neighbors if frame not in measured_cache]
+            if missing:
+                for frame, measurement in zip(missing, measure_blocks(ffmpeg, gray, missing, progress), strict=True):
+                    measured_cache[frame] = measurement
+            for frame in neighbors:
+                n_value, n_grid = measured_cache[frame]
+                hit = block_strength(n_value, n_grid, baseline)
                 if hit:
                     findings[frame] = max(hit, findings.get(frame, 0))
     return list(findings.items())
@@ -286,7 +294,7 @@ def grid_block_ratio(pixels):
     return max(ratios, default=0)
 
 
-def native_candidate(clip, frames):
+def native_candidate(clip, frames, progress=lambda: None):
     if clip.height < 700 or len(frames) < 3:
         return None
     try:
@@ -306,6 +314,7 @@ def native_candidate(clip, frames):
                   and results[height] > 0 and results[height] < 0.85 * min(results[height - 12], results[height + 12])]
         if minima:
             hits.append((index, min(minima, key=results.get)))
+        progress()
     if len(hits) >= 2 and len({height for _, height in hits}) == 1:
         return hits
     return None
@@ -337,8 +346,7 @@ def deep_scan(clip, luma, chapters, start, end, progress=lambda: None, playlist_
             recent.clear()
             frozen_start = None
             black_start = None
-            if index % 48 == 0:
-                progress()
+            progress()
             continue
         if decode_start is not None:
             results.append(("decode", decode_start, index - 1, decode_start, 0.0))
@@ -375,8 +383,7 @@ def deep_scan(clip, luma, chapters, start, end, progress=lambda: None, playlist_
             if index in checks and difference > 28:
                 results.append(("playlist-seam" if index in seams else "seam", index - 1, index, index, difference))
         recent = [*recent[-1:], (index, image)]
-        if index % 48 == 0:
-            progress()
+        progress()
     if frozen_start is not None and end - frozen_start + 1 >= freeze_length:
         results.append(("freeze", frozen_start, end, frozen_start + 1, 0.0))
     if decode_start is not None:

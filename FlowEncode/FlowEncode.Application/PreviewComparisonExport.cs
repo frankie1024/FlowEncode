@@ -57,18 +57,6 @@ public sealed record PreviewComparisonGroup(
     int FrameNumber,
     IReadOnlyList<PreviewComparisonImageEntry> Images);
 
-public sealed record SlowPicsUploadRequest(
-    string CollectionName,
-    bool IsPublic,
-    bool OptimizeImages,
-    IReadOnlyList<PreviewComparisonGroup> Groups);
-
-public sealed record SlowPicsUploadResult(
-    bool Succeeded,
-    string? ComparisonUrl,
-    string? Key,
-    string? ErrorMessage);
-
 public static class PreviewComparisonExportCoordinator
 {
     public const int AutoSingleFileFrameThreshold = 10;
@@ -151,7 +139,8 @@ public static class PreviewOfflineHtmlBuilder
     public static string BuildHtml(
         string title,
         IReadOnlyList<PreviewComparisonGroup> groups,
-        PreviewHtmlPackageMode mode)
+        PreviewHtmlPackageMode mode,
+        bool isChinese = true)
     {
         var safeTitle = string.IsNullOrWhiteSpace(title) ? "FlowEncode Comparison" : title.Trim();
         var payloadGroups = groups.Select(group => new
@@ -172,6 +161,9 @@ public static class PreviewOfflineHtmlBuilder
             title = safeTitle,
             mode = mode.ToString(),
             generatedAt = DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss"),
+            corsFallback = isChinese
+                ? "本地 file:// 文件夹模式下浏览器限制读取像素差值，请用本地 HTTP 服务打开或使用单文件导出（≤10 帧）。"
+                : "Browsers restrict pixel reads for Diff/Heatmap on local file:// linked folders. Open via a local HTTP server or export a single embedded file (<=10 frames).",
             groups = payloadGroups
         }, SafeJsonOptions);
 
@@ -179,7 +171,17 @@ public static class PreviewOfflineHtmlBuilder
         dataJson = dataJson.Replace("</", "<\\/", StringComparison.Ordinal);
 
         return HtmlTemplate
+            .Replace("__FLOWENCODE_LANG__", isChinese ? "zh-CN" : "en", StringComparison.Ordinal)
             .Replace("__FLOWENCODE_TITLE__", HtmlEscape(safeTitle), StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_BTN_FLIP__", isChinese ? "瞬切 (Flip)" : "Flip", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_BTN_WIPE__", isChinese ? "卷帘 (Wipe)" : "Wipe", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_BTN_DIFF__", isChinese ? "差值" : "Diff", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_BTN_HEAT__", isChinese ? "热力图" : "Heatmap", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_BTN_FIT__", isChinese ? "适应" : "Fit", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_BTN_PIXEL__", isChinese ? "像素点放大" : "Nearest", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_FOOTER_HINT__", isChinese
+                ? "快捷键：← / → 切帧 · 1-9 / 鼠标点按 切版本 · 滚轮缩放 · 拖动平移"
+                : "Shortcuts: ← / → Frame · 1-9 / Click Switch Source · Wheel Zoom · Drag Pan", StringComparison.Ordinal)
             .Replace("__FLOWENCODE_DATA_JSON__", dataJson, StringComparison.Ordinal);
     }
 
@@ -200,7 +202,7 @@ public static class PreviewOfflineHtmlBuilder
 
     private const string HtmlTemplate = """
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="__FLOWENCODE_LANG__">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -243,17 +245,17 @@ public static class PreviewOfflineHtmlBuilder
     <span class="title" id="docTitle"></span>
     <div class="btn-group" id="sourceButtons"></div>
     <div class="btn-group">
-      <button id="modeFlipBtn" class="active">瞬切 (Flip)</button>
-      <button id="modeWipeBtn">卷帘 (Wipe)</button>
-      <button id="modeDiffBtn">差值</button>
-      <button id="modeHeatBtn">热力图</button>
+      <button id="modeFlipBtn" class="active">__FLOWENCODE_BTN_FLIP__</button>
+      <button id="modeWipeBtn">__FLOWENCODE_BTN_WIPE__</button>
+      <button id="modeDiffBtn">__FLOWENCODE_BTN_DIFF__</button>
+      <button id="modeHeatBtn">__FLOWENCODE_BTN_HEAT__</button>
     </div>
     <div class="btn-group">
       <button id="zoomOutBtn">-</button>
-      <button id="zoomFitBtn">适应</button>
+      <button id="zoomFitBtn">__FLOWENCODE_BTN_FIT__</button>
       <button id="zoom100Btn">100%</button>
       <button id="zoomInBtn">+</button>
-      <button id="pixelBtn">像素点放大</button>
+      <button id="pixelBtn">__FLOWENCODE_BTN_PIXEL__</button>
     </div>
     <div class="spacer"></div>
     <span id="metaInfo" style="color:var(--muted);font-size:12px;"></span>
@@ -272,7 +274,7 @@ public static class PreviewOfflineHtmlBuilder
   </div>
   <div class="footer">
     <div class="frames" id="frameStrip"></div>
-    <div>快捷键：← / → 切帧 · 1-9 / 鼠标点按 切版本 · 滚轮缩放 · 拖动平移</div>
+    <div>__FLOWENCODE_FOOTER_HINT__</div>
   </div>
 </div>
 <script>
@@ -388,7 +390,7 @@ function computeDiffCanvas(heatmap) {
     ctx.fillRect(0, 0, w, h);
     ctx.fillStyle = "#eef1f7";
     ctx.font = "16px sans-serif";
-    ctx.fillText("本地 file:// 文件夹模式下浏览器限制像素差值读取，请使用静态 HTTP 服务打开或改用单文件导出（≤10 帧）。", 24, 48);
+    ctx.fillText(DATA.corsFallback || "Pixel read blocked under file://.", 24, 48);
   }
 }
 

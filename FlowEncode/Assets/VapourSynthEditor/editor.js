@@ -13,6 +13,7 @@ let currentDocumentPath = "";
 let currentDocumentBinding = null;
 let hostTheme = "";
 let filterTemplates = [];
+let userSnippets = [];
 let editorLanguage = "zh";
 const filterTemplatesReady = fetch("./filter-templates.json")
     .then((response) => {
@@ -702,12 +703,55 @@ async function executeCommand(command) {
             editorInstance.focus();
             await runAction("editor.action.quickFix");
             break;
+        case "toggleWordWrap": {
+            const currentWrap = editorInstance.getOption(monaco.editor.EditorOption.wordWrap);
+            editorInstance.updateOptions({ wordWrap: currentWrap === "on" ? "off" : "on" });
+            break;
+        }
+        case "zoomIn":
+            adjustEditorFontSize(1);
+            break;
+        case "zoomOut":
+            adjustEditorFontSize(-1);
+            break;
+        case "zoomReset":
+            setEditorFontSize(14);
+            break;
         case "focus":
             focusEditor();
             break;
     }
 
     queueCursorBroadcast();
+}
+
+function setEditorFontSize(nextSize) {
+    if (!editorInstance) {
+        return;
+    }
+    const clamped = Math.max(10, Math.min(28, Math.round(nextSize)));
+    const nextLineHeight = Math.round(clamped * 22 / 14);
+    editorInstance.updateOptions({ fontSize: clamped, lineHeight: nextLineHeight });
+}
+
+function adjustEditorFontSize(delta) {
+    if (!editorInstance || typeof monaco === "undefined") {
+        return;
+    }
+    const current = editorInstance.getOption(monaco.editor.EditorOption.fontSize) || 14;
+    setEditorFontSize(current + delta);
+}
+
+function revealLine(lineNumber) {
+    if (!editorInstance || !editorModel) {
+        return false;
+    }
+    const target = Math.max(1, Math.min(Number(lineNumber) || 1, editorModel.getLineCount()));
+    editorInstance.setPosition({ lineNumber: target, column: 1 });
+    editorInstance.revealLineInCenter(target);
+    editorInstance.focus();
+    queueCursorBroadcast();
+    return true;
 }
 
 function dispatchHostCommand(command) {
@@ -849,6 +893,9 @@ function registerHostCommands() {
     editorInstance.addCommand(monaco.KeyCode.F5, () => {
         dispatchHostCommand("preview");
     });
+    editorInstance.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.F5, () => {
+        dispatchHostCommand("previewNode");
+    });
     editorInstance.addCommand(monaco.KeyCode.F9, () => {
         dispatchHostCommand("encode");
     });
@@ -864,6 +911,27 @@ function registerHostCommands() {
     });
     editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Space, () => {
         void executeCommand("suggest");
+    });
+    editorInstance.addCommand(monaco.KeyMod.Alt | monaco.KeyCode.KeyZ, () => {
+        void executeCommand("toggleWordWrap");
+    });
+    editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Equal, () => {
+        void executeCommand("zoomIn");
+    });
+    editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.NumpadAdd, () => {
+        void executeCommand("zoomIn");
+    });
+    editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Minus, () => {
+        void executeCommand("zoomOut");
+    });
+    editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.NumpadSubtract, () => {
+        void executeCommand("zoomOut");
+    });
+    editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Digit0, () => {
+        void executeCommand("zoomReset");
+    });
+    editorInstance.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Numpad0, () => {
+        void executeCommand("zoomReset");
     });
 }
 
@@ -892,9 +960,31 @@ function getWordRange(position) {
 }
 
 const NON_CLIP_VARIABLES = new Set(["core", "vs", "os", "sys", "math", "Path", "path"]);
+const PYTHON_KEYWORDS = new Set([
+    "False", "None", "True", "and", "as", "assert", "async", "await",
+    "break", "class", "continue", "def", "del", "elif", "else", "except",
+    "finally", "for", "from", "global", "if", "import", "in", "is",
+    "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try",
+    "while", "with", "yield"
+]);
+
+function resolveUniqueVariableName(baseName, boundNames) {
+    const candidate = (baseName || "").trim();
+    if (!candidate || !boundNames.has(candidate)) {
+        return candidate;
+    }
+    const separator = /\d$/.test(candidate) ? "_" : "";
+    for (let suffix = 2; ; suffix++) {
+        const next = `${candidate}${separator}${suffix}`;
+        if (!boundNames.has(next)) {
+            return next;
+        }
+    }
+}
 
 function collectModelClipVariables(model) {
     const vars = new Set();
+    const boundNames = new Set([...NON_CLIP_VARIABLES, ...PYTHON_KEYWORDS]);
     const importedNames = new Set();
     const importedModules = new Map(); // moduleName -> alias
     const importedSymbols = new Map(); // module.symbol -> alias
@@ -902,8 +992,19 @@ function collectModelClipVariables(model) {
     let lastImportLine = 0;
     let outputVar = "";
     let outputLine = 0;
+    let firstOutputVar = "";
+    let firstOutputLine = 0;
     let lastAssignedVar = "";
     const lineCount = model.getLineCount();
+
+    const parseOutputIndex = (rawArgs) => {
+        const trimmedArgs = (rawArgs || "").trim();
+        if (!trimmedArgs) return 0;
+        let firstArg = trimmedArgs.split(",")[0].trim();
+        if (firstArg.startsWith("index=")) firstArg = firstArg.slice("index=".length).trim();
+        const parsed = Number.parseInt(firstArg, 10);
+        return Number.isNaN(parsed) ? 0 : parsed;
+    };
 
     for (let lineNum = 1; lineNum <= lineCount; lineNum++) {
         const line = model.getLineContent(lineNum);
@@ -917,6 +1018,7 @@ function collectModelClipVariables(model) {
             const mod = importMatch[1];
             const alias = importMatch[2] || mod.split(".")[0];
             importedNames.add(alias);
+            boundNames.add(alias);
             importedModules.set(mod, alias);
             lastImportLine = lineNum;
             continue;
@@ -933,8 +1035,9 @@ function collectModelClipVariables(model) {
                     const orig = aliasMatch[1];
                     const alias = aliasMatch[2] || orig;
                     importedNames.add(alias);
+                    boundNames.add(alias);
                     importedSymbols.set(`${mod}.${orig}`, alias);
-                    if (mod === "vapoursynth" && alias === "core") {
+                    if ((mod === "vapoursynth" || mod === "vstools") && alias === "core") {
                         hasCore = true;
                     }
                 }
@@ -947,12 +1050,34 @@ function collectModelClipVariables(model) {
             continue;
         }
 
-        const outMatch = /^([A-Za-z_][A-Za-z0-9_]*)\.set_output\s*\(/.exec(trimmed);
-        if (outMatch) {
-            outputVar = outMatch[1];
-            outputLine = lineNum;
-            vars.add(outMatch[1]);
+        const defMatch = /^(?:async\s+)?(?:def|class)\s+([A-Za-z_][A-Za-z0-9_]*)\b/.exec(trimmed);
+        if (defMatch) {
+            boundNames.add(defMatch[1]);
             continue;
+        }
+
+        const outMatch = /^([A-Za-z_][A-Za-z0-9_]*)\.set_output\s*\(([^)]*)\)/.exec(trimmed);
+        if (outMatch) {
+            const outIdx = parseOutputIndex(outMatch[2]);
+            if (!firstOutputVar) {
+                firstOutputVar = outMatch[1];
+                firstOutputLine = lineNum;
+            }
+            if (outIdx === 0) {
+                outputVar = outMatch[1];
+                outputLine = lineNum;
+            }
+            vars.add(outMatch[1]);
+            boundNames.add(outMatch[1]);
+            continue;
+        }
+
+        const boundAssignMatch = /^\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*,\s*[A-Za-z_][A-Za-z0-9_]*)*)\s*(?::[^=]+)?=(?!=)/.exec(line);
+        if (boundAssignMatch) {
+            for (const target of boundAssignMatch[1].split(",")) {
+                const id = target.trim();
+                if (id) boundNames.add(id);
+            }
         }
 
         const assignMatch = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/.exec(line);
@@ -964,13 +1089,14 @@ function collectModelClipVariables(model) {
 
     return {
         vars,
+        boundNames,
         importedNames,
         importedModules,
         importedSymbols,
         hasCore,
         lastImportLine,
-        outputLine,
-        activeVar: outputVar || lastAssignedVar || "clip"
+        outputLine: outputLine || firstOutputLine,
+        activeVar: outputVar || firstOutputVar || lastAssignedVar || "clip"
     };
 }
 
@@ -1371,16 +1497,25 @@ function createEncodingSnippets(model, position, range, clipInfo) {
             const importedName = `${template.module}.${template.symbol}`;
             const importedSymbol = clipInfo.importedSymbols?.get(importedName);
             let symbol = importedSymbol || template.symbol || "";
-            const nameInUse = (name) => clipInfo.vars.has(name) || clipInfo.importedNames.has(name);
+            const nameInUse = (name) => clipInfo.boundNames.has(name);
             if (template.symbol && !importedSymbol && nameInUse(symbol)) {
                 symbol = `jet_${template.symbol}`;
                 for (let suffix = 2; nameInUse(symbol); suffix++) symbol = `jet_${template.symbol}${suffix}`;
             }
+            const rawCode = [...(template.setup || []), template.expression].join("\n");
+            const usesFilteredClip = rawCode.includes("{filtered}");
+            const reservedNames = new Set(clipInfo.boundNames);
+            reservedNames.add(v);
+            if (vsAlias) reservedNames.add(vsAlias);
+            if (alias) reservedNames.add(alias);
+            if (symbol) reservedNames.add(symbol);
+            if (usesFilteredClip) reservedNames.add("flt");
+            const outputVar = template.output ? resolveUniqueVariableName(template.output, reservedNames) : v;
+            reservedNames.add(outputVar);
             let temp = `${v}_work`;
-            for (let suffix = 2; clipInfo.vars.has(temp); suffix++) temp = `${v}_work${suffix}`;
-            const statements = [...(template.setup || []), `${template.output || v} = ${template.expression}`];
+            for (let suffix = 2; reservedNames.has(temp); suffix++) temp = `${v}_work${suffix}`;
+            const statements = [...(template.setup || []), `${outputVar} = ${template.expression}`];
             const code = statements.join("\n");
-            const usesFilteredClip = code.includes("{filtered}");
             const expanded = code
                 .replaceAll("{clip}", v)
                 .replaceAll("{temp}", temp)
@@ -1399,10 +1534,78 @@ function createEncodingSnippets(model, position, range, clipInfo) {
                 needsCore: code.includes("core."),
                 needsVs: code.includes("vs."),
                 usesActiveVar: true,
-                output: template.output,
+                output: outputVar !== v ? outputVar : null,
                 moduleImport: template.alias ? [template.module, template.alias] : null,
                 fromImport: template.symbol && !importedSymbol ? [template.module, template.symbol, symbol] : null,
                 body: seed + comments + expanded
+            };
+        }),
+        ...userSnippets.map((snippet) => {
+            const rawLines = normalizeText(snippet.code).replace(/\r\n?/g, "\n").split("\n");
+            const reservedNames = new Set(clipInfo.boundNames);
+            reservedNames.add(v);
+            if (vsAlias) reservedNames.add(vsAlias);
+            const rawOutputVar = normalizeText(snippet.outputVariable).trim();
+            const validOutputVar = /^[A-Za-z_][A-Za-z0-9_]*$/.test(rawOutputVar) ? rawOutputVar : null;
+            const outputVar = validOutputVar
+                ? resolveUniqueVariableName(validOutputVar, reservedNames)
+                : null;
+            const targetVar = outputVar || v;
+            const lines = rawLines.map((line) => line.replaceAll("{clip}", v).replaceAll("{var}", v));
+            if (outputVar && !lines.some((line) => line.includes("{target}"))) {
+                let lastCodeIdx = -1;
+                for (let idx = lines.length - 1; idx >= 0; idx--) {
+                    const t = lines[idx].trim();
+                    if (t && !t.startsWith("#")) {
+                        lastCodeIdx = idx;
+                        break;
+                    }
+                }
+                if (lastCodeIdx >= 0) {
+                    let stmtStartIdx = lastCodeIdx;
+                    let balance = 0;
+                    while (stmtStartIdx > 0) {
+                        const stripped = lines[stmtStartIdx].replace(/#.*$/, "");
+                        for (const ch of stripped) {
+                            if (ch === "(" || ch === "[" || ch === "{") balance++;
+                            else if (ch === ")" || ch === "]" || ch === "}") balance--;
+                        }
+                        const isIndented = lines[stmtStartIdx].length > lines[stmtStartIdx].trimStart().length;
+                        if (balance < 0 || isIndented) {
+                            stmtStartIdx--;
+                            continue;
+                        }
+                        break;
+                    }
+                    const assignMatch = /^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*(.+)$/.exec(lines[stmtStartIdx]);
+                    if (assignMatch) {
+                        lines[stmtStartIdx] = `${assignMatch[1]}${outputVar} = ${assignMatch[3]}`;
+                    } else if (lines[stmtStartIdx].length === lines[stmtStartIdx].trimStart().length) {
+                        lines[stmtStartIdx] = `${outputVar} = ${lines[stmtStartIdx]}`;
+                    }
+                }
+            }
+            let expanded = lines
+                .map((line) => line.replaceAll("{target}", targetVar))
+                .join("\n");
+            const needsVs = /\bvs\./.test(expanded);
+            if (needsVs && vsAlias && vsAlias !== "vs") {
+                expanded = expanded.replace(/\bvs\./g, `${vsAlias}.`);
+            }
+            return {
+                label: snippet.name,
+                detail: editorLanguage === "zh" ? "我的片段" : "My Snippet",
+                ready: true,
+                req: "",
+                isLiteralText: true,
+                needsCore: expanded.includes("core."),
+                needsVs,
+                usesActiveVar: snippet.code.includes("{clip}") || snippet.code.includes("{var}"),
+                output: outputVar && outputVar !== v ? outputVar : null,
+                moduleImport: null,
+                fromImport: null,
+                rawImportLine: normalizeText(snippet.importLine).trim() || null,
+                body: expanded
             };
         }),
         {
@@ -1436,6 +1639,15 @@ function createEncodingSnippets(model, position, range, clipInfo) {
                 const suffix = alias === original ? "" : ` as ${alias}`;
                 missingHeaderLines.push(`from ${module} import ${original}${suffix}`);
             }
+            if (d.rawImportLine) {
+                const alreadyImported = model.getLinesContent().some((line) => {
+                    const t = line.trim();
+                    return !t.startsWith("#") && t === d.rawImportLine;
+                });
+                if (!alreadyImported) {
+                    missingHeaderLines.push(d.rawImportLine);
+                }
+            }
             if ((d.needsCore || (d.usesActiveVar && needsBaseClip)) && !clipInfo.hasCore) {
                 missingHeaderLines.push(`core = ${vsAlias}.core`);
             }
@@ -1457,8 +1669,9 @@ function createEncodingSnippets(model, position, range, clipInfo) {
 
             if (d.output && clipInfo.outputLine > position.lineNumber) {
                 const line = model.getLineContent(clipInfo.outputLine);
-                const startColumn = line.indexOf(v) + 1;
-                if (startColumn > 0) {
+                const outMatch = /^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\.set_output\s*\(/.exec(line);
+                if (outMatch && outMatch[2] === v) {
+                    const startColumn = outMatch[1].length + 1;
                     additionalTextEdits.push({
                         range: new monaco.Range(clipInfo.outputLine, startColumn, clipInfo.outputLine, startColumn + v.length),
                         text: d.output
@@ -1470,9 +1683,11 @@ function createEncodingSnippets(model, position, range, clipInfo) {
                 label: d.label,
                 kind: monaco.languages.CompletionItemKind.Snippet,
                 detail: d.ready ? d.detail : `${d.detail} [${editorLanguage === "zh" ? "缺少" : "Missing"} ${d.req}]`,
-                documentation: insertText.replace(/\$\{[0-9]+:([^}]*)\}/g, "$1").replace(/\$\{[0-9]+\}/g, ""),
+                documentation: d.isLiteralText
+                    ? insertText
+                    : insertText.replace(/\$\{[0-9]+:([^}]*)\}/g, "$1").replace(/\$\{[0-9]+\}/g, ""),
                 insertText,
-                insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                ...(d.isLiteralText ? {} : { insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet }),
                 sortText: `${d.ready ? "2" : "8"}-${d.label}`,
                 range
             };
@@ -1784,13 +1999,6 @@ async function providePythonCompletions(model, position, context, cancellationTo
     };
 }
 
-const PYTHON_KEYWORDS = new Set([
-    "False", "None", "True", "and", "as", "assert", "async", "await", "break",
-    "class", "continue", "def", "del", "elif", "else", "except", "finally",
-    "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal",
-    "not", "or", "pass", "raise", "return", "try", "while", "with", "yield"
-]);
-
 function collectSafePythonIdentifierEdits(model, oldName, newName) {
     const edits = [];
     if (!oldName || !newName || oldName === newName
@@ -2075,8 +2283,8 @@ function createEditor() {
         parameterHints: { enabled: true },
         renderValidationDecorations: "on",
         contextmenu: true,
-        overviewRulerLanes: 0,
-        hideCursorInOverviewRuler: true,
+        overviewRulerLanes: 2,
+        hideCursorInOverviewRuler: false,
         overviewRulerBorder: false,
         stickyScroll: {
             enabled: false
@@ -2120,16 +2328,38 @@ window.MonacoEnvironment = {
     baseUrl: "./vendor/monaco/vs"
 };
 
+function getSelectedText() {
+    if (!editorInstance || !editorModel) {
+        return "";
+    }
+
+    const selection = editorInstance.getSelection();
+    if (!selection || selection.isEmpty()) {
+        return "";
+    }
+
+    return editorModel.getValueInRange(selection);
+}
+
+function loadUserSnippets(snippets) {
+    userSnippets = normalizeArray(snippets)
+        .filter((item) => item && typeof item.name === "string" && typeof item.code === "string");
+    return true;
+}
+
 window.vsWorkspaceHost = {
     applyHostTheme,
     applyDiagnostics,
     applySmartDocumentEdit,
     captureStateJson,
     executeCommand,
+    getSelectedText,
+    revealLine,
     insertSnippet,
     insertText,
     loadDocument,
     loadLanguageFeatures,
+    loadUserSnippets,
     resolveLanguageRequest
 };
 

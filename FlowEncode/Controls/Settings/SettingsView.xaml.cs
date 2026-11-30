@@ -1,10 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using FlowEncode.Controls.Shared;
 using FlowEncode.Domain;
 using FlowEncode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
 using Windows.ApplicationModel.DataTransfer;
 
@@ -18,12 +20,25 @@ public sealed partial class SettingsView : UserControl
     private SettingsGeneralViewModel? GeneralViewModel => ViewModel?.General;
     private SettingsDependenciesViewModel? DependenciesViewModel => ViewModel?.Dependencies;
 
+    private bool _verticalFillRefreshScheduled;
+
     public SettingsView()
     {
         InitializeComponent();
-        Loaded += (_, _) => SyncMcpHelpVisibility();
+        Loaded += (_, _) =>
+        {
+            SyncMcpHelpVisibility();
+            ScheduleVerticalFillRefresh();
+        };
+        SettingsScrollViewer.SizeChanged += (_, _) => ScheduleVerticalFillRefresh();
+        SettingsOverviewCard.SizeChanged += (_, _) => ScheduleVerticalFillRefresh();
+        SettingsDependencyHeaderGrid.SizeChanged += (_, _) => ScheduleVerticalFillRefresh();
+        SettingsPathStatusText.SizeChanged += (_, _) => ScheduleVerticalFillRefresh();
         SettingsPathStatusText.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) =>
-            SettingsPathStatusText.Visibility = string.IsNullOrWhiteSpace(SettingsPathStatusText.Text) ? Visibility.Collapsed : Visibility.Visible);
+        {
+            SettingsPathStatusText.Visibility = string.IsNullOrWhiteSpace(SettingsPathStatusText.Text) ? Visibility.Collapsed : Visibility.Visible;
+            ScheduleVerticalFillRefresh();
+        });
     }
 
     public void ApplyLayout(double availableWidth, bool compactLayout, Thickness contentPadding)
@@ -71,6 +86,149 @@ public sealed partial class SettingsView : UserControl
         Grid.SetColumnSpan(SettingsDependencyActions, stackDependencyHeader ? 2 : 1);
         SettingsDependencyActions.HorizontalAlignment = stackDependencyHeader ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         SettingsDependencyActions.Orientation = compactLayout ? Orientation.Vertical : Orientation.Horizontal;
+        ScheduleVerticalFillRefresh();
+    }
+
+    private void SetupGuideCardExpander_Loaded(object sender, RoutedEventArgs e)
+    {
+        ScheduleVerticalFillRefresh();
+    }
+
+    private void ScheduleVerticalFillRefresh()
+    {
+        if (_verticalFillRefreshScheduled)
+        {
+            return;
+        }
+
+        _verticalFillRefreshScheduled = true;
+        if (!DispatcherQueue.TryEnqueue(() =>
+            {
+                _verticalFillRefreshScheduled = false;
+                ApplyVerticalFillLayout();
+            }))
+        {
+            _verticalFillRefreshScheduled = false;
+        }
+    }
+
+    private void ApplyVerticalFillLayout()
+    {
+        var viewportHeight = SettingsScrollViewer.ActualHeight;
+        if (viewportHeight <= 0)
+        {
+            return;
+        }
+
+        var expanders = CollectSetupGuideExpanders();
+        if (expanders.Count == 0)
+        {
+            SettingsDependencyCard.MinHeight = 0;
+            return;
+        }
+
+        const double baseSectionSpacing = 16;
+        const double baseHeaderGap = 12;
+        const double baseHeaderPadY = 11;
+        const double baseRowGap = 12;
+        const double baseRowHeight = 56;
+
+        var contentPaddingV = ContentStack.Padding.Top + ContentStack.Padding.Bottom;
+        var overviewHeight = SettingsOverviewCard.ActualHeight;
+        var cardPaddingV = SettingsDependencyCard.Padding.Top
+            + SettingsDependencyCard.Padding.Bottom
+            + SettingsDependencyCard.BorderThickness.Top
+            + SettingsDependencyCard.BorderThickness.Bottom;
+        var headerHeight = SettingsDependencyHeaderGrid.ActualHeight;
+        var isStatusVisible = SettingsPathStatusText.Visibility == Visibility.Visible;
+        var statusHeight = isStatusVisible
+            ? SettingsPathStatusText.ActualHeight + baseHeaderGap
+            : 0;
+        var stackGapCount = isStatusVisible ? 2 : 1;
+
+        var availableCardHeight = viewportHeight - contentPaddingV - overviewHeight - baseSectionSpacing;
+        var baseRowsHeight = (expanders.Count * baseRowHeight) + (Math.Max(0, expanders.Count - 1) * baseRowGap);
+        var extra = availableCardHeight - cardPaddingV - headerHeight - statusHeight - baseHeaderGap - baseRowsHeight;
+
+        double sectionSpacing = baseSectionSpacing;
+        double headerGap = baseHeaderGap;
+        double headerPadY = baseHeaderPadY;
+        double rowGap = baseRowGap;
+
+        if (extra > 8)
+        {
+            var sectionAdd = Math.Min(8, Math.Floor(extra * 0.05));
+            var headerGapAdd = Math.Min(12, Math.Floor((extra * 0.08) / stackGapCount));
+            sectionSpacing = baseSectionSpacing + sectionAdd;
+            headerGap = baseHeaderGap + headerGapAdd;
+
+            var remaining = Math.Max(0, extra - sectionAdd - (headerGapAdd * stackGapCount));
+            var padAddPerSide = Math.Min(17, Math.Floor((remaining * 0.55) / (expanders.Count * 2)));
+            headerPadY = baseHeaderPadY + padAddPerSide;
+
+            var afterPad = Math.Max(0, remaining - (padAddPerSide * expanders.Count * 2));
+            if (expanders.Count > 1)
+            {
+                var gapAdd = Math.Min(44, Math.Floor(afterPad / (expanders.Count - 1)));
+                rowGap = baseRowGap + gapAdd;
+            }
+        }
+
+        ContentStack.Spacing = sectionSpacing;
+        SettingsDependencyCardStack.Spacing = headerGap;
+        var targetMinCardHeight = Math.Max(0, Math.Floor(viewportHeight - contentPaddingV - overviewHeight - sectionSpacing));
+        SettingsDependencyCard.MinHeight = targetMinCardHeight;
+
+        var headerPadding = new Thickness(16, headerPadY, 12, headerPadY);
+        for (var i = 0; i < expanders.Count; i++)
+        {
+            var expander = expanders[i];
+            expander.HeaderPadding = headerPadding;
+            expander.Margin = i < expanders.Count - 1
+                ? new Thickness(0, 0, 0, rowGap)
+                : new Thickness(0);
+        }
+    }
+
+    private List<AnimatedExpander> CollectSetupGuideExpanders()
+    {
+        var results = new List<AnimatedExpander>();
+        var count = SetupGuideCardsControl.Items.Count;
+        for (var i = 0; i < count; i++)
+        {
+            if (SetupGuideCardsControl.ContainerFromIndex(i) is not DependencyObject container)
+            {
+                continue;
+            }
+
+            var expander = FindDescendant<AnimatedExpander>(container);
+            if (expander is not null)
+            {
+                results.Add(expander);
+            }
+        }
+
+        return results;
+    }
+
+    private static T? FindDescendant<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T match)
+        {
+            return match;
+        }
+
+        var childCount = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < childCount; i++)
+        {
+            var found = FindDescendant<T>(VisualTreeHelper.GetChild(root, i));
+            if (found is not null)
+            {
+                return found;
+            }
+        }
+
+        return null;
     }
 
     private static void ConfigureAutoRows(Grid grid, int rowCount)

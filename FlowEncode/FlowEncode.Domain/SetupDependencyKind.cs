@@ -17,5 +17,6 @@ public enum SetupDependencyKind
     Deew,
     Dee,
     OpusExt,
-    VapourSynthUtilityPlugins
+    VapourSynthUtilityPlugins,
+    PythonLsp
 }

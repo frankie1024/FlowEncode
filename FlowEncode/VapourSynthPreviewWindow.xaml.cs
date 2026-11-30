@@ -37,7 +37,19 @@ namespace FlowEncode;
 
 public sealed partial class VapourSynthPreviewWindow : Window
 {
-    private static readonly PreviewDisplayFilter[] PreviewFilterCycle = Enum.GetValues<PreviewDisplayFilter>();
+    private enum PreviewViewMode
+    {
+        Original,
+        PlaneY,
+        PlaneU,
+        PlaneV,
+        ShadowBoost,
+        Solar,
+        EdgeHighlight,
+        LegalRangeAlert
+    }
+
+    private static readonly PreviewViewMode[] PreviewViewModeCycle = Enum.GetValues<PreviewViewMode>();
     private static readonly PreviewCompareMode[] PreviewCompareModeCycle = Enum.GetValues<PreviewCompareMode>();
 
     private readonly LocalAppPaths _appPaths;
@@ -52,6 +64,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private readonly PointerEventHandler _frameSliderPointerReleasedHandler;
     private readonly PointerEventHandler _frameSliderPointerCanceledHandler;
     private readonly PointerEventHandler _frameSliderPointerCaptureLostHandler;
+    private readonly PointerEventHandler _frameSliderHostChapterClickHandler;
     private CanvasDevice? _previewCanvasDevice;
     private CompositionDrawingSurface? _previewDrawingSurface;
     private CompositionDrawingSurface? _previewDrawingSurfaceB;
@@ -83,8 +96,26 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private PreviewRenderOptions _lastRenderOptions = PreviewRenderOptions.Default;
     private PreviewRenderOptions _secondaryLastRenderOptions = PreviewRenderOptions.Default;
     private CancellationTokenSource? _pipetteSampleCts;
+    private CancellationTokenSource? _worstScanCts;
+    private CancellationTokenSource? _basketExportCts;
+    private CancellationTokenSource? _scopeCleanCts;
+    private byte[]? _scopeCleanPixelsA;
+    private int _scopeCleanWidthA;
+    private int _scopeCleanHeightA;
+    private (int OutputIndex, int FrameNumber, PreviewRenderOptions Options)? _scopeCleanKeyA;
+    private byte[]? _scopeCleanPixelsB;
+    private int _scopeCleanWidthB;
+    private int _scopeCleanHeightB;
+    private (int OutputIndex, int FrameNumber, PreviewRenderOptions Options)? _scopeCleanKeyB;
     private int _pipetteLockedX = -1;
     private int _pipetteLockedY = -1;
+    private bool _pipetteLockedIsSecondary;
+    private PreviewZoomState? _preCropZoomState;
+    private bool _zoomChangedDuringCrop;
+    private VapourSynthPreviewOpenRequest? _savedBoundRequest;
+    private Func<Func<string, SmartScriptEditResult>, Task<SmartScriptEditResult?>>? _savedSmartEditScriptAsync;
+    private Func<Task<VapourSynthPreviewOpenRequest?>>? _savedRefreshRequestAsync;
+    private Func<string, Task<bool>>? _savedInsertTextAtCursorAsync;
     private bool _isClosed;
     private bool _isFullScreenActive;
     private bool _isInternalControlUpdate;
@@ -130,12 +161,20 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private VapourSynthPreviewOutputInfo? _secondaryOutputInfo;
     private int _activeChapterIndex = -1;
     private int? _pendingNavigationFrame;
+    private int _lastKnownOutputIndex;
+    private int _lastKnownFrame;
+    private PreviewCompareMode? _lastKnownCompareMode;
+    private bool _isShortcutsDialogOpen;
     private AppLanguage _lastLanguage = AppLanguage.Chinese;
     private AppThemePreference _lastThemePreference;
 
     public VapourSynthPreviewWindowViewModel ViewModel { get; }
 
     public Func<Func<string, SmartScriptEditResult>, Task<SmartScriptEditResult?>>? SmartEditScriptAsync { get; set; }
+
+    public Func<Task<VapourSynthPreviewOpenRequest?>>? RefreshRequestAsync { get; set; }
+
+    public Func<string, Task<bool>>? InsertTextAtCursorAsync { get; set; }
 
     public event EventHandler? PreviewWindowClosed;
 
@@ -154,6 +193,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         _frameSliderPointerReleasedHandler = new PointerEventHandler(FrameSliderInteraction_PointerReleased);
         _frameSliderPointerCanceledHandler = new PointerEventHandler(FrameSliderInteraction_PointerCanceled);
         _frameSliderPointerCaptureLostHandler = new PointerEventHandler(FrameSliderInteraction_PointerCaptureLost);
+        _frameSliderHostChapterClickHandler = new PointerEventHandler(FrameSliderHost_PointerPressed);
         _numberBoxEditorKeyDownHandler = new KeyEventHandler(NumberBoxEditor_KeyDown);
 
         if (Content is FrameworkElement root)
@@ -165,12 +205,12 @@ public sealed partial class VapourSynthPreviewWindow : Window
         BuildCompareModeMenu();
         _playbackTimer.Tick += PlaybackTimer_Tick;
         _flickerTimer.Tick += FlickerTimer_Tick;
-        _tabHoldFlickerTimer.Tick += TabHoldFlickerTimer_Tick;
         _statusCommitTimer.Tick += StatusCommitTimer_Tick;
         Activated += VapourSynthPreviewWindow_Activated;
         Closed += VapourSynthPreviewWindow_Closed;
         ViewModel.PropertyChanged += ViewModel_PropertyChanged;
         AttachFrameSliderInteractionHandlers();
+        FrameSliderHost.AddHandler(UIElement.PointerPressedEvent, _frameSliderHostChapterClickHandler, true);
         RootLayout.Loaded += RootLayout_Loaded;
         RootLayout.Unloaded += RootLayout_Unloaded;
         RootLayout.ActualThemeChanged += RootLayout_ActualThemeChanged;
@@ -186,11 +226,14 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private DispatcherTimer _playbackTimer { get; } = new();
     private DispatcherTimer _flickerTimer { get; } = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private DispatcherTimer _tabHoldFlickerTimer { get; } = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private DispatcherTimer _statusCommitTimer { get; } = new()
     {
         Interval = TimeSpan.FromMilliseconds(180)
     };
+
+    private bool _isEnteringQuickCompare;
+    private bool _spacePressedForPan;
+    private bool _spacePanUsed;
 
     public async Task<bool> OpenOrRefreshAsync(
         VapourSynthPreviewOpenRequest request,
@@ -204,12 +247,24 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return false;
         }
 
+        if (!_isEnteringQuickCompare && ViewModel.CanReturnToBoundScript)
+        {
+            _savedBoundRequest = null;
+            _savedSmartEditScriptAsync = null;
+            _savedRefreshRequestAsync = null;
+            _savedInsertTextAtCursorAsync = null;
+            ViewModel.CanReturnToBoundScript = false;
+        }
+
         var shouldResetChapters = _currentRequest is not null
             && !IsSamePreviewTarget(_currentRequest, request);
         _currentRequest = request;
         if (shouldResetChapters)
         {
             _activeChapterIndex = -1;
+            _lastKnownOutputIndex = 0;
+            _lastKnownFrame = 0;
+            _lastKnownCompareMode = null;
             ViewModel.SecondaryFrameOffset = 0;
             ViewModel.SubpixelOffsetX = 0;
             ViewModel.SubpixelOffsetY = 0;
@@ -235,7 +290,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         if (!loaded)
         {
-            if (_hasEverActivated && !_isClosed)
+            if (_hasEverActivated && !_isClosed && !_isEnteringQuickCompare && !ViewModel.CanReturnToBoundScript)
             {
                 Close();
             }
@@ -347,58 +402,150 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     return;
                 }
 
-                string sourceAPath;
-                string sourceBPath;
+                string compareScript;
+                string workingDir;
                 string labelA;
                 string labelB;
 
                 if (files.Count >= 2)
                 {
-                    sourceAPath = Path.GetFullPath(files[0].Path);
-                    sourceBPath = Path.GetFullPath(files[1].Path);
+                    var sourceAPath = Path.GetFullPath(files[0].Path);
+                    var sourceBPath = Path.GetFullPath(files[1].Path);
                     labelA = Path.GetFileName(sourceAPath);
                     labelB = Path.GetFileName(sourceBPath);
+                    compareScript = PreviewCompareScriptBuilder.BuildTwoSourceCompareScript(sourceAPath, sourceBPath, labelA, labelB);
+                    workingDir = Path.GetDirectoryName(sourceBPath) ?? Path.GetDirectoryName(sourceAPath) ?? AppContext.BaseDirectory;
                 }
                 else
                 {
-                    sourceBPath = Path.GetFullPath(files[0].Path);
+                    var sourceBPath = Path.GetFullPath(files[0].Path);
                     labelB = Path.GetFileName(sourceBPath);
-
-                    if (!string.IsNullOrWhiteSpace(_currentRequest?.SourceFilePath) && File.Exists(_currentRequest.SourceFilePath))
-                    {
-                        sourceAPath = Path.GetFullPath(_currentRequest.SourceFilePath);
-                        labelA = Path.GetFileName(sourceAPath);
-                    }
-                    else if (!string.IsNullOrWhiteSpace(_currentRequest?.Content))
-                    {
-                        var tempDir = Path.Combine(_appPaths.DataRootPath, "vapoursynth-preview");
-                        Directory.CreateDirectory(tempDir);
-                        sourceAPath = Path.Combine(tempDir, "drop-compare-source.vpy");
-                        await File.WriteAllTextAsync(sourceAPath, _currentRequest.Content, new System.Text.UTF8Encoding(false));
-                        labelA = string.IsNullOrWhiteSpace(_currentRequest.DisplayName) ? "Current" : _currentRequest.DisplayName;
-                    }
-                    else
+                    if (!TryBuildCurrentVsFileCompareScript(sourceBPath, out compareScript, out labelA, out workingDir))
                     {
                         SetStatusText(ViewModel.Texts.VapourSynthPreviewDropCompareUnsupportedStatus);
                         return;
                     }
                 }
 
-                SetStatusText(ViewModel.Texts.VapourSynthPreviewDropCompareLoadingStatus(labelA, labelB));
-                var compareScript = PreviewCompareScriptBuilder.BuildTwoSourceCompareScript(sourceAPath, sourceBPath, labelA, labelB);
-                var workingDir = Path.GetDirectoryName(sourceBPath) ?? Path.GetDirectoryName(sourceAPath) ?? AppContext.BaseDirectory;
-                var displayName = ViewModel.Texts.VapourSynthPreviewQuickCompareTitle(labelA, labelB);
-                var compareRequest = new VapourSynthPreviewOpenRequest(
-                    null,
-                    displayName,
-                    compareScript,
-                    workingDir);
-                SmartEditScriptAsync = null;
-                await OpenOrRefreshAsync(
-                    compareRequest,
-                    _lastLanguage,
-                    _lastThemePreference,
-                    initialCompareMode: PreviewCompareMode.Wipe);
+                await EnterQuickCompareSessionAsync(compareScript, labelA, labelB, workingDir);
+            });
+    }
+
+    private bool TryBuildCurrentVsFileCompareScript(
+        string sourceBPath,
+        out string compareScript,
+        out string labelA,
+        out string workingDir)
+    {
+        compareScript = string.Empty;
+        labelA = string.Empty;
+        workingDir = Path.GetDirectoryName(sourceBPath) ?? AppContext.BaseDirectory;
+        var labelB = Path.GetFileName(sourceBPath);
+        var activeOutputIndex = _selectedOutputInfo?.Index ?? 0;
+
+        if (!string.IsNullOrWhiteSpace(_currentRequest?.Content))
+        {
+            labelA = !string.IsNullOrWhiteSpace(_currentRequest.DisplayName)
+                ? _currentRequest.DisplayName
+                : (!string.IsNullOrWhiteSpace(_currentRequest.SourceFilePath)
+                    ? Path.GetFileName(_currentRequest.SourceFilePath)
+                    : "Current");
+            compareScript = PreviewCompareScriptBuilder.BuildScriptVsFileCompareScript(
+                _currentRequest.Content,
+                _currentRequest.SourceFilePath,
+                _currentRequest.WorkingDirectory,
+                activeOutputIndex,
+                sourceBPath,
+                labelA,
+                labelB);
+            workingDir = !string.IsNullOrWhiteSpace(_currentRequest.WorkingDirectory) && Directory.Exists(_currentRequest.WorkingDirectory)
+                ? _currentRequest.WorkingDirectory
+                : (Path.GetDirectoryName(sourceBPath) ?? AppContext.BaseDirectory);
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_currentRequest?.SourceFilePath) && File.Exists(_currentRequest.SourceFilePath))
+        {
+            var sourceAPath = Path.GetFullPath(_currentRequest.SourceFilePath);
+            labelA = Path.GetFileName(sourceAPath);
+            compareScript = PreviewCompareScriptBuilder.BuildTwoSourceCompareScript(
+                sourceAPath,
+                sourceBPath,
+                labelA,
+                labelB,
+                preferredOutputIndexA: activeOutputIndex);
+            workingDir = Path.GetDirectoryName(sourceBPath) ?? Path.GetDirectoryName(sourceAPath) ?? AppContext.BaseDirectory;
+            return true;
+        }
+
+        return false;
+    }
+
+    private async Task EnterQuickCompareSessionAsync(string compareScript, string labelA, string labelB, string workingDir)
+    {
+        if (!ViewModel.CanReturnToBoundScript
+            && _currentRequest is not null
+            && (RefreshRequestAsync is not null || SmartEditScriptAsync is not null || InsertTextAtCursorAsync is not null))
+        {
+            _savedBoundRequest = _currentRequest;
+            _savedSmartEditScriptAsync = SmartEditScriptAsync;
+            _savedRefreshRequestAsync = RefreshRequestAsync;
+            _savedInsertTextAtCursorAsync = InsertTextAtCursorAsync;
+            ViewModel.CanReturnToBoundScript = true;
+        }
+
+        SetStatusText(ViewModel.Texts.VapourSynthPreviewDropCompareLoadingStatus(labelA, labelB));
+        var displayName = ViewModel.Texts.VapourSynthPreviewQuickCompareTitle(labelA, labelB);
+        var compareRequest = new VapourSynthPreviewOpenRequest(null, displayName, compareScript, workingDir);
+        SmartEditScriptAsync = null;
+        RefreshRequestAsync = null;
+        InsertTextAtCursorAsync = null;
+        _isEnteringQuickCompare = true;
+        try
+        {
+            await OpenOrRefreshAsync(
+                compareRequest,
+                _lastLanguage,
+                _lastThemePreference,
+                initialCompareMode: PreviewCompareMode.Wipe);
+        }
+        finally
+        {
+            _isEnteringQuickCompare = false;
+        }
+    }
+
+    private async void ReturnToScriptButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RunWindowEventHandlerAsync(
+            nameof(ReturnToScriptButton_Click),
+            async () =>
+            {
+                if (_savedBoundRequest is null)
+                {
+                    return;
+                }
+
+                var boundRequest = _savedBoundRequest;
+                SmartEditScriptAsync = _savedSmartEditScriptAsync;
+                RefreshRequestAsync = _savedRefreshRequestAsync;
+                InsertTextAtCursorAsync = _savedInsertTextAtCursorAsync;
+                _savedBoundRequest = null;
+                _savedSmartEditScriptAsync = null;
+                _savedRefreshRequestAsync = null;
+                _savedInsertTextAtCursorAsync = null;
+                ViewModel.CanReturnToBoundScript = false;
+
+                if (RefreshRequestAsync is not null)
+                {
+                    var latest = await RefreshRequestAsync();
+                    if (latest is not null)
+                    {
+                        boundRequest = latest;
+                    }
+                }
+
+                await OpenOrRefreshAsync(boundRequest, _lastLanguage, _lastThemePreference);
             });
     }
 
@@ -430,8 +577,16 @@ public sealed partial class VapourSynthPreviewWindow : Window
             ViewModel.SubpixelOffsetY = 0;
         }
 
-        var previousOutputIndex = _selectedOutputInfo?.Index ?? 0;
-        var previousFrame = repairFrameNumber ?? (preserveCurrentFrame ? ViewModel.CurrentFrame : 0);
+        if (_selectedOutputInfo is not null)
+        {
+            _lastKnownOutputIndex = _selectedOutputInfo.Index;
+            _lastKnownFrame = ViewModel.CurrentFrame;
+            _lastKnownCompareMode = ViewModel.IsCompareModeActive ? ViewModel.CompareMode : null;
+        }
+
+        var previousOutputIndex = _selectedOutputInfo?.Index ?? (preserveCurrentFrame ? _lastKnownOutputIndex : 0);
+        var previousFrame = repairFrameNumber ?? (preserveCurrentFrame ? (_selectedOutputInfo is not null ? ViewModel.CurrentFrame : _lastKnownFrame) : 0);
+        var effectiveCompareMode = initialCompareMode ?? (preserveCurrentFrame ? _lastKnownCompareMode : null);
 
         ViewModel.ResetForSession(
             _currentRequest.DisplayName,
@@ -444,20 +599,21 @@ public sealed partial class VapourSynthPreviewWindow : Window
         {
             _currentSession = await _previewService.OpenSessionAsync(_currentRequest, _previewLifetimeToken);
             _previewLifetimeToken.ThrowIfCancellationRequested();
-            ViewModel.ApplySessionCapabilities(
-                _currentSession.HasVsAlign,
-                _currentSession.HasCambi,
-                _currentSession.HasNativeRes);
+            ViewModel.ApplySessionCapabilities(_currentSession.HasCambi);
             ViewModel.ResetForSession(
                 _currentRequest.DisplayName,
                 ViewModel.Texts.VapourSynthPreviewSessionReadyStatus,
                 _currentSession.Outputs);
             PruneOutputStates(_currentSession.Outputs);
-            if (initialCompareMode is { } targetCompareMode && ViewModel.CanCompareOutputs)
+            if (effectiveCompareMode is { } targetCompareMode && ViewModel.CanCompareOutputs)
             {
                 ViewModel.CompareMode = PreviewCompareCoordinator.NormalizeMode(targetCompareMode, ViewModel.Outputs.Count);
                 UpdateCompareModeSelection();
                 SyncFlickerTimer();
+            }
+            else if (!ViewModel.CanCompareOutputs)
+            {
+                _lastKnownCompareMode = null;
             }
 
             var output = _currentSession.Outputs.FirstOrDefault(item => item.Index == previousOutputIndex)
@@ -465,6 +621,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
             EnsureSecondaryOutputSelection(output);
             UpdateCompareModeSelection();
             await SelectOutputAsync(output, previousFrame, useExplicitFrame: true);
+            if (ViewModel.Chapters.Count == 0)
+            {
+                _ = TryAutoLoadEmbeddedChaptersAsync(_currentRequest, _previewSessionRevision);
+            }
             return true;
         }
         catch (OperationCanceledException) when (_previewLifetimeToken.IsCancellationRequested)
@@ -504,10 +664,15 @@ public sealed partial class VapourSynthPreviewWindow : Window
         }
 
         _selectedOutputInfo = outputInfo;
+        if (_isPlaying)
+        {
+            _playbackTimer.Interval = TimeSpan.FromSeconds(1.0 / Math.Max(1.0, GetOutputFps(outputInfo)));
+        }
         ViewModel.SelectedOutput = ViewModel.Outputs.FirstOrDefault(item => item.Info.Index == outputInfo.Index);
         EnsureSecondaryOutputSelection(outputInfo);
         ViewModel.UpdateForOutput(outputInfo);
         RestoreOutputPresentationState(outputState, outputInfo);
+        UpdatePreviewFilterSelection();
         SyncControls();
 
         var targetFrame = DetermineTargetFrame(
@@ -772,8 +937,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
             InvalidateScopeCanvasIfVisible();
             if (ViewModel.IsPipetteEnabled && ViewModel.IsPipetteLocked && _pipetteLockedX >= 0 && _pipetteLockedY >= 0)
             {
-                UpdatePipetteFromMemory(_pipetteLockedX, _pipetteLockedY, isLocked: true);
-                _ = SampleNativePixelAsync(_pipetteLockedX, _pipetteLockedY, isLocked: true);
+                UpdatePipetteFromMemory(_pipetteLockedX, _pipetteLockedY, isLocked: true, _pipetteLockedIsSecondary);
+                UpdatePipetteReticles();
+                _ = SampleNativePixelAsync(_pipetteLockedX, _pipetteLockedY, isLocked: true, _pipetteLockedIsSecondary);
             }
         }
         catch (OperationCanceledException) when (_previewLifetimeToken.IsCancellationRequested)
@@ -869,14 +1035,24 @@ public sealed partial class VapourSynthPreviewWindow : Window
         int sourceWidth,
         int sourceHeight)
     {
-        var compositionRequest = CreateFrameCompositionRequest(outputInfo, sourcePixels, sourceWidth, sourceHeight);
+        var applyDestructiveCrop = ViewModel.IsCropPanelVisible && !ViewModel.IsCropOverlayMode;
+        var compositionRequest = CreateFrameCompositionRequest(outputInfo, sourcePixels, sourceWidth, sourceHeight, applyDestructiveCrop);
         var composeStopwatch = Stopwatch.StartNew();
         var compositionResult = _frameComposer.Compose(compositionRequest, ConsumeReusableDisplayedPixels());
         composeStopwatch.Stop();
-        var resolutionText = ViewModel.IsCropPanelVisible
-            && (compositionResult.Width != frameData.Width || compositionResult.Height != frameData.Height)
-            ? $"{frameData.Width} x {frameData.Height} -> {compositionResult.Width} x {compositionResult.Height}"
-            : $"{frameData.Width} x {frameData.Height}";
+
+        string resolutionText;
+        if (ViewModel.IsCropPanelVisible)
+        {
+            var effectiveBounds = ResolveEffectiveCropBounds(outputInfo, sourceWidth, sourceHeight);
+            resolutionText = effectiveBounds.Width != frameData.Width || effectiveBounds.Height != frameData.Height
+                ? $"{frameData.Width} x {frameData.Height} -> {effectiveBounds.Width} x {effectiveBounds.Height}"
+                : $"{frameData.Width} x {frameData.Height}";
+        }
+        else
+        {
+            resolutionText = $"{frameData.Width} x {frameData.Height}";
+        }
 
         return new DisplayFramePayload(
             compositionResult.Pixels,
@@ -895,9 +1071,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
         int sourceHeight)
     {
         var applyCropToSecondary = ViewModel.IsCropPanelVisible
+            && !ViewModel.IsCropOverlayMode
             && PreviewCompareCoordinator.AreDimensionsEqual(primaryOutputInfo, secondaryOutputInfo);
         var cropSettings = applyCropToSecondary
-            ? CreateCropSettings(GetOrCreateOutputState(primaryOutputInfo), cropEnabled: true)
+            ? CreateEffectiveCropSettings(GetOrCreateOutputState(primaryOutputInfo), cropEnabled: true)
             : new PreviewFrameCropSettings(
                 IsEnabled: false,
                 PreviewCropMode.Relative,
@@ -995,6 +1172,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
         UpdateCompareVisualPresentation();
         UpdatePreviewImageVisualSize();
         UpdateWipeClipAndOverlay();
+        UpdateCropOverlays();
+        UpdatePipetteReticles();
+        InvalidateScopeCanvasIfVisible();
         SaveCurrentOutputState();
         return surfaceUpdateElapsed;
     }
@@ -1003,19 +1183,36 @@ public sealed partial class VapourSynthPreviewWindow : Window
         VapourSynthPreviewOutputInfo outputInfo,
         byte[] sourcePixels,
         int sourceWidth,
-        int sourceHeight)
+        int sourceHeight,
+        bool? cropEnabledOverride = null)
     {
         var outputState = GetOrCreateOutputState(outputInfo);
-        var crop = CreateCropSettings(outputState, ViewModel.IsCropPanelVisible);
-        if (crop.IsEnabled && outputState.AutoCropRepair?.Edges is [var left, var top, var right, var bottom])
-        {
-            crop = crop with { Mode = PreviewCropMode.Relative, Relative = new(left, top, right, bottom) };
-        }
+        var cropEnabled = cropEnabledOverride ?? (ViewModel.IsCropPanelVisible && !ViewModel.IsCropOverlayMode);
+        var crop = CreateEffectiveCropSettings(outputState, cropEnabled);
         return new PreviewFrameCompositionRequest(
             sourcePixels,
             sourceWidth,
             sourceHeight,
             crop);
+    }
+
+    private static PreviewFrameCropSettings CreateEffectiveCropSettings(PreviewOutputState outputState, bool cropEnabled)
+    {
+        var crop = CreateCropSettings(outputState, cropEnabled);
+        if (crop.IsEnabled && outputState.AutoCropRepair?.Edges is [var left, var top, var right, var bottom])
+        {
+            crop = crop with { Mode = PreviewCropMode.Relative, Relative = new(left, top, right, bottom) };
+        }
+        return crop;
+    }
+
+    private PreviewCropBounds ResolveEffectiveCropBounds(VapourSynthPreviewOutputInfo outputInfo, int sourceWidth, int sourceHeight)
+    {
+        var outputState = GetOrCreateOutputState(outputInfo);
+        return _frameComposer.ResolveCropBounds(
+            CreateEffectiveCropSettings(outputState, cropEnabled: true),
+            sourceWidth,
+            sourceHeight);
     }
 
     private bool IsActiveFrameRequest(
@@ -1109,18 +1306,39 @@ public sealed partial class VapourSynthPreviewWindow : Window
         };
     }
 
+    public async Task<bool> ReloadFromEditorAsync()
+    {
+        if (_isClosed)
+        {
+            return false;
+        }
+
+        await ReloadPreviewFromEditorAsync();
+        return true;
+    }
+
     private async void ReloadPreviewButton_Click(object sender, RoutedEventArgs e)
     {
         await RunWindowEventHandlerAsync(
             nameof(ReloadPreviewButton_Click),
-            async () =>
+            ReloadPreviewFromEditorAsync);
+    }
+
+    private async Task ReloadPreviewFromEditorAsync()
+    {
+        var preservedCompareMode = _selectedOutputInfo is not null
+            ? (ViewModel.IsCompareModeActive ? ViewModel.CompareMode : (PreviewCompareMode?)null)
+            : _lastKnownCompareMode;
+        if (RefreshRequestAsync is not null)
+        {
+            var latestRequest = await RefreshRequestAsync();
+            if (latestRequest is not null)
             {
-                var loaded = await LoadSessionAsync(preserveCurrentFrame: true);
-                if (!loaded && !_isClosed)
-                {
-                    Close();
-                }
-            });
+                _currentRequest = latestRequest;
+            }
+        }
+
+        await LoadSessionAsync(preserveCurrentFrame: true, initialCompareMode: preservedCompareMode);
     }
 
     private async void SaveSnapshotButton_Click(SplitButton sender, SplitButtonClickEventArgs args)
@@ -1131,12 +1349,219 @@ public sealed partial class VapourSynthPreviewWindow : Window
             ViewModel.Texts.VapourSynthPreviewSnapshotSaveFailedStatus);
     }
 
-    private async void SaveSnapshotMenuItem_Click(object sender, RoutedEventArgs e)
+    private async void QuickSaveSnapshotMenuItem_Click(object sender, RoutedEventArgs e)
     {
         await RunWindowEventHandlerAsync(
-            nameof(SaveSnapshotMenuItem_Click),
-            SaveCurrentSnapshotAsync,
+            nameof(QuickSaveSnapshotMenuItem_Click),
+            QuickSaveSnapshotAsync,
             ViewModel.Texts.VapourSynthPreviewSnapshotSaveFailedStatus);
+    }
+
+    private async void InsertFrameNumberMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        await RunWindowEventHandlerAsync(
+            nameof(InsertFrameNumberMenuItem_Click),
+            async () =>
+            {
+                var frameNumber = ViewModel.CurrentFrame;
+                var frameText = frameNumber.ToString(CultureInfo.InvariantCulture);
+                if (InsertTextAtCursorAsync is not null && await InsertTextAtCursorAsync(frameText))
+                {
+                    SetStatusText(ViewModel.Texts.VapourSynthPreviewInsertedFrameStatus(frameNumber));
+                    return;
+                }
+
+                var package = new DataPackage();
+                package.SetText(frameText);
+                if (TrySetClipboardContent(package, "frame number", out _))
+                {
+                    SetStatusText(ViewModel.Texts.VapourSynthPreviewCopiedFrameNumberStatus(frameNumber));
+                }
+            });
+    }
+
+    private async Task ShowShortcutsDialogAsync()
+    {
+        if (_isClosed || _isShortcutsDialogOpen || RootLayout.XamlRoot is null)
+        {
+            return;
+        }
+
+        _isShortcutsDialogOpen = true;
+        try
+        {
+            var texts = ViewModel.Texts;
+            var rootPanel = new StackPanel
+            {
+                Spacing = 14,
+                MinWidth = 440
+            };
+
+            void AddSection(string title, params (string Action, string[][] Combos)[] rows)
+            {
+                if (rootPanel.Children.Count > 0)
+                {
+                    rootPanel.Children.Add(new Border
+                    {
+                        Height = 1,
+                        Background = GetThemeBrush("DividerStrokeColorDefaultBrush"),
+                        Margin = new Thickness(0, 2, 0, 2)
+                    });
+                }
+
+                rootPanel.Children.Add(new TextBlock
+                {
+                    Text = title,
+                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                    FontSize = 13,
+                    Foreground = GetThemeBrush("TextFillColorSecondaryBrush")
+                });
+
+                var rowsPanel = new StackPanel { Spacing = 8 };
+                foreach (var (action, combos) in rows)
+                {
+                    var rowGrid = new Grid { ColumnSpacing = 16 };
+                    rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                    var actionText = new TextBlock
+                    {
+                        Text = action,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        TextWrapping = TextWrapping.WrapWholeWords
+                    };
+                    rowGrid.Children.Add(actionText);
+
+                    var keysPanel = new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        Spacing = 4,
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    for (var comboIndex = 0; comboIndex < combos.Length; comboIndex++)
+                    {
+                        if (comboIndex > 0)
+                        {
+                            keysPanel.Children.Add(new TextBlock
+                            {
+                                Text = "/",
+                                Margin = new Thickness(2, 0, 2, 0),
+                                VerticalAlignment = VerticalAlignment.Center,
+                                Foreground = GetThemeBrush("TextFillColorSecondaryBrush")
+                            });
+                        }
+
+                        var keys = combos[comboIndex];
+                        for (var keyIndex = 0; keyIndex < keys.Length; keyIndex++)
+                        {
+                            if (keyIndex > 0)
+                            {
+                                keysPanel.Children.Add(new TextBlock
+                                {
+                                    Text = "+",
+                                    VerticalAlignment = VerticalAlignment.Center,
+                                    FontSize = 11,
+                                    Foreground = GetThemeBrush("TextFillColorSecondaryBrush")
+                                });
+                            }
+
+                            keysPanel.Children.Add(CreateKeyCapBadge(keys[keyIndex]));
+                        }
+                    }
+
+                    Grid.SetColumn(keysPanel, 1);
+                    rowGrid.Children.Add(keysPanel);
+                    rowsPanel.Children.Add(rowGrid);
+                }
+
+                rootPanel.Children.Add(rowsPanel);
+            }
+
+            AddSection(
+                texts.Pick("帧导航", "Navigation"),
+                (texts.Pick("上一帧 / 下一帧", "Previous / Next frame"), [["←"], ["→"]]),
+                (texts.Pick("步进 ±10 / ±100 帧", "Step ±10 / ±100 frames"), [["Shift", "←/→"], ["Ctrl", "←/→"]]),
+                (texts.Pick("第一帧 / 最后一帧", "First / Last frame"), [["Home"], ["End"]]),
+                (texts.Pick("播放 / 暂停", "Play / Pause"), [["Space"]]),
+                (texts.Pick("定位到帧号输入框", "Focus frame number"), [["Ctrl", "G"]]),
+                (texts.Pick("标记场景起点 / 终点", "Mark scene start / end"), [["I"], ["O"]]),
+                (texts.Pick("收藏当前帧到对比篮", "Bookmark frame"), [["B"]]));
+
+            AddSection(
+                texts.Pick("画面与对比", "View & Compare"),
+                (texts.Pick("切换输出（Shift 切换 B 路）", "Switch output (Shift for B)"), [["0–9"]]),
+                (texts.Pick("切换对比模式 / 交换 A/B", "Cycle compare / Swap A/B"), [["C"], ["X"]]),
+                (texts.Pick("按住瞬切 A/B", "Hold to flip A/B"), [["Tab"]]),
+                (texts.Pick("微调 B 路帧偏移", "Nudge Output B offset"), [["Alt", ","], ["Alt", "."]]),
+                (texts.Pick("顺序 / 逆序切换滤镜与平面", "Cycle filters & planes (fwd / back)"), [["F"], ["Shift", "F"]]),
+                (texts.Pick("重置全部预览滤镜", "Reset preview filters"), [["Alt", "F"]]),
+                (texts.Pick("放大 / 缩小 / 适应 / 100%", "Zoom in / out / fit / 100%"), [["+"], ["-"], ["Ctrl", "0"], ["Ctrl", "1"]]));
+
+            AddSection(
+                texts.Pick("导出与窗口", "Export & Window"),
+                (texts.Pick("快速截图 / 另存为", "Quick snapshot / Save As"), [["S"], ["Ctrl", "S"]]),
+                (texts.Pick("复制当前帧", "Copy current frame"), [["Ctrl", "C"]]),
+                (texts.Pick("从编辑器重载脚本", "Reload from editor"), [["F5"], ["Ctrl", "R"]]),
+                (texts.Pick("全屏 / 快捷键 / 退出模式或预览", "Fullscreen / Shortcuts / Exit mode or preview"), [["F11"], ["F1"], ["Esc"]]));
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootLayout.XamlRoot,
+                RequestedTheme = RootLayout.ActualTheme,
+                Title = texts.VapourSynthPreviewShortcutsTitle,
+                Content = new ScrollViewer
+                {
+                    MaxHeight = 500,
+                    Padding = new Thickness(0, 0, 12, 0),
+                    Content = rootPanel
+                },
+                CloseButtonText = texts.Pick("关闭", "Close"),
+                DefaultButton = ContentDialogButton.Close
+            };
+
+            await dialog.ShowAsync();
+        }
+        finally
+        {
+            _isShortcutsDialogOpen = false;
+        }
+    }
+
+    private Border CreateKeyCapBadge(string keyLabel)
+    {
+        return new Border
+        {
+            MinWidth = 24,
+            Padding = new Thickness(7, 2, 7, 2),
+            CornerRadius = new CornerRadius(4),
+            BorderThickness = new Thickness(1, 1, 1, 2),
+            Background = GetThemeBrush("CardBackgroundFillColorSecondaryBrush"),
+            BorderBrush = GetThemeBrush("ControlStrokeColorDefaultBrush"),
+            Child = new TextBlock
+            {
+                Text = keyLabel,
+                FontSize = 11.5,
+                FontWeight = Microsoft.UI.Text.FontWeights.Medium,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            }
+        };
+    }
+
+    private Brush? GetThemeBrush(string resourceKey)
+    {
+        var themeKey = RootLayout.ActualTheme == ElementTheme.Dark ? "Dark" : "Light";
+        if (Microsoft.UI.Xaml.Application.Current.Resources.ThemeDictionaries.TryGetValue(themeKey, out var themeObj)
+            && themeObj is ResourceDictionary themeDict
+            && themeDict.TryGetValue(resourceKey, out var themedValue)
+            && themedValue is Brush themedBrush)
+        {
+            return themedBrush;
+        }
+
+        return Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue(resourceKey, out var value)
+            ? value as Brush
+            : null;
     }
 
     private async void SaveAllOutputsButton_Click(object sender, RoutedEventArgs e)
@@ -1244,6 +1669,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private async void CopyFrameButton_Click(object sender, RoutedEventArgs e)
     {
+        await CopyCurrentFrameAsync();
+    }
+
+    private async Task CopyCurrentFrameAsync()
+    {
         if (!TryGetActiveSnapshotPixels(out var pixels, out var width, out var height))
         {
             return;
@@ -1283,16 +1713,32 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private bool TryGetActiveSnapshotPixels(out byte[] pixels, out int width, out int height)
     {
-        if (ViewModel.IsCompareModeActive
-            && ViewModel.IsActiveFlipShowingB
-            && _secondaryDisplayedFramePixels is not null
-            && _secondaryDisplayedFrameWidth > 0
-            && _secondaryDisplayedFrameHeight > 0)
+        if (ViewModel.IsActiveFlipShowingB)
         {
-            pixels = _secondaryDisplayedFramePixels;
-            width = _secondaryDisplayedFrameWidth;
-            height = _secondaryDisplayedFrameHeight;
-            return true;
+            if (_previewFilter != PreviewDisplayFilter.Original
+                && _previewCanvasDevice is not null
+                && _cachedBitmapB is not null)
+            {
+                var filteredB = PreviewDisplayFilters.RenderSingleSnapshotBytes(
+                    _previewCanvasDevice,
+                    _cachedBitmapB,
+                    _previewFilter,
+                    _secondaryLastFrameData?.Properties);
+                pixels = filteredB.Pixels;
+                width = filteredB.Width;
+                height = filteredB.Height;
+                return width > 0 && height > 0 && pixels.Length > 0;
+            }
+
+            if (_secondaryDisplayedFramePixels is not null
+                && _secondaryDisplayedFrameWidth > 0
+                && _secondaryDisplayedFrameHeight > 0)
+            {
+                pixels = _secondaryDisplayedFramePixels;
+                width = _secondaryDisplayedFrameWidth;
+                height = _secondaryDisplayedFrameHeight;
+                return true;
+            }
         }
 
         if (ViewModel.IsCompareModeActive
@@ -1317,6 +1763,21 @@ public sealed partial class VapourSynthPreviewWindow : Window
             pixels = composite.Pixels;
             width = composite.Width;
             height = composite.Height;
+            return width > 0 && height > 0 && pixels.Length > 0;
+        }
+
+        if (_previewFilter != PreviewDisplayFilter.Original
+            && _previewCanvasDevice is not null
+            && _cachedBitmapA is not null)
+        {
+            var filteredA = PreviewDisplayFilters.RenderSingleSnapshotBytes(
+                _previewCanvasDevice,
+                _cachedBitmapA,
+                _previewFilter,
+                _lastFrameData?.Properties);
+            pixels = filteredA.Pixels;
+            width = filteredA.Width;
+            height = filteredA.Height;
             return width > 0 && height > 0 && pixels.Length > 0;
         }
 
@@ -1420,7 +1881,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     return;
                 }
 
-                await RequestFrameAsync((int)Math.Round(FrameNumberBox.Value));
+                var requestedFrame = (int)Math.Round(FrameNumberBox.Value);
+                if (requestedFrame == ViewModel.CurrentFrame)
+                {
+                    return;
+                }
+
+                await RequestFrameAsync(requestedFrame);
             });
     }
 
@@ -1429,6 +1896,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
         if (_isInternalControlUpdate)
         {
             return;
+        }
+
+        if (ViewModel.IsCropPanelVisible)
+        {
+            _zoomChangedDuringCrop = true;
         }
 
         SaveCurrentOutputState();
@@ -1440,6 +1912,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
         if (_isInternalControlUpdate || double.IsNaN(sender.Value))
         {
             return;
+        }
+
+        if (ViewModel.IsCropPanelVisible)
+        {
+            _zoomChangedDuringCrop = true;
         }
 
         ViewModel.ZoomRatio = Math.Max(5, sender.Value) / 100.0;
@@ -1488,11 +1965,34 @@ public sealed partial class VapourSynthPreviewWindow : Window
         }
 
         var outputState = GetOrCreateOutputState(_selectedOutputInfo);
-        outputState.CropMode = ViewModel.SelectedCropMode?.Value ?? "relative";
+        var nextMode = ViewModel.SelectedCropMode?.Value ?? "relative";
+        if (!string.Equals(outputState.CropMode, nextMode, StringComparison.OrdinalIgnoreCase))
+        {
+            var currentBounds = _frameComposer.ResolveCropBounds(
+                CreateCropSettings(outputState, cropEnabled: true),
+                _selectedOutputInfo.Width,
+                _selectedOutputInfo.Height);
+            outputState.RelativeCrop.Left = currentBounds.Left;
+            outputState.RelativeCrop.Top = currentBounds.Top;
+            outputState.RelativeCrop.Right = currentBounds.Right;
+            outputState.RelativeCrop.Bottom = currentBounds.Bottom;
+            outputState.AbsoluteCrop.Left = currentBounds.Left;
+            outputState.AbsoluteCrop.Top = currentBounds.Top;
+            outputState.AbsoluteCrop.Width = currentBounds.Width;
+            outputState.AbsoluteCrop.Height = currentBounds.Height;
+            outputState.CropMode = nextMode;
+        }
+
         EnsureCropStatesWithinBounds(outputState, _selectedOutputInfo.Width, _selectedOutputInfo.Height);
-        ViewModel.CropZoomPercentage = GetActiveCropZoomPercentage(outputState);
         SyncControls();
         RefreshDisplayedFrame();
+    }
+
+    private void CropOverlayToggleButton_Click(object sender, RoutedEventArgs e)
+    {
+        RefreshDisplayedFrame();
+        UpdateCropOverlays();
+        RequestPreviewFocus();
     }
 
     private async void CropLeftBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
@@ -1535,19 +2035,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         await RunWindowEventHandlerAsync(
             nameof(CropBottomBox_ValueChanged),
             () => UpdateCropValueAsync(CropField.Bottom, sender));
-    }
-
-    private void CropZoomBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
-    {
-        if (_isInternalControlUpdate || _selectedOutputInfo is null || double.IsNaN(sender.Value))
-        {
-            return;
-        }
-
-        var outputState = GetOrCreateOutputState(_selectedOutputInfo);
-        SetActiveCropZoomPercentage(outputState, Math.Clamp(sender.Value, 10, 800));
-        ViewModel.CropZoomPercentage = GetActiveCropZoomPercentage(outputState);
-        SaveCurrentOutputState();
     }
 
     private void CopyCropCommandButton_Click(object sender, RoutedEventArgs e)
@@ -1776,15 +2263,23 @@ public sealed partial class VapourSynthPreviewWindow : Window
         var previousWidth = isSecondaryPane ? ViewModel.SecondaryPreviewImageWidth : ViewModel.PreviewImageWidth;
         var previousHeight = isSecondaryPane ? ViewModel.SecondaryPreviewImageHeight : ViewModel.PreviewImageHeight;
         var pointerPosition = currentPoint.Position;
+        var viewportW = scrollViewer.ViewportWidth > 0 ? scrollViewer.ViewportWidth : scrollViewer.ActualWidth;
+        var viewportH = scrollViewer.ViewportHeight > 0 ? scrollViewer.ViewportHeight : scrollViewer.ActualHeight;
+        var imageOffsetX = Math.Max(0.0, (viewportW - previousWidth) / 2.0);
+        var imageOffsetY = Math.Max(0.0, (viewportH - previousHeight) / 2.0);
         var anchorXRatio = previousWidth > 0
-            ? Math.Clamp((scrollViewer.HorizontalOffset + pointerPosition.X) / previousWidth, 0.0, 1.0)
+            ? Math.Clamp((scrollViewer.HorizontalOffset + pointerPosition.X - imageOffsetX) / previousWidth, 0.0, 1.0)
             : 0.5;
         var anchorYRatio = previousHeight > 0
-            ? Math.Clamp((scrollViewer.VerticalOffset + pointerPosition.Y) / previousHeight, 0.0, 1.0)
+            ? Math.Clamp((scrollViewer.VerticalOffset + pointerPosition.Y - imageOffsetY) / previousHeight, 0.0, 1.0)
             : 0.5;
 
         var factor = Math.Pow(1.1, wheelDelta / 120.0);
         var targetZoomRatio = Math.Clamp(GetCurrentEffectiveZoomRatio() * factor, 0.05, 16.0);
+        if (ViewModel.IsCropPanelVisible)
+        {
+            _zoomChangedDuringCrop = true;
+        }
         ApplyCustomZoom(targetZoomRatio);
         RestorePreviewScrollAnchor(scrollViewer, anchorXRatio, anchorYRatio, pointerPosition.X, pointerPosition.Y);
         QueueFocusPreviewSurface();
@@ -1801,23 +2296,32 @@ public sealed partial class VapourSynthPreviewWindow : Window
         if (ViewModel.IsPipetteEnabled && sender is ScrollViewer pipetteScrollViewer)
         {
             var ptProps = e.GetCurrentPoint(pipetteScrollViewer).Properties;
-            if (ptProps.IsRightButtonPressed)
+            var wantsSpacePan = ptProps.IsLeftButtonPressed && IsKeyPressed(VirtualKey.Space);
+            var wantsPanWhilePipette = ptProps.IsMiddleButtonPressed || wantsSpacePan;
+            if (wantsSpacePan)
             {
-                ViewModel.IsPipetteLocked = false;
-                _pipetteLockedX = -1;
-                _pipetteLockedY = -1;
-                e.Handled = true;
-                return;
+                _spacePanUsed = true;
             }
-            if (ptProps.IsLeftButtonPressed && TryResolveSourcePixelCoordinates(pipetteScrollViewer, e, out var px, out var py))
+            if (!wantsPanWhilePipette)
             {
-                ViewModel.IsPipetteLocked = true;
-                _pipetteLockedX = px;
-                _pipetteLockedY = py;
-                UpdatePipetteFromMemory(px, py, isLocked: true);
-                _ = SampleNativePixelAsync(px, py, isLocked: true);
-                e.Handled = true;
-                return;
+                if (ptProps.IsRightButtonPressed)
+                {
+                    UnlockPipette();
+                    e.Handled = true;
+                    return;
+                }
+                if (ptProps.IsLeftButtonPressed && TryResolveSourcePixelCoordinates(pipetteScrollViewer, e, out var px, out var py, out var isSecondaryPane))
+                {
+                    ViewModel.IsPipetteLocked = true;
+                    _pipetteLockedX = px;
+                    _pipetteLockedY = py;
+                    _pipetteLockedIsSecondary = isSecondaryPane;
+                    UpdatePipetteFromMemory(px, py, isLocked: true, isSecondaryPane);
+                    UpdatePipetteReticles();
+                    _ = SampleNativePixelAsync(px, py, isLocked: true, isSecondaryPane);
+                    e.Handled = true;
+                    return;
+                }
             }
         }
 
@@ -1827,7 +2331,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         }
 
         var currentPoint = e.GetCurrentPoint(scrollViewer);
-        if (!currentPoint.Properties.IsLeftButtonPressed)
+        if (!currentPoint.Properties.IsLeftButtonPressed && !currentPoint.Properties.IsMiddleButtonPressed)
         {
             return;
         }
@@ -1846,9 +2350,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
     {
         if (ViewModel.IsPipetteEnabled && !_isPreviewPanActive && !ViewModel.IsPipetteLocked && sender is ScrollViewer hoverScrollViewer)
         {
-            if (TryResolveSourcePixelCoordinates(hoverScrollViewer, e, out var px, out var py))
+            if (TryResolveSourcePixelCoordinates(hoverScrollViewer, e, out var px, out var py, out var isSecondaryPane))
             {
-                UpdatePipetteFromMemory(px, py, isLocked: false);
+                UpdatePipetteFromMemory(px, py, isLocked: false, isSecondaryPane);
             }
         }
 
@@ -1861,7 +2365,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         var scrollViewer = _activePanScrollViewer;
         var currentPoint = e.GetCurrentPoint(scrollViewer);
-        if (!currentPoint.Properties.IsLeftButtonPressed)
+        if (!currentPoint.Properties.IsLeftButtonPressed && !currentPoint.Properties.IsMiddleButtonPressed)
         {
             ReleasePreviewPanCapture();
             return;
@@ -1923,6 +2427,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
     }
 
     private void PlayPauseButton_Click(object sender, RoutedEventArgs e)
+    {
+        TogglePlayback();
+    }
+
+    private void TogglePlayback()
     {
         if (_isPlaying)
         {
@@ -2010,29 +2519,40 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     return;
                 }
 
-                var clickedFrame = (int)Math.Round(Math.Clamp((point.X - track.offset) / track.width, 0, 1) * ViewModel.FrameSliderMaximum);
+                var maxFrame = Math.Max(1.0, ViewModel.FrameSliderMaximum);
                 var nearest = ViewModel.Chapters
-                    .Select((chapter, index) => new
+                    .Select((chapter, index) =>
                     {
-                        Chapter = chapter,
-                        Index = index,
-                        Frame = TimecodeToFrame(chapter.Timecode, _selectedOutputInfo)
+                        var frame = TimecodeToFrame(chapter.Timecode, _selectedOutputInfo);
+                        var markerX = track.offset + (frame / maxFrame) * track.width;
+                        return new
+                        {
+                            Chapter = chapter,
+                            Index = index,
+                            Frame = frame,
+                            DistancePx = Math.Abs(markerX - point.X)
+                        };
                     })
-                    .OrderBy(item => Math.Abs(item.Frame - clickedFrame))
+                    .OrderBy(item => item.DistancePx)
                     .FirstOrDefault();
 
-                if (nearest is null)
-                {
-                    return;
-                }
-
-                var toleranceFrames = Math.Max(3, (int)Math.Round(GetOutputFps(_selectedOutputInfo) * 0.5));
-                if (Math.Abs(nearest.Frame - clickedFrame) > toleranceFrames)
+                if (nearest is null || nearest.DistancePx > 8.0)
                 {
                     return;
                 }
 
                 _activeChapterIndex = nearest.Index;
+                _isFrameSliderInteracting = false;
+                _isInternalControlUpdate = true;
+                try
+                {
+                    FrameSlider.Value = nearest.Frame;
+                }
+                finally
+                {
+                    _isInternalControlUpdate = false;
+                }
+                UpdateFrameNumberDisplay(nearest.Frame);
                 RedrawChapterMarkers();
                 e.Handled = true;
                 await RequestFrameAsync(nearest.Frame);
@@ -2185,7 +2705,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private static string ResolveChapterExportExtension(int selectedFilterIndex)
     {
-        return selectedFilterIndex == 3 ? ".xml" : ".txt";
+        return selectedFilterIndex == 2 ? ".xml" : ".txt";
     }
 
     private async void AddChapterButton_Click(object sender, RoutedEventArgs e)
@@ -2273,6 +2793,44 @@ public sealed partial class VapourSynthPreviewWindow : Window
         SetStatusText(ViewModel.Texts.VapourSynthPreviewChapterDeletedStatus(title));
     }
 
+    private async void PreviousChapterButton_Click(object sender, RoutedEventArgs e)
+    {
+        await RunWindowEventHandlerAsync(
+            nameof(PreviousChapterButton_Click),
+            async () =>
+            {
+                if (ViewModel.Chapters.Count == 0)
+                {
+                    return;
+                }
+
+                var currentFrame = ViewModel.CurrentFrame;
+                var prev = ViewModel.Chapters
+                    .Select((chapter, index) => new
+                    {
+                        Chapter = chapter,
+                        Index = index,
+                        Frame = TimecodeToFrame(chapter.Timecode, _selectedOutputInfo)
+                    })
+                    .Where(item => item.Frame < currentFrame)
+                    .OrderByDescending(item => item.Frame)
+                    .FirstOrDefault()
+                    ?? ViewModel.Chapters
+                        .Select((chapter, index) => new
+                        {
+                            Chapter = chapter,
+                            Index = index,
+                            Frame = TimecodeToFrame(chapter.Timecode, _selectedOutputInfo)
+                        })
+                        .OrderByDescending(item => item.Frame)
+                        .First();
+
+                _activeChapterIndex = prev.Index;
+                RedrawChapterMarkers();
+                await RequestFrameAsync(prev.Frame);
+            });
+    }
+
     private async void NextChapterButton_Click(object sender, RoutedEventArgs e)
     {
         await RunWindowEventHandlerAsync(
@@ -2345,10 +2903,18 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
                 _isClosed = true;
                 _flickerTimer.Stop();
-                _tabHoldFlickerTimer.Stop();
                 _pipetteSampleCts?.Cancel();
                 _pipetteSampleCts?.Dispose();
                 _pipetteSampleCts = null;
+                _worstScanCts?.Cancel();
+                _worstScanCts?.Dispose();
+                _worstScanCts = null;
+                _basketExportCts?.Cancel();
+                _basketExportCts?.Dispose();
+                _basketExportCts = null;
+                _scopeCleanCts?.Cancel();
+                _scopeCleanCts?.Dispose();
+                _scopeCleanCts = null;
                 ScopeCanvas.RemoveFromVisualTree();
                 Activated -= VapourSynthPreviewWindow_Activated;
                 StopPlayback();
@@ -2356,6 +2922,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 SaveCurrentOutputState();
                 DetachXamlRoot();
                 DetachFrameSliderInteractionHandlers();
+                FrameSliderHost.RemoveHandler(UIElement.PointerPressedEvent, _frameSliderHostChapterClickHandler);
                 DetachPreviewNumberBoxEditorHandlers();
                 RootLayout.Loaded -= RootLayout_Loaded;
                 RootLayout.Unloaded -= RootLayout_Unloaded;
@@ -2399,12 +2966,17 @@ public sealed partial class VapourSynthPreviewWindow : Window
             case nameof(ViewModel.WindowTitle):
                 Title = ViewModel.WindowTitle;
                 break;
+            case nameof(ViewModel.IsHdrDetected):
+                UpdatePreviewFilterSelection();
+                break;
             case nameof(ViewModel.PreviewImageWidth):
             case nameof(ViewModel.PreviewImageHeight):
             case nameof(ViewModel.SecondaryPreviewImageWidth):
             case nameof(ViewModel.SecondaryPreviewImageHeight):
                 UpdatePreviewImageVisualSize();
                 UpdateWipeClipAndOverlay();
+                UpdateCropOverlays();
+                UpdatePipetteReticles();
                 break;
         }
     }
@@ -2427,8 +2999,31 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return;
         }
 
-        ViewModel.IsCropPanelVisible = isVisible;
+        if (isVisible)
+        {
+            _preCropZoomState = new PreviewZoomState(
+                ViewModel.SelectedZoomMode?.Value ?? "fit",
+                ViewModel.ZoomRatio);
+            ViewModel.IsCropPanelVisible = true;
+            ApplyCustomZoom(2.0);
+            _zoomChangedDuringCrop = false;
+        }
+        else
+        {
+            ViewModel.IsCropPanelVisible = false;
+            if (!_zoomChangedDuringCrop && _preCropZoomState is { } savedZoom)
+            {
+                ViewModel.ZoomRatio = savedZoom.ZoomRatio;
+                ViewModel.SelectedZoomMode = ViewModel.ZoomModes.FirstOrDefault(o => o.Value == savedZoom.ZoomMode)
+                    ?? ViewModel.ZoomModes[0];
+                SaveCurrentOutputState();
+            }
+            _preCropZoomState = null;
+            _zoomChangedDuringCrop = false;
+        }
+
         RefreshDisplayedFrame();
+        UpdateCropOverlays();
         SyncControls();
 
         if (isVisible)
@@ -2495,7 +3090,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         var outputState = GetOrCreateOutputState(_selectedOutputInfo);
         outputState.HasVisited = true;
         outputState.CurrentFrame = ViewModel.CurrentFrame;
-        outputState.ZoomMode = ViewModel.SelectedZoomMode?.Value ?? "actual";
+        outputState.ZoomMode = ViewModel.SelectedZoomMode?.Value ?? "fit";
         outputState.ZoomRatio = ViewModel.ZoomRatio;
         outputState.CropMode = ViewModel.SelectedCropMode?.Value ?? "relative";
 
@@ -2505,7 +3100,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
             outputState.AbsoluteCrop.Top = GetIntValue(CropTopBox);
             outputState.AbsoluteCrop.Width = Math.Max(1, GetIntValue(CropWidthBox));
             outputState.AbsoluteCrop.Height = Math.Max(1, GetIntValue(CropHeightBox));
-            outputState.AbsoluteCrop.ZoomPercentage = Math.Clamp(CropZoomBox.Value, 10, 800);
         }
         else
         {
@@ -2513,7 +3107,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
             outputState.RelativeCrop.Top = GetIntValue(CropTopBox);
             outputState.RelativeCrop.Right = GetIntValue(CropRightBox);
             outputState.RelativeCrop.Bottom = GetIntValue(CropBottomBox);
-            outputState.RelativeCrop.ZoomPercentage = Math.Clamp(CropZoomBox.Value, 10, 800);
         }
 
         EnsureCropStatesWithinBounds(outputState, _selectedOutputInfo.Width, _selectedOutputInfo.Height);
@@ -2543,6 +3136,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
         _secondaryDisplayedFrameWidth = 0;
         _secondaryDisplayedFrameHeight = 0;
         _hasManualSizeAlignmentOverride = false;
+        _scopeCleanPixelsA = null;
+        _scopeCleanKeyA = null;
+        _scopeCleanPixelsB = null;
+        _scopeCleanKeyB = null;
         DisposeCachedBitmaps();
         ClearPreviewDrawingSurface();
     }
@@ -2555,7 +3152,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         ViewModel.ZoomRatio = outputState.ZoomRatio;
         ViewModel.SelectedCropMode = ViewModel.CropModes.FirstOrDefault(option => option.Value == outputState.CropMode)
             ?? ViewModel.CropModes[0];
-        ViewModel.CropZoomPercentage = GetActiveCropZoomPercentage(outputState);
     }
 
     private static PreviewZoomState CaptureZoomState(PreviewOutputState outputState)
@@ -2711,17 +3307,82 @@ public sealed partial class VapourSynthPreviewWindow : Window
         CropBottomBox.Minimum = 0;
         CropBottomBox.Maximum = Math.Max(0, outputInfo.Height - 1);
 
+        var (stepW, stepH) = GetChromaAlignmentStep(outputInfo);
+        CropLeftBox.SmallChange = stepW;
+        CropRightBox.SmallChange = stepW;
+        CropWidthBox.SmallChange = stepW;
+        CropTopBox.SmallChange = stepH;
+        CropBottomBox.SmallChange = stepH;
+        CropHeightBox.SmallChange = stepH;
+
         CropLeftBox.Value = cropBounds.Left;
         CropTopBox.Value = cropBounds.Top;
         CropWidthBox.Value = cropBounds.Width;
         CropHeightBox.Value = cropBounds.Height;
         CropRightBox.Value = cropBounds.Right;
         CropBottomBox.Value = cropBounds.Bottom;
-        CropZoomBox.Value = GetActiveCropZoomPercentage(outputState);
 
+        UpdateCropOddWarning(outputState, outputInfo, cropBounds);
+        ApplyCropFieldVisibility(absoluteMode);
+    }
+
+    private static (int StepW, int StepH) GetChromaAlignmentStep(VapourSynthPreviewOutputInfo outputInfo)
+    {
+        var stepW = 1 << Math.Clamp(outputInfo.SubsamplingW, 0, 3);
+        var stepH = 1 << Math.Clamp(outputInfo.SubsamplingH, 0, 3);
+        if (stepW == 1 && stepH == 1 && !string.IsNullOrWhiteSpace(outputInfo.FormatName))
+        {
+            if (outputInfo.FormatName.Contains("420", StringComparison.OrdinalIgnoreCase))
+            {
+                return (2, 2);
+            }
+            if (outputInfo.FormatName.Contains("422", StringComparison.OrdinalIgnoreCase))
+            {
+                return (2, 1);
+            }
+            if (outputInfo.FormatName.Contains("411", StringComparison.OrdinalIgnoreCase))
+            {
+                return (4, 1);
+            }
+        }
+
+        return (stepW, stepH);
+    }
+
+    private void UpdateCropOddWarning(
+        PreviewOutputState outputState,
+        VapourSynthPreviewOutputInfo outputInfo,
+        PreviewCropBounds cropBounds)
+    {
+        if (outputState.AutoCropRepair is not null)
+        {
+            ViewModel.CropOddWarningText = string.Empty;
+            return;
+        }
+
+        var (stepW, stepH) = GetChromaAlignmentStep(outputInfo);
+        var hasMisalignedH = stepW > 1 && (cropBounds.Left % stepW != 0 || cropBounds.Right % stepW != 0 || cropBounds.Width % stepW != 0);
+        var hasMisalignedV = stepH > 1 && (cropBounds.Top % stepH != 0 || cropBounds.Bottom % stepH != 0 || cropBounds.Height % stepH != 0);
+        ViewModel.CropOddWarningText = hasMisalignedH || hasMisalignedV
+            ? ViewModel.Texts.VapourSynthPreviewCropOddWarning(stepW, stepH)
+            : string.Empty;
+    }
+
+    private void ApplyCropFieldVisibility(bool absoluteMode)
+    {
+        var absoluteVisibility = absoluteMode ? Visibility.Visible : Visibility.Collapsed;
+        var relativeVisibility = absoluteMode ? Visibility.Collapsed : Visibility.Visible;
+        CropWidthLabel.Visibility = absoluteVisibility;
+        CropWidthBox.Visibility = absoluteVisibility;
         CropWidthBox.IsEnabled = absoluteMode;
+        CropHeightLabel.Visibility = absoluteVisibility;
+        CropHeightBox.Visibility = absoluteVisibility;
         CropHeightBox.IsEnabled = absoluteMode;
+        CropRightLabel.Visibility = relativeVisibility;
+        CropRightBox.Visibility = relativeVisibility;
         CropRightBox.IsEnabled = !absoluteMode;
+        CropBottomLabel.Visibility = relativeVisibility;
+        CropBottomBox.Visibility = relativeVisibility;
         CropBottomBox.IsEnabled = !absoluteMode;
     }
 
@@ -2733,7 +3394,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
         CropHeightBox.Value = 1;
         CropRightBox.Value = 0;
         CropBottomBox.Value = 0;
-        CropZoomBox.Value = 100;
+        ViewModel.CropOddWarningText = string.Empty;
+        ApplyCropFieldVisibility(IsAbsoluteCropMode(ViewModel.SelectedCropMode?.Value ?? "relative"));
     }
 
     private static void EnsureCropStatesWithinBounds(PreviewOutputState outputState, int sourceWidth, int sourceHeight)
@@ -2751,7 +3413,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         cropState.Top = Math.Clamp(cropState.Top, 0, sourceHeight - 1);
         cropState.Width = Math.Clamp(cropState.Width, 1, sourceWidth - cropState.Left);
         cropState.Height = Math.Clamp(cropState.Height, 1, sourceHeight - cropState.Top);
-        cropState.ZoomPercentage = Math.Clamp(cropState.ZoomPercentage, 10, 800);
     }
 
     private static void EnsureRelativeCropStateWithinBounds(RelativeCropState cropState, int sourceWidth, int sourceHeight)
@@ -2761,7 +3422,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         cropState.Left = Math.Clamp(cropState.Left, 0, sourceWidth - 1);
         cropState.Top = Math.Clamp(cropState.Top, 0, sourceHeight - 1);
-        cropState.ZoomPercentage = Math.Clamp(cropState.ZoomPercentage, 10, 800);
         cropState.Right = Math.Clamp(cropState.Right, 0, Math.Max(0, sourceWidth - cropState.Left - 1));
         cropState.Bottom = Math.Clamp(cropState.Bottom, 0, Math.Max(0, sourceHeight - cropState.Top - 1));
     }
@@ -2834,7 +3494,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         if (IsAbsoluteCropMode(outputState.CropMode))
         {
             EnsureAbsoluteCropStateWithinBounds(outputState.AbsoluteCrop, _selectedOutputInfo.Width, _selectedOutputInfo.Height);
-            return $"{clipToken} = core.std.CropAbs({clipToken}, x={outputState.AbsoluteCrop.Left}, y={outputState.AbsoluteCrop.Top}, width={outputState.AbsoluteCrop.Width}, height={outputState.AbsoluteCrop.Height})";
+            return $"{clipToken} = core.std.CropAbs({clipToken}, left={outputState.AbsoluteCrop.Left}, top={outputState.AbsoluteCrop.Top}, width={outputState.AbsoluteCrop.Width}, height={outputState.AbsoluteCrop.Height})";
         }
 
         EnsureRelativeCropStateWithinBounds(outputState.RelativeCrop, _selectedOutputInfo.Width, _selectedOutputInfo.Height);
@@ -2844,25 +3504,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private static bool IsAbsoluteCropMode(string? mode)
     {
         return string.Equals(mode, "absolute", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static double GetActiveCropZoomPercentage(PreviewOutputState outputState)
-    {
-        return IsAbsoluteCropMode(outputState.CropMode)
-            ? outputState.AbsoluteCrop.ZoomPercentage
-            : outputState.RelativeCrop.ZoomPercentage;
-    }
-
-    private static void SetActiveCropZoomPercentage(PreviewOutputState outputState, double zoomPercentage)
-    {
-        if (IsAbsoluteCropMode(outputState.CropMode))
-        {
-            outputState.AbsoluteCrop.ZoomPercentage = zoomPercentage;
-        }
-        else
-        {
-            outputState.RelativeCrop.ZoomPercentage = zoomPercentage;
-        }
     }
 
     private string ResolveSilentSnapshotPath()
@@ -3207,12 +3848,85 @@ public sealed partial class VapourSynthPreviewWindow : Window
             text = $"00:{text}";
         }
 
+        // MKVToolNix / mkvextract emit 9-digit nanosecond fractional seconds (e.g. 00:01:30.048000000);
+        // .NET TimeSpan supports up to 7 fractional digits (100ns ticks), so truncate excess digits cleanly.
+        var dotIndex = text.LastIndexOf('.');
+        if (dotIndex >= 0 && text.Length - dotIndex - 1 > 7)
+        {
+            text = text[..(dotIndex + 8)];
+        }
+
         return TimeSpan.TryParseExact(
                 text,
                 [@"h\:mm\:ss\.fff", @"hh\:mm\:ss\.fff", @"h\:mm\:ss", @"hh\:mm\:ss"],
                 CultureInfo.InvariantCulture,
                 out timecode)
             || TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out timecode);
+    }
+
+    private async Task TryAutoLoadEmbeddedChaptersAsync(VapourSynthPreviewOpenRequest request, long sessionRevision)
+    {
+        var mediaPath = ResolveEmbeddedChapterMediaSource(request);
+        if (string.IsNullOrWhiteSpace(mediaPath))
+        {
+            return;
+        }
+
+        try
+        {
+            var embedded = await _previewService.ReadEmbeddedChaptersAsync(mediaPath, _previewLifetimeToken);
+            if (_isClosed
+                || sessionRevision != _previewSessionRevision
+                || ViewModel.Chapters.Count > 0
+                || embedded.Count == 0)
+            {
+                return;
+            }
+
+            var entries = embedded.Select(static c => new ChapterEntry(c.StartTime, c.Title)).ToList();
+            ViewModel.ReplaceChapters(BuildChapterOptions(entries));
+            _activeChapterIndex = -1;
+            UpdateChapterButtons();
+            RedrawChapterMarkers();
+            SetStatusText(ViewModel.Texts.VapourSynthPreviewEmbeddedChaptersLoadedStatus(entries.Count));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+        }
+    }
+
+    private static string? ResolveEmbeddedChapterMediaSource(VapourSynthPreviewOpenRequest request)
+    {
+        if (!string.IsNullOrWhiteSpace(request.SourceFilePath)
+            && File.Exists(request.SourceFilePath)
+            && AppLaunchActivation.ClassifyFilePath(request.SourceFilePath) == DragDropPayloadType.Video)
+        {
+            return request.SourceFilePath;
+        }
+
+        var scriptPath = VapourSynthSmartScriptEditor.FindGeneratedVideoSourcePath(request.Content);
+        if (string.IsNullOrWhiteSpace(scriptPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var baseDir = !string.IsNullOrWhiteSpace(request.WorkingDirectory) && Directory.Exists(request.WorkingDirectory)
+                ? request.WorkingDirectory
+                : (!string.IsNullOrWhiteSpace(request.SourceFilePath) ? Path.GetDirectoryName(request.SourceFilePath) : null);
+            var fullPath = string.IsNullOrWhiteSpace(baseDir)
+                ? Path.GetFullPath(scriptPath)
+                : Path.GetFullPath(scriptPath, baseDir);
+            return File.Exists(fullPath) ? fullPath : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static string FormatChapterTimecode(TimeSpan timecode)
@@ -3294,6 +4008,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         ExportChapterButton.IsEnabled = hasChapters;
         EditChapterButton.IsEnabled = hasChapters;
         DeleteChapterButton.IsEnabled = hasChapters;
+        PreviousChapterButton.IsEnabled = hasChapters;
         NextChapterButton.IsEnabled = hasChapters;
         ViewModel.NotifyChaptersChanged();
     }
@@ -3356,7 +4071,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private void RedrawChapterMarkers()
     {
         ChapterMarkerCanvas.Children.Clear();
-        if (_selectedOutputInfo is null || ViewModel.Chapters.Count == 0)
+        if (_selectedOutputInfo is null || (ViewModel.Chapters.Count == 0 && ViewModel.SceneRanges.Count == 0))
         {
             return;
         }
@@ -3378,7 +4093,40 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return;
         }
 
-        var maxFrame = Math.Max(1, ViewModel.FrameSliderMaximum);
+        var maxFrame = Math.Max(1.0, ViewModel.FrameSliderMaximum);
+
+        // Draw marked scene ranges as translucent tinted spans underneath chapter ticks.
+        if (ViewModel.SceneRanges.Count > 0)
+        {
+            var spanBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(95, 79, 195, 247));
+            var spanBorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(190, 79, 195, 247));
+            var spanTop = Math.Max(2.0, height * 0.25);
+            var spanHeight = Math.Max(6.0, height * 0.5);
+            foreach (var scene in ViewModel.SceneRanges)
+            {
+                var x1 = track.offset + (Math.Clamp(scene.StartFrame, 0, maxFrame) / maxFrame) * track.width;
+                var x2 = track.offset + (Math.Clamp(scene.EndFrame, 0, maxFrame) / maxFrame) * track.width;
+                var rect = new Microsoft.UI.Xaml.Shapes.Rectangle
+                {
+                    Width = Math.Max(3.0, x2 - x1),
+                    Height = spanHeight,
+                    Fill = spanBrush,
+                    Stroke = spanBorderBrush,
+                    StrokeThickness = 1,
+                    RadiusX = 2,
+                    RadiusY = 2
+                };
+                Canvas.SetLeft(rect, x1);
+                Canvas.SetTop(rect, spanTop);
+                ChapterMarkerCanvas.Children.Add(rect);
+            }
+        }
+
+        if (ViewModel.Chapters.Count == 0)
+        {
+            return;
+        }
+
         var markerStyle = (Style)ChapterMarkerCanvas.Resources["ChapterMarkerStyle"];
         var activeMarkerStyle = (Style)ChapterMarkerCanvas.Resources["ActiveChapterMarkerStyle"];
         for (var index = 0; index < ViewModel.Chapters.Count; index++)
@@ -3501,6 +4249,30 @@ public sealed partial class VapourSynthPreviewWindow : Window
             snapshotTemplateTextBox.IsEnabled = silentSnapshotToggle.IsOn;
         };
 
+        var openShortcutsAfterClose = false;
+        var shortcutsLink = new HyperlinkButton
+        {
+            Padding = new Thickness(0, 4, 0, 4),
+            Content = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 8,
+                Children =
+                {
+                    new FontIcon
+                    {
+                        Glyph = "\uE765",
+                        FontSize = 14
+                    },
+                    new TextBlock
+                    {
+                        Text = ViewModel.Texts.VapourSynthPreviewShortcutsButton,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                }
+            }
+        };
+
         var dialog = new ContentDialog
         {
             Title = ViewModel.Texts.VapourSynthPreviewAdvancedSettingsTitle,
@@ -3530,15 +4302,27 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     {
                         Text = ViewModel.Texts.VapourSynthPreviewSnapshotTemplateHint,
                         TextWrapping = TextWrapping.WrapWholeWords
-                    }
+                    },
+                    shortcutsLink
                 }
             }
+        };
+
+        shortcutsLink.Click += (_, _) =>
+        {
+            openShortcutsAfterClose = true;
+            dialog.Hide();
         };
 
         var (showSucceeded, result) = await TryRunWindowOperationAsync(
             "ShowAdvancedSettingsDialog",
             async () => await dialog.ShowAsync(),
             ViewModel.Texts.VapourSynthPreviewAdvancedSettingsFailedStatus);
+        if (openShortcutsAfterClose)
+        {
+            await ShowShortcutsDialogAsync();
+            return;
+        }
         if (!showSucceeded || result != ContentDialogResult.Primary)
         {
             return;
@@ -3591,6 +4375,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         _isPlaying = false;
         _frameRequestScheduler.ClearPending();
         PlayPauseIcon.Symbol = Symbol.Play;
+        SyncFlickerTimer();
 
         if (updateStatus && _selectedOutputInfo is not null && _lastFrameData is not null)
         {
@@ -3764,7 +4549,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         CropHeightBox.ValueChanged -= CropHeightBox_ValueChanged;
         CropRightBox.ValueChanged -= CropRightBox_ValueChanged;
         CropBottomBox.ValueChanged -= CropBottomBox_ValueChanged;
-        CropZoomBox.ValueChanged -= CropZoomBox_ValueChanged;
         StepSizeBox.ValueChanged -= StepSizeBox_ValueChanged;
         FrameSlider.ValueChanged -= FrameSlider_ValueChanged;
         ChapterSelectorComboBox.SelectionChanged -= ChapterSelectorComboBox_SelectionChanged;
@@ -3795,9 +4579,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
         CropHeightBox.ValueChanged -= CropHeightBox_ValueChanged;
         CropRightBox.ValueChanged -= CropRightBox_ValueChanged;
         CropBottomBox.ValueChanged -= CropBottomBox_ValueChanged;
-        CropZoomBox.ValueChanged -= CropZoomBox_ValueChanged;
         StepSizeBox.ValueChanged -= StepSizeBox_ValueChanged;
         FrameSlider.ValueChanged -= FrameSlider_ValueChanged;
+        ChapterSelectorComboBox.SelectionChanged -= ChapterSelectorComboBox_SelectionChanged;
 
         OutputSelectorComboBox.SelectionChanged += OutputSelectorComboBox_SelectionChanged;
         CompareModeComboBox.SelectionChanged += CompareModeComboBox_SelectionChanged;
@@ -3822,7 +4606,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         CropHeightBox.ValueChanged += CropHeightBox_ValueChanged;
         CropRightBox.ValueChanged += CropRightBox_ValueChanged;
         CropBottomBox.ValueChanged += CropBottomBox_ValueChanged;
-        CropZoomBox.ValueChanged += CropZoomBox_ValueChanged;
         StepSizeBox.ValueChanged += StepSizeBox_ValueChanged;
         FrameSlider.ValueChanged += FrameSlider_ValueChanged;
         ChapterSelectorComboBox.SelectionChanged += ChapterSelectorComboBox_SelectionChanged;
@@ -4046,7 +4829,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private double GetCurrentEffectiveZoomRatio()
     {
-        var referenceWidth = (ViewModel.IsWipeMode || ViewModel.IsDifferenceMode) && _secondaryDisplayedFrameWidth > 0
+        var referenceWidth = (ViewModel.IsWipeMode || ViewModel.IsDifferenceMode || ViewModel.IsFlickerMode) && _secondaryDisplayedFrameWidth > 0
             ? Math.Max(_displayedFrameWidth, _secondaryDisplayedFrameWidth)
             : _displayedFrameWidth;
         if (referenceWidth <= 0 || ViewModel.PreviewImageWidth <= 0)
@@ -4056,11 +4839,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         var displayScale = RootLayout.XamlRoot?.RasterizationScale ?? 1.0;
         var visibleRatio = ViewModel.PreviewImageWidth / referenceWidth;
-        var cropMultiplier = ViewModel.IsCropPanelVisible
-            ? Math.Max(0.1, ViewModel.CropZoomPercentage / 100.0)
-            : 1.0;
-
-        var zoomRatio = visibleRatio * displayScale / cropMultiplier;
+        var zoomRatio = visibleRatio * displayScale;
         if (zoomRatio <= 0 || double.IsNaN(zoomRatio) || double.IsInfinity(zoomRatio))
         {
             return Math.Clamp(ViewModel.ZoomRatio, 0.05, 16.0);
@@ -4075,7 +4854,16 @@ public sealed partial class VapourSynthPreviewWindow : Window
         ViewModel.ZoomRatio = zoomRatio;
         if (customZoomOption is not null)
         {
-            ViewModel.SelectedZoomMode = customZoomOption;
+            var wasInternal = _isInternalControlUpdate;
+            _isInternalControlUpdate = true;
+            try
+            {
+                ViewModel.SelectedZoomMode = customZoomOption;
+            }
+            finally
+            {
+                _isInternalControlUpdate = wasInternal;
+            }
         }
 
         SaveCurrentOutputState();
@@ -4501,8 +5289,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private void UpdateCompareVisualPresentation()
     {
-        var isFullFlipActive = ViewModel.IsCompareModeActive
-            && (ViewModel.IsTemporaryFlipToB || ViewModel.IsFlickerMode);
+        var isFullFlipActive = (ViewModel.IsCompareModeActive && ViewModel.IsFlickerMode)
+            || ViewModel.IsTemporaryFlipToB;
         var showingBFull = isFullFlipActive && ViewModel.IsShowingSecondaryInFlip;
         var isWipeActive = ViewModel.IsWipeMode && !ViewModel.IsTemporaryFlipToB;
         var isDiffActive = ViewModel.IsDifferenceMode && !ViewModel.IsTemporaryFlipToB;
@@ -4747,28 +5535,16 @@ public sealed partial class VapourSynthPreviewWindow : Window
         else
         {
             _flickerTimer.Stop();
-            if (!ViewModel.IsFlickerMode)
+            if (!ViewModel.IsFlickerMode && !ViewModel.IsTemporaryFlipToB)
             {
                 ViewModel.IsShowingSecondaryInFlip = false;
             }
         }
     }
 
-    private void TabHoldFlickerTimer_Tick(object? sender, object e)
+    private async void StartTabHoldFlip()
     {
-        if (_isClosed || !ViewModel.IsCompareModeActive || !ViewModel.IsTemporaryFlipToB || !IsKeyPressed(VirtualKey.Tab))
-        {
-            StopTabHoldFlip();
-            return;
-        }
-
-        ViewModel.IsShowingSecondaryInFlip = !ViewModel.IsShowingSecondaryInFlip;
-        UpdateCompareVisualPresentation();
-    }
-
-    private void StartTabHoldFlip()
-    {
-        if (_isClosed || !ViewModel.IsCompareModeActive)
+        if (_isClosed || !ViewModel.CanCompareOutputs || _selectedOutputInfo is null)
         {
             return;
         }
@@ -4778,18 +5554,85 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return;
         }
 
+        EnsureSecondaryOutputSelection(_selectedOutputInfo);
+        if (_secondaryOutputInfo is null)
+        {
+            return;
+        }
+
         ViewModel.IsShowingSecondaryInFlip = true;
         ViewModel.IsTemporaryFlipToB = true;
         SyncFlickerTimer();
+
+        var expectedSecondaryFrame = PreviewCompareCoordinator.ResolveSecondaryFrameNumber(
+            _selectedOutputInfo,
+            _secondaryOutputInfo,
+            ViewModel.CurrentFrame,
+            ViewModel.SelectedOutputSyncMode?.Value,
+            ViewModel.IsTimelineTimeMode,
+            ViewModel.SecondaryFrameOffset);
+        var hasFreshB = _cachedBitmapB is not null
+            && _secondaryLastFrameData is not null
+            && _secondaryLastFrameData.OutputIndex == _secondaryOutputInfo.Index
+            && _secondaryLastFrameData.FrameNumber == expectedSecondaryFrame
+            && _secondaryLastRenderOptions == ViewModel.SecondaryRenderOptions;
+
+        if (!hasFreshB)
+        {
+            try
+            {
+                var frameB = await _previewService.RenderFrameAsync(
+                    _secondaryOutputInfo.Index,
+                    expectedSecondaryFrame,
+                    ViewModel.SecondaryRenderOptions,
+                    ConsumeReusableSecondarySourcePixels(),
+                    _previewLifetimeToken);
+                if (_isClosed || !ViewModel.IsTemporaryFlipToB)
+                {
+                    CaptureReusableSecondaryFrameBuffers(frameB.Pixels);
+                    return;
+                }
+
+                _secondaryLastFrameData = frameB;
+                _secondaryLastRenderOptions = ViewModel.SecondaryRenderOptions;
+                var payloadB = CreateSecondaryDisplayFramePayload(
+                    _selectedOutputInfo,
+                    _secondaryOutputInfo,
+                    frameB,
+                    frameB.Pixels,
+                    frameB.Width,
+                    frameB.Height);
+                CommitActiveSecondaryFrameBuffers(frameB, frameB.Pixels, payloadB.Width, payloadB.Height, payloadB.Pixels);
+                if (_lastFrameData is not null)
+                {
+                    ViewModel.UpdateFrame(
+                        _selectedOutputInfo,
+                        _lastFrameData,
+                        _displayedFrameWidth,
+                        _displayedFrameHeight,
+                        $"{_lastFrameData.Width} x {_lastFrameData.Height}",
+                        _secondaryOutputInfo,
+                        frameB,
+                        payloadB.Width,
+                        payloadB.Height);
+                }
+                UpdateSecondaryPreviewDrawingSurface(payloadB.Pixels, payloadB.Width, payloadB.Height, _previewFilter);
+            }
+            catch
+            {
+                StopTabHoldFlip();
+                return;
+            }
+        }
+
         UpdateCompareVisualPresentation();
         UpdatePreviewImageVisualSize();
         UpdateWipeClipAndOverlay();
-        _tabHoldFlickerTimer.Start();
+        UpdatePipetteReticles();
     }
 
     private void StopTabHoldFlip()
     {
-        _tabHoldFlickerTimer.Stop();
         if (!ViewModel.IsTemporaryFlipToB)
         {
             return;
@@ -4854,10 +5697,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
             ViewModel.SecondaryFrameOffset,
             ViewModel.SubpixelOffsetX,
             ViewModel.SubpixelOffsetY);
-        var dataPackage = new Windows.ApplicationModel.DataTransfer.DataPackage();
-        dataPackage.SetText(snippet);
-        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dataPackage);
-        SetStatusText(ViewModel.Texts.VapourSynthPreviewCopyAlignSnippetStatus);
+        CopyTextToClipboardWithStatus(snippet, ViewModel.Texts.VapourSynthPreviewCopyAlignSnippetStatus);
     }
 
     private async void SubpixelOffsetBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
@@ -4922,6 +5762,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
                         ViewModel.IsTimelineTimeMode,
                         secondaryFrameOffset: 0);
 
+                    var effectiveSyncMode = ViewModel.SelectedOutputSyncMode?.Value switch
+                    {
+                        "frame" => "frame",
+                        "timeline" => ViewModel.IsTimelineTimeMode ? "time" : "frame",
+                        _ => "time"
+                    };
+
                     var result = await _previewService.AutoAlignTemporalAsync(
                         _selectedOutputInfo.Index,
                         _secondaryOutputInfo.Index,
@@ -4930,7 +5777,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
                         ViewModel.SecondaryFrameOffset,
                         ViewModel.TemporalSearchRadius,
                         verifyMultiAnchor: true,
-                        _previewLifetimeToken);
+                        syncMode: effectiveSyncMode,
+                        cancellationToken: _previewLifetimeToken);
 
                     ViewModel.SecondaryFrameOffset = result.FrameOffset;
                     var msg = ViewModel.Texts.VapourSynthPreviewTemporalAlignedStatus(
@@ -5028,11 +5876,23 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private void PipetteToggleButton_Unchecked(object sender, RoutedEventArgs e)
     {
         ViewModel.IsPipetteEnabled = false;
+        UnlockPipette();
+        RequestPreviewFocus();
+    }
+
+    private void UnlockPipette()
+    {
         ViewModel.IsPipetteLocked = false;
         _pipetteLockedX = -1;
         _pipetteLockedY = -1;
+        _pipetteLockedIsSecondary = false;
         _pipetteSampleCts?.Cancel();
-        RequestPreviewFocus();
+        UpdatePipetteReticles();
+    }
+
+    private void CopyPropsButton_Click(object sender, RoutedEventArgs e)
+    {
+        CopyTextToClipboardWithStatus(ViewModel.FramePropsText, ViewModel.Texts.VapourSynthPreviewPropsCopiedStatus);
     }
 
     private void UpdateInspectorColumnWidth()
@@ -5079,6 +5939,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
         SetActiveInspectorTab("scenes");
     }
 
+    private void CancelWorstScanButton_Click(object sender, RoutedEventArgs e)
+    {
+        _worstScanCts?.Cancel();
+    }
+
     private async void StartWorstScanButton_Click(object sender, RoutedEventArgs e)
     {
         await RunWindowEventHandlerAsync(
@@ -5090,9 +5955,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     return;
                 }
 
+                var isCambi = string.Equals(ViewModel.WorstMetric, "cambi", StringComparison.OrdinalIgnoreCase);
                 EnsureSecondaryOutputSelection(_selectedOutputInfo);
-                var effectiveSecondary = _secondaryOutputInfo
-                    ?? (string.Equals(ViewModel.WorstMetric, "cambi", StringComparison.OrdinalIgnoreCase) ? _selectedOutputInfo : null);
+                var effectiveSecondary = isCambi
+                    ? (ViewModel.IsCompareModeActive && _secondaryOutputInfo is not null ? _secondaryOutputInfo : _selectedOutputInfo)
+                    : _secondaryOutputInfo;
                 if (effectiveSecondary is null)
                 {
                     return;
@@ -5100,6 +5967,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
                 StopPlayback();
                 ViewModel.IsWorstScanBusy = true;
+                _worstScanCts?.Cancel();
+                _worstScanCts?.Dispose();
+                _worstScanCts = CancellationTokenSource.CreateLinkedTokenSource(_previewLifetimeToken);
+                var scanToken = _worstScanCts.Token;
                 try
                 {
                     var fps = _selectedOutputInfo.FpsNumerator > 0 && _selectedOutputInfo.FpsDenominator > 0
@@ -5144,7 +6015,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                         topN: 15,
                         ViewModel.SubpixelOffsetX,
                         ViewModel.SubpixelOffsetY,
-                        _previewLifetimeToken);
+                        scanToken);
 
                     ViewModel.WorstFrameResults.Clear();
                     foreach (var entry in result.WorstFrames)
@@ -5168,9 +6039,24 @@ public sealed partial class VapourSynthPreviewWindow : Window
                         result.MedianScore,
                         result.P10Score,
                         result.MinScore,
-                        result.ElapsedMs);
+                        result.ElapsedMs,
+                        higherIsWorse: result.HigherIsWorse || string.Equals(result.MetricUsed, "CAMBI", StringComparison.OrdinalIgnoreCase),
+                        targetOutputIndex: isCambi ? effectiveSecondary.Index : null);
+                    if (!string.IsNullOrWhiteSpace(result.FallbackReason))
+                    {
+                        summary += $" ({result.FallbackReason})";
+                    }
                     ViewModel.WorstScanStatusText = summary;
                     SetStatusText(summary);
+                }
+                catch (OperationCanceledException) when (!_previewLifetimeToken.IsCancellationRequested)
+                {
+                    if (!_previewService.HasActiveSession && !_isClosed)
+                    {
+                        await LoadSessionAsync(preserveCurrentFrame: true);
+                    }
+                    ViewModel.WorstScanStatusText = ViewModel.Texts.VapourSynthPreviewCancelledStatus;
+                    SetStatusText(ViewModel.Texts.VapourSynthPreviewCancelledStatus);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
@@ -5235,11 +6121,23 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return;
         }
 
+        if (ViewModel.PendingSceneStartFrame is not int start)
+        {
+            SetStatusText(ViewModel.Texts.VapourSynthPreviewSceneNeedInStatus);
+            return;
+        }
+
         var end = ViewModel.CurrentFrame;
-        var start = ViewModel.PendingSceneStartFrame ?? end;
         if (start > end)
         {
             (start, end) = (end, start);
+        }
+
+        if (ViewModel.SceneRanges.Any(r => r.StartFrame == start && r.EndFrame == end))
+        {
+            ViewModel.PendingSceneStartFrame = null;
+            SetStatusText(ViewModel.Texts.VapourSynthPreviewSceneDuplicateStatus(start, end));
+            return;
         }
 
         var label = $"[{start}, {end}] ({end - start + 1}f)";
@@ -5252,6 +6150,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         ViewModel.SceneRanges.Insert(insertAt, item);
         ViewModel.PendingSceneStartFrame = null;
         ViewModel.NotifySceneRangesChanged();
+        RedrawChapterMarkers();
     }
 
     private void SceneMarkInButton_Click(object sender, RoutedEventArgs e)
@@ -5271,6 +6170,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         ViewModel.SceneRanges.Clear();
         ViewModel.PendingSceneStartFrame = null;
         ViewModel.NotifySceneRangesChanged();
+        RedrawChapterMarkers();
     }
 
     private async void SceneRangesListView_ItemClick(object sender, ItemClickEventArgs e)
@@ -5291,6 +6191,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         {
             ViewModel.SceneRanges.Remove(item);
             ViewModel.NotifySceneRangesChanged();
+            RedrawChapterMarkers();
         }
     }
 
@@ -5306,7 +6207,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         var dataPackage = new Windows.ApplicationModel.DataTransfer.DataPackage();
         dataPackage.SetText(text);
-        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dataPackage);
+        if (!TrySetClipboardContent(dataPackage, "text-snippet", out var errorDetail))
+        {
+            SetStatusText(errorDetail);
+            return;
+        }
         SetStatusText(statusText);
     }
 
@@ -5348,7 +6253,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 {
                     var result = await _previewService.AutoDetectCropAsync(
                         output.Index,
-                        sampleCount: 12,
+                        sampleCount: 24,
                         _previewLifetimeToken);
                     if (!ReferenceEquals(output, _selectedOutputInfo))
                     {
@@ -5470,47 +6375,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
                         top,
                         widthOrRight,
                         heightOrBottom),
-                    fallback);
-            });
-    }
-
-    private async void CopyCropBbmodButton_Click(object sender, RoutedEventArgs e)
-    {
-        await RunWindowEventHandlerAsync(
-            nameof(CopyCropBbmodButton_Click),
-            async () =>
-            {
-                if (_selectedOutputInfo is null)
-                {
-                    return;
-                }
-
-                var outputState = GetOrCreateOutputState(_selectedOutputInfo);
-                if (outputState.AutoCropRepair is { } crop)
-                {
-                    var outputIndex = _selectedOutputInfo.Index;
-                    PreviewRepairSuggestion[] repairs = [crop, new("edge", crop.Frames,
-                        ["import awsmfunc as awf", "_fe_repair_clip = awf.bbmod(_fe_repair_clip, top=2, bottom=2, left=2, right=2, thresh=32, blur=20)"], [])];
-                    await ApplySmartScriptEditOrFallbackCopyAsync(
-                        script => VapourSynthRepairScriptBuilder.Build(script, outputIndex, repairs),
-                        VapourSynthRepairScriptBuilder.FormatSnippet(repairs));
-                    return;
-                }
-
-                var left = (int)Math.Max(0, outputState.RelativeCrop.Left);
-                var top = (int)Math.Max(0, outputState.RelativeCrop.Top);
-                var right = (int)Math.Max(0, outputState.RelativeCrop.Right);
-                var bottom = (int)Math.Max(0, outputState.RelativeCrop.Bottom);
-                var fallback = PreviewSceningFormatter.FormatCropAndBbmodSnippet(left, top, right, bottom);
-
-                await ApplySmartScriptEditOrFallbackCopyAsync(
-                    script => VapourSynthSmartScriptEditor.ApplyCropAndBbmod(
-                        script,
-                        _selectedOutputInfo.Index,
-                        left,
-                        top,
-                        right,
-                        bottom),
                     fallback);
             });
     }
@@ -5746,6 +6610,19 @@ public sealed partial class VapourSynthPreviewWindow : Window
         return root;
     }
 
+    private void CancelBasketExportButton_Click(object sender, RoutedEventArgs e)
+    {
+        _basketExportCts?.Cancel();
+    }
+
+    private PreviewRenderOptions CreateCleanExportRenderOptions() =>
+        new(
+            PreviewPlaneMode.Rgb,
+            ViewModel.ToneMapHdr && ViewModel.IsHdrDetected,
+            ViewModel.ToneMapTargetNits,
+            SeparateFields: false,
+            LegalRangeAlert: false);
+
     private async void ExportOfflineHtmlButton_Click(object sender, RoutedEventArgs e)
     {
         await RunWindowEventHandlerAsync(
@@ -5759,6 +6636,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
                 StopPlayback();
                 ViewModel.IsExportBusy = true;
+                _basketExportCts?.Cancel();
+                _basketExportCts?.Dispose();
+                _basketExportCts = CancellationTokenSource.CreateLinkedTokenSource(_previewLifetimeToken);
+                var exportToken = _basketExportCts.Token;
                 try
                 {
                     var mode = PreviewComparisonExportCoordinator.ResolveHtmlPackageMode(ViewModel.BookmarkedFrames.Count);
@@ -5774,7 +6655,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     ViewModel.BasketStatusText = status;
                     SetStatusText(status);
 
-                    var exportResult = await _previewService.ExportFramesAsync(items, ViewModel.CurrentRenderOptions, _previewLifetimeToken);
+                    var exportResult = await _previewService.ExportFramesAsync(items, CreateCleanExportRenderOptions(), exportToken);
 
                     string htmlPath;
                     if (mode == PreviewHtmlPackageMode.SingleFileEmbedded)
@@ -5784,9 +6665,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
                             g.FrameNumber,
                             g.Images.Select(img => img with { Base64PngDataUri = PreviewOfflineHtmlBuilder.CreatePngDataUri(img.RelativeOrAbsolutePath) }).ToArray())).ToArray();
 
-                        var html = PreviewOfflineHtmlBuilder.BuildHtml(ViewModel.WindowTitleDocumentName, embeddedGroups, PreviewHtmlPackageMode.SingleFileEmbedded);
+                        var html = PreviewOfflineHtmlBuilder.BuildHtml(
+                            ViewModel.WindowTitleDocumentName,
+                            embeddedGroups,
+                            PreviewHtmlPackageMode.SingleFileEmbedded,
+                            isChinese: ViewModel.Texts.IsChinese);
                         htmlPath = Path.Combine(exportRoot, $"{safeTitle}-{stamp}.html");
-                        await File.WriteAllTextAsync(htmlPath, html, new System.Text.UTF8Encoding(false), _previewLifetimeToken);
+                        await File.WriteAllTextAsync(htmlPath, html, new System.Text.UTF8Encoding(false), exportToken);
                         try
                         {
                             Directory.Delete(bundleDir, recursive: true);
@@ -5797,9 +6682,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     }
                     else
                     {
-                        var html = PreviewOfflineHtmlBuilder.BuildHtml(ViewModel.WindowTitleDocumentName, groups, PreviewHtmlPackageMode.FolderLinked);
+                        var html = PreviewOfflineHtmlBuilder.BuildHtml(
+                            ViewModel.WindowTitleDocumentName,
+                            groups,
+                            PreviewHtmlPackageMode.FolderLinked,
+                            isChinese: ViewModel.Texts.IsChinese);
                         htmlPath = Path.Combine(bundleDir, "index.html");
-                        await File.WriteAllTextAsync(htmlPath, html, new System.Text.UTF8Encoding(false), _previewLifetimeToken);
+                        await File.WriteAllTextAsync(htmlPath, html, new System.Text.UTF8Encoding(false), exportToken);
                     }
 
                     var doneMsg = ViewModel.Texts.VapourSynthPreviewHtmlExportedStatus(htmlPath, exportResult.ExportedCount, exportResult.ElapsedMs);
@@ -5813,6 +6702,15 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     {
                     }
                 }
+                catch (OperationCanceledException) when (!_previewLifetimeToken.IsCancellationRequested)
+                {
+                    if (!_previewService.HasActiveSession && !_isClosed)
+                    {
+                        await LoadSessionAsync(preserveCurrentFrame: true);
+                    }
+                    ViewModel.BasketStatusText = ViewModel.Texts.VapourSynthPreviewCancelledStatus;
+                    SetStatusText(ViewModel.Texts.VapourSynthPreviewCancelledStatus);
+                }
                 finally
                 {
                     ViewModel.IsExportBusy = false;
@@ -5820,120 +6718,63 @@ public sealed partial class VapourSynthPreviewWindow : Window
             });
     }
 
-    private async void UploadSlowPicsButton_Click(object sender, RoutedEventArgs e)
+    private async void ExportSlowPicsButton_Click(object sender, RoutedEventArgs e)
     {
         await RunWindowEventHandlerAsync(
-            nameof(UploadSlowPicsButton_Click),
+            nameof(ExportSlowPicsButton_Click),
             async () =>
             {
-                if (!ViewModel.CanExportBasket || _selectedOutputInfo is null || RootLayout.XamlRoot is null)
-                {
-                    return;
-                }
-
-                var specs = BuildExportOutputSpecs();
-                var titleBox = new TextBox
-                {
-                    Header = ViewModel.Texts.VapourSynthPreviewSlowPicsCollectionHeader,
-                    Text = ViewModel.WindowTitleDocumentName
-                };
-                var publicToggle = new CheckBox
-                {
-                    Content = ViewModel.Texts.VapourSynthPreviewSlowPicsPublicToggle,
-                    IsChecked = false
-                };
-                var optimizeToggle = new CheckBox
-                {
-                    Content = ViewModel.Texts.VapourSynthPreviewSlowPicsOptimizeToggle,
-                    IsChecked = false
-                };
-                var summaryText = new TextBlock
-                {
-                    Text = ViewModel.Texts.VapourSynthPreviewSlowPicsConfirmSummary(ViewModel.BookmarkedFrames.Count, specs.Count),
-                    TextWrapping = TextWrapping.Wrap,
-                    Opacity = 0.85
-                };
-
-                var panel = new StackPanel { Spacing = 10 };
-                panel.Children.Add(titleBox);
-                panel.Children.Add(publicToggle);
-                panel.Children.Add(optimizeToggle);
-                panel.Children.Add(summaryText);
-
-                var dialog = new ContentDialog
-                {
-                    XamlRoot = RootLayout.XamlRoot,
-                    RequestedTheme = RootLayout.ActualTheme,
-                    Title = ViewModel.Texts.VapourSynthPreviewSlowPicsDialogTitle,
-                    Content = panel,
-                    PrimaryButtonText = ViewModel.Texts.VapourSynthPreviewSlowPicsConfirmButton,
-                    CloseButtonText = ViewModel.Texts.CancelButton,
-                    DefaultButton = ContentDialogButton.Primary
-                };
-
-                var dialogResult = await dialog.ShowAsync();
-                if (dialogResult != ContentDialogResult.Primary)
+                if (!ViewModel.CanExportBasket || _selectedOutputInfo is null)
                 {
                     return;
                 }
 
                 StopPlayback();
                 ViewModel.IsExportBusy = true;
+                _basketExportCts?.Cancel();
+                _basketExportCts?.Dispose();
+                _basketExportCts = CancellationTokenSource.CreateLinkedTokenSource(_previewLifetimeToken);
+                var exportToken = _basketExportCts.Token;
                 try
                 {
-                    var safeTitle = PreviewComparisonExportCoordinator.SanitizeFileNameSegment(titleBox.Text, "slowpics");
+                    var safeTitle = PreviewComparisonExportCoordinator.SanitizeFileNameSegment(ViewModel.WindowTitleDocumentName, "slowpics");
                     var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
                     var localDir = Path.Combine(ResolveComparisonExportRootDirectory(), $"slowpics-{safeTitle}-{stamp}");
                     Directory.CreateDirectory(localDir);
 
-                    var (items, groups) = BuildComparisonExportPlan(localDir, useRelativePathsForHtml: false);
+                    var (items, _) = BuildComparisonExportPlan(localDir, useRelativePathsForHtml: false);
                     var exportMsg = ViewModel.Texts.VapourSynthPreviewBasketExportingStatus(items.Count);
                     ViewModel.BasketStatusText = exportMsg;
                     SetStatusText(exportMsg);
 
-                    await _previewService.ExportFramesAsync(items, ViewModel.CurrentRenderOptions, _previewLifetimeToken);
+                    var exportResult = await _previewService.ExportFramesAsync(items, CreateCleanExportRenderOptions(), exportToken);
 
-                    ViewModel.BasketStatusText = ViewModel.Texts.VapourSynthPreviewSlowPicsUploadingStatus;
-                    SetStatusText(ViewModel.Texts.VapourSynthPreviewSlowPicsUploadingStatus);
-
-                    var uploader = new SlowPicsUploadService();
-                    var uploadResult = await uploader.UploadAsync(
-                        new SlowPicsUploadRequest(
-                            titleBox.Text,
-                            publicToggle.IsChecked == true,
-                            optimizeToggle.IsChecked == true,
-                            groups),
-                        new Progress<string>(msg => RootLayout.DispatcherQueue.TryEnqueue(() => ViewModel.BasketStatusText = msg)),
-                        _previewLifetimeToken);
-
-                    if (uploadResult.Succeeded && !string.IsNullOrWhiteSpace(uploadResult.ComparisonUrl))
+                    var doneMsg = ViewModel.Texts.VapourSynthPreviewSlowPicsExportedStatus(localDir, exportResult.ExportedCount, exportResult.ElapsedMs);
+                    ViewModel.BasketStatusText = doneMsg;
+                    SetStatusText(doneMsg);
+                    try
                     {
-                        var dataPackage = new Windows.ApplicationModel.DataTransfer.DataPackage();
-                        dataPackage.SetText(uploadResult.ComparisonUrl);
-                        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dataPackage);
-                        var okMsg = ViewModel.Texts.VapourSynthPreviewSlowPicsSuccessStatus(uploadResult.ComparisonUrl);
-                        ViewModel.BasketStatusText = okMsg;
-                        SetStatusText(okMsg);
-                        try
-                        {
-                            if (Uri.TryCreate(uploadResult.ComparisonUrl, UriKind.Absolute, out var comparisonUri)
-                                && string.Equals(comparisonUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
-                            {
-                                Process.Start(new ProcessStartInfo(comparisonUri.AbsoluteUri) { UseShellExecute = true });
-                            }
-                        }
-                        catch
-                        {
-                        }
+                        Process.Start(new ProcessStartInfo(localDir) { UseShellExecute = true });
                     }
-                    else
+                    catch
                     {
-                        var failMsg = ViewModel.Texts.VapourSynthPreviewSlowPicsFailedStatus(
-                            uploadResult.ErrorMessage ?? "Unknown error",
-                            localDir);
-                        ViewModel.BasketStatusText = failMsg;
-                        SetStatusText(failMsg);
                     }
+                    try
+                    {
+                        Process.Start(new ProcessStartInfo("https://slow.pics/comparison") { UseShellExecute = true });
+                    }
+                    catch
+                    {
+                    }
+                }
+                catch (OperationCanceledException) when (!_previewLifetimeToken.IsCancellationRequested)
+                {
+                    if (!_previewService.HasActiveSession && !_isClosed)
+                    {
+                        await LoadSessionAsync(preserveCurrentFrame: true);
+                    }
+                    ViewModel.BasketStatusText = ViewModel.Texts.VapourSynthPreviewCancelledStatus;
+                    SetStatusText(ViewModel.Texts.VapourSynthPreviewCancelledStatus);
                 }
                 finally
                 {
@@ -5944,9 +6785,12 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private void ScopeModeButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: string mode })
+        if (sender is ToggleButton { Tag: string mode })
         {
             ViewModel.SelectedScopeMode = mode;
+            ScopeHistogramButton.IsChecked = ViewModel.IsHistogramScopeActive;
+            ScopeWaveformButton.IsChecked = ViewModel.IsWaveformScopeActive;
+            ScopeVectorscopeButton.IsChecked = ViewModel.IsVectorscopeActive;
             InvalidateScopeCanvasIfVisible();
         }
     }
@@ -5987,45 +6831,24 @@ public sealed partial class VapourSynthPreviewWindow : Window
     {
         var fullB = Path.GetFullPath(sourceBPath);
         var labelB = Path.GetFileName(fullB);
-        string sourceAPath;
-        string labelA;
-
-        if (!string.IsNullOrWhiteSpace(_currentRequest?.SourceFilePath) && File.Exists(_currentRequest.SourceFilePath))
-        {
-            sourceAPath = Path.GetFullPath(_currentRequest.SourceFilePath);
-            labelA = Path.GetFileName(sourceAPath);
-        }
-        else if (!string.IsNullOrWhiteSpace(_currentRequest?.Content))
-        {
-            var tempDir = Path.Combine(_appPaths.DataRootPath, "vapoursynth-preview");
-            Directory.CreateDirectory(tempDir);
-            sourceAPath = Path.Combine(tempDir, "drop-compare-source.vpy");
-            await File.WriteAllTextAsync(sourceAPath, _currentRequest.Content, new System.Text.UTF8Encoding(false));
-            labelA = string.IsNullOrWhiteSpace(_currentRequest.DisplayName) ? "Current" : _currentRequest.DisplayName;
-        }
-        else
+        if (!TryBuildCurrentVsFileCompareScript(fullB, out var compareScript, out var labelA, out var workingDir))
         {
             SetStatusText(ViewModel.Texts.VapourSynthPreviewDropCompareUnsupportedStatus);
             return;
         }
 
-        SetStatusText(ViewModel.Texts.VapourSynthPreviewDropCompareLoadingStatus(labelA, labelB));
-        var compareScript = PreviewCompareScriptBuilder.BuildTwoSourceCompareScript(sourceAPath, fullB, labelA, labelB);
-        var workingDir = Path.GetDirectoryName(fullB) ?? Path.GetDirectoryName(sourceAPath) ?? AppContext.BaseDirectory;
-        var displayName = ViewModel.Texts.VapourSynthPreviewQuickCompareTitle(labelA, labelB);
-        var compareRequest = new VapourSynthPreviewOpenRequest(null, displayName, compareScript, workingDir);
-        SmartEditScriptAsync = null;
-        await OpenOrRefreshAsync(
-            compareRequest,
-            _lastLanguage,
-            _lastThemePreference,
-            initialCompareMode: PreviewCompareMode.Wipe);
+        await EnterQuickCompareSessionAsync(compareScript, labelA, labelB, workingDir);
     }
 
     private void ScopeCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         InvalidateScopeCanvasIfVisible();
     }
+
+    private bool HasActiveBackendDiagnosticFilter() =>
+        ViewModel.PlaneMode != PreviewPlaneMode.Rgb
+        || ViewModel.LegalRangeAlert
+        || ViewModel.SeparateFields;
 
     private void ScopeCanvas_Draw(Microsoft.Graphics.Canvas.UI.Xaml.CanvasControl sender, Microsoft.Graphics.Canvas.UI.Xaml.CanvasDrawEventArgs args)
     {
@@ -6040,10 +6863,81 @@ public sealed partial class VapourSynthPreviewWindow : Window
             && _secondarySourceFramePixels is not null
             && _secondarySourceFrameWidth > 0
             && _secondarySourceFrameHeight > 0;
-        var pixels = useSecondary ? _secondarySourceFramePixels : _sourceFramePixels;
-        var frameW = useSecondary ? _secondarySourceFrameWidth : _sourceFrameWidth;
-        var frameH = useSecondary ? _secondarySourceFrameHeight : _sourceFrameHeight;
 
+        byte[]? pixels;
+        int frameW;
+        int frameH;
+        VapourSynthPreviewFrameData? scopeFrameData;
+        VapourSynthPreviewOutputInfo? scopeOutputInfo;
+
+        if (useSecondary)
+        {
+            scopeFrameData = _secondaryLastFrameData;
+            scopeOutputInfo = _secondaryOutputInfo;
+            var cleanOpts = new PreviewRenderOptions(
+                PreviewPlaneMode.Rgb,
+                ViewModel.ToneMapHdr && ViewModel.IsHdrDetected,
+                ViewModel.ToneMapTargetNits,
+                SeparateFields: false,
+                LegalRangeAlert: false,
+                ViewModel.SubpixelOffsetX,
+                ViewModel.SubpixelOffsetY);
+            if (HasActiveBackendDiagnosticFilter()
+                && scopeFrameData is not null
+                && _scopeCleanPixelsB is not null
+                && _scopeCleanKeyB == (scopeFrameData.OutputIndex, scopeFrameData.FrameNumber, cleanOpts))
+            {
+                pixels = _scopeCleanPixelsB;
+                frameW = _scopeCleanWidthB;
+                frameH = _scopeCleanHeightB;
+            }
+            else
+            {
+                pixels = _secondarySourceFramePixels;
+                frameW = _secondarySourceFrameWidth;
+                frameH = _secondarySourceFrameHeight;
+            }
+        }
+        else
+        {
+            scopeFrameData = _lastFrameData;
+            scopeOutputInfo = _selectedOutputInfo;
+            var cleanOpts = new PreviewRenderOptions(
+                PreviewPlaneMode.Rgb,
+                ViewModel.ToneMapHdr && ViewModel.IsHdrDetected,
+                ViewModel.ToneMapTargetNits,
+                SeparateFields: false,
+                LegalRangeAlert: false);
+            if (HasActiveBackendDiagnosticFilter()
+                && scopeFrameData is not null
+                && _scopeCleanPixelsA is not null
+                && _scopeCleanKeyA == (scopeFrameData.OutputIndex, scopeFrameData.FrameNumber, cleanOpts))
+            {
+                pixels = _scopeCleanPixelsA;
+                frameW = _scopeCleanWidthA;
+                frameH = _scopeCleanHeightA;
+            }
+            else
+            {
+                pixels = _sourceFramePixels;
+                frameW = _sourceFrameWidth;
+                frameH = _sourceFrameHeight;
+            }
+        }
+
+        PreviewScopeCropRect? cropRect = null;
+        if (ViewModel.IsCropPanelVisible && scopeOutputInfo is not null && frameW > 0 && frameH > 0)
+        {
+            var canApplyCrop = !useSecondary
+                || (_selectedOutputInfo is not null && PreviewCompareCoordinator.AreDimensionsEqual(_selectedOutputInfo, scopeOutputInfo));
+            if (canApplyCrop && _selectedOutputInfo is not null)
+            {
+                var bounds = ResolveEffectiveCropBounds(_selectedOutputInfo, frameW, frameH);
+                cropRect = new PreviewScopeCropRect(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
+            }
+        }
+
+        var matrixCode = ParseMatrixCode(scopeFrameData?.Properties);
         var kind = ViewModel.SelectedScopeMode switch
         {
             "waveform" => PreviewScopeKind.Waveform,
@@ -6060,29 +6954,146 @@ public sealed partial class VapourSynthPreviewWindow : Window
             kind,
             pixels,
             frameW,
-            frameH);
+            frameH,
+            cropRect,
+            matrixCode);
+    }
+
+    private static int ParseMatrixCode(IReadOnlyList<VapourSynthPreviewFrameProperty>? properties)
+    {
+        if (properties is null)
+        {
+            return 1;
+        }
+
+        foreach (var prop in properties)
+        {
+            if (string.Equals(prop.Key, "_Matrix", StringComparison.Ordinal)
+                && int.TryParse(prop.Value, out var code))
+            {
+                return code;
+            }
+        }
+
+        return 1;
     }
 
     private void InvalidateScopeCanvasIfVisible()
     {
-        if (!_isClosed && ViewModel.IsFramePropsVisible && ViewModel.IsScopesTabActive)
+        if (_isClosed || !ViewModel.IsFramePropsVisible || !ViewModel.IsScopesTabActive)
         {
-            ScopeCanvas.Invalidate();
+            return;
+        }
+
+        if (HasActiveBackendDiagnosticFilter())
+        {
+            _ = EnsureCleanScopeFrameAsync();
+        }
+
+        ScopeCanvas.Invalidate();
+    }
+
+    private async Task EnsureCleanScopeFrameAsync()
+    {
+        var useSecondary = ViewModel.ScopeUseSecondary && ViewModel.IsCompareModeActive && _secondaryLastFrameData is not null;
+        var targetFrameData = useSecondary ? _secondaryLastFrameData : _lastFrameData;
+        if (targetFrameData is null || _isClosed)
+        {
+            return;
+        }
+
+        var cleanOpts = useSecondary
+            ? new PreviewRenderOptions(
+                PreviewPlaneMode.Rgb,
+                ViewModel.ToneMapHdr && ViewModel.IsHdrDetected,
+                ViewModel.ToneMapTargetNits,
+                SeparateFields: false,
+                LegalRangeAlert: false,
+                ViewModel.SubpixelOffsetX,
+                ViewModel.SubpixelOffsetY)
+            : new PreviewRenderOptions(
+                PreviewPlaneMode.Rgb,
+                ViewModel.ToneMapHdr && ViewModel.IsHdrDetected,
+                ViewModel.ToneMapTargetNits,
+                SeparateFields: false,
+                LegalRangeAlert: false);
+
+        var key = (targetFrameData.OutputIndex, targetFrameData.FrameNumber, cleanOpts);
+        if ((useSecondary && _scopeCleanKeyB == key && _scopeCleanPixelsB is not null)
+            || (!useSecondary && _scopeCleanKeyA == key && _scopeCleanPixelsA is not null))
+        {
+            return;
+        }
+
+        _scopeCleanCts?.Cancel();
+        _scopeCleanCts?.Dispose();
+        _scopeCleanCts = CancellationTokenSource.CreateLinkedTokenSource(_previewLifetimeToken);
+        var token = _scopeCleanCts.Token;
+
+        try
+        {
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+            // Pass _previewLifetimeToken (not the per-request token) so rapid frame stepping
+            // never cancels an in-flight RPC and kills the Python preview host.
+            var cleanFrame = await _previewService.RenderFrameAsync(
+                targetFrameData.OutputIndex,
+                targetFrameData.FrameNumber,
+                cleanOpts,
+                reusablePixelBuffer: null,
+                cancellationToken: _previewLifetimeToken);
+            token.ThrowIfCancellationRequested();
+            if (_isClosed)
+            {
+                return;
+            }
+
+            if (useSecondary)
+            {
+                _scopeCleanPixelsB = cleanFrame.Pixels;
+                _scopeCleanWidthB = cleanFrame.Width;
+                _scopeCleanHeightB = cleanFrame.Height;
+                _scopeCleanKeyB = key;
+            }
+            else
+            {
+                _scopeCleanPixelsA = cleanFrame.Pixels;
+                _scopeCleanWidthA = cleanFrame.Width;
+                _scopeCleanHeightA = cleanFrame.Height;
+                _scopeCleanKeyA = key;
+            }
+
+            if (ViewModel.IsFramePropsVisible && ViewModel.IsScopesTabActive)
+            {
+                ScopeCanvas.Invalidate();
+            }
+        }
+        catch
+        {
         }
     }
 
-    private bool TryResolveSourcePixelCoordinates(ScrollViewer scrollViewer, PointerRoutedEventArgs e, out int px, out int py)
+    private bool TryResolveSourcePixelCoordinates(
+        ScrollViewer scrollViewer,
+        PointerRoutedEventArgs e,
+        out int px,
+        out int py,
+        out bool isSecondaryPane)
     {
         px = 0;
         py = 0;
-        var isRightPane = ReferenceEquals(scrollViewer, RightCompareScrollViewer);
-        var host = isRightPane
+        isSecondaryPane = ReferenceEquals(scrollViewer, RightCompareScrollViewer);
+        var host = isSecondaryPane
             ? RightCompareImageHost
             : (ReferenceEquals(scrollViewer, LeftCompareScrollViewer) ? LeftCompareImageHost : PreviewImageHost);
-        var srcW = isRightPane ? _secondarySourceFrameWidth : _sourceFrameWidth;
-        var srcH = isRightPane ? _secondarySourceFrameHeight : _sourceFrameHeight;
+        var dispW = isSecondaryPane ? _secondaryDisplayedFrameWidth : _displayedFrameWidth;
+        var dispH = isSecondaryPane ? _secondaryDisplayedFrameHeight : _displayedFrameHeight;
+        var srcW = isSecondaryPane ? _secondarySourceFrameWidth : _sourceFrameWidth;
+        var srcH = isSecondaryPane ? _secondarySourceFrameHeight : _sourceFrameHeight;
 
-        if (srcW <= 0 || srcH <= 0 || host.ActualWidth <= 0 || host.ActualHeight <= 0)
+        if (dispW <= 0 || dispH <= 0 || srcW <= 0 || srcH <= 0 || host.ActualWidth <= 0 || host.ActualHeight <= 0)
         {
             return false;
         }
@@ -6093,21 +7104,125 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return false;
         }
 
-        px = Math.Clamp((int)Math.Floor(local.X / host.ActualWidth * srcW), 0, srcW - 1);
-        py = Math.Clamp((int)Math.Floor(local.Y / host.ActualHeight * srcH), 0, srcH - 1);
+        double localDispX;
+        double localDispY;
+
+        // Account for aligned canvas layout when Wipe/Diff/Flicker combines mismatched A/B dimensions.
+        var useAlignedCanvas = !isSecondaryPane
+            && !ReferenceEquals(scrollViewer, LeftCompareScrollViewer)
+            && (ViewModel.IsWipeMode || ViewModel.IsDifferenceMode || ViewModel.IsFlickerMode || ViewModel.IsTemporaryFlipToB)
+            && _secondaryDisplayedFrameWidth > 0
+            && _secondaryDisplayedFrameHeight > 0;
+        if (useAlignedCanvas)
+        {
+            var layout = PreviewCompareCoordinator.ComputeAlignedCanvasLayout(
+                _displayedFrameWidth,
+                _displayedFrameHeight,
+                _secondaryDisplayedFrameWidth,
+                _secondaryDisplayedFrameHeight,
+                ViewModel.SizeAlignment);
+            var canvasX = local.X / host.ActualWidth * layout.CanvasWidth;
+            var canvasY = local.Y / host.ActualHeight * layout.CanvasHeight;
+            var showingB = ViewModel.IsActiveFlipShowingB;
+            var rect = showingB ? layout.RectB : layout.RectA;
+            if (rect.Width <= 0 || rect.Height <= 0)
+            {
+                return false;
+            }
+            if (showingB)
+            {
+                isSecondaryPane = true;
+                dispW = _secondaryDisplayedFrameWidth;
+                dispH = _secondaryDisplayedFrameHeight;
+                srcW = _secondarySourceFrameWidth;
+                srcH = _secondarySourceFrameHeight;
+            }
+            localDispX = (canvasX - rect.X) / rect.Width * dispW;
+            localDispY = (canvasY - rect.Y) / rect.Height * dispH;
+        }
+        else
+        {
+            localDispX = local.X / host.ActualWidth * dispW;
+            localDispY = local.Y / host.ActualHeight * dispH;
+        }
+
+        var cropOffsetX = 0;
+        var cropOffsetY = 0;
+        if (ViewModel.IsCropPanelVisible && !ViewModel.IsCropOverlayMode && _selectedOutputInfo is not null)
+        {
+            var cropApplies = !isSecondaryPane
+                || (_secondaryOutputInfo is not null && PreviewCompareCoordinator.AreDimensionsEqual(_selectedOutputInfo, _secondaryOutputInfo));
+            if (cropApplies)
+            {
+                var bounds = ResolveEffectiveCropBounds(_selectedOutputInfo, srcW, srcH);
+                cropOffsetX = bounds.Left;
+                cropOffsetY = bounds.Top;
+            }
+        }
+
+        px = Math.Clamp((int)Math.Floor(localDispX) + cropOffsetX, 0, srcW - 1);
+        py = Math.Clamp((int)Math.Floor(localDispY) + cropOffsetY, 0, srcH - 1);
         return true;
     }
 
-    private void UpdatePipetteFromMemory(int x, int y, bool isLocked)
+    private void MapPipetteCoordinatesAcrossOutputs(
+        int x,
+        int y,
+        bool coordinateIsSecondary,
+        out int ax,
+        out int ay,
+        out int bx,
+        out int by)
+    {
+        if (coordinateIsSecondary && _secondarySourceFrameWidth > 0 && _secondarySourceFrameHeight > 0)
+        {
+            bx = Math.Clamp(x, 0, _secondarySourceFrameWidth - 1);
+            by = Math.Clamp(y, 0, _secondarySourceFrameHeight - 1);
+            if (_sourceFrameWidth > 0 && _sourceFrameHeight > 0)
+            {
+                ax = _sourceFrameWidth == _secondarySourceFrameWidth
+                    ? bx
+                    : Math.Clamp((int)Math.Round(bx * (_sourceFrameWidth / (double)_secondarySourceFrameWidth)), 0, _sourceFrameWidth - 1);
+                ay = _sourceFrameHeight == _secondarySourceFrameHeight
+                    ? by
+                    : Math.Clamp((int)Math.Round(by * (_sourceFrameHeight / (double)_secondarySourceFrameHeight)), 0, _sourceFrameHeight - 1);
+            }
+            else
+            {
+                ax = bx;
+                ay = by;
+            }
+        }
+        else
+        {
+            ax = _sourceFrameWidth > 0 ? Math.Clamp(x, 0, _sourceFrameWidth - 1) : x;
+            ay = _sourceFrameHeight > 0 ? Math.Clamp(y, 0, _sourceFrameHeight - 1) : y;
+            if (_secondarySourceFrameWidth > 0 && _secondarySourceFrameHeight > 0)
+            {
+                bx = _sourceFrameWidth == _secondarySourceFrameWidth
+                    ? ax
+                    : Math.Clamp((int)Math.Round(ax * (_secondarySourceFrameWidth / (double)Math.Max(1, _sourceFrameWidth))), 0, _secondarySourceFrameWidth - 1);
+                by = _sourceFrameHeight == _secondarySourceFrameHeight
+                    ? ay
+                    : Math.Clamp((int)Math.Round(ay * (_secondarySourceFrameHeight / (double)Math.Max(1, _sourceFrameHeight))), 0, _secondarySourceFrameHeight - 1);
+            }
+            else
+            {
+                bx = ax;
+                by = ay;
+            }
+        }
+    }
+
+    private void UpdatePipetteFromMemory(int x, int y, bool isLocked, bool coordinateIsSecondary = false)
     {
         if (_sourceFramePixels is null || _sourceFrameWidth <= 0 || _sourceFrameHeight <= 0)
         {
             return;
         }
 
-        var cx = Math.Clamp(x, 0, _sourceFrameWidth - 1);
-        var cy = Math.Clamp(y, 0, _sourceFrameHeight - 1);
-        var idxA = (cy * _sourceFrameWidth + cx) * 4;
+        MapPipetteCoordinatesAcrossOutputs(x, y, coordinateIsSecondary, out var ax, out var ay, out var bx, out var by);
+        var idxA = (ay * _sourceFrameWidth + ax) * 4;
         if (idxA + 2 >= _sourceFramePixels.Length)
         {
             return;
@@ -6117,14 +7232,14 @@ public sealed partial class VapourSynthPreviewWindow : Window
         var gA = _sourceFramePixels[idxA + 1];
         var rA = _sourceFramePixels[idxA + 2];
         var lockSuffix = isLocked ? $" [{ViewModel.Texts.VapourSynthPreviewPipetteLockedTag}]" : string.Empty;
+        var dispX = coordinateIsSecondary ? bx : ax;
+        var dispY = coordinateIsSecondary ? by : ay;
 
         if (ViewModel.IsCompareModeActive
             && _secondarySourceFramePixels is not null
             && _secondarySourceFrameWidth > 0
             && _secondarySourceFrameHeight > 0)
         {
-            var bx = Math.Clamp(cx, 0, _secondarySourceFrameWidth - 1);
-            var by = Math.Clamp(cy, 0, _secondarySourceFrameHeight - 1);
             var idxB = (by * _secondarySourceFrameWidth + bx) * 4;
             if (idxB + 2 < _secondarySourceFramePixels.Length)
             {
@@ -6132,21 +7247,22 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 var gB = _secondarySourceFramePixels[idxB + 1];
                 var rB = _secondarySourceFramePixels[idxB + 2];
                 ViewModel.PipetteReadoutText =
-                    $"({cx}, {cy}){lockSuffix}  A: RGB({rA},{gA},{bA}) #{rA:X2}{gA:X2}{bA:X2}  |  B: RGB({rB},{gB},{bB})  |  Δ({rB - rA:+0;-0;0},{gB - gA:+0;-0;0},{bB - bA:+0;-0;0})";
+                    $"({dispX}, {dispY}){lockSuffix}  A: RGB({rA},{gA},{bA}) #{rA:X2}{gA:X2}{bA:X2}  |  B: RGB({rB},{gB},{bB})  |  Δ({rB - rA:+0;-0;0},{gB - gA:+0;-0;0},{bB - bA:+0;-0;0})";
                 return;
             }
         }
 
-        ViewModel.PipetteReadoutText = $"({cx}, {cy}){lockSuffix}  RGB({rA}, {gA}, {bA})  #{rA:X2}{gA:X2}{bA:X2}";
+        ViewModel.PipetteReadoutText = $"({dispX}, {dispY}){lockSuffix}  RGB({rA}, {gA}, {bA})  #{rA:X2}{gA:X2}{bA:X2}";
     }
 
-    private async Task SampleNativePixelAsync(int x, int y, bool isLocked)
+    private async Task SampleNativePixelAsync(int x, int y, bool isLocked, bool coordinateIsSecondary = false)
     {
         if (_selectedOutputInfo is null || _isClosed)
         {
             return;
         }
 
+        MapPipetteCoordinatesAcrossOutputs(x, y, coordinateIsSecondary, out var ax, out var ay, out var bx, out var by);
         _pipetteSampleCts?.Cancel();
         _pipetteSampleCts?.Dispose();
         _pipetteSampleCts = CancellationTokenSource.CreateLinkedTokenSource(_previewLifetimeToken);
@@ -6154,7 +7270,21 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         try
         {
-            var sampleA = await _previewService.SamplePixelAsync(_selectedOutputInfo.Index, ViewModel.CurrentFrame, x, y, _previewLifetimeToken);
+            if (token.IsCancellationRequested)
+            {
+                return;
+            }
+            // Pass _previewLifetimeToken (not the per-request token) so rapid clicks/scrubs
+            // never cancel an in-flight RPC and kill the Python preview host.
+            var sampleA = await _previewService.SamplePixelAsync(
+                _selectedOutputInfo.Index,
+                ViewModel.CurrentFrame,
+                ax,
+                ay,
+                separateFields: ViewModel.SeparateFields,
+                subpixelOffsetX: 0.0,
+                subpixelOffsetY: 0.0,
+                cancellationToken: _previewLifetimeToken);
             token.ThrowIfCancellationRequested();
 
             static string FormatSample(string slot, PreviewPixelSampleResult s)
@@ -6178,7 +7308,15 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     ViewModel.SelectedOutputSyncMode?.Value,
                     ViewModel.IsTimelineTimeMode,
                     ViewModel.SecondaryFrameOffset);
-                var sampleB = await _previewService.SamplePixelAsync(_secondaryOutputInfo.Index, frameB, x, y, _previewLifetimeToken);
+                var sampleB = await _previewService.SamplePixelAsync(
+                    _secondaryOutputInfo.Index,
+                    frameB,
+                    bx,
+                    by,
+                    separateFields: ViewModel.SeparateFields,
+                    subpixelOffsetX: ViewModel.SubpixelOffsetX,
+                    subpixelOffsetY: ViewModel.SubpixelOffsetY,
+                    cancellationToken: _previewLifetimeToken);
                 token.ThrowIfCancellationRequested();
 
                 var deltaLine = $"Δ {sampleA.Plane0Name}={sampleB.Plane0Raw - sampleA.Plane0Raw:+0.##;-0.##;0}";
@@ -6192,8 +7330,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 }
 
                 var lockTag = isLocked ? $" [{ViewModel.Texts.VapourSynthPreviewPipetteLockedTag}]" : string.Empty;
-                ViewModel.PipetteDetailText = $"({sampleA.X}, {sampleA.Y}){lockTag}{Environment.NewLine}{FormatSample("A", sampleA)}{Environment.NewLine}{FormatSample("B", sampleB)}{Environment.NewLine}{deltaLine}";
-                ViewModel.PipetteReadoutText = $"({sampleA.X}, {sampleA.Y}){lockTag}  {FormatSample("A", sampleA)}  |  {deltaLine}";
+                var coordLabel = coordinateIsSecondary ? $"({sampleB.X}, {sampleB.Y})" : $"({sampleA.X}, {sampleA.Y})";
+                ViewModel.PipetteDetailText = $"{coordLabel}{lockTag}{Environment.NewLine}{FormatSample("A", sampleA)}{Environment.NewLine}{FormatSample("B", sampleB)}{Environment.NewLine}{deltaLine}";
+                ViewModel.PipetteReadoutText = $"{coordLabel}{lockTag}  {FormatSample("A", sampleA)}  |  {deltaLine}";
             }
             else
             {
@@ -6209,6 +7348,256 @@ public sealed partial class VapourSynthPreviewWindow : Window
         {
             // Keep fast memory RGB readout if native sampling is temporarily unavailable.
         }
+    }
+
+    private void UpdateCropOverlays()
+    {
+        var showOverlay = ViewModel.IsCropPanelVisible
+            && ViewModel.IsCropOverlayMode
+            && _selectedOutputInfo is not null
+            && _sourceFrameWidth > 0
+            && _sourceFrameHeight > 0;
+
+        if (!showOverlay)
+        {
+            CropOverlayCanvas.Children.Clear();
+            CropOverlayCanvas.Visibility = Visibility.Collapsed;
+            LeftCropOverlayCanvas.Children.Clear();
+            LeftCropOverlayCanvas.Visibility = Visibility.Collapsed;
+            RightCropOverlayCanvas.Children.Clear();
+            RightCropOverlayCanvas.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        var boundsA = ResolveEffectiveCropBounds(_selectedOutputInfo!, _sourceFrameWidth, _sourceFrameHeight);
+        if (ViewModel.IsSideBySideMode)
+        {
+            CropOverlayCanvas.Children.Clear();
+            CropOverlayCanvas.Visibility = Visibility.Collapsed;
+            DrawCropOverlayOnCanvas(LeftCropOverlayCanvas, ViewModel.PreviewImageWidth, ViewModel.PreviewImageHeight, _sourceFrameWidth, _sourceFrameHeight, boundsA);
+            if (_secondaryOutputInfo is not null && PreviewCompareCoordinator.AreDimensionsEqual(_selectedOutputInfo!, _secondaryOutputInfo))
+            {
+                DrawCropOverlayOnCanvas(RightCropOverlayCanvas, ViewModel.SecondaryPreviewImageWidth, ViewModel.SecondaryPreviewImageHeight, _secondarySourceFrameWidth, _secondarySourceFrameHeight, boundsA);
+            }
+            else
+            {
+                RightCropOverlayCanvas.Children.Clear();
+                RightCropOverlayCanvas.Visibility = Visibility.Collapsed;
+            }
+        }
+        else
+        {
+            LeftCropOverlayCanvas.Children.Clear();
+            LeftCropOverlayCanvas.Visibility = Visibility.Collapsed;
+            RightCropOverlayCanvas.Children.Clear();
+            RightCropOverlayCanvas.Visibility = Visibility.Collapsed;
+            var offsetX = 0.0;
+            var offsetY = 0.0;
+            var drawW = ViewModel.PreviewImageWidth;
+            var drawH = ViewModel.PreviewImageHeight;
+            var useAlignedCanvas = (ViewModel.IsWipeMode || ViewModel.IsDifferenceMode || ViewModel.IsFlickerMode || ViewModel.IsTemporaryFlipToB)
+                && _secondaryDisplayedFrameWidth > 0
+                && _secondaryDisplayedFrameHeight > 0;
+            if (useAlignedCanvas && drawW > 0 && drawH > 0)
+            {
+                var layout = PreviewCompareCoordinator.ComputeAlignedCanvasLayout(
+                    _displayedFrameWidth,
+                    _displayedFrameHeight,
+                    _secondaryDisplayedFrameWidth,
+                    _secondaryDisplayedFrameHeight,
+                    ViewModel.SizeAlignment);
+                if (layout.CanvasWidth > 0 && layout.CanvasHeight > 0)
+                {
+                    offsetX = layout.RectA.X / layout.CanvasWidth * drawW;
+                    offsetY = layout.RectA.Y / layout.CanvasHeight * drawH;
+                    drawW = layout.RectA.Width / layout.CanvasWidth * drawW;
+                    drawH = layout.RectA.Height / layout.CanvasHeight * drawH;
+                }
+            }
+            DrawCropOverlayOnCanvas(CropOverlayCanvas, drawW, drawH, _sourceFrameWidth, _sourceFrameHeight, boundsA, offsetX, offsetY);
+        }
+    }
+
+    private static void DrawCropOverlayOnCanvas(
+        Canvas canvas,
+        double canvasW,
+        double canvasH,
+        int sourceW,
+        int sourceH,
+        PreviewCropBounds bounds,
+        double originX = 0.0,
+        double originY = 0.0)
+    {
+        canvas.Children.Clear();
+        if (canvasW <= 0 || canvasH <= 0 || sourceW <= 0 || sourceH <= 0)
+        {
+            canvas.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        canvas.Visibility = Visibility.Visible;
+        var scaleX = canvasW / sourceW;
+        var scaleY = canvasH / sourceH;
+        var left = originX + (bounds.Left * scaleX);
+        var top = originY + (bounds.Top * scaleY);
+        var right = originX + ((bounds.Left + bounds.Width) * scaleX);
+        var bottom = originY + ((bounds.Top + bounds.Height) * scaleY);
+        var maskBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(145, 0, 0, 0));
+
+        void AddMask(double x, double y, double w, double h)
+        {
+            if (w <= 0.25 || h <= 0.25) return;
+            var rect = new Microsoft.UI.Xaml.Shapes.Rectangle { Width = w, Height = h, Fill = maskBrush };
+            Canvas.SetLeft(rect, x);
+            Canvas.SetTop(rect, y);
+            canvas.Children.Add(rect);
+        }
+
+        AddMask(originX, originY, canvasW, top - originY);
+        AddMask(originX, bottom, canvasW, Math.Max(0, (originY + canvasH) - bottom));
+        AddMask(originX, top, left - originX, Math.Max(0, bottom - top));
+        AddMask(right, top, Math.Max(0, (originX + canvasW) - right), Math.Max(0, bottom - top));
+
+        if (bounds.Left > 0 || bounds.Top > 0 || bounds.Right > 0 || bounds.Bottom > 0)
+        {
+            var outline = new Microsoft.UI.Xaml.Shapes.Rectangle
+            {
+                Width = Math.Max(1, right - left),
+                Height = Math.Max(1, bottom - top),
+                Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(230, 79, 195, 247)),
+                StrokeThickness = 1.5
+            };
+            Canvas.SetLeft(outline, left);
+            Canvas.SetTop(outline, top);
+            canvas.Children.Add(outline);
+        }
+    }
+
+    private void UpdatePipetteReticles()
+    {
+        var showReticle = ViewModel.IsPipetteEnabled && ViewModel.IsPipetteLocked && _pipetteLockedX >= 0 && _pipetteLockedY >= 0;
+        if (!showReticle || _sourceFrameWidth <= 0 || _sourceFrameHeight <= 0)
+        {
+            PipetteReticleCanvas.Children.Clear();
+            PipetteReticleCanvas.Visibility = Visibility.Collapsed;
+            LeftPipetteReticleCanvas.Children.Clear();
+            LeftPipetteReticleCanvas.Visibility = Visibility.Collapsed;
+            RightPipetteReticleCanvas.Children.Clear();
+            RightPipetteReticleCanvas.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        MapPipetteCoordinatesAcrossOutputs(_pipetteLockedX, _pipetteLockedY, _pipetteLockedIsSecondary, out var ax, out var ay, out var bx, out var by);
+        var cropOffsetX = 0;
+        var cropOffsetY = 0;
+        if (ViewModel.IsCropPanelVisible && !ViewModel.IsCropOverlayMode && _selectedOutputInfo is not null)
+        {
+            var bounds = ResolveEffectiveCropBounds(_selectedOutputInfo, _sourceFrameWidth, _sourceFrameHeight);
+            cropOffsetX = bounds.Left;
+            cropOffsetY = bounds.Top;
+        }
+
+        if (ViewModel.IsSideBySideMode)
+        {
+            PipetteReticleCanvas.Children.Clear();
+            PipetteReticleCanvas.Visibility = Visibility.Collapsed;
+            DrawReticleOnCanvas(
+                LeftPipetteReticleCanvas,
+                ViewModel.PreviewImageWidth,
+                ViewModel.PreviewImageHeight,
+                (ax - cropOffsetX + 0.5) / Math.Max(1, _displayedFrameWidth),
+                (ay - cropOffsetY + 0.5) / Math.Max(1, _displayedFrameHeight));
+            if (_secondaryDisplayedFrameWidth > 0 && _secondaryDisplayedFrameHeight > 0)
+            {
+                var secCropX = (_selectedOutputInfo is not null && _secondaryOutputInfo is not null && PreviewCompareCoordinator.AreDimensionsEqual(_selectedOutputInfo, _secondaryOutputInfo)) ? cropOffsetX : 0;
+                var secCropY = (_selectedOutputInfo is not null && _secondaryOutputInfo is not null && PreviewCompareCoordinator.AreDimensionsEqual(_selectedOutputInfo, _secondaryOutputInfo)) ? cropOffsetY : 0;
+                DrawReticleOnCanvas(
+                    RightPipetteReticleCanvas,
+                    ViewModel.SecondaryPreviewImageWidth,
+                    ViewModel.SecondaryPreviewImageHeight,
+                    (bx - secCropX + 0.5) / Math.Max(1, _secondaryDisplayedFrameWidth),
+                    (by - secCropY + 0.5) / Math.Max(1, _secondaryDisplayedFrameHeight));
+            }
+        }
+        else
+        {
+            LeftPipetteReticleCanvas.Children.Clear();
+            LeftPipetteReticleCanvas.Visibility = Visibility.Collapsed;
+            RightPipetteReticleCanvas.Children.Clear();
+            RightPipetteReticleCanvas.Visibility = Visibility.Collapsed;
+            var showingB = ViewModel.IsActiveFlipShowingB && _secondaryDisplayedFrameWidth > 0 && _secondaryDisplayedFrameHeight > 0;
+            var secCropX = (_selectedOutputInfo is not null && _secondaryOutputInfo is not null && PreviewCompareCoordinator.AreDimensionsEqual(_selectedOutputInfo, _secondaryOutputInfo)) ? cropOffsetX : 0;
+            var secCropY = (_selectedOutputInfo is not null && _secondaryOutputInfo is not null && PreviewCompareCoordinator.AreDimensionsEqual(_selectedOutputInfo, _secondaryOutputInfo)) ? cropOffsetY : 0;
+            var normX = showingB
+                ? (bx - secCropX + 0.5) / Math.Max(1, _secondaryDisplayedFrameWidth)
+                : (ax - cropOffsetX + 0.5) / Math.Max(1, _displayedFrameWidth);
+            var normY = showingB
+                ? (by - secCropY + 0.5) / Math.Max(1, _secondaryDisplayedFrameHeight)
+                : (ay - cropOffsetY + 0.5) / Math.Max(1, _displayedFrameHeight);
+
+            var useAlignedCanvas = (ViewModel.IsWipeMode || ViewModel.IsDifferenceMode || ViewModel.IsFlickerMode || ViewModel.IsTemporaryFlipToB)
+                && _secondaryDisplayedFrameWidth > 0
+                && _secondaryDisplayedFrameHeight > 0;
+            if (useAlignedCanvas)
+            {
+                var layout = PreviewCompareCoordinator.ComputeAlignedCanvasLayout(
+                    _displayedFrameWidth,
+                    _displayedFrameHeight,
+                    _secondaryDisplayedFrameWidth,
+                    _secondaryDisplayedFrameHeight,
+                    ViewModel.SizeAlignment);
+                var rect = showingB ? layout.RectB : layout.RectA;
+                if (layout.CanvasWidth > 0 && layout.CanvasHeight > 0 && rect.Width > 0 && rect.Height > 0)
+                {
+                    normX = (rect.X + (normX * rect.Width)) / layout.CanvasWidth;
+                    normY = (rect.Y + (normY * rect.Height)) / layout.CanvasHeight;
+                }
+            }
+
+            DrawReticleOnCanvas(
+                PipetteReticleCanvas,
+                ViewModel.PreviewImageWidth,
+                ViewModel.PreviewImageHeight,
+                normX,
+                normY);
+        }
+    }
+
+    private static void DrawReticleOnCanvas(Canvas canvas, double width, double height, double normX, double normY)
+    {
+        canvas.Children.Clear();
+        if (width <= 0 || height <= 0 || normX < 0 || normX > 1 || normY < 0 || normY > 1)
+        {
+            canvas.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        canvas.Visibility = Visibility.Visible;
+        var cx = normX * width;
+        var cy = normY * height;
+        var shadow = new SolidColorBrush(Windows.UI.Color.FromArgb(200, 0, 0, 0));
+        var bright = new SolidColorBrush(Windows.UI.Color.FromArgb(245, 255, 215, 64));
+
+        void AddLine(double x1, double y1, double x2, double y2, SolidColorBrush brush, double thickness)
+        {
+            canvas.Children.Add(new Microsoft.UI.Xaml.Shapes.Line
+            {
+                X1 = x1, Y1 = y1, X2 = x2, Y2 = y2,
+                Stroke = brush,
+                StrokeThickness = thickness
+            });
+        }
+
+        const double arm = 10;
+        const double gap = 3;
+        AddLine(cx - arm, cy, cx - gap, cy, shadow, 3);
+        AddLine(cx + gap, cy, cx + arm, cy, shadow, 3);
+        AddLine(cx, cy - arm, cx, cy - gap, shadow, 3);
+        AddLine(cx, cy + gap, cx, cy + arm, shadow, 3);
+        AddLine(cx - arm, cy, cx - gap, cy, bright, 1.5);
+        AddLine(cx + gap, cy, cx + arm, cy, bright, 1.5);
+        AddLine(cx, cy - arm, cx, cy - gap, bright, 1.5);
+        AddLine(cx, cy + gap, cx, cy + arm, bright, 1.5);
     }
 
     private async Task SetSecondaryFrameOffsetAsync(int offset)
@@ -6234,6 +7623,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
             async () =>
             {
                 ViewModel.ToneMapHdr = true;
+                if (ViewModel.PlaneMode != PreviewPlaneMode.Rgb || ViewModel.LegalRangeAlert)
+                {
+                    ViewModel.PlaneMode = PreviewPlaneMode.Rgb;
+                    ViewModel.LegalRangeAlert = false;
+                }
                 UpdatePreviewFilterSelection();
                 if (_selectedOutputInfo is not null)
                 {
@@ -6328,7 +7722,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
             && _lastFrameData.OutputIndex == _selectedOutputInfo.Index
             && _lastFrameData.FrameNumber == ViewModel.CurrentFrame
             && _secondaryLastFrameData.OutputIndex == _secondaryOutputInfo.Index
-            && _secondaryLastFrameData.FrameNumber == expectedSecondaryFrame;
+            && _secondaryLastFrameData.FrameNumber == expectedSecondaryFrame
+            && _lastRenderOptions == ViewModel.CurrentRenderOptions
+            && _secondaryLastRenderOptions == ViewModel.SecondaryRenderOptions;
 
         if (hasMatchingCachedPair)
         {
@@ -6407,14 +7803,26 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         var previousA = _selectedOutputInfo;
         var previousB = _secondaryOutputInfo;
+        var hadSubpixelOffset = ViewModel.HasSubpixelOffset;
         _selectedOutputInfo = previousB;
         _secondaryOutputInfo = previousA;
+
+        if (ViewModel.SecondaryFrameOffset != 0)
+        {
+            ViewModel.SecondaryFrameOffset = -ViewModel.SecondaryFrameOffset;
+        }
+        if (hadSubpixelOffset)
+        {
+            ViewModel.SubpixelOffsetX = -ViewModel.SubpixelOffsetX;
+            ViewModel.SubpixelOffsetY = -ViewModel.SubpixelOffsetY;
+        }
 
         ViewModel.SelectedOutput = ViewModel.Outputs.FirstOrDefault(option => option.Info.Index == _selectedOutputInfo.Index);
         ViewModel.SelectedSecondaryOutput = ViewModel.Outputs.FirstOrDefault(option => option.Info.Index == _secondaryOutputInfo.Index);
         ViewModel.UpdateForOutput(_selectedOutputInfo);
 
-        if (_cachedBitmapA is not null
+        if (!hadSubpixelOffset
+            && _cachedBitmapA is not null
             && _cachedBitmapB is not null
             && _lastFrameData is not null
             && _secondaryLastFrameData is not null
@@ -6424,6 +7832,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
             && _secondaryDisplayedFramePixels is not null)
         {
             (_lastFrameData, _secondaryLastFrameData) = (_secondaryLastFrameData, _lastFrameData);
+            (_lastRenderOptions, _secondaryLastRenderOptions) = (_secondaryLastRenderOptions, _lastRenderOptions);
             (_sourceFramePixels, _secondarySourceFramePixels) = (_secondarySourceFramePixels, _sourceFramePixels);
             (_sourceFrameWidth, _secondarySourceFrameWidth) = (_secondarySourceFrameWidth, _sourceFrameWidth);
             (_sourceFrameHeight, _secondarySourceFrameHeight) = (_secondarySourceFrameHeight, _sourceFrameHeight);
@@ -6475,43 +7884,81 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return;
         }
 
-        await RequestFrameAsync(_selectedOutputInfo, ViewModel.CurrentFrame);
+        var nextPrimaryFrame = _secondaryLastFrameData?.FrameNumber ?? ViewModel.CurrentFrame;
+        await RequestFrameAsync(_selectedOutputInfo, nextPrimaryFrame);
+    }
+
+    private bool IsCurrentOutputRgb() =>
+        _selectedOutputInfo?.FormatName.StartsWith("RGB", StringComparison.OrdinalIgnoreCase) == true;
+
+    private bool IsCurrentOutputGray() =>
+        _selectedOutputInfo?.FormatName.StartsWith("GRAY", StringComparison.OrdinalIgnoreCase) == true;
+
+    private PreviewViewMode GetCurrentPreviewViewMode()
+    {
+        if (ViewModel.LegalRangeAlert)
+        {
+            return PreviewViewMode.LegalRangeAlert;
+        }
+
+        return ViewModel.PlaneMode switch
+        {
+            PreviewPlaneMode.Y => PreviewViewMode.PlaneY,
+            PreviewPlaneMode.U => PreviewViewMode.PlaneU,
+            PreviewPlaneMode.V => PreviewViewMode.PlaneV,
+            _ => _previewFilter switch
+            {
+                PreviewDisplayFilter.ShadowBoost => PreviewViewMode.ShadowBoost,
+                PreviewDisplayFilter.Solar => PreviewViewMode.Solar,
+                PreviewDisplayFilter.EdgeHighlight => PreviewViewMode.EdgeHighlight,
+                _ => PreviewViewMode.Original
+            }
+        };
+    }
+
+    private string GetPreviewViewModeLabel(PreviewViewMode mode)
+    {
+        var isRgb = IsCurrentOutputRgb();
+        return mode switch
+        {
+            PreviewViewMode.PlaneY => ViewModel.Texts.VapourSynthPreviewPlaneModeLabel(PreviewPlaneMode.Y, isRgb),
+            PreviewViewMode.PlaneU => ViewModel.Texts.VapourSynthPreviewPlaneModeLabel(PreviewPlaneMode.U, isRgb),
+            PreviewViewMode.PlaneV => ViewModel.Texts.VapourSynthPreviewPlaneModeLabel(PreviewPlaneMode.V, isRgb),
+            PreviewViewMode.ShadowBoost => ViewModel.Texts.VapourSynthPreviewFilterLabel(PreviewDisplayFilter.ShadowBoost),
+            PreviewViewMode.Solar => ViewModel.Texts.VapourSynthPreviewFilterLabel(PreviewDisplayFilter.Solar),
+            PreviewViewMode.EdgeHighlight => ViewModel.Texts.VapourSynthPreviewFilterLabel(PreviewDisplayFilter.EdgeHighlight),
+            PreviewViewMode.LegalRangeAlert => ViewModel.Texts.VapourSynthPreviewLegalRangeLabel,
+            _ => ViewModel.Texts.VapourSynthPreviewFilterLabel(PreviewDisplayFilter.Original)
+        };
     }
 
     private void BuildPreviewFilterMenu()
     {
         PreviewFilterMenu.Items.Clear();
-        foreach (var filter in PreviewFilterCycle)
+
+        void AddViewModeItem(PreviewViewMode mode)
         {
             var item = new RadioMenuFlyoutItem
             {
-                Text = ViewModel.Texts.VapourSynthPreviewFilterLabel(filter),
-                Tag = filter,
+                Text = GetPreviewViewModeLabel(mode),
+                Tag = mode,
                 GroupName = nameof(PreviewFilterMenu)
             };
-            item.Click += PreviewFilterMenuItem_Click;
+            item.Click += PreviewViewModeMenuItem_Click;
             PreviewFilterMenu.Items.Add(item);
         }
 
+        AddViewModeItem(PreviewViewMode.Original);
+        AddViewModeItem(PreviewViewMode.PlaneY);
+        AddViewModeItem(PreviewViewMode.PlaneU);
+        AddViewModeItem(PreviewViewMode.PlaneV);
+
         PreviewFilterMenu.Items.Add(new MenuFlyoutSeparator());
 
-        var planeSubmenu = new MenuFlyoutSubItem
-        {
-            Text = ViewModel.Texts.VapourSynthPreviewPlaneSubmenuHeader,
-            Tag = "PlaneSubmenu"
-        };
-        foreach (var planeMode in Enum.GetValues<PreviewPlaneMode>())
-        {
-            var planeItem = new RadioMenuFlyoutItem
-            {
-                Text = ViewModel.Texts.VapourSynthPreviewPlaneModeLabel(planeMode),
-                Tag = planeMode,
-                GroupName = "PreviewPlaneModeGroup"
-            };
-            planeItem.Click += PreviewPlaneModeMenuItem_Click;
-            planeSubmenu.Items.Add(planeItem);
-        }
-        PreviewFilterMenu.Items.Add(planeSubmenu);
+        AddViewModeItem(PreviewViewMode.ShadowBoost);
+        AddViewModeItem(PreviewViewMode.Solar);
+        AddViewModeItem(PreviewViewMode.EdgeHighlight);
+        AddViewModeItem(PreviewViewMode.LegalRangeAlert);
 
         PreviewFilterMenu.Items.Add(new MenuFlyoutSeparator());
 
@@ -6551,39 +7998,53 @@ public sealed partial class VapourSynthPreviewWindow : Window
         separateFieldsToggle.Click += PreviewSeparateFieldsToggle_Click;
         PreviewFilterMenu.Items.Add(separateFieldsToggle);
 
-        var fftToggle = new ToggleMenuFlyoutItem
+        PreviewFilterMenu.Items.Add(new MenuFlyoutSeparator());
+
+        var resetItem = new MenuFlyoutItem
         {
-            Text = ViewModel.Texts.VapourSynthPreviewFftSpectrumToggle,
-            Tag = "FftSpectrum"
+            Text = ViewModel.Texts.VapourSynthPreviewResetFiltersMenu,
+            KeyboardAcceleratorTextOverride = "Alt+F",
+            Tag = "ResetFilters"
         };
-        fftToggle.Click += PreviewFftSpectrumToggle_Click;
-        PreviewFilterMenu.Items.Add(fftToggle);
+        resetItem.Click += PreviewResetFiltersMenuItem_Click;
+        PreviewFilterMenu.Items.Add(resetItem);
 
         UpdatePreviewFilterSelection();
     }
 
     private void UpdatePreviewFilterSelection()
     {
+        var currentMode = GetCurrentPreviewViewMode();
+        var isRgb = IsCurrentOutputRgb();
+        var isGray = IsCurrentOutputGray();
+        var isHdr = ViewModel.IsHdrDetected;
         var activeTags = new List<string>();
-        if (_previewFilter != PreviewDisplayFilter.Original)
+        switch (currentMode)
         {
-            activeTags.Add(ViewModel.Texts.VapourSynthPreviewFilterLabel(_previewFilter));
+            case PreviewViewMode.PlaneY:
+                activeTags.Add(ViewModel.Texts.VapourSynthPreviewPlaneShortTag(PreviewPlaneMode.Y, isRgb));
+                break;
+            case PreviewViewMode.PlaneU:
+                activeTags.Add(ViewModel.Texts.VapourSynthPreviewPlaneShortTag(PreviewPlaneMode.U, isRgb));
+                break;
+            case PreviewViewMode.PlaneV:
+                activeTags.Add(ViewModel.Texts.VapourSynthPreviewPlaneShortTag(PreviewPlaneMode.V, isRgb));
+                break;
+            case PreviewViewMode.ShadowBoost:
+            case PreviewViewMode.Solar:
+            case PreviewViewMode.EdgeHighlight:
+            case PreviewViewMode.LegalRangeAlert:
+                activeTags.Add(GetPreviewViewModeLabel(currentMode));
+                break;
         }
-        if (ViewModel.PlaneMode != PreviewPlaneMode.Rgb)
-        {
-            activeTags.Add(ViewModel.PlaneMode.ToString());
-        }
-        if (ViewModel.ToneMapHdr)
+
+        if (ViewModel.ToneMapHdr && isHdr)
         {
             activeTags.Add("HDR");
         }
         if (ViewModel.SeparateFields)
         {
             activeTags.Add("Fields");
-        }
-        if (ViewModel.FftSpectrum)
-        {
-            activeTags.Add("FFT");
         }
 
         var summary = activeTags.Count == 0
@@ -6592,53 +8053,145 @@ public sealed partial class VapourSynthPreviewWindow : Window
         PreviewFilterButton.Content = summary;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(PreviewFilterButton, summary);
 
+        var hasAnyFilterActive = activeTags.Count > 0 || ViewModel.ToneMapHdr;
         foreach (var menuItem in PreviewFilterMenu.Items)
         {
             switch (menuItem)
             {
-                case RadioMenuFlyoutItem radio when radio.Tag is PreviewDisplayFilter filterTag:
-                    radio.IsChecked = filterTag == _previewFilter;
+                case RadioMenuFlyoutItem radio when radio.Tag is PreviewViewMode modeTag:
+                    radio.Text = GetPreviewViewModeLabel(modeTag);
+                    radio.IsEnabled = !isGray || modeTag is not (PreviewViewMode.PlaneU or PreviewViewMode.PlaneV);
+                    radio.IsChecked = modeTag == currentMode;
                     break;
                 case ToggleMenuFlyoutItem toggle when Equals(toggle.Tag, "ToneMapHdr"):
-                    toggle.IsChecked = ViewModel.ToneMapHdr;
+                    toggle.IsEnabled = isHdr;
+                    toggle.Text = isHdr
+                        ? ViewModel.Texts.VapourSynthPreviewHdrToneMapToggle
+                        : ViewModel.Texts.VapourSynthPreviewHdrToneMapToggle + ViewModel.Texts.VapourSynthPreviewHdrNotDetectedSuffix;
+                    toggle.IsChecked = isHdr && ViewModel.ToneMapHdr;
                     break;
                 case ToggleMenuFlyoutItem toggle when Equals(toggle.Tag, "SeparateFields"):
                     toggle.IsChecked = ViewModel.SeparateFields;
                     break;
-                case ToggleMenuFlyoutItem toggle when Equals(toggle.Tag, "FftSpectrum"):
-                    toggle.IsChecked = ViewModel.FftSpectrum;
-                    break;
-                case MenuFlyoutSubItem sub when Equals(sub.Tag, "PlaneSubmenu"):
-                    foreach (var child in sub.Items.OfType<RadioMenuFlyoutItem>())
-                    {
-                        child.IsChecked = Equals(child.Tag, ViewModel.PlaneMode);
-                    }
-                    break;
                 case MenuFlyoutSubItem sub when Equals(sub.Tag, "HdrNitsSubmenu"):
+                    sub.IsEnabled = isHdr;
                     foreach (var child in sub.Items.OfType<RadioMenuFlyoutItem>())
                     {
                         child.IsChecked = child.Tag is double nits && Math.Abs(nits - ViewModel.ToneMapTargetNits) < 0.5;
                     }
                     break;
+                case MenuFlyoutItem resetItem when Equals(resetItem.Tag, "ResetFilters"):
+                    resetItem.IsEnabled = hasAnyFilterActive;
+                    break;
             }
         }
     }
 
-    private async void PreviewPlaneModeMenuItem_Click(object sender, RoutedEventArgs e)
+    private async Task ApplyPreviewViewModeAsync(PreviewViewMode mode)
+    {
+        if (IsCurrentOutputGray() && mode is PreviewViewMode.PlaneU or PreviewViewMode.PlaneV)
+        {
+            mode = PreviewViewMode.PlaneY;
+        }
+
+        var (nextFilter, nextPlane, nextLegalRange) = mode switch
+        {
+            PreviewViewMode.PlaneY => (PreviewDisplayFilter.Original, PreviewPlaneMode.Y, false),
+            PreviewViewMode.PlaneU => (PreviewDisplayFilter.Original, PreviewPlaneMode.U, false),
+            PreviewViewMode.PlaneV => (PreviewDisplayFilter.Original, PreviewPlaneMode.V, false),
+            PreviewViewMode.ShadowBoost => (PreviewDisplayFilter.ShadowBoost, PreviewPlaneMode.Rgb, false),
+            PreviewViewMode.Solar => (PreviewDisplayFilter.Solar, PreviewPlaneMode.Rgb, false),
+            PreviewViewMode.EdgeHighlight => (PreviewDisplayFilter.EdgeHighlight, PreviewPlaneMode.Rgb, false),
+            PreviewViewMode.LegalRangeAlert => (PreviewDisplayFilter.Original, PreviewPlaneMode.Rgb, true),
+            _ => (PreviewDisplayFilter.Original, PreviewPlaneMode.Rgb, false)
+        };
+
+        var clearToneMap = (nextPlane != PreviewPlaneMode.Rgb || nextLegalRange) && ViewModel.ToneMapHdr;
+        var needsBackendRerender = ViewModel.PlaneMode != nextPlane || ViewModel.LegalRangeAlert != nextLegalRange || clearToneMap;
+        if (clearToneMap)
+        {
+            ViewModel.ToneMapHdr = false;
+        }
+        ViewModel.PlaneMode = nextPlane;
+        ViewModel.LegalRangeAlert = nextLegalRange;
+        if (needsBackendRerender)
+        {
+            _previewFilter = nextFilter;
+            UpdatePreviewFilterSelection();
+            if (_selectedOutputInfo is not null)
+            {
+                await RequestFrameAsync(_selectedOutputInfo, ViewModel.CurrentFrame);
+            }
+            return;
+        }
+
+        SetPreviewFilter(nextFilter);
+    }
+
+    private async Task CyclePreviewViewModeAsync(bool reverse)
+    {
+        var isGray = IsCurrentOutputGray();
+        var availableModes = isGray
+            ? PreviewViewModeCycle.Where(static m => m is not (PreviewViewMode.PlaneU or PreviewViewMode.PlaneV)).ToArray()
+            : PreviewViewModeCycle;
+        var current = GetCurrentPreviewViewMode();
+        var index = Array.IndexOf(availableModes, current);
+        if (index < 0)
+        {
+            index = 0;
+        }
+
+        var direction = reverse ? -1 : 1;
+        var nextIndex = (index + direction + availableModes.Length) % availableModes.Length;
+        await ApplyPreviewViewModeAsync(availableModes[nextIndex]);
+    }
+
+    private async Task ResetAllPreviewFiltersAsync()
+    {
+        var needsBackendRerender = ViewModel.PlaneMode != PreviewPlaneMode.Rgb
+            || ViewModel.LegalRangeAlert
+            || ViewModel.ToneMapHdr
+            || ViewModel.SeparateFields;
+        ViewModel.PlaneMode = PreviewPlaneMode.Rgb;
+        ViewModel.LegalRangeAlert = false;
+        ViewModel.ToneMapHdr = false;
+        ViewModel.SeparateFields = false;
+
+        if (needsBackendRerender)
+        {
+            _previewFilter = PreviewDisplayFilter.Original;
+            UpdatePreviewFilterSelection();
+            if (_selectedOutputInfo is not null)
+            {
+                await RequestFrameAsync(_selectedOutputInfo, ViewModel.CurrentFrame);
+            }
+            return;
+        }
+
+        SetPreviewFilter(PreviewDisplayFilter.Original);
+    }
+
+    private async void PreviewViewModeMenuItem_Click(object sender, RoutedEventArgs e)
     {
         await RunWindowEventHandlerAsync(
-            nameof(PreviewPlaneModeMenuItem_Click),
+            nameof(PreviewViewModeMenuItem_Click),
             async () =>
             {
-                if (((RadioMenuFlyoutItem)sender).Tag is PreviewPlaneMode mode && ViewModel.PlaneMode != mode)
+                if (((RadioMenuFlyoutItem)sender).Tag is PreviewViewMode mode)
                 {
-                    ViewModel.PlaneMode = mode;
-                    UpdatePreviewFilterSelection();
-                    if (_selectedOutputInfo is not null)
-                    {
-                        await RequestFrameAsync(_selectedOutputInfo, ViewModel.CurrentFrame);
-                    }
+                    await ApplyPreviewViewModeAsync(mode);
                 }
+                RequestPreviewFocus();
+            });
+    }
+
+    private async void PreviewResetFiltersMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        await RunWindowEventHandlerAsync(
+            nameof(PreviewResetFiltersMenuItem_Click),
+            async () =>
+            {
+                await ResetAllPreviewFiltersAsync();
                 RequestPreviewFocus();
             });
     }
@@ -6649,7 +8202,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
             nameof(PreviewHdrToneMapToggle_Click),
             async () =>
             {
-                ViewModel.ToneMapHdr = ((ToggleMenuFlyoutItem)sender).IsChecked;
+                var enabled = ((ToggleMenuFlyoutItem)sender).IsChecked;
+                ViewModel.ToneMapHdr = enabled;
+                if (enabled && (ViewModel.PlaneMode != PreviewPlaneMode.Rgb || ViewModel.LegalRangeAlert))
+                {
+                    ViewModel.PlaneMode = PreviewPlaneMode.Rgb;
+                    ViewModel.LegalRangeAlert = false;
+                }
                 UpdatePreviewFilterSelection();
                 if (_selectedOutputInfo is not null)
                 {
@@ -6669,6 +8228,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 {
                     ViewModel.ToneMapTargetNits = nits;
                     ViewModel.ToneMapHdr = true;
+                    if (ViewModel.PlaneMode != PreviewPlaneMode.Rgb || ViewModel.LegalRangeAlert)
+                    {
+                        ViewModel.PlaneMode = PreviewPlaneMode.Rgb;
+                        ViewModel.LegalRangeAlert = false;
+                    }
                     UpdatePreviewFilterSelection();
                     if (_selectedOutputInfo is not null)
                     {
@@ -6692,34 +8256,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     await RequestFrameAsync(_selectedOutputInfo, ViewModel.CurrentFrame);
                 }
                 RequestPreviewFocus();
-            });
-    }
-
-    private async void PreviewFftSpectrumToggle_Click(object sender, RoutedEventArgs e)
-    {
-        await RunWindowEventHandlerAsync(
-            nameof(PreviewFftSpectrumToggle_Click),
-            async () =>
-            {
-                ViewModel.FftSpectrum = ((ToggleMenuFlyoutItem)sender).IsChecked;
-                UpdatePreviewFilterSelection();
-                if (_selectedOutputInfo is not null)
-                {
-                    await RequestFrameAsync(_selectedOutputInfo, ViewModel.CurrentFrame);
-                }
-                RequestPreviewFocus();
-            });
-    }
-
-    private async void PreviewFilterMenuItem_Click(object sender, RoutedEventArgs e)
-    {
-        await RunWindowEventHandlerAsync(
-            nameof(PreviewFilterMenuItem_Click),
-            () =>
-            {
-                SetPreviewFilter((PreviewDisplayFilter)((RadioMenuFlyoutItem)sender).Tag);
-                RequestPreviewFocus();
-                return Task.CompletedTask;
             });
     }
 
@@ -7009,7 +8545,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return;
         }
 
-        if (!ViewModel.IsCompareModeActive || IsTextInputFocusedForTab())
+        if (!ViewModel.CanCompareOutputs || IsTextInputFocusedForTab())
         {
             return;
         }
@@ -7049,9 +8585,62 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     return;
                 }
 
+                if (e.Key == VirtualKey.F1 && !IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
+                {
+                    e.Handled = true;
+                    if (!e.KeyStatus.WasKeyDown)
+                    {
+                        await ShowShortcutsDialogAsync();
+                    }
+                    return;
+                }
+
+                if (e.Key == VirtualKey.F5
+                    || (e.Key == VirtualKey.R && IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu)))
+                {
+                    e.Handled = true;
+                    if (!e.KeyStatus.WasKeyDown)
+                    {
+                        await ReloadPreviewFromEditorAsync();
+                    }
+                    return;
+                }
+
+                if (e.Key == VirtualKey.G && IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
+                {
+                    e.Handled = true;
+                    FrameNumberBox.Focus(FocusState.Programmatic);
+                    if (FindDescendant<TextBox>(FrameNumberBox) is { } frameInputBox)
+                    {
+                        frameInputBox.SelectAll();
+                    }
+                    return;
+                }
+
                 if (e.Key == VirtualKey.Escape)
                 {
                     e.Handled = true;
+                    if (IsEditingShortcutSuppressed())
+                    {
+                        RequestPreviewFocus();
+                        return;
+                    }
+                    if (ViewModel.IsPipetteLocked)
+                    {
+                        UnlockPipette();
+                        return;
+                    }
+                    if (ViewModel.IsCropPanelVisible)
+                    {
+                        await UpdateCropPanelVisibilityAsync(false);
+                        return;
+                    }
+                    if (ViewModel.IsCompareModeActive)
+                    {
+                        await SetCompareModeAsync(PreviewCompareMode.Single);
+                        return;
+                    }
+
                     Close();
                     return;
                 }
@@ -7061,15 +8650,105 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     return;
                 }
 
-                if (e.Key == VirtualKey.F && !IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
+                if (e.Key == VirtualKey.Space && !IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
                 {
                     e.Handled = true;
                     if (!e.KeyStatus.WasKeyDown)
                     {
-                        var direction = IsKeyPressed(VirtualKey.Shift) ? -1 : 1;
-                        var index = Array.IndexOf(PreviewFilterCycle, _previewFilter);
-                        var nextIndex = (index + direction + PreviewFilterCycle.Length) % PreviewFilterCycle.Length;
-                        SetPreviewFilter(PreviewFilterCycle[nextIndex]);
+                        if (ViewModel.IsPipetteEnabled)
+                        {
+                            _spacePressedForPan = true;
+                            _spacePanUsed = false;
+                        }
+                        else
+                        {
+                            TogglePlayback();
+                        }
+                    }
+                    return;
+                }
+
+                if (e.Key == VirtualKey.C && IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
+                {
+                    e.Handled = true;
+                    if (!e.KeyStatus.WasKeyDown)
+                    {
+                        await CopyCurrentFrameAsync();
+                    }
+                    return;
+                }
+
+                if ((e.Key is VirtualKey.Number0 or VirtualKey.NumberPad0) && IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
+                {
+                    e.Handled = true;
+                    var fitOption = ViewModel.ZoomModes.FirstOrDefault(static option => option.Value == "fit");
+                    if (fitOption is not null)
+                    {
+                        if (ViewModel.IsCropPanelVisible) _zoomChangedDuringCrop = true;
+                        ViewModel.SelectedZoomMode = fitOption;
+                        SaveCurrentOutputState();
+                        SyncControls();
+                    }
+                    return;
+                }
+
+                if ((e.Key is VirtualKey.Number1 or VirtualKey.NumberPad1) && IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
+                {
+                    e.Handled = true;
+                    var actualOption = ViewModel.ZoomModes.FirstOrDefault(static option => option.Value == "actual");
+                    if (actualOption is not null)
+                    {
+                        if (ViewModel.IsCropPanelVisible) _zoomChangedDuringCrop = true;
+                        ViewModel.SelectedZoomMode = actualOption;
+                        SaveCurrentOutputState();
+                        SyncControls();
+                    }
+                    return;
+                }
+
+                if ((e.Key == VirtualKey.Add || (int)e.Key == 187) && !IsKeyPressed(VirtualKey.Menu))
+                {
+                    e.Handled = true;
+                    if (ViewModel.IsCropPanelVisible) _zoomChangedDuringCrop = true;
+                    ApplyCustomZoom(Math.Clamp(GetCurrentEffectiveZoomRatio() * 1.25, 0.05, 16.0));
+                    return;
+                }
+
+                if ((e.Key == VirtualKey.Subtract || (int)e.Key == 189) && !IsKeyPressed(VirtualKey.Menu))
+                {
+                    e.Handled = true;
+                    if (ViewModel.IsCropPanelVisible) _zoomChangedDuringCrop = true;
+                    ApplyCustomZoom(Math.Clamp(GetCurrentEffectiveZoomRatio() / 1.25, 0.05, 16.0));
+                    return;
+                }
+
+                if (e.Key == VirtualKey.Home && !IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
+                {
+                    e.Handled = true;
+                    await RequestFrameAsync(0);
+                    return;
+                }
+
+                if (e.Key == VirtualKey.End && !IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
+                {
+                    e.Handled = true;
+                    await RequestFrameAsync(Math.Max(0, ViewModel.TotalFrames - 1));
+                    return;
+                }
+
+                if (e.Key == VirtualKey.F && !IsControlKeyPressed())
+                {
+                    e.Handled = true;
+                    if (!e.KeyStatus.WasKeyDown)
+                    {
+                        if (IsKeyPressed(VirtualKey.Menu))
+                        {
+                            await ResetAllPreviewFiltersAsync();
+                        }
+                        else
+                        {
+                            await CyclePreviewViewModeAsync(reverse: IsKeyPressed(VirtualKey.Shift));
+                        }
                     }
 
                     return;
@@ -7095,7 +8774,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
                 if (e.Key == VirtualKey.Tab && !IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu) && !IsKeyPressed(VirtualKey.Shift))
                 {
-                    if (ViewModel.IsCompareModeActive)
+                    if (ViewModel.CanCompareOutputs)
                     {
                         e.Handled = true;
                         StartTabHoldFlip();
@@ -7185,7 +8864,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 if (TryGetFrameNavigationDelta(e.Key, out var frameDelta))
                 {
                     e.Handled = true;
-                    await RequestRelativeFrameAsync(frameDelta);
+                    var step = IsControlKeyPressed() ? 100 : (IsKeyPressed(VirtualKey.Shift) ? 10 : ViewModel.StepSize);
+                    await RequestRelativeFrameAsync(frameDelta * step);
                     return;
                 }
 
@@ -7216,12 +8896,26 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 }
 
                 e.Handled = true;
-                await RequestRelativeFrameAsync(frameDelta);
+                var step = IsControlKeyPressed() ? 100 : (IsKeyPressed(VirtualKey.Shift) ? 10 : ViewModel.StepSize);
+                await RequestRelativeFrameAsync(frameDelta * step);
             });
     }
 
     private void RootLayout_KeyUp(object sender, KeyRoutedEventArgs e)
     {
+        if (e.Key == VirtualKey.Space && _spacePressedForPan)
+        {
+            var usedPan = _spacePanUsed;
+            _spacePressedForPan = false;
+            _spacePanUsed = false;
+            e.Handled = true;
+            if (!usedPan && !IsEditingShortcutSuppressed())
+            {
+                TogglePlayback();
+            }
+            return;
+        }
+
         if (e.Key == VirtualKey.Tab && ViewModel.IsTemporaryFlipToB)
         {
             e.Handled = true;
@@ -7497,7 +9191,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         yield return CropHeightBox;
         yield return CropRightBox;
         yield return CropBottomBox;
-        yield return CropZoomBox;
     }
 
     private static TElement? FindDescendant<TElement>(DependencyObject root)
@@ -7562,7 +9255,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
         }
 
         await Task.Yield();
-        PreviewScrollViewer.UpdateLayout();
+        var activeScrollViewer = ViewModel.IsSideBySideMode ? LeftCompareScrollViewer : PreviewScrollViewer;
+        activeScrollViewer.UpdateLayout();
 
         double? horizontalOffset = null;
         double? verticalOffset = null;
@@ -7575,7 +9269,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 break;
             case CropField.Right:
             case CropField.Width:
-                horizontalOffset = PreviewScrollViewer.ScrollableWidth;
+                horizontalOffset = activeScrollViewer.ScrollableWidth;
                 break;
         }
 
@@ -7587,11 +9281,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 break;
             case CropField.Bottom:
             case CropField.Height:
-                verticalOffset = PreviewScrollViewer.ScrollableHeight;
+                verticalOffset = activeScrollViewer.ScrollableHeight;
                 break;
         }
 
-        SetPreviewScrollOffset(horizontalOffset, verticalOffset);
+        SetPreviewScrollOffset(activeScrollViewer, horizontalOffset, verticalOffset);
     }
 
     private sealed record DisplayFramePayload(
@@ -7621,7 +9315,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         public int CurrentFrame { get; set; }
 
-        public string ZoomMode { get; set; } = "actual";
+        public string ZoomMode { get; set; } = "fit";
 
         public double ZoomRatio { get; set; } = 1.0;
 
@@ -7657,15 +9351,12 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         public int Height { get; set; } = 1;
 
-        public double ZoomPercentage { get; set; } = 100;
-
         public static AbsoluteCropState CreateDefault(int width, int height)
         {
             return new AbsoluteCropState
             {
                 Width = Math.Max(1, width),
-                Height = Math.Max(1, height),
-                ZoomPercentage = 200
+                Height = Math.Max(1, height)
             };
         }
     }
@@ -7680,14 +9371,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         public int Bottom { get; set; }
 
-        public double ZoomPercentage { get; set; } = 100;
-
         public static RelativeCropState CreateDefault()
         {
-            return new RelativeCropState
-            {
-                ZoomPercentage = 200
-            };
+            return new RelativeCropState();
         }
     }
 

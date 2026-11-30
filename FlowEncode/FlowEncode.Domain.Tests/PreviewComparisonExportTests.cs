@@ -1,11 +1,5 @@
 using System;
-using System.IO;
-using System.Net;
-using System.Net.Http;
-using System.Threading;
-using System.Threading.Tasks;
 using FlowEncode.Application;
-using FlowEncode.Infrastructure;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FlowEncode.Domain.Tests;
@@ -37,7 +31,7 @@ public sealed class PreviewComparisonExportTests
     }
 
     [TestMethod]
-    public void BuildHtml_EscapesTitleAndEmbedsOrLinksImages()
+    public void BuildHtml_EscapesTitleEmbedsLinksAndLocalizesUi()
     {
         var groups = new[]
         {
@@ -48,109 +42,16 @@ public sealed class PreviewComparisonExportTests
             ])
         };
 
-        var singleHtml = PreviewOfflineHtmlBuilder.BuildHtml("Test </script> <Comp>", groups, PreviewHtmlPackageMode.SingleFileEmbedded);
+        var singleHtml = PreviewOfflineHtmlBuilder.BuildHtml("Test </script> <Comp>", groups, PreviewHtmlPackageMode.SingleFileEmbedded, isChinese: true);
+        StringAssert.Contains(singleHtml, "lang=\"zh-CN\"");
         StringAssert.Contains(singleHtml, "data:image/png;base64,AAAA");
         StringAssert.Contains(singleHtml, "Test &lt;/script&gt; &lt;Comp&gt;");
         Assert.IsFalse(singleHtml.Contains("</script> <Comp>", StringComparison.Ordinal));
 
-        var folderHtml = PreviewOfflineHtmlBuilder.BuildHtml("Folder Comp", groups, PreviewHtmlPackageMode.FolderLinked);
-        StringAssert.Contains(folderHtml, "images/a.png");
-        Assert.IsFalse(folderHtml.Contains("data:image/png;base64,AAAA", StringComparison.Ordinal));
-    }
-
-    [TestMethod]
-    public async Task SlowPicsUploadService_PerformsHandshakeMultipartUploadAndParsesUrl()
-    {
-        var tempPng = Path.Combine(Path.GetTempPath(), $"flowencode-test-{Guid.NewGuid():N}.png");
-        await File.WriteAllBytesAsync(tempPng, [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
-
-        try
-        {
-            var sawGet = false;
-            var sawPostMultipart = false;
-            var service = new SlowPicsUploadService(() => new FakeHttpHandler((req, _) =>
-            {
-                if (req.Method == HttpMethod.Get)
-                {
-                    sawGet = true;
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
-                }
-
-                if (req.Method == HttpMethod.Post)
-                {
-                    sawPostMultipart = req.Content is MultipartFormDataContent;
-                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-                    {
-                        Content = new StringContent("{\"key\":\"AbCd1234\"}")
-                    });
-                }
-
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.MethodNotAllowed));
-            }));
-
-            var result = await service.UploadAsync(new SlowPicsUploadRequest(
-                "Sample Comp",
-                IsPublic: false,
-                OptimizeImages: false,
-                [
-                    new PreviewComparisonGroup("#100", 100, [new PreviewComparisonImageEntry("Source", tempPng)])
-                ]));
-
-            Assert.IsTrue(sawGet);
-            Assert.IsTrue(sawPostMultipart);
-            Assert.IsTrue(result.Succeeded);
-            Assert.AreEqual("https://slow.pics/c/AbCd1234", result.ComparisonUrl);
-            Assert.AreEqual("AbCd1234", result.Key);
-        }
-        finally
-        {
-            if (File.Exists(tempPng))
-            {
-                File.Delete(tempPng);
-            }
-        }
-    }
-
-    [TestMethod]
-    public async Task SlowPicsUploadService_HandlesHttpFailureGracefully()
-    {
-        var tempPng = Path.Combine(Path.GetTempPath(), $"flowencode-test-{Guid.NewGuid():N}.png");
-        await File.WriteAllBytesAsync(tempPng, [0x89, 0x50, 0x4E, 0x47]);
-
-        try
-        {
-            var service = new SlowPicsUploadService(() => new FakeHttpHandler((req, _) =>
-            {
-                var status = req.Method == HttpMethod.Get ? HttpStatusCode.OK : HttpStatusCode.TooManyRequests;
-                return Task.FromResult(new HttpResponseMessage(status)
-                {
-                    Content = new StringContent("rate limited")
-                });
-            }));
-
-            var result = await service.UploadAsync(new SlowPicsUploadRequest(
-                "Sample Comp",
-                false,
-                false,
-                [
-                    new PreviewComparisonGroup("#10", 10, [new PreviewComparisonImageEntry("Source", tempPng)])
-                ]));
-
-            Assert.IsFalse(result.Succeeded);
-            StringAssert.Contains(result.ErrorMessage ?? string.Empty, "429");
-        }
-        finally
-        {
-            if (File.Exists(tempPng))
-            {
-                File.Delete(tempPng);
-            }
-        }
-    }
-
-    private sealed class FakeHttpHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> handler) : HttpMessageHandler
-    {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            handler(request, cancellationToken);
+        var folderHtmlEn = PreviewOfflineHtmlBuilder.BuildHtml("Folder Comp", groups, PreviewHtmlPackageMode.FolderLinked, isChinese: false);
+        StringAssert.Contains(folderHtmlEn, "lang=\"en\"");
+        StringAssert.Contains(folderHtmlEn, "images/a.png");
+        StringAssert.Contains(folderHtmlEn, ">Heatmap<");
+        Assert.IsFalse(folderHtmlEn.Contains("data:image/png;base64,AAAA", StringComparison.Ordinal));
     }
 }

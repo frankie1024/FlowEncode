@@ -1,7 +1,7 @@
 import json
+import linecache
 import mmap
 import math
-import importlib.util
 import os
 import sys
 import struct
@@ -198,12 +198,18 @@ def _crop_active_region(luma_a, luma_b, max_dim=1024):
     a = luma_a[ya:ya + h, xa:xa + w].astype(np.float32, copy=False)
     b = luma_b[yb:yb + h, xb:xb + w].astype(np.float32, copy=False)
 
-    # Trim dark uniform borders (letterbox/pillarbox) so black bars don't dominate FFT phase.
-    combined = np.maximum(a, b)
-    row_energy = combined.std(axis=1)
-    col_energy = combined.std(axis=0)
-    active_rows = np.where(row_energy > 2.5)[0]
-    active_cols = np.where(col_energy > 2.5)[0]
+    # Trim dark uniform borders (letterbox/pillarbox) using the shared active intersection first
+    # so asymmetric black bars on one clip do not introduce FFT phase bias.
+    row_a = a.std(axis=1) > 2.5
+    row_b = b.std(axis=1) > 2.5
+    col_a = a.std(axis=0) > 2.5
+    col_b = b.std(axis=0) > 2.5
+    active_rows = np.where(row_a & row_b)[0]
+    active_cols = np.where(col_a & col_b)[0]
+    if active_rows.size < 64 or active_cols.size < 64:
+        combined = np.maximum(a, b)
+        active_rows = np.where(combined.std(axis=1) > 2.5)[0]
+        active_cols = np.where(combined.std(axis=0) > 2.5)[0]
     if active_rows.size >= 64 and active_cols.size >= 64:
         r0, r1 = int(active_rows[0]), int(active_rows[-1]) + 1
         c0, c1 = int(active_cols[0]), int(active_cols[-1]) + 1
@@ -305,9 +311,19 @@ class PreviewSession:
         previous_sys_path = list(sys.path)
 
         source_directory = os.path.dirname(self.source_file_path) if self.source_file_path else ""
+        compile_filename = self.source_file_path
+        if not (compile_filename and os.path.isfile(compile_filename)):
+            base_dir = self.working_directory if (self.working_directory and os.path.isdir(self.working_directory)) else previous_cwd
+            compile_filename = os.path.join(base_dir, "_flowencode_preview.vpy")
+            linecache.cache[compile_filename] = (
+                len(self.content),
+                None,
+                self.content.splitlines(keepends=True),
+                compile_filename,
+            )
         namespace = {
             "__name__": "__flowencode_vapoursynth_preview__",
-            "__file__": self.source_file_path,
+            "__file__": compile_filename,
             "__package__": None,
         }
 
@@ -321,7 +337,7 @@ class PreviewSession:
                 sys.path.insert(0, source_directory)
 
             with redirect_script_stdout():
-                exec(compile(self.content, self.source_file_path, "exec"), namespace)
+                exec(compile(self.content, compile_filename, "exec"), namespace)
 
             outputs = OrderedDict(sorted(vs.get_outputs().items()))
             for index, output in outputs.items():
@@ -380,6 +396,8 @@ class PreviewSession:
                     "bitsPerSample": int(getattr(fmt, "bits_per_sample", 0) or 0) if fmt is not None else 0,
                     "isHdr": is_hdr,
                     "hdrTransferName": hdr_transfer_name,
+                    "subsamplingW": int(getattr(fmt, "subsampling_w", 0) or 0) if fmt is not None else 0,
+                    "subsamplingH": int(getattr(fmt, "subsampling_h", 0) or 0) if fmt is not None else 0,
                 }
             )
 
@@ -391,10 +409,10 @@ class PreviewSession:
         if transfer_code not in (16, 18):
             return clip
 
-        prop_matrix = matrix_prop_to_string(props["_Matrix"]) if "_Matrix" in props else "2020ncl"
+        prop_matrix = (matrix_prop_to_string(props["_Matrix"]) if "_Matrix" in props else None) or "2020ncl"
         prop_range = range_prop_to_string(props.get("_Range", 0)) or "limited"
         prop_transfer = transfer_prop_to_string(transfer_code) or "st2084"
-        prop_primaries = primaries_prop_to_string(props["_Primaries"]) if "_Primaries" in props else "2020"
+        prop_primaries = (primaries_prop_to_string(props["_Primaries"]) if "_Primaries" in props else None) or "2020"
         target_peak = max(50.0, min(1000.0, float(target_nits or 203.0)))
 
         tonemap = getattr(getattr(core, "vszip", None), "Tonemap", None)
@@ -403,6 +421,7 @@ class PreviewSession:
             try:
                 yuv444 = clip.resize.Spline36(format=vs.YUV444P16, range_in_s=prop_range, range_s="limited")
                 mapped = tonemap(yuv444, src_csp=src_csp, dst_csp=0, dst_max=target_peak, tone_mapping_function=3)
+                mapped = mapped.std.SetFrameProps(_Matrix=1, _Transfer=1, _Primaries=1, _Range=0)
                 # A filter can report errors on the first frame request.
                 with mapped.get_frame(0):
                     pass
@@ -444,6 +463,7 @@ class PreviewSession:
         tone_map_hdr=False,
         tone_map_target_nits=203.0,
         separate_fields=False,
+        legal_range_alert=False,
         subpixel_offset_x=0.0,
         subpixel_offset_y=0.0,
     ):
@@ -460,6 +480,7 @@ class PreviewSession:
             bool(tone_map_hdr),
             target_nits if tone_map_hdr else 0.0,
             bool(separate_fields),
+            bool(legal_range_alert),
             dx,
             dy,
         )
@@ -481,7 +502,12 @@ class PreviewSession:
         if separate_fields:
             try:
                 with redirect_script_stdout():
-                    fields = working_clip.std.SeparateFields()
+                    field_based = int(props.get("_FieldBased", 0)) if "_FieldBased" in props else 0
+                    fields = (
+                        working_clip.std.SeparateFields()
+                        if field_based in (1, 2)
+                        else working_clip.std.SeparateFields(tff=True)
+                    )
                     top_fields = fields[0::2]
                     bottom_fields = fields[1::2]
                     working_clip = vs.core.std.StackVertical([top_fields, bottom_fields])
@@ -489,19 +515,41 @@ class PreviewSession:
             except Exception:
                 working_clip = source_clip
 
-        if normalized_plane in ("y", "u", "v"):
+        if legal_range_alert:
+            with redirect_script_stdout():
+                has_subpixel = abs(dx) >= 0.0001 or abs(dy) >= 0.0001
+                if working_clip.format.color_family == vs.RGB:
+                    render_clip = (
+                        working_clip.resize.Spline36(src_left=dx, src_top=dy)
+                        if has_subpixel
+                        else working_clip
+                    )
+                else:
+                    plane = working_clip.std.ShufflePlanes(0, vs.GRAY)
+                    if has_subpixel:
+                        plane = plane.resize.Spline36(src_left=dx, src_top=dy)
+                    render_clip = plane
+                render_clip = render_clip.std.CopyFrameProps(source_clip)
+        elif normalized_plane in ("y", "u", "v"):
             plane_index = {"y": 0, "u": 1, "v": 2}[normalized_plane]
             with redirect_script_stdout():
                 num_planes = working_clip.format.num_planes
-                if num_planes > plane_index:
-                    plane = working_clip.std.ShufflePlanes(plane_index, vs.GRAY)
-                else:
-                    plane = working_clip.std.ShufflePlanes(0, vs.GRAY)
+                actual_index = plane_index if num_planes > plane_index else 0
+                plane = working_clip.std.ShufflePlanes(actual_index, vs.GRAY)
                 if plane.width != working_clip.width or plane.height != working_clip.height:
                     plane = plane.resize.Point(width=working_clip.width, height=working_clip.height)
                 if abs(dx) >= 0.0001 or abs(dy) >= 0.0001:
                     plane = plane.resize.Spline36(src_left=dx, src_top=dy)
-                plane8 = plane.resize.Point(format=vs.GRAY8) if plane.format.id != vs.GRAY8 else plane
+                if plane.format.sample_type == vs.FLOAT:
+                    if working_clip.format.color_family == vs.YUV and actual_index > 0:
+                        plane = vs.core.std.Expr(plane, "x 0.5 + 0 max 1 min")
+                    else:
+                        plane = vs.core.std.Expr(plane, "x 0 max 1 min")
+                    plane8 = plane.resize.Point(format=vs.GRAY8, range_in_s="full", range_s="full")
+                elif plane.format.id != vs.GRAY8:
+                    plane8 = plane.resize.Point(format=vs.GRAY8, range_in_s="full", range_s="full")
+                else:
+                    plane8 = plane
                 render_clip = vs.core.std.ShufflePlanes([plane8, plane8, plane8], [0, 0, 0], vs.RGB)
                 render_clip = render_clip.std.CopyFrameProps(source_clip)
         else:
@@ -549,6 +597,58 @@ class PreviewSession:
             self.render_clips.popitem(last=False)
         return render_clip
 
+    @staticmethod
+    def _render_legal_range_alert(fmt, frame):
+        bits = int(getattr(fmt, "bits_per_sample", 8) or 8)
+        is_float = fmt.sample_type == vs.FLOAT
+        if fmt.color_family == vs.RGB:
+            r = np.asarray(frame[0], dtype=np.float32)
+            g = np.asarray(frame[1], dtype=np.float32)
+            b = np.asarray(frame[2], dtype=np.float32)
+            luma = 0.2126 * r + 0.7152 * g + 0.0722 * b
+            if is_float:
+                gray = np.clip(luma * 158.0 + 26.0, 26.0, 184.0).astype(np.uint8)
+                under = (r < -1e-4) | (g < -1e-4) | (b < -1e-4)
+                over = (r > 1.0001) | (g > 1.0001) | (b > 1.0001)
+            else:
+                max_val = float((1 << bits) - 1)
+                gray = np.clip((luma / max(1.0, max_val)) * 158.0 + 26.0, 26.0, 184.0).astype(np.uint8)
+                is_limited = int(frame.props.get("_Range", 1)) == 0
+                if is_limited:
+                    low = float(16 << max(0, bits - 8))
+                    high = float(235 << max(0, bits - 8))
+                    under = (r < low) | (g < low) | (b < low)
+                    over = (r > high) | (g > high) | (b > high)
+                else:
+                    under = np.zeros(gray.shape, dtype=bool)
+                    over = np.zeros(gray.shape, dtype=bool)
+        else:
+            arr = np.asarray(frame[0])
+            if is_float:
+                f = arr.astype(np.float32)
+                gray = np.clip(f * 158.0 + 26.0, 26.0, 184.0).astype(np.uint8)
+                under = f < -1e-4
+                over = f > 1.0001
+            else:
+                shift = max(0, bits - 8)
+                low = 16 << shift
+                high = 235 << shift
+                span = max(1.0, float(high - low))
+                gray = np.clip((arr.astype(np.float32) - low) / span * 158.0 + 26.0, 26.0, 184.0).astype(np.uint8)
+                under = arr < low
+                over = arr > high
+
+        red = gray.copy()
+        green = gray.copy()
+        blue = gray.copy()
+        red[under] = 0
+        green[under] = 184
+        blue[under] = 255
+        red[over] = 255
+        green[over] = 41
+        blue[over] = 41
+        return red, green, blue
+
     def render_frame(
         self,
         output_index,
@@ -561,7 +661,7 @@ class PreviewSession:
         tone_map_hdr=False,
         tone_map_target_nits=203.0,
         separate_fields=False,
-        fft_spectrum=False,
+        legal_range_alert=False,
         subpixel_offset_x=0.0,
         subpixel_offset_y=0.0,
     ):
@@ -575,6 +675,7 @@ class PreviewSession:
                 tone_map_hdr=tone_map_hdr,
                 tone_map_target_nits=tone_map_target_nits,
                 separate_fields=separate_fields,
+                legal_range_alert=legal_range_alert,
                 subpixel_offset_x=subpixel_offset_x,
                 subpixel_offset_y=subpixel_offset_y,
             )
@@ -583,29 +684,21 @@ class PreviewSession:
 
         with redirect_script_stdout():
             frame = render_clip.get_frame(frame_number)
-        red = np.asarray(frame[0])
-        green = np.asarray(frame[1])
-        blue = np.asarray(frame[2])
 
-        if fft_spectrum:
-            gray = (
-                0.2126 * red.astype(np.float32)
-                + 0.7152 * green.astype(np.float32)
-                + 0.0722 * blue.astype(np.float32)
-            )
-            spectrum = np.fft.fftshift(np.fft.fft2(gray))
-            magnitude = np.log1p(np.abs(spectrum))
-            max_mag = float(magnitude.max())
-            if max_mag > 0.0:
-                norm = np.clip((magnitude / max_mag) * 255.0, 0.0, 255.0).astype(np.uint8)
-            else:
-                norm = np.zeros_like(red, dtype=np.uint8)
-            red = norm
-            green = norm
-            blue = norm
+        if legal_range_alert:
+            red, green, blue = self._render_legal_range_alert(render_clip.format, frame)
+        else:
+            red = np.asarray(frame[0])
+            green = np.asarray(frame[1])
+            blue = np.asarray(frame[2])
 
         alpha = np.full(red.shape, 255, dtype=np.uint8)
         bgra = np.dstack((blue, green, red, alpha))
+        if separate_fields and bgra.shape[0] >= 4:
+            mid = bgra.shape[0] // 2
+            bgra[mid - 1 : mid + 1, :, 0] = 220
+            bgra[mid - 1 : mid + 1, :, 1] = 220
+            bgra[mid - 1 : mid + 1, :, 2] = 220
         pixel_bytes = int(bgra.nbytes)
 
         if transport_kind == "sharedMemory":
@@ -652,25 +745,38 @@ class PreviewSession:
         self.align_luma_clips[key] = luma
         return luma
 
-    def _get_full_luma_array(self, output_index, frame_number):
+    def _get_full_luma_array(self, output_index, frame_number, target_width=None, target_height=None):
         clip = self.video_outputs[output_index].clip
         clamped = max(0, min(int(frame_number), clip.num_frames - 1))
+        need_resize = (
+            target_width is not None
+            and target_height is not None
+            and (clip.width != int(target_width) or clip.height != int(target_height))
+        )
         with redirect_script_stdout():
             if clip.format.color_family == vs.RGB:
-                luma_clip = clip.resize.Bilinear(format=vs.GRAY16, matrix_s="709")
+                resize_kwargs = {"format": vs.GRAY16, "matrix_s": "709"}
+                if need_resize:
+                    resize_kwargs["width"] = int(target_width)
+                    resize_kwargs["height"] = int(target_height)
+                    luma_clip = clip.resize.Spline36(**resize_kwargs)
+                else:
+                    luma_clip = clip.resize.Bilinear(**resize_kwargs)
                 frame = luma_clip.get_frame(clamped)
                 return np.asarray(frame[0], dtype=np.float32) / 257.0
             plane0 = clip.std.ShufflePlanes(0, vs.GRAY)
+            if need_resize:
+                plane0 = plane0.resize.Spline36(width=int(target_width), height=int(target_height))
             frame = plane0.get_frame(clamped)
             arr = np.asarray(frame[0], dtype=np.float32)
-            bits = int(getattr(clip.format, "bits_per_sample", 8) or 8)
-            if clip.format.sample_type == vs.FLOAT:
+            bits = int(getattr(plane0.format, "bits_per_sample", 8) or 8)
+            if plane0.format.sample_type == vs.FLOAT:
                 return arr * 255.0
             if bits > 8:
                 return arr * (255.0 / float((1 << bits) - 1))
             return arr
 
-    def _search_best_offset_at_anchor(self, luma_a, luma_b, anchor_a, base_b, center_offset, radius):
+    def _search_best_offset_at_anchor(self, luma_a, luma_b, anchor_a, base_b, center_offset, radius, progress=lambda: None):
         n_a = luma_a.num_frames
         n_b = luma_b.num_frames
         anchor_a = max(0, min(int(anchor_a), n_a - 1))
@@ -696,6 +802,7 @@ class PreviewSession:
                 feat_b = _compute_luma_feature(np.asarray(luma_b.get_frame(fb)[0]))
             score = float(np.dot(feat_a, feat_b))
             scores[off] = score
+            progress()
             return score
 
         coarse_offsets = list(range(min_off, max_off + 1, step))
@@ -726,6 +833,8 @@ class PreviewSession:
         initial_offset=0,
         search_radius=120,
         verify_multi_anchor=True,
+        sync_mode="time",
+        progress=lambda: None,
     ):
         t0 = time.perf_counter()
         if output_index_a not in self.video_outputs or output_index_b not in self.video_outputs:
@@ -736,7 +845,7 @@ class PreviewSession:
         radius = max(8, min(int(search_radius or 120), 1200))
 
         best_offset, confidence = self._search_best_offset_at_anchor(
-            luma_a, luma_b, anchor_frame_a, base_frame_b, int(initial_offset or 0), radius
+            luma_a, luma_b, anchor_frame_a, base_frame_b, int(initial_offset or 0), radius, progress=progress
         )
 
         has_drift = False
@@ -744,21 +853,23 @@ class PreviewSession:
         if verify_multi_anchor and luma_a.num_frames >= 300 and luma_b.num_frames >= 300:
             clip_a = self.video_outputs[output_index_a].clip
             clip_b = self.video_outputs[output_index_b].clip
+            normalized_sync_mode = (sync_mode or "time").strip().lower()
             fps_ratio = 1.0
-            try:
-                fps_a = clip_a.fps.numerator / float(clip_a.fps.denominator)
-                fps_b = clip_b.fps.numerator / float(clip_b.fps.denominator)
-                if fps_a > 0 and fps_b > 0:
-                    fps_ratio = fps_b / fps_a
-            except Exception:
-                fps_ratio = 1.0
+            if normalized_sync_mode != "frame":
+                try:
+                    fps_a = clip_a.fps.numerator / float(clip_a.fps.denominator)
+                    fps_b = clip_b.fps.numerator / float(clip_b.fps.denominator)
+                    if fps_a > 0 and fps_b > 0:
+                        fps_ratio = fps_b / fps_a
+                except Exception:
+                    fps_ratio = 1.0
 
             check_a1 = int(luma_a.num_frames * 0.25)
             check_a2 = int(luma_a.num_frames * 0.75)
             base_b1 = int(round(check_a1 * fps_ratio))
             base_b2 = int(round(check_a2 * fps_ratio))
-            off1, conf1 = self._search_best_offset_at_anchor(luma_a, luma_b, check_a1, base_b1, best_offset, 12)
-            off2, conf2 = self._search_best_offset_at_anchor(luma_a, luma_b, check_a2, base_b2, best_offset, 12)
+            off1, conf1 = self._search_best_offset_at_anchor(luma_a, luma_b, check_a1, base_b1, best_offset, 12, progress=progress)
+            off2, conf2 = self._search_best_offset_at_anchor(luma_a, luma_b, check_a2, base_b2, best_offset, 12, progress=progress)
             if conf1 >= 0.45 and conf2 >= 0.45 and (abs(off1 - best_offset) > 1 or abs(off2 - best_offset) > 1):
                 has_drift = True
                 drift_summary = f"25%: {off1:+d}f · Current: {best_offset:+d}f · 75%: {off2:+d}f"
@@ -778,9 +889,19 @@ class PreviewSession:
         if output_index_a not in self.video_outputs or output_index_b not in self.video_outputs:
             raise RuntimeError("Invalid output index for spatial alignment.")
 
+        clip_a = self.video_outputs[output_index_a].clip
+        clip_b = self.video_outputs[output_index_b].clip
         luma_a = self._get_full_luma_array(output_index_a, frame_number_a)
-        luma_b = self._get_full_luma_array(output_index_b, frame_number_b)
+        luma_b = self._get_full_luma_array(
+            output_index_b,
+            frame_number_b,
+            target_width=clip_a.width,
+            target_height=clip_a.height,
+        )
         offset_x, offset_y, confidence = estimate_subpixel_shift_fft(luma_a, luma_b, upsample_factor=20)
+        if clip_a.width > 0 and clip_a.height > 0 and (clip_b.width != clip_a.width or clip_b.height != clip_a.height):
+            offset_x = round(offset_x * (clip_b.width / float(clip_a.width)), 3)
+            offset_y = round(offset_y * (clip_b.height / float(clip_a.height)), 3)
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         return {
             "type": "spatialAlignment",
@@ -790,7 +911,16 @@ class PreviewSession:
             "elapsedMs": elapsed_ms,
         }
 
-    def sample_pixel(self, output_index, frame_number, x, y):
+    def sample_pixel(
+        self,
+        output_index,
+        frame_number,
+        x,
+        y,
+        separate_fields=False,
+        subpixel_offset_x=0.0,
+        subpixel_offset_y=0.0,
+    ):
         if output_index not in self.video_outputs:
             raise RuntimeError(f"Output {output_index} does not exist.")
 
@@ -799,13 +929,35 @@ class PreviewSession:
         if fmt is None:
             raise RuntimeError(f"Output {output_index} has no video format.")
 
-        clamped_frame = max(0, min(int(frame_number), clip.num_frames - 1))
-        px = max(0, min(int(x), clip.width - 1))
-        py = max(0, min(int(y), clip.height - 1))
-
+        working_clip = clip
         with redirect_script_stdout():
-            frame = clip.get_frame(clamped_frame)
+            if separate_fields:
+                try:
+                    props0 = working_clip.get_frame(0).props if working_clip.num_frames > 0 else {}
+                    field_based = int(props0.get("_FieldBased", 0)) if "_FieldBased" in props0 else 0
+                    fields = (
+                        working_clip.std.SeparateFields()
+                        if field_based in (1, 2)
+                        else working_clip.std.SeparateFields(tff=True)
+                    )
+                    working_clip = vs.core.std.StackVertical([fields[0::2], fields[1::2]])
+                except Exception:
+                    working_clip = clip
 
+            dx = float(subpixel_offset_x or 0.0)
+            dy = float(subpixel_offset_y or 0.0)
+            if abs(dx) >= 0.0001 or abs(dy) >= 0.0001:
+                try:
+                    working_clip = working_clip.resize.Spline36(src_left=dx, src_top=dy)
+                except Exception:
+                    pass
+
+            clamped_frame = max(0, min(int(frame_number), working_clip.num_frames - 1))
+            px = max(0, min(int(x), working_clip.width - 1))
+            py = max(0, min(int(y), working_clip.height - 1))
+            frame = working_clip.get_frame(clamped_frame)
+
+        fmt = working_clip.format or fmt
         bits = int(getattr(fmt, "bits_per_sample", 8) or 8)
         is_float = fmt.sample_type == vs.FLOAT
         denom = 1.0 if is_float else float((1 << bits) - 1)
@@ -883,6 +1035,7 @@ class PreviewSession:
         tone_map_hdr=False,
         tone_map_target_nits=203.0,
         separate_fields=False,
+        progress=lambda: None,
     ):
         t0 = time.perf_counter()
         core = vs.core
@@ -936,6 +1089,7 @@ class PreviewSession:
                 )
 
             exported += 1
+            progress()
 
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
         return {
@@ -955,6 +1109,7 @@ class PreviewSession:
         top_n=15,
         subpixel_offset_x=0.0,
         subpixel_offset_y=0.0,
+        progress=lambda: None,
     ):
         t0 = time.perf_counter()
         if output_index_a not in self.video_outputs or output_index_b not in self.video_outputs:
@@ -974,94 +1129,131 @@ class PreviewSession:
             fb = max(0, min(int(sample_frames_b[idx]), clip_b.num_frames - 1))
             pairs.append((fa, fb))
 
-        with redirect_script_stdout():
-            sub_a = core.std.Splice([clip_a[fa] for fa, _ in pairs])
-            sub_b = core.std.Splice([clip_b[fb] for _, fb in pairs])
-            dx = float(subpixel_offset_x or 0.0)
-            dy = float(subpixel_offset_y or 0.0)
-            if sub_b.width != sub_a.width or sub_b.height != sub_a.height or abs(dx) >= 0.0005 or abs(dy) >= 0.0005:
-                sub_b = sub_b.resize.Spline36(
-                    width=sub_a.width,
-                    height=sub_a.height,
-                    format=sub_a.format.id,
-                    src_left=dx,
-                    src_top=dy,
-                )
-            elif sub_b.format.id != sub_a.format.id:
-                sub_b = sub_b.resize.Spline36(format=sub_a.format.id)
-
         req_metric = (metric or "xpsnr").strip().lower()
         metric_used = "psnr"
         backend_used = "numpy-luma"
         higher_is_worse = False
+        fallback_reason = None
         scores = []
 
         zip_plugin = getattr(core, "vszip", None)
         cambi = getattr(getattr(core, "akarin", None), "Cambi", None)
 
-        def collect_scores(metric_clip, property_name):
+        def collect_scores(metric_clip, prop_source_clip, property_name, frame_stride=1, frame_offset=0):
             result = []
             for idx, (fa, fb) in enumerate(pairs):
-                with metric_clip.get_frame(idx) as frame:
+                sample_idx = idx * frame_stride + frame_offset
+                with metric_clip.get_frame(sample_idx) as frame:
                     score = float(frame.props[property_name])
                 # Identical frames report infinite XPSNR; keep the result valid JSON.
                 if not math.isfinite(score):
                     score = 99.0 if score > 0 else 0.0
-                with sub_b.get_frame(idx) as frame:
+                with prop_source_clip.get_frame(sample_idx) as frame:
                     pict_type = frame.props.get("_PictType")
                 result.append((fa, fb, score, format_prop_value(pict_type) if pict_type is not None else None))
+                progress()
             return result
 
         if req_metric == "cambi":
             if cambi is None:
                 raise RuntimeError("CAMBI requires the akarin plugin from vsjetpack[full].")
             with redirect_script_stdout():
-                luma = (sub_b.resize.Bilinear(format=vs.GRAY10, matrix_s="709")
-                        if sub_b.format.color_family == vs.RGB
-                        else sub_b.std.ShufflePlanes(0, vs.GRAY).resize.Point(format=vs.GRAY10))
-                scores = collect_scores(cambi(luma), "CAMBI")
+                # CAMBI is a single-clip banding metric: never resample/shift clip_b to clip_a.
+                raw_sub_b = core.std.Splice([clip_b[fb] for _, fb in pairs])
+                props0 = clip_b.get_frame(pairs[0][1]).props if clip_b.num_frames > 0 else {}
+                prop_range = range_prop_to_string(props0["_Range"]) if "_Range" in props0 else None
+                if raw_sub_b.format.color_family == vs.RGB:
+                    luma = raw_sub_b.resize.Bilinear(
+                        format=vs.GRAY10,
+                        matrix_s="709",
+                        range_in_s=prop_range or "full",
+                        range_s="limited",
+                    )
+                else:
+                    luma = raw_sub_b.std.ShufflePlanes(0, vs.GRAY).resize.Point(
+                        format=vs.GRAY10,
+                        range_in_s=prop_range or "limited",
+                        range_s="limited",
+                    )
+                scores = collect_scores(cambi(luma), raw_sub_b, "CAMBI")
             metric_used, backend_used, higher_is_worse = "CAMBI", "akarin-cambi", True
-        elif req_metric == "ssimulacra2" and hasattr(zip_plugin, "SSIMULACRA2"):
-            try:
-                with redirect_script_stdout():
-                    scores = collect_scores(zip_plugin.SSIMULACRA2(sub_a, sub_b), "SSIMULACRA2")
-                metric_used, backend_used = "SSIMULACRA2", "vszip-cpu"
-            except (vs.Error, KeyError):
-                pass
-        elif req_metric in ("xpsnr", "auto") and hasattr(zip_plugin, "XPSNR"):
-            try:
-                with redirect_script_stdout():
-                    if sub_a.format.color_family == vs.YUV and sub_a.format.bits_per_sample in (8, 10):
-                        reference, distorted = sub_a, sub_b
-                    else:
-                        def to_yuv10(clip):
-                            color = {"matrix_s": "709"} if clip.format.color_family != vs.YUV else {}
-                            return clip.resize.Bicubic(format=vs.YUV444P10, **color)
+        else:
+            def align_sub_b(target_a, target_b):
+                dx = float(subpixel_offset_x or 0.0)
+                dy = float(subpixel_offset_y or 0.0)
+                if target_b.width != target_a.width or target_b.height != target_a.height or abs(dx) >= 0.0005 or abs(dy) >= 0.0005:
+                    return target_b.resize.Spline36(
+                        width=target_a.width,
+                        height=target_a.height,
+                        format=target_a.format.id,
+                        src_left=dx,
+                        src_top=dy,
+                    )
+                if target_b.format.id != target_a.format.id:
+                    return target_b.resize.Spline36(format=target_a.format.id)
+                return target_b
 
-                        reference, distorted = to_yuv10(sub_a), to_yuv10(sub_b)
-                    scores = collect_scores(zip_plugin.XPSNR(reference, distorted, verbose=False), "XPSNR_Y")
-                metric_used, backend_used = "XPSNR", "vszip-cpu"
-            except (vs.Error, KeyError):
-                pass
-
-        # 3. Ultra-fast NumPy Luma PSNR fallback (always works, ~2-3s for 80 frames)
-        if not scores:
             with redirect_script_stdout():
-                luma_a = sub_a.std.ShufflePlanes(0, vs.GRAY) if sub_a.format.color_family != vs.RGB else sub_a.resize.Bilinear(format=vs.GRAY8, matrix_s="709")
-                luma_b = sub_b.std.ShufflePlanes(0, vs.GRAY) if sub_b.format.color_family != vs.RGB else sub_b.resize.Bilinear(format=vs.GRAY8, matrix_s="709")
-                bits = int(getattr(luma_a.format, "bits_per_sample", 8) or 8)
-                peak = 1.0 if luma_a.format.sample_type == vs.FLOAT else float((1 << bits) - 1)
-                for idx, (fa, fb) in enumerate(pairs):
-                    fra = luma_a.get_frame(idx)
-                    frb = luma_b.get_frame(idx)
-                    arr_a = np.asarray(fra[0], dtype=np.float32)
-                    arr_b = np.asarray(frb[0], dtype=np.float32)
-                    mse = float(np.mean((arr_a - arr_b) ** 2))
-                    psnr = 99.0 if mse <= 1e-12 else float(10.0 * np.log10((peak * peak) / mse))
-                    pt = frb.props.get("_PictType") or fra.props.get("_PictType")
-                    scores.append((fa, fb, psnr, format_prop_value(pt) if pt is not None else None))
-            metric_used = "PSNR"
-            backend_used = "numpy-luma"
+                sub_a = core.std.Splice([clip_a[fa] for fa, _ in pairs])
+                sub_b = align_sub_b(sub_a, core.std.Splice([clip_b[fb] for _, fb in pairs]))
+
+            if req_metric == "ssimulacra2" and hasattr(zip_plugin, "SSIMULACRA2"):
+                try:
+                    with redirect_script_stdout():
+                        scores = collect_scores(zip_plugin.SSIMULACRA2(sub_a, sub_b), sub_b, "SSIMULACRA2")
+                    metric_used, backend_used = "SSIMULACRA2", "vszip-cpu"
+                except (vs.Error, KeyError) as err:
+                    fallback_reason = f"SSIMULACRA2 failed ({err}); fell back to PSNR."
+                    print(f"Warning: {fallback_reason}", file=sys.stderr)
+            elif req_metric in ("xpsnr", "auto") and hasattr(zip_plugin, "XPSNR"):
+                try:
+                    with redirect_script_stdout():
+                        # Include each sample's true previous frame [f-1, f] so XPSNR temporal masking
+                        # sees real motion rather than artificial cuts between distant samples.
+                        xpsnr_a = core.std.Splice([clip_a[max(0, fa - 1)] + clip_a[fa] for fa, _ in pairs])
+                        xpsnr_b = align_sub_b(
+                            xpsnr_a,
+                            core.std.Splice([clip_b[max(0, fb - 1)] + clip_b[fb] for _, fb in pairs]),
+                        )
+                        if xpsnr_a.format.color_family == vs.YUV and xpsnr_a.format.bits_per_sample in (8, 10):
+                            reference, distorted = xpsnr_a, xpsnr_b
+                        else:
+                            def to_yuv10(clip):
+                                color = {"matrix_s": "709"} if clip.format.color_family != vs.YUV else {}
+                                return clip.resize.Bicubic(format=vs.YUV444P10, **color)
+
+                            reference, distorted = to_yuv10(xpsnr_a), to_yuv10(xpsnr_b)
+                        scores = collect_scores(
+                            zip_plugin.XPSNR(reference, distorted, verbose=False),
+                            xpsnr_b,
+                            "XPSNR_Y",
+                            frame_stride=2,
+                            frame_offset=1,
+                        )
+                    metric_used, backend_used = "XPSNR", "vszip-cpu"
+                except (vs.Error, KeyError) as err:
+                    fallback_reason = f"XPSNR failed ({err}); fell back to PSNR."
+                    print(f"Warning: {fallback_reason}", file=sys.stderr)
+
+            # Ultra-fast NumPy Luma PSNR fallback (always works, ~2-3s for 80 frames)
+            if not scores:
+                with redirect_script_stdout():
+                    luma_a = sub_a.std.ShufflePlanes(0, vs.GRAY) if sub_a.format.color_family != vs.RGB else sub_a.resize.Bilinear(format=vs.GRAY8, matrix_s="709")
+                    luma_b = sub_b.std.ShufflePlanes(0, vs.GRAY) if sub_b.format.color_family != vs.RGB else sub_b.resize.Bilinear(format=vs.GRAY8, matrix_s="709")
+                    bits = int(getattr(luma_a.format, "bits_per_sample", 8) or 8)
+                    peak = 1.0 if luma_a.format.sample_type == vs.FLOAT else float((1 << bits) - 1)
+                    for idx, (fa, fb) in enumerate(pairs):
+                        fra = luma_a.get_frame(idx)
+                        frb = luma_b.get_frame(idx)
+                        arr_a = np.asarray(fra[0], dtype=np.float32)
+                        arr_b = np.asarray(frb[0], dtype=np.float32)
+                        mse = float(np.mean((arr_a - arr_b) ** 2))
+                        psnr = 99.0 if mse <= 1e-12 else float(10.0 * np.log10((peak * peak) / mse))
+                        pt = frb.props.get("_PictType") or fra.props.get("_PictType")
+                        scores.append((fa, fb, psnr, format_prop_value(pt) if pt is not None else None))
+                        progress()
+                metric_used = "PSNR"
+                backend_used = "numpy-luma"
 
         vals = np.array([item[2] for item in scores], dtype=np.float64)
         median_score = round(float(np.median(vals)), 3)
@@ -1094,9 +1286,11 @@ class PreviewSession:
             "minScore": min_score,
             "elapsedMs": elapsed_ms,
             "worstFrames": worst_entries,
+            "higherIsWorse": bool(higher_is_worse),
+            "fallbackReason": fallback_reason,
         }
 
-    def auto_detect_crop(self, output_index, sample_count=12):
+    def auto_detect_crop(self, output_index, sample_count=24):
         t0 = time.perf_counter()
         if output_index not in self.video_outputs:
             raise RuntimeError(f"Output {output_index} does not exist.")
@@ -1106,16 +1300,29 @@ class PreviewSession:
         if total <= 0:
             raise RuntimeError("Clip has no frames for auto-crop detection.")
 
-        n = max(3, min(int(sample_count or 12), total, 30))
-        start = int(total * 0.10) if total > 20 else 0
-        end = int(total * 0.90) if total > 20 else total - 1
+        n = max(3, min(int(sample_count or 24), total, 48))
+        start = int(total * 0.08) if total > 30 else 0
+        end = int(total * 0.92) if total > 30 else total - 1
         if end <= start:
             start, end = 0, total - 1
 
         sample_indices = sorted(set(int(round(start + (end - start) * (i / max(1, n - 1)))) for i in range(n)))
         with redirect_script_stdout():
-            aligned, exact, bounds = crop_samples(clip, make_luma_clip(clip), sample_indices)
-            repair = verify_crop_repair(clip, aligned, exact, [next(iter(bounds))]) if aligned != exact else None
+            luma_clip = make_luma_clip(clip)
+            aligned, exact, bounds = crop_samples(
+                clip, luma_clip, sample_indices, trim_soft_borders=True, robust_outliers=True)
+            if len(bounds) < min(6, max(1, len(sample_indices) // 2)) and total > len(sample_indices):
+                midpoints = [
+                    (a + b) // 2
+                    for a, b in zip(sample_indices, sample_indices[1:])
+                    if b - a > 1
+                ]
+                extra = sorted(set(midpoints) - set(sample_indices))[:min(n, 24)]
+                if extra:
+                    sample_indices = sorted(set(sample_indices) | set(extra))
+                    aligned, exact, bounds = crop_samples(
+                        clip, luma_clip, sample_indices, trim_soft_borders=True, robust_outliers=True)
+            repair = verify_crop_repair(clip, aligned, exact, [next(iter(bounds))]) if aligned != exact and bounds else None
         crop_left, crop_top, crop_right, crop_bottom = aligned
         elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
 
@@ -1180,16 +1387,12 @@ def main():
             startup = json.load(file)
 
         session = PreviewSession(startup)
-        has_vs_align = importlib.util.find_spec("vs_align") is not None
         has_cambi = hasattr(getattr(vs.core, "akarin", None), "Cambi")
-        has_native_res = importlib.util.find_spec("nativeres") is not None
         emit(
             {
                 "type": "ready",
                 "outputs": session.describe_outputs(),
-                "hasVsAlign": has_vs_align,
                 "hasCambi": has_cambi,
-                "hasNativeRes": has_native_res,
             }
         )
     except Exception as error:
@@ -1226,7 +1429,7 @@ def main():
                     bool(command.get("toneMapHdr", False)),
                     float(command.get("toneMapTargetNits") or 203.0),
                     bool(command.get("separateFields", False)),
-                    bool(command.get("fftSpectrum", False)),
+                    bool(command.get("legalRangeAlert", False)),
                     float(command.get("subpixelOffsetX") or 0.0),
                     float(command.get("subpixelOffsetY") or 0.0),
                 )
@@ -1244,6 +1447,8 @@ def main():
                     int(command.get("initialOffset", 0)),
                     int(command.get("searchRadius", 120)),
                     bool(command.get("verifyMultiAnchor", True)),
+                    command.get("syncMode") or "time",
+                    progress=repair_progress(request_id),
                 )
                 response["requestId"] = request_id
                 emit(response)
@@ -1268,6 +1473,9 @@ def main():
                     int(command["frameNumber"]),
                     int(command["x"]),
                     int(command["y"]),
+                    bool(command.get("separateFields", False)),
+                    float(command.get("subpixelOffsetX") or 0.0),
+                    float(command.get("subpixelOffsetY") or 0.0),
                 )
                 response["requestId"] = request_id
                 emit(response)
@@ -1281,6 +1489,7 @@ def main():
                     bool(command.get("toneMapHdr", False)),
                     float(command.get("toneMapTargetNits") or 203.0),
                     bool(command.get("separateFields", False)),
+                    progress=repair_progress(request_id),
                 )
                 response["requestId"] = request_id
                 emit(response)
@@ -1297,6 +1506,7 @@ def main():
                     int(command.get("topN", 15)),
                     float(command.get("subpixelOffsetX") or 0.0),
                     float(command.get("subpixelOffsetY") or 0.0),
+                    progress=repair_progress(request_id),
                 )
                 response["requestId"] = request_id
                 emit(response)

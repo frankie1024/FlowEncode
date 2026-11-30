@@ -104,7 +104,7 @@ public sealed class ProcessToolProbeServiceTests
         string[] defaults =
         [
             "vapoursynth-fillborders", "vsfpng", "vapoursynth-autocrop", "vapoursynth-cas",
-            "vapoursynth-dedot", "vapoursynth-edgefixer", "vapoursynth-scxvid"
+            "vapoursynth-dedot", "vapoursynth-edgefixer", "vapoursynth-scxvid", "nativeres"
         ];
         CollectionAssert.AreEqual(defaults, LocalVapourSynthPluginList.Read(paths).ToArray());
 

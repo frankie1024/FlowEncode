@@ -20,7 +20,10 @@ internal static class VapourSynthToolchainPolicy
         ["-m", "pip", "install", "--upgrade", "--disable-pip-version-check", "--progress-bar", "off",
             "--only-binary=:all:", "--constraint", constraintPath, PackageSpec(package)];
 
-    internal static IReadOnlyList<string> VsjetpackInstallArguments() =>
-        ["-m", "pip", "install", "--upgrade", "--disable-pip-version-check", "--progress-bar", "off",
-            VsjetpackPackageSpec, "--extra-index-url", VsWheelsIndex];
+    internal static IReadOnlyList<string> VsjetpackInstallArguments(string? constraintPath = null) =>
+        constraintPath is { Length: > 0 }
+            ? ["-m", "pip", "install", "--upgrade", "--disable-pip-version-check", "--progress-bar", "off",
+                "--constraint", constraintPath, VsjetpackPackageSpec, "--extra-index-url", VsWheelsIndex]
+            : ["-m", "pip", "install", "--upgrade", "--disable-pip-version-check", "--progress-bar", "off",
+                VsjetpackPackageSpec, "--extra-index-url", VsWheelsIndex];
 }

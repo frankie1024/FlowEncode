@@ -37,6 +37,7 @@ public interface IVapourSynthPreviewService : IDisposable
         int initialOffset = 0,
         int searchRadius = 120,
         bool verifyMultiAnchor = true,
+        string syncMode = "time",
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Temporal auto-alignment is not supported by this preview service.");
 
@@ -53,6 +54,9 @@ public interface IVapourSynthPreviewService : IDisposable
         int frameNumber,
         int x,
         int y,
+        bool separateFields = false,
+        double subpixelOffsetX = 0.0,
+        double subpixelOffsetY = 0.0,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Pixel sampling is not supported by this preview service.");
 
@@ -76,7 +80,7 @@ public interface IVapourSynthPreviewService : IDisposable
 
     Task<PreviewAutoCropResult> AutoDetectCropAsync(
         int outputIndex,
-        int sampleCount = 12,
+        int sampleCount = 24,
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Auto-crop detection is not supported by this preview service.");
 
@@ -88,8 +92,17 @@ public interface IVapourSynthPreviewService : IDisposable
         string? playlistPath = null) =>
         throw new NotSupportedException("Repair analysis is not supported by this preview service.");
 
+    Task<IReadOnlyList<PreviewEmbeddedChapter>> ReadEmbeddedChaptersAsync(
+        string mediaFilePath,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<PreviewEmbeddedChapter>>([]);
+
     Task CloseSessionAsync(CancellationToken cancellationToken = default);
 }
+
+public sealed record PreviewEmbeddedChapter(
+    string Title,
+    TimeSpan StartTime);
 
 public sealed record VapourSynthPreviewOpenRequest(
     string? SourceFilePath,
@@ -99,9 +112,7 @@ public sealed record VapourSynthPreviewOpenRequest(
 
 public sealed record VapourSynthPreviewSessionInfo(
     IReadOnlyList<VapourSynthPreviewOutputInfo> Outputs,
-    bool HasVsAlign = false,
-    bool HasCambi = false,
-    bool HasNativeRes = false);
+    bool HasCambi = false);
 
 public sealed record VapourSynthPreviewOutputInfo(
     int Index,
@@ -114,7 +125,9 @@ public sealed record VapourSynthPreviewOutputInfo(
     string FormatName,
     int BitsPerSample,
     bool IsHdr = false,
-    string? HdrTransferName = null);
+    string? HdrTransferName = null,
+    int SubsamplingW = 0,
+    int SubsamplingH = 0);
 
 public sealed record VapourSynthPreviewFrameData(
     int OutputIndex,

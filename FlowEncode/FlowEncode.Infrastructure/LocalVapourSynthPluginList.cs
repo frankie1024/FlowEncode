@@ -37,4 +37,28 @@ internal static class LocalVapourSynthPluginList
             }
         }
     }
+
+    internal static void Untrack(LocalAppPaths paths, string name)
+    {
+        if (VapourSynthPluginNames.DefaultPlugins.Contains(name))
+            return;
+
+        lock (Gate)
+        {
+            var remaining = ReadCustom(paths)
+                .Where(existing => !string.Equals(existing, name, StringComparison.Ordinal))
+                .ToArray();
+            var path = GetPath(paths);
+            if (remaining.Length == 0)
+            {
+                if (File.Exists(path))
+                    File.Delete(path);
+                return;
+            }
+
+            PersistentFileWriter.WriteAllText(path,
+                string.Join(Environment.NewLine, remaining),
+                System.Text.Encoding.UTF8);
+        }
+    }
 }

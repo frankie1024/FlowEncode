@@ -12,7 +12,7 @@
     mc:Ignorable="d">
     <ScrollViewer x:Name="SettingsScrollViewer" VerticalScrollBarVisibility="Auto">
         <StackPanel x:Name="ContentStack" Padding="{StaticResource AppPagePadding}" Spacing="{StaticResource AppSpacingL}">
-            <Border Padding="{StaticResource AppCardPadding}" Background="{ThemeResource CardBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppLargeCornerRadius}" DataContext="{Binding General}">
+            <Border x:Name="SettingsOverviewCard" Padding="{StaticResource AppCardPadding}" Background="{ThemeResource CardBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppLargeCornerRadius}" DataContext="{Binding General}">
                 <Grid x:Name="SettingsOverviewGrid" ColumnSpacing="{StaticResource AppSpacingXXL}" RowSpacing="{StaticResource AppSpacingL}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -126,8 +126,8 @@
                 </Grid>
             </Border>
 
-            <Border Padding="{StaticResource AppCardPadding}" Background="{ThemeResource CardBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppLargeCornerRadius}" DataContext="{Binding Dependencies}">
-                <StackPanel Spacing="{StaticResource AppSpacingM}">
+            <Border x:Name="SettingsDependencyCard" Padding="{StaticResource AppCardPadding}" Background="{ThemeResource CardBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppLargeCornerRadius}" DataContext="{Binding Dependencies}">
+                <StackPanel x:Name="SettingsDependencyCardStack" Spacing="{StaticResource AppSpacingM}">
                     <Grid x:Name="SettingsDependencyHeaderGrid" ColumnSpacing="{StaticResource AppSpacingL}" RowSpacing="{StaticResource AppSpacingM}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -171,10 +171,10 @@
                         </StackPanel>
                     </Grid>
                     <TextBlock x:Name="SettingsPathStatusText" Text="{Binding SystemPathStatusText}" TextWrapping="WrapWholeWords" IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite" Visibility="Collapsed" />
-                    <ItemsControl ItemsSource="{Binding SetupGuideCards}" IsEnabled="{Binding CanModifyDependencies}">
+                    <ItemsControl x:Name="SetupGuideCardsControl" ItemsSource="{Binding SetupGuideCards}" IsEnabled="{Binding CanModifyDependencies}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:SetupGuideCardViewModel">
-                                <shared:AnimatedExpander Margin="{StaticResource AppBottomSpacingM}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CollapsedCompleted="SetupGuideCardExpander_CollapsedCompleted" HeaderPadding="16,11,12,11" ContentMargin="12,10,12,0" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
+                                <shared:AnimatedExpander Margin="{StaticResource AppBottomSpacingM}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Loaded="SetupGuideCardExpander_Loaded" CollapsedCompleted="SetupGuideCardExpander_CollapsedCompleted" HeaderPadding="16,11,12,11" ContentMargin="12,10,12,0" IsExpanded="{Binding IsExpanded, Mode=TwoWay}">
                                     <shared:AnimatedExpander.HeaderContent>
                                         <Grid ColumnSpacing="{StaticResource AppSpacingM}">
                                             <Grid.ColumnDefinitions>

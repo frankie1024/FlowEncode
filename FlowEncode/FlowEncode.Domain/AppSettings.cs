@@ -16,7 +16,8 @@ public sealed record AppSettings(
     string PreviewScalingAlgorithm = "nearest",
     string LastFileDialogDirectory = "",
     DeewOptions? DeewOptions = null,
-    bool EnableMcpAutomation = false)
+    bool EnableMcpAutomation = false,
+    bool VapourSynthAutoReloadPreviewOnSave = true)
 {
     public static AppSettings Default { get; } = new(
         PreferSystemEncoders: true,

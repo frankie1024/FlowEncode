@@ -36,6 +36,7 @@ public sealed class LocalAppPaths
         SettingsPath = Path.Combine(SettingsRootPath, "settings.json");
         SetupGuideCachePath = Path.Combine(SettingsRootPath, "setup-guide-cache.json");
         EnvironmentOwnershipPath = Path.Combine(SettingsRootPath, "environment-ownership.json");
+        VapourSynthUserLibraryPath = Path.Combine(SettingsRootPath, "vapoursynth-user-library.json");
 
         var configuredWorkspaceRootPath = ReadConfiguredWorkspaceRootPath(localApplicationDataPath);
         var workspaceRootPath = ResolveStartupWorkspaceRootPath(
@@ -90,6 +91,8 @@ public sealed class LocalAppPaths
     public string SetupGuideCachePath { get; }
 
     public string EnvironmentOwnershipPath { get; }
+
+    public string VapourSynthUserLibraryPath { get; }
 
     public string GetManagedExternalToolDirectory(ExternalToolKind kind)
     {
