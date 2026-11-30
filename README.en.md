@@ -14,7 +14,7 @@
 
   <p>
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4">
-    <img alt="Version" src="https://img.shields.io/badge/version-3.2.0-167a7f">
+    <img alt="Version" src="https://img.shields.io/badge/version-3.3.0-167a7f">
     <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--only-blue">
   </p>
 </div>
@@ -46,8 +46,8 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 | Auto Encode | Encode to a target quality with `Av1an`. Available metrics depend on the selected backend. |
 | Audio Transcode | Convert to FLAC, AC3, DDP, AC4, AAC, TrueHD, or Opus, or measure loudness. With `deew 5.7`, convert DTS:X and Auro-3D tracks to Atmos or AC4 IMS. |
 | Blu-ray / MKV Demux | Extract video, audio, subtitles, and chapters from Blu-ray folders or folders containing `.mkv` files. |
-| VapourSynth | Edit `.vpy` and `.py` scripts in tabs with completion, diagnostics, and benchmarking. Compare previews side by side, with a wipe, or by difference, and use auto-alignment, auto-crop, waveform scopes, and batch frame export. |
-| Queue and Templates | Manage jobs in batches, follow live progress and logs, and reuse `.profile` encoding templates. |
+| VapourSynth | Edit `.vpy` and `.py` scripts in tabs with completion, diagnostics, pipeline node preview, and automatic issue detection. Compare previews side by side, with a wipe, difference, or flicker, and use auto-alignment, crop overlay, scopes, and batch frame export. |
+| Queue and Templates | Manage jobs in batches, follow live progress and logs, and reuse `.profile` encoding templates, VS script templates, and filter snippets. |
 | Environment and Settings | Check tools, install supported components, import existing tools, and set your workspace, language, and theme. |
 
 ## Common Workflows
@@ -66,10 +66,10 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 | Blu-ray / MKV demuxing | `DGDemux`, `eac3to` |
 | Audio processing | `eac3to`, `deew`, `opusenc` / `Opus Encoder`, `FFmpeg`; DDP, AC4, TrueHD, and DEE AAC tasks require a user-supplied, properly licensed `Dolby Encoding Engine` / `DEE` |
 | Media probing & pipelines | `FFmpeg`, `FFprobe` |
-| Script runtime | `Python 3.14 x64` (recommended, minimum 3.13 x64), `VapourSynth R82`, `vsjetpack[full]`, `awsmfunc` |
+| Script runtime | `Python 3.14 x64` (recommended, minimum 3.13 x64), `VapourSynth R82` (with `numpy`), `vsjetpack[full]`, `awsmfunc`, optional `Python LSP` (`jedi-language-server`) |
 | Input bridges | `VSPipe`, `Avs2PipeMod` |
 
-Install or update `Python`, `VapourSynth`, `vsjetpack[full]`, `awsmfunc`, `FFmpeg`, and video encoders from the app. You can also install `Av1an` when a compatible package is available. Get `Avs2PipeMod`, `DGDemux`, `eac3to`, `deew`, `DEE`, and `opusenc` separately and import them in Settings.
+Install or update `Python`, `VapourSynth`, `vsjetpack[full]`, `awsmfunc`, `Python LSP`, `FFmpeg`, and video encoders from the app. You can also install `Av1an` when a compatible package is available. Get `Avs2PipeMod`, `DGDemux`, `eac3to`, `deew`, `DEE`, and `opusenc` separately and import them in Settings.
 
 The built-in VS editor templates run on the CPU and require no separate model downloads. When you install `awsmfunc`, the setup guide also installs `vapoursynth-fillborders` for Fill Borders and `vsfpng` for PNG export.
 
@@ -81,7 +81,7 @@ The built-in VS editor templates run on the CPU and require no separate model do
 - **Portable ZIP** `FlowEncode_Portable_v<version>.zip`. Extract it and open `FlowEncode.exe`.
 - **Checksums** `FlowEncode_Setup_v<version>.exe.sha256` and `SHA256SUMS.txt`. Use them to check the SHA256 of your download.
 
-Transcoding with deew requires [deew 5.7.0](https://github.com/pcrlnd/deew/releases/tag/5.7.0) or newer and a user-supplied licensed copy of `DEE ≥6.7.0`. Select **Download other components** in the deew card in Settings to install `truehdd`, `harletty`, and `dee_shim`. DTS:X and Auro-3D transcoding requires `harletty ≥0.9.0`. You can keep your existing `config.toml` and DEE folder when upgrading deew.
+Transcoding with deew requires [deew 5.7.3](https://github.com/pcrlnd/deew/releases/tag/5.7.3) or newer and a user-supplied licensed copy of `DEE ≥6.7.0`. Select **Download other components** in the deew card in Settings to install `truehdd`, `harletty`, and `dee_shim` (`dee_shim ≥0.5.0`; DTS:X and Auro-3D transcoding requires `harletty ≥0.9.0`). You can keep your existing `config.toml` and DEE folder when upgrading deew.
 
 For `deew 3.x` / `DEE 5.2.1`, use the [2.0.3 compatibility release](https://github.com/frankie1024/FlowEncode/releases/tag/v2.0.3).
 

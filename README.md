@@ -14,7 +14,7 @@
 
   <p>
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4">
-    <img alt="Version" src="https://img.shields.io/badge/version-3.2.0-167a7f">
+    <img alt="Version" src="https://img.shields.io/badge/version-3.3.0-167a7f">
     <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--only-blue">
   </p>
 </div>
@@ -46,8 +46,8 @@
 | 自动压制 | 用 `Av1an` 按目标画质压制，质量指标随所用后端而定。 |
 | 音频转码 | 转为 FLAC、AC3、DDP、AC4、AAC、TrueHD 或 Opus，也可以只测响度。配合 `deew 5.7` 可将 DTS:X 和 Auro-3D 音轨转为 Atmos 或 AC4 IMS。 |
 | 蓝光 / MKV 解复用 | 从蓝光目录或包含 `.mkv` 的目录提取视频、音频、字幕和章节。 |
-| VapourSynth | 多标签编辑 `.vpy` 和 `.py` 脚本，支持补全、诊断和测速。预览可并排、卷帘或差值对比，支持自动对齐、自动切边、波形图和批量导出对比帧。 |
-| 队列与模板 | 批量管理任务，查看实时进度和日志，复用 `.profile` 编码模板。 |
+| VapourSynth | 多标签编辑 `.vpy` 和 `.py` 脚本，支持补全、诊断、滤镜管线节点预览和自动画面检测。预览可并排、卷帘、差值或闪烁对比，支持自动对齐、裁切叠加、示波器和批量导出对比帧。 |
+| 队列与模板 | 批量管理任务，查看实时进度和日志，复用 `.profile` 压制参数模板、VS 脚本模板和个人滤镜片段。 |
 | 环境与设置 | 检查工具、安装支持的组件、导入已有工具，并设置工作目录、语言和主题。 |
 
 ## 常见工作流
@@ -66,10 +66,10 @@
 | 蓝光 / MKV 解复用 | `DGDemux`、`eac3to` |
 | 音频处理 | `eac3to`、`deew`、`opusenc` / `Opus Encoder`、`FFmpeg`；DDP、AC4、TrueHD、DEE AAC 等任务需要用户自备授权 `Dolby Encoding Engine` / `DEE` |
 | 媒体探测与管线 | `FFmpeg`、`FFprobe` |
-| 脚本环境 | `Python 3.14 x64`（推荐，最低 3.13 x64）、`VapourSynth R82`、`vsjetpack[full]`、`awsmfunc` |
+| 脚本环境 | `Python 3.14 x64`（推荐，最低 3.13 x64）、`VapourSynth R82`（含 `numpy`）、`vsjetpack[full]`、`awsmfunc`、可选 `Python LSP`（`jedi-language-server`） |
 | 输入桥接 | `VSPipe`、`Avs2PipeMod` |
 
-可在应用内安装或更新 `Python`、`VapourSynth`、`vsjetpack[full]`、`awsmfunc`、`FFmpeg` 和视频编码器。`Av1an` 有兼容安装包时也可直接安装。`Avs2PipeMod`、`DGDemux`、`eac3to`、`deew`、`DEE` 和 `opusenc` 需自行获取，可在设置中导入已有工具。
+可在应用内安装或更新 `Python`、`VapourSynth`、`vsjetpack[full]`、`awsmfunc`、`Python LSP`、`FFmpeg` 和视频编码器。`Av1an` 有兼容安装包时也可直接安装。`Avs2PipeMod`、`DGDemux`、`eac3to`、`deew`、`DEE` 和 `opusenc` 需自行获取，可在设置中导入已有工具。
 
 VS 编辑器内置的滤镜模板使用 CPU 后端，无需另下载模型。安装 `awsmfunc` 时，设置引导会同时安装补边插件 `vapoursynth-fillborders` 和 PNG 导出插件 `vsfpng`。
 
@@ -81,7 +81,7 @@ VS 编辑器内置的滤镜模板使用 CPU 后端，无需另下载模型。安
 - **便携包** `FlowEncode_Portable_v<version>.zip`，解压后打开 `FlowEncode.exe`。
 - **校验文件** `FlowEncode_Setup_v<version>.exe.sha256` 和 `SHA256SUMS.txt`，用来核对下载文件的 SHA256。
 
-使用 deew 转码需要 [deew 5.7.0](https://github.com/pcrlnd/deew/releases/tag/5.7.0) 或更新版本，以及用户自备的授权 `DEE ≥6.7.0`。在设置的 deew 卡片中点击 **下载其他组件**，即可安装 `truehdd`、`harletty` 和 `dee_shim`。DTS:X 和 Auro-3D 转码需要 `harletty ≥0.9.0`。升级 deew 时可保留现有 `config.toml` 和 DEE 目录。
+使用 deew 转码需要 [deew 5.7.3](https://github.com/pcrlnd/deew/releases/tag/5.7.3) 或更新版本，以及用户自备的授权 `DEE ≥6.7.0`。在设置的 deew 卡片中点击 **下载其他组件**，即可安装 `truehdd`、`harletty` 和 `dee_shim`（需 `dee_shim ≥0.5.0`，DTS:X 和 Auro-3D 转码需 `harletty ≥0.9.0`）。升级 deew 时可保留现有 `config.toml` 和 DEE 目录。
 
 如需继续使用 `deew 3.x` / `DEE 5.2.1`，请选择 [2.0.3 兼容维护版](https://github.com/frankie1024/FlowEncode/releases/tag/v2.0.3)。
 
