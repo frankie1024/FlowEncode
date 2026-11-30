@@ -27,7 +27,7 @@ if (tool == "python" && args.Contains("-c"))
     return 0;
 }
 if (args.Contains("--hold-child")) { await Task.Delay(TimeSpan.FromMinutes(1)); return 0; }
-const string deewVersion = "5.7.0";
+const string deewVersion = "5.7.3";
 if (args.Contains("--version") || args.Contains("-version") || args.Contains("--help"))
 {
     var deeVersion = businessScenario == "legacy-dee" ? "6.6.0" : "6.7.0+test";

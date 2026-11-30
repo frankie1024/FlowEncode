@@ -30,7 +30,7 @@ public sealed record DeewEffectiveOutputProfile(
 
 public static class DeewArguments
 {
-    public const string MinimumVersion = "5.7.0";
+    public const string MinimumVersion = "5.7.3";
     public const string RecommendedVersion = MinimumVersion;
     public static readonly string[] Formats = ["dd", "ddp", "ddp-atmos", "thd", "thd-atmos", "ac4", "ac4-atmos", "ac4-ims", "aac"];
     public static readonly string[] WarpModes = ["normal", "warping", "prologiciix", "loro"];

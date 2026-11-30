@@ -13,7 +13,7 @@ internal static class DeewToolchain
     {
         ["truehdd"] = new(0, 6, 3),
         ["harletty"] = new(0, 9, 0),
-        ["dee_shim"] = new(0, 4, 0)
+        ["dee_shim"] = new(0, 5, 0)
     };
 
     internal static bool IsSupportedVersion(string text)

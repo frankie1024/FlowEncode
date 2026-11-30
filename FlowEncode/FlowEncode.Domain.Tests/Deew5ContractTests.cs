@@ -141,14 +141,14 @@ public sealed class Deew5ContractTests
         Assert.ThrowsExactly<InvalidOperationException>(() => DeewArguments.Resolve(new(Format: format, AdditionalArguments: arguments), 8));
 
     [TestMethod]
-    [DataRow("5.5.3", false)][DataRow("5.6.1", false)][DataRow("5.7.0", true)][DataRow("5.8.0", true)][DataRow("5.4.0", false)][DataRow("5.3.1", false)][DataRow("5.2.0", false)][DataRow("5.1.1", false)][DataRow("5.0.3", false)][DataRow("4.0.0", false)][DataRow("not found", false)]
+    [DataRow("5.5.3", false)][DataRow("5.6.1", false)][DataRow("5.7.0", false)][DataRow("5.7.2", false)][DataRow("5.7.3", true)][DataRow("5.8.0", true)][DataRow("5.4.0", false)][DataRow("5.3.1", false)][DataRow("5.2.0", false)][DataRow("5.1.1", false)][DataRow("5.0.3", false)][DataRow("4.0.0", false)][DataRow("not found", false)]
     public void VersionGate_RejectsLegacyAndUnreadableVersions(string version, bool expected) => Assert.AreEqual(expected, DeewToolchain.IsSupportedVersion(version));
 
     [TestMethod]
-    [DataRow("deew     5.7.0    C:\\tools\\deew.exe\r\nDEE      6.7.0", "5.7.0")]
-    [DataRow("5.7.0", "5.7.0")]
-    [DataRow("deew 5.7.1-beta.1\nffmpeg 9.0.2", "5.7.1-beta.1")]
-    [DataRow("harletty 0.9.0\nDEE 6.7.0", "")]
+    [DataRow("deew     5.7.3    C:\\tools\\deew.exe\r\ndeew-gui 1.1.4    C:\\tools\\deew-gui.exe\r\ndeew-web not found\r\nDEE      6.7.0", "5.7.3")]
+    [DataRow("5.7.3", "5.7.3")]
+    [DataRow("deew 5.7.4-beta.1\nffmpeg 9.0.2", "5.7.4-beta.1")]
+    [DataRow("deew-gui 1.1.4\nharletty 0.9.0\nDEE 6.7.0", "")]
     public void ReportedVersion_UsesDeewVersionWithoutItsPath(string output, string expected) =>
         Assert.AreEqual(expected, DeewToolchain.ReadReportedVersion(output));
 
