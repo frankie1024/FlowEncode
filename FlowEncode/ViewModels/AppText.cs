@@ -24,7 +24,6 @@ public sealed class AppText
     public string NavAudioProcessing => Pick("音频转码", "Audio Transcode");
     public string NavBluRayDemux => Pick("解复用", "Demux");
     public string NavVapourSynthWorkspace => "VapourSynth";
-    public string DashboardTitle => Pick("工作台", "Dashboard");
     public string DashboardDemuxCardDescription => Pick(
         "扫描蓝光目录，选择播放列表与轨道，导出视频、音频和字幕。",
         "Scan a Blu-ray folder, choose a playlist and tracks, then export video, audio, and subtitles.");
@@ -34,9 +33,6 @@ public sealed class AppText
     public string DashboardVideoEncodeCardDescription => Pick(
         "配置输入输出、编码参数和任务队列，处理常规视频压制任务。",
         "Configure source, output, encoding parameters, and the job queue for standard video encode tasks.");
-    public string DashboardTemplatesCardDescription => Pick(
-        "管理工作目录中的模板，保存和复用常用参数。",
-        "Manage template files in the workspace folder so common parameter sets can be reused quickly.");
     public string DashboardAudioTranscodeCardDescription => Pick(
         "独立处理 FLAC、DDP、Opus 等音频转码流程。",
         "Run standalone audio transcode workflows for FLAC, DDP, Opus, and related formats.");
@@ -68,7 +64,6 @@ public sealed class AppText
     public string DragDropBluRayOverlayHint => Pick("支持包含 BDMV 的蓝光目录", "Supports Blu-ray folders containing BDMV");
     public string DragDropDemuxMkvOverlayTitle => Pick("拖放 MKV 文件以解复用", "Drop an MKV file to demux");
     public string DragDropDemuxMkvOverlayHint => Pick("使用当前 eac3to 后端读取轨道", "Uses the active eac3to backend to read tracks");
-    public string OutputHeader => Pick("输出路径", "Output");
     public string OutputDirectoryHeader => Pick("输出目录", "Output Directory");
     public string SaveAsButton => Pick("另存为", "Save as");
     public string ChooseFolderButton => Pick("选择目录", "Choose Folder");
@@ -85,7 +80,6 @@ public sealed class AppText
     public string RateControlHeader => Pick("码率控制", "Rate Control");
     public string OutputFormatHeader => Pick("输出格式", "Output");
     public string AdditionalArgumentsHeader => Pick("定制压制参数", "Custom Arguments");
-    public string AdditionalArgumentsSideHeader => Pick("定制\n压制\n参数", "Custom\nArguments");
     public string VideoEncodingModeHeader => Pick("压制方式", "Encoding Mode");
     public string TraditionalVideoEncodingMode => Pick("传统单进程压制", "Traditional single-process encode");
     public string Av1anParallelVideoMode => Pick("Av1an 分块并行压制", "Av1an chunked parallel encode");
@@ -101,16 +95,12 @@ public sealed class AppText
     public string ImportHdrDialogPlaceholder => Pick("支持常见的 BDInfo / MediaInfo 英文文本格式。", "Supports common BDInfo / MediaInfo English text formats.");
     public string HdrParametersImportedStatus => Pick("已写入 HDR 参数。", "HDR arguments were imported.");
     public string HdrImportFailedStatus => Pick("未识别到可用的 HDR 信息。", "No usable HDR information was detected.");
-    public string SavedTemplateHeader => Pick("载入已保存模板", "Saved Template");
     public string LoadTemplateButton => Pick("载入模板", "Load Template");
     public string TemplateNameHeader => Pick("模板名称", "Template Name");
     public string TemplateNotesHeader => Pick("模板备注", "Notes");
     public string NotesHeader => Pick("备注", "Notes");
-    public string SaveCurrentTemplateButton => Pick("保存当前模板", "Save Template");
     public string SaveCurrentConfigurationButton => Pick("保存当前配置", "Save Current Configuration");
     public string LoadTemplateDialogTitle => Pick("载入模板", "Load Template");
-    public string LoadTemplateDialogHeader => Pick("选择模板", "Choose Template");
-    public string NoTemplateAvailableMessage => Pick("当前没有可载入的模板。", "No template is available.");
     public string TemplateFileTypeDescription => Pick("FlowEncode 模板 (*.profile)", "FlowEncode Template (*.profile)");
     public string TemplateExportUnavailableMessage => Pick(
         "请先选择一个有效模板并填写模板名称，然后再导出。",
@@ -122,30 +112,18 @@ public sealed class AppText
     public string CommandPreviewCopyUnavailableStatus => Pick("当前没有可复制的命令。", "No command is available to copy.");
     public string CommandPreviewCopyFailedStatus(string detail) =>
         IsChinese ? $"复制命令失败：{detail}" : $"Copying the command failed: {detail}";
-    public string QueueTitle => Pick("任务队列", "Queue");
     public string QueueTaskColumn => Pick("任务", "Job");
     public string QueueCodecCrfColumn => Pick("编码 / CRF", "Codec / CRF");
     public string QueueStatusColumn => Pick("状态", "Status");
     public string QueueOverviewTitle => Pick("队列概览", "Queue Overview");
-    public string SelectedTaskDetailsTitle => Pick("选中任务详情", "Selected Task Details");
     public string QueueProgressColumn => Pick("进度", "Progress");
     public string EmptyQueue => Pick("暂无任务", "No Jobs");
     public string AutoCompressionTitle => Pick("自动压制", "Auto Encode");
-    public string AutoCompressionDescription => Pick(
-        "使用 Av1an 按目标质量自动压制，默认指标为 VMAF。后续将根据后端能力逐步提供更多指标、探测策略和执行计划。",
-        "Run target-quality auto encode through the Av1an backend. VMAF remains the default metric, and the UI will progressively expose more backend-driven metrics, probing options, and execution-plan details.");
     public string AudioProcessingTitle => Pick("音频转码", "Audio Transcode");
-    public string AudioProcessingDescription => Pick(
-        "选择转码器后即可处理音频。eac3to 可输出 FLAC 或 AC3，支持 -down16 / -mono；deew 用于 DDP。Opus 默认使用 ffmpeg + opusenc，请在下拉框中选择码率；也可切换到 FFmpeg libopus 并追加 -mapping_family 1。",
-        "Dedicated audio workflow page. The app executes the encoder you choose directly: eac3to can output FLAC or AC3 with optional -down16 / -mono, deew handles DDP, and Opus uses ffmpeg plus opusenc by default with a user-selected bitrate, with an optional FFmpeg libopus mode that adds -mapping_family 1.");
     public string BluRayDemuxTitle => Pick("蓝光 / MKV 解复用", "Blu-ray / MKV Demux");
-    public string BluRayDemuxDescription => Pick(
-        "扫描蓝光目录或 MKV 文件，选择播放列表和需要导出的轨道。DGDemux 仅支持蓝光目录，eac3to 同时支持蓝光目录和 MKV 文件。",
-        "Scan a Blu-ray folder or MKV file, then choose the playlist and tracks to export. DGDemux supports Blu-ray folders only; eac3to supports both Blu-ray folders and MKV files.");
     public string BluRayDemuxBackendHeader => Pick("解复用后端", "Backend");
     public string BluRayDemuxScanButton => Pick("扫描源", "Scan Source");
     public string BluRayPlaylistListTitle => Pick("播放列表 / MKV 文件", "Playlists / MKV Files");
-    public string BluRayTracksTitle => Pick("轨道选择", "Tracks");
     public string BluRaySelectAllTracksButton => Pick("全部勾选", "Select All");
     public string BluRayInvertTracksButton => Pick("反选", "Invert");
     public string BluRayDemuxStartButton => Pick("开始解复用", "Start Demux");
@@ -169,7 +147,6 @@ public sealed class AppText
     public string AudioOpusMappingFamilyTooltip => Pick(
         "开启：使用正确的环绕声道映射。关闭：保持标准映射。立体声保持关闭，5.1/7.1 建议开启。",
         "On: use correct surround channel mapping. Off: keep standard mapping. Leave stereo off; enable for 5.1/7.1.");
-    public string AudioChannelProfileHeader => Pick("声道布局", "Channel Layout");
     public string AudioProcessingStartButton => Pick("开始音频处理", "Start Audio");
     public string AudioProcessingCancelButton => Pick("取消音频处理", "Cancel Audio");
     public string AudioProcessingDeleteButton => Pick("删除任务", "Delete Task");
@@ -196,7 +173,6 @@ public sealed class AppText
     public string AutoCompressionProbeResolutionPlaceholder => "Example: 1280x720";
     public string AutoCompressionProbingStatisticHeader => "Probing Statistic (--probing-stat)";
     public string AutoCompressionInterpolationMethodHeader => "Interpolation Method (--interp-method)";
-    public string AutoCompressionInterpolationMethodPlaceholder => "Example: natural-pchip";
     public string AutoCompressionMetricGuidance(AutoCompressionMetric metric)
     {
         return metric switch
@@ -219,12 +195,10 @@ public sealed class AppText
     public string AutoCompressionLogPlaceholder => Pick("开始任务后显示实时日志。", "Live log appears after start.");
     public string AutoCompressionProgressActiveLabel => Pick("工作中...", "Working...");
     public string AutoCompressionProgressIndeterminateHint => Pick("当前阶段暂无法计算百分比，任务仍在执行。", "This stage has no reliable percentage yet. The task is still running.");
-    public string JobDetailsTitle => Pick("任务详情", "Details");
     public string JobLogTitle => Pick("任务日志", "Job Log");
     public string JobLogPlaceholder => Pick("选择任务后，这里显示日志输出。", "Job output appears here after you select a task.");
     public string TemplateLibraryTitle => Pick("模板库", "Template Library");
     public string TemplateSearchPlaceholder => Pick("搜索模板名称", "Search templates");
-    public string TemplateNoMatch => Pick("未找到匹配模板", "No matching templates");
     public string TemplateEmptyLibraryTitle => Pick("还没有模板", "No templates yet");
     public string TemplateEmptyLibraryDescription => Pick("新建模板后会显示在这里。", "New templates will appear here.");
     public string TemplateSearchEmptyTitle => Pick("未找到匹配模板", "No matching templates");
@@ -513,7 +487,6 @@ public sealed class AppText
         "Preparing to encode. The first read may need to build an index such as .lwi. Please wait; no need to click again.");
     public string VapourSynthPinTabButton => Pick("固定标签", "Pin Tab");
     public string VapourSynthUnpinTabButton => Pick("取消固定", "Unpin Tab");
-    public string VapourSynthCompareModeButton => Pick("左右展示", "Side by Side");
     public string VapourSynthShowSideBySideButton => Pick("加入左右展示", "Show Side by Side");
     public string VapourSynthExitSideBySideButton => Pick("退出左右展示", "Exit Side by Side");
     public string VapourSynthCloseOtherTabsButton => Pick("关闭其他标签", "Close Other Tabs");
@@ -530,7 +503,6 @@ public sealed class AppText
     public string VapourSynthModifiedBadge => Pick("未保存修改", "Modified");
     public string VapourSynthFileTypeDescription => Pick("VapourSynth 脚本", "VapourSynth Script");
     public string VapourSynthPythonFileTypeDescription => Pick("Python 脚本", "Python Script");
-    public string VapourSynthEditorLoadingStatus => Pick("正在初始化 VapourSynth 编辑器...", "Initializing the VapourSynth editor...");
     public string VapourSynthEditorReadyStatus => Pick("编辑器已就绪。", "Editor ready.");
     public string VapourSynthEditorRetryButton => Pick("重试编辑器", "Retry Editor");
     public string VapourSynthNewDocumentStatus => Pick("已新建脚本。", "Created a new script buffer.");
@@ -589,10 +561,7 @@ public sealed class AppText
     public string VapourSynthPreviewOutputHeader => Pick("输出", "Output");
     public string VapourSynthPreviewFrameHeader => Pick("帧", "Frame");
     public string VapourSynthPreviewZoomHeader => Pick("缩放", "Zoom");
-    public string VapourSynthPreviewFramePropsButton => Pick("帧属性", "Frame Props");
-    public string VapourSynthPreviewReturnToEditorButton => Pick("返回编辑器", "Back To Editor");
     public string VapourSynthPreviewExitButton => Pick("退出预览", "Exit Preview");
-    public string VapourSynthPreviewFramePropsPaneTitle => Pick("Frame Props", "Frame Props");
     public string VapourSynthPreviewSaveFrameButton => Pick("保存帧", "Save Frame");
     public string VapourSynthPreviewSaveAllFramesButton => Pick("保存所有输出的当前帧", "Save All Outputs");
     public string VapourSynthPreviewCopyFrameButton => Pick("复制帧", "Copy Frame");
@@ -914,7 +883,6 @@ public sealed class AppText
     public string VapourSynthCopiedLogStatus => Pick("已复制日志。", "Log copied.");
     public string VapourSynthLogJumpHint => Pick("双击含行号的日志可跳转到对应代码行。", "Double-click a log line with a line number to jump to it.");
     public string VapourSynthPreviewAdvancedSettingsButton => Pick("高级设置", "Advanced");
-    public string VapourSynthPreviewTimelineButton => Pick("时间线", "Timeline");
     public string VapourSynthPreviewCropButton => Pick("裁剪助手", "Crop");
     public string VapourSynthPreviewStepHeader => Pick("步长", "Step");
     public string VapourSynthPreviewFirstFrameButton => Pick("第一帧", "First Frame");
@@ -924,9 +892,6 @@ public sealed class AppText
     public string VapourSynthPreviewLastFrameButton => Pick("最后一帧", "Last Frame");
     public string VapourSynthPreviewTimeStepBackButton => Pick("后退时间步长", "Step Back");
     public string VapourSynthPreviewTimeStepForwardButton => Pick("前进时间步长", "Step Forward");
-    public string VapourSynthPreviewPrevOutputButton => Pick("上一输出", "Previous Output");
-    public string VapourSynthPreviewNextOutputButton => Pick("下一输出", "Next Output");
-    public string VapourSynthPreviewTimelinePaneTitle => Pick("时间线", "Timeline");
     public string VapourSynthPreviewTimelineModeHeader => Pick("显示模式", "Display");
     public string VapourSynthPreviewTimelineFramesMode => Pick("帧", "Frames");
     public string VapourSynthPreviewTimelineTimeMode => Pick("时间", "Time");
@@ -964,7 +929,6 @@ public sealed class AppText
         IsChinese ? $"打开章节编辑对话框失败：{detail}" : $"Opening the chapter dialog failed: {detail}";
     public string VapourSynthPreviewChapterTimecodeInvalidStatus =>
         Pick("时间码格式无效，请使用 HH:MM:SS.mmm。", "Invalid timecode. Use HH:MM:SS.mmm.");
-    public string VapourSynthPreviewCropPaneTitle => Pick("裁剪助手", "Crop Assistant");
     public string VapourSynthPreviewCropModeHeader => Pick("裁剪模式", "Crop Mode");
     public string VapourSynthPreviewCropAbsoluteMode => Pick("绝对", "Absolute");
     public string VapourSynthPreviewCropRelativeMode => Pick("相对", "Relative");
@@ -975,7 +939,6 @@ public sealed class AppText
     public string VapourSynthPreviewCropRightHeader => Pick("右", "Right");
     public string VapourSynthPreviewCropBottomHeader => Pick("下", "Bottom");
     public string VapourSynthPreviewCopyCropCommandButton => Pick("复制裁剪命令", "Copy Crop");
-    public string VapourSynthPreviewPasteCropCommandButton => Pick("插入裁剪命令", "Insert Crop");
     public string VapourSynthPreviewAdvancedSettingsTitle => Pick("预览高级设置", "Preview Advanced Settings");
     public string VapourSynthPreviewOutputSyncHeader => Pick("输出同步", "Output Sync");
     public string VapourSynthPreviewOutputSyncRemember => Pick("记住各输出状态", "Remember Per Output");
@@ -1000,10 +963,6 @@ public sealed class AppText
         "The script is ready for preview.");
     public string VapourSynthPreviewOpenedStatus(string documentName) =>
         IsChinese ? $"预览已打开：{documentName}" : $"Preview opened: {documentName}";
-    public string VapourSynthPreviewRenderingStatus(int outputIndex, int frameNumber) =>
-        IsChinese
-            ? $"正在渲染输出 {outputIndex} 的第 {frameNumber} 帧..."
-            : $"Rendering output {outputIndex}, frame {frameNumber}...";
     public string VapourSynthPreviewReadyStatus(int outputIndex, int frameNumber) =>
         IsChinese
             ? $"输出 {outputIndex} 的第 {frameNumber} 帧已就绪。"
@@ -1031,14 +990,9 @@ public sealed class AppText
     public string VapourSynthPreviewFrameCopiedStatus => Pick("已复制当前帧到剪贴板。", "Copied the current frame to the clipboard.");
     public string VapourSynthPreviewFrameCopyFailedStatus(string detail) =>
         IsChinese ? $"复制当前帧失败：{detail}" : $"Copying the current frame failed: {detail}";
-    public string VapourSynthPreviewFrameNumberInsertedStatus => Pick("已把当前帧号插入脚本。", "Inserted the current frame number into the script.");
-    public string VapourSynthPreviewCropSnippetInsertedStatus => Pick("已把裁剪命令插入脚本。", "Inserted the crop command into the script.");
     public string VapourSynthPreviewCropCommandCopiedStatus => Pick("已复制裁剪命令。", "Copied the crop command.");
     public string VapourSynthPreviewCropCommandCopyFailedStatus(string detail) =>
         IsChinese ? $"复制裁剪命令失败：{detail}" : $"Copying the crop command failed: {detail}";
-    public string VapourSynthPreviewEditorBridgeUnavailableStatus => Pick(
-        "编辑器当前不可用，无法回写脚本。",
-        "The editor is unavailable, so the script could not be updated.");
     public string VapourSynthPreviewSnapshotTemplateFailedStatus(string detail) =>
         IsChinese ? $"快照模板不可用，已切回手动保存：{detail}" : $"The snapshot template is invalid. Falling back to manual save: {detail}";
     public string VapourSynthEditorAssetsMissingStatus(string assetPath) =>
@@ -1049,8 +1003,6 @@ public sealed class AppText
         IsChinese ? $"编辑器桥接异常：{detail}" : $"Editor bridge error: {detail}";
     public string VapourSynthLanguageRuntimeUnavailableStatus(string detail) =>
         IsChinese ? $"编辑器已启动，但 VapourSynth 语言功能不可用：{detail}" : $"The editor started, but VapourSynth language features are unavailable: {detail}";
-    public string VapourSynthPythonLanguageServerUnavailableStatus(string detail) =>
-        IsChinese ? $"编辑器已启动，但 Python 语言服务不可用：{detail}" : $"The editor started, but Python language service is unavailable: {detail}";
     public string NewButton => Pick("新建", "New");
     public string SaveButton => Pick("保存", "Save");
     public string SettingsTitle => Pick("设置", "Settings");
@@ -1078,20 +1030,9 @@ public sealed class AppText
         IsChinese
             ? $"下载中 {progressPercent}%"
             : $"Downloading {progressPercent}%";
-    public string ToolDirectoryButton => Pick("工作目录", "Workspace Folder");
     public string WorkspaceDirectoryHeader => Pick("工作目录", "Workspace Folder");
-    public string WorkspaceDirectoryDescription => Pick(
-        "下载文件、工具、编码器和模板分别保存在 downloads、tools、encoders 和 Templates 目录。设置、日志和首启引导缓存仍保存在 %LocalAppData%\\FlowEncode\\data。",
-        "Large runtime content lives here, including downloads, tools, encoders, and the Templates folder. Lightweight settings, logs, and setup-guide cache stay under %LocalAppData%\\FlowEncode\\data.");
-    public string WorkspaceDirectoryRestartHint => Pick(
-        "修改工作目录后会立即切换，后续下载和托管依赖将使用新目录。",
-        "Changing the workspace folder takes effect immediately; future downloads and managed dependencies use the new location.");
     public string SetupGuideButton => Pick("首启引导", "Setup Guide");
     public string SetupGuideTitle => Pick("首次启动环境引导", "First-run Environment Guide");
-    public string SetupGuideDescription => Pick(
-        "请依次检查 Python -> VapourSynth -> 插件/运行时 -> 编码器与命令行工具。安装 Python 和 VapourSynth 后，还需安装指定的 VS 插件和 Python 包。引导会覆盖在当前页面上，之后可随时从设置中重新打开。",
-        "Check readiness in this order: Python -> VapourSynth -> plugins/runtime -> encoders and CLI tools. Installing Python and VapourSynth is still not enough by itself; the required VS packages and Python modules must also be installed. This guide is an overlay, not a normal page, and can be reopened from Settings.");
-    public string SetupGuideSwipeHint => Pick("可左右滑动浏览卡片，也可以使用左右按钮切换。", "Swipe left or right to browse cards, or use the navigation buttons.");
     public string SetupGuideRefreshButton => Pick("重新检测", "Recheck");
     public string SetupGuideRefreshingButton => Pick("检测中...", "Checking...");
     public string OpenWorkspaceFolderButton => Pick("打开目录", "Open folder");
@@ -1105,7 +1046,6 @@ public sealed class AppText
     public string SetupGuidePreviousButton => Pick("上一页", "Previous");
     public string SetupGuideNextButton => Pick("下一页", "Next");
     public string SetupGuideLocalCheckIdleStatus => Pick("本地环境状态：尚未检测。", "Local environment status has not been checked.");
-    public string SetupGuideRemoteCheckIdleStatus => Pick("推荐版本：随程序提供，无需联网检查。", "Recommended versions ship with the app; no online check is needed.");
     public string SetupGuideLocalRefreshCompletedStatus => Pick("本地环境状态已更新。", "Local environment status refreshed.");
     public string SetupGuideLocalCheckedAtLabel(DateTimeOffset time) =>
         IsChinese
@@ -1116,30 +1056,7 @@ public sealed class AppText
         IsChinese
             ? $"推荐版本核对：{time.ToLocalTime():yyyy-MM-dd HH:mm:ss}"
             : $"Recommended version check: {time.ToLocalTime():yyyy-MM-dd HH:mm:ss}";
-    public string SetupGuidePortableSectionTitle => Pick("工作目录布局", "Workspace Layout");
-    public string SetupGuidePortableSectionDescription => Pick(
-        "由 FlowEncode 管理的工具、下载缓存、编码器和 Templates 模板目录位于工作目录；设置、日志和首启引导缓存仍保存在 %LocalAppData%\\FlowEncode\\data。",
-        "Managed tools, download cache, encoders, and the Templates folder live in the workspace folder, while lightweight settings, logs, and setup-guide cache stay under %LocalAppData%\\FlowEncode\\data.");
-    public string AppFolderButton => Pick("工作目录", "Workspace Folder");
-    public string EncodersFolderButton => Pick("编码器目录", "Encoders Folder");
-    public string ToolsFolderButton => Pick("工具目录", "Tools Folder");
-    public string SettingsFolderButton => Pick("设置目录", "Settings Folder");
-    public string TemplatesFolderButton => Pick("模板目录", "Templates Folder");
-    public string DownloadsFolderButton => Pick("下载目录", "Downloads Folder");
-    public string LocalizationFolderButton => Pick("本地化目录", "Localization Folder");
-    public string OpenDocumentationButton => Pick("打开文档", "Open Docs");
-    public string EnvironmentSectionTitle => Pick("环境能力", "Environment");
-    public string EncoderSectionTitle => Pick("编码器", "Encoders");
-    public string ToolSectionTitle => Pick("核心工具", "Core Tools");
-    public string ManualSelectButton => Pick("手动选择", "Choose");
-    public string ManualSelectTooltip => Pick(
-        "浏览本地文件系统，手动指定已安装的可执行文件路径。指定后将优先使用该路径，不再自动探测。",
-        "Browse your local filesystem to manually select an installed executable. Once set, this path takes priority over automatic detection.");
     public string ClearManualPinButton => Pick("取消固定", "Clear Pin");
-    public string ClearManualPinTooltip => Pick(
-        "清除手动指定的路径，恢复为自动探测模式。自动探测会按工作目录、环境变量、系统 PATH 的顺序搜索。",
-        "Clear the manually pinned path and restore automatic detection. Auto-detection searches the workspace folder, environment variables, and system PATH in order.");
-    public string ManualPinnedLabel => Pick("手动固定", "Manual Pin");
     public string ManualToolPinnedStatus(string dependencyLabel) =>
         IsChinese
             ? $"{dependencyLabel} 已固定为手动选择路径。"
@@ -1169,9 +1086,6 @@ public sealed class AppText
         "这项依赖由外部管理，请通过原安装方式卸载。",
         "This dependency is managed outside FlowEncode. Use its original installation method to uninstall it.");
     public string ReleasePageButton => Pick("发布页", "Release Page");
-    public string ReleasePageTooltip => Pick(
-        "在浏览器中打开该工具的 GitHub 发布页，可查看版本详情或手动下载。",
-        "Opens the tool's GitHub release page in your browser to view version details or download manually.");
     public string EnvironmentAndDependenciesTitle => Pick("环境与依赖", "Environment & Dependencies");
     public string WriteSystemPathButton => Pick("写入系统 PATH", "Write System PATH");
     public string SystemPathHint => Pick(
@@ -1197,8 +1111,6 @@ public sealed class AppText
     public string CompareSourceOutputLabel(string fileName) => Pick($"源 · {fileName}", $"Source · {fileName}");
     public string CompareEncodedOutputLabel(string fileName) => Pick($"成片 · {fileName}", $"Encode · {fileName}");
     public string VapourSynthPreviewFrameInfoHudToggle => Pick("帧信息", "FrameInfo");
-    public string QueueEnterSelectionModeButton => Pick("批量选择", "Batch Select");
-    public string QueueExitSelectionModeButton => Pick("完成", "Done");
     public string QueueSelectAllButton => Pick("全选", "Select All");
     public string QueueInvertSelectionButton => Pick("反选", "Invert");
     public string QueueClearSelectionButton => Pick("清空选择", "Clear Selection");
@@ -1226,7 +1138,6 @@ public sealed class AppText
         };
     }
 
-    public string NotStarted => Pick("未开始", "Not started");
     public string QueuePreparing => Pick("环境已准备好，等待首次刷新。", "Environment ready. Waiting for first refresh.");
     public string AutoCompressionIdleStatus => Pick("等待自动压制任务。", "Waiting for an auto-encode task.");
     public string AudioProcessingIdleStatus => Pick("等待音频处理任务。", "Waiting for an audio task.");
@@ -1633,10 +1544,6 @@ public sealed class AppText
     public string DeewTempHeader => Pick("临时目录模式", "Temporary directory mode");
     public string DeewTempRootHeader => Pick("自定义临时根目录", "Custom temporary root");
     public string DeewOutputHint => Pick("命令预览中的 -o 指向最终输出目录。运行时先写入任务暂存目录，检查通过后再移入最终目录。", "Preview -o shows the final directory. Execution stages and validates media before publishing.");
-    public string DeewResultHeader => Pick("本次响度、媒体、日志与保留文件", "Loudness, media, logs and retained files from this job");
-    public string DeewOpenMedia => Pick("打开媒体", "Open media");
-    public string DeewOpenLogs => Pick("打开日志", "Open logs");
-    public string DeewOpenRetained => Pick("打开保留目录", "Open retained folder");
     public string PinExternalToolButton => Pick("固定外部工具…", "Pin external tool…");
     public string ToolGuidePageButton => Pick("工具主页 / 安装指引", "Tool website / setup guide");
     public string McpConnectionHelpHeader => Pick("MCP 连接设置", "MCP connection settings");
@@ -1842,23 +1749,6 @@ public sealed class AppText
         IsChinese
             ? $"刷新失败：{message}"
             : $"Refresh failed: {message}";
-
-    public string NoUpdatesFoundStatus => Pick("已完成远程检查，当前没有匹配规则的编码器更新。", "Remote check finished. No matching encoder updates were found.");
-
-    public string UpdatesFoundStatus(int count) =>
-        IsChinese
-            ? $"已发现 {count} 个可自动安装的编码器更新。"
-            : $"Found {count} encoder updates that can be installed automatically.";
-
-    public string NoSetupDependencyUpdatesStatus =>
-        Pick(
-            "已完成远程检查，当前没有需要更新的首启依赖。",
-            "Remote check finished. No setup dependencies need an update.");
-
-    public string SetupDependencyUpdatesFoundStatus(int count) =>
-        IsChinese
-            ? $"已发现 {count} 项首启依赖可更新。"
-            : $"Found {count} setup dependencies with updates.";
 
     public string UpdatesCheckFailedStatus(string message) =>
         IsChinese
@@ -2299,19 +2189,11 @@ public sealed class AppText
         IsChinese
             ? $"{workflowLabel} 依赖未就绪，请先检查环境页中的音频能力。"
             : $"{workflowLabel} dependencies are not ready. Check the environment section first.";
-    public string AudioWorkflowSourceMismatchError(string workflowLabel, string allowedProfiles) =>
-        IsChinese
-            ? $"{workflowLabel} 当前只支持 {allowedProfiles}。如未识别到声道，请手动指定。"
-            : $"{workflowLabel} currently supports only {allowedProfiles}. Choose the channel layout manually if detection is unavailable.";
     public string AudioDirectSourceUnsupportedError(string workflowLabel) =>
         IsChinese
             ? $"{workflowLabel} 当前仅支持音频文件或单音轨容器，暂不处理 .mkv / .mp4 / .m2ts 这类多音轨视频容器。"
             : $"{workflowLabel} currently supports direct audio sources or single-audio containers only, not general multi-track video containers such as .mkv / .mp4 / .m2ts.";
     public string AudioEac3ToOutputFormatMissingError => Pick("请先选择 eac3to 的目标格式。", "Select an eac3to target format first.");
-    public string AudioEac3ToArgumentsInvalidError(string invalidArguments) =>
-        IsChinese
-            ? $"eac3to 额外参数只允许 -down16 和 -mono。无效参数：{invalidArguments}"
-            : $"eac3to extra arguments only allow -down16 and -mono. Invalid arguments: {invalidArguments}";
     public string AudioOpusBitrateMissingError => Pick("请先选择 Opus 码率。", "Select an Opus bitrate first.");
     public string AudioOpusBitrateLabel(int bitrateKbps) =>
         bitrateKbps switch
@@ -2356,9 +2238,6 @@ public sealed class AppText
     public string BinarySourceSummary(EncoderBinarySource source, string sourceLabel) => $"{BinarySourceType(source)} · {sourceLabel}";
 
     public string QueueSelectionSummary(string stateLabel, string summary) => $"{stateLabel} · {summary}";
-
-    public string OutputFileTypeLabel(string extension) =>
-        IsChinese ? $"编码输出 ({extension})" : $"Encoded Output ({extension})";
 
     public string PipelinePreviewTitle(string profileName, EncoderKind kind) =>
         kind switch

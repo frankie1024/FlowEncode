@@ -1,6 +1,6 @@
 namespace FlowEncode.Domain;
 
-// Fixed deew 5.5.3 bitrate contract (src/data.rs), GPL-3.0.
+// Fixed deew bitrate contract (src/data.rs), GPL-3.0.
 public static class DeewBitrates
 {
     private static readonly int[] Dd = [96, 112, 128, 160, 192, 224, 256, 320, 384, 448, 512, 576, 640];

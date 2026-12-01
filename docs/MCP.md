@@ -1,12 +1,12 @@
 # FlowEncode MCP / 本地 AI 接入
 
-FlowEncode 3.x ships a stdio MCP server in `mcp/FlowEncode.Mcp.exe`. The desktop owns all tasks, settings, tools and process lifetimes. Manual and MCP tasks share the same concurrency limit and output claims.
+FlowEncode 3.x 内置 stdio MCP 桥接程序 `mcp/FlowEncode.Mcp.exe`。任务队列、设置、工具链和进程生命周期均由桌面端统一管理，手动任务与 MCP 任务共用并发上限和输出占用检查。
 
 ## 接入 / Connect
 
-1. 安装或解压完整的 FlowEncode 包，保留 `mcp` 与主程序的相对位置。
-2. 在桌面应用的设置中开启“本地 MCP 自动化”（默认关闭）。关闭后不再接受新的自动化调用，已接收的任务仍会继续执行。
-3. 运行 `mcp\FlowEncode.Mcp.exe --check`，或将设置页中的配置复制到 MCP 客户端。
+1. 安装或解压完整的 FlowEncode 包，保留 `mcp` 目录与主程序的相对位置。
+2. 在桌面端设置中开启「本地 MCP 自动化」（默认关闭）。关闭后不再接受新的自动化调用，已接收的任务会继续完成。
+3. 运行 `mcp\FlowEncode.Mcp.exe --check` 检查连通性，或将设置页中的配置复制到 MCP 客户端：
 
 ```json
 {
@@ -18,21 +18,25 @@ FlowEncode 3.x ships a stdio MCP server in `mcp/FlowEncode.Mcp.exe`. The desktop
 }
 ```
 
-Use your actual installation path. `FLOWENCODE_DESKTOP_EXE` can select a development desktop executable. The pipe is scoped to the same Windows user and logon session. The bridge starts the desktop when a task tool needs it; `get_app_status` never starts it. No network server or remote access is opened.
+请按实际安装路径修改 `command`。开发调试时可通过环境变量 `FLOWENCODE_DESKTOP_EXE` 指定桌面端可执行文件。命名管道仅限当前 Windows 用户和登录会话访问，不开启任何网络监听或远程访问。调用任务类工具时桥接程序会按需启动桌面端，`get_app_status` 不会主动启动。
 
 ## 工作流 / Workflow
 
-Call `get_capabilities`, `probe_media`, and optionally `list_templates` / `get_default_profile`. Create a plan with `create_video_plan`, `create_audio_plan`, or `create_task_plan`. Inspect the resolved command, effective request, warnings and expected outputs. Call `submit_plan(planId, idempotencyKey)` once and retain both values. Track with `get_task(taskId)`. Use `cancel_task(taskId)` and `retry_task(taskId, newIdempotencyKey)` for the exact task.
+1. 先调用 `get_capabilities`、`probe_media`，按需调用 `list_templates` 或 `get_default_profile`。
+2. 用 `create_video_plan`、`create_audio_plan` 或 `create_task_plan` 生成计划，检查解析后的命令、生效参数、警告与预期输出。
+3. 用 `submit_plan(planId, idempotencyKey)` 提交计划并保存这两个值，随后用 `get_task(taskId)` 轮询进度，需要时调用 `cancel_task(taskId)` 或 `retry_task(taskId, newIdempotencyKey)`。
 
-计划的有效期为 15 分钟。源文件、工具、配置或编码设置变化后，请重新创建计划。若提交后未收到响应，用相同的 planId 和幂等键再次提交，会返回原任务；任务已完成或桌面应用重启后也一样。重新执行失败或已取消的任务时，会生成新 ID。桌面应用退出后，未完成的任务会在历史中标为中断失败，不会自动重跑。
+关键行为约定：
 
-Accepted work continues after the MCP client disconnects. The shared task service tracks manual and MCP tasks; use `list_tasks` and `get_task` to inspect IDs, logs and actual artifacts. Media, diagnostics and retained temporary files are distinct artifact types. Logs are bounded in API responses (`get_task.logLines`: 0–2000).
-
-`overwriteOutput` defaults to false at every MCP entry point. DDP/deew uses an output **directory**; video, Opus and eac3to use an output **filename**. Ordinary video encoding produces a video elementary stream; it does not automatically mux source audio or subtitles.
+- 计划有效期为 15 分钟；源文件、工具、配置或编码设置变化后请重新创建计划。
+- 提交后若未收到响应，用相同的 `planId` 和 `idempotencyKey` 重试会返回原任务，不会重复提交（任务已完成或桌面端重启后同样生效）。重试失败或已取消的任务会生成新的 `taskId`。
+- MCP 客户端断开后，已接收的任务会继续在桌面端执行；若桌面端退出，未完成任务会在历史记录中标为中断失败，不会自动重跑。
+- `list_tasks` 与 `get_task` 统一返回手动与 MCP 任务记录，产物区分媒体文件、诊断日志和保留的临时文件。`get_task.logLines` 返回范围限制为 `0–2000`。
+- 所有 MCP 入口的 `overwriteOutput` 默认均为 `false`。`deew` / DDP 模式使用输出**目录**；视频压制、Opus 和 `eac3to` 使用完整输出**文件路径**。普通视频压制仅生成视频基础流，不会自动混流原音频或字幕。
 
 ## deew 示例 / Example
 
-`create_audio_plan` arguments:
+`create_audio_plan` 参数示例：
 
 ```json
 {
@@ -44,18 +48,26 @@ Accepted work continues after the MCP client disconnects. The shared task servic
 }
 ```
 
-Track indexes count audio streams from zero. Omitted options follow the portable deew configuration. `measureOnly` measures the original source without media and ignores encoding format, downmix, bitrate, DRC, dialnorm, phase shift, low-pass filter, surround 3 dB attenuation and LFE settings, while keeping `warpMode`, `bedConform` and `pipeMode`. TrueHD Atmos measurement uses `truehdd` and `dee_measure_loudness`. Channel-based 7.0/7.1 measurement also uses `dee_shim` to measure all channels. `noPhaseShift: true` or `surroundPhaseShift: false` disables surround phase shift for DD, DDP and DDP Atmos (`-sps off`); `surroundPhaseShift: true` sends `-sps on`. `lowPassFilter` (`-lpf`, DD/DDP) and `surround3dbAttenuation` (`-s3a`, DD/DDP/TrueHD) override the corresponding config switches. `warpMode` (`-wm`: `normal`/`warping`/`prologiciix`/`loro`) and `bedConform` (`-bc`) apply to Atmos formats, `ac4-ims` and `measureOnly`. `pipeMode` (`-p`: `auto`/`always`/`never`) overrides the config `pipe` mode for a single run. `outputName` (`-on`) and `outputTemplate` (`-ot`, config `[output].template`) customize output filenames and cannot be combined with each other or with `measureOnly`; plans resolve the exact expected output filename before execution. `ac4-ims` uses `dee_ac4ims_encoder` and accepts either 5.0/5.1/7.0/7.1 channel-based input or a spatial source. It accepts `--ac4-ims-mode` (`general`/`music`, where `music` requires DRC `music_light`) and rejects downmix, disable-LFE and dialnorm. `ddp-atmos`, `thd-atmos`, `ac4-atmos` and `ac4-ims` use `truehdd` for TrueHD Atmos input and `harletty` for DTS:X or Auro-3D input. Set `keepTemp` to retain task intermediates and `keepLog` to save diagnostics. Audio tasks require deew ≥5.7.3 and the licensed DEE ≥6.7 components for the selected task. Task-specific components require `truehdd` ≥0.6.3, `harletty` ≥0.9.0 or `dee_shim` ≥0.5.0. Plans warn when the effective config or `-s3a on` applies 3 dB of surround attenuation to a 5.1 or 7.1 TrueHD output (`-s3a off` suppresses it). AC4 Atmos supports DRC `none` by default; plain AC4 uses `music_light` and rejects `none`. TrueHD encoded at 96 kHz requires dee_shim regardless of DRC, including inputs resampled to that rate. Genuine Atmos media acceptance remains pending; Atmos output is experimental.
+`deew` 参数与依赖要点：
 
-Audio task snapshots expose `audioTelemetry`, including `loudnessMetrics` when available: `gating` (`dialogue` / `level`), `speechPercent`, `programLoudnessLkfs`, `loudnessRangeLu` and `truePeakDbtp`. These optional measurements remain available in completed task history after reconnecting or restarting. Units are LKFS, LU and dBTP respectively; they are separate from the rounded `deewDb` value. Measure-only loudness can be below −31 dB; it is not restricted to the encoder dialnorm range. Missing fields remain null.
+- **依赖版本**：需要 `deew ≥5.7.3` 与用户自备授权 `DEE ≥6.7.0`；按任务类型需要 `truehdd ≥0.6.3`、`harletty ≥0.9.0` 或 `dee_shim ≥0.5.0`。
+- **轨道与默认值**：`trackIndex` 从 0 开始计音频轨；省略的选项沿用便携 `config.toml` 配置。
+- **仅测响度（`measureOnly`）**：直接测量原音频，不输出媒体文件；忽略编码格式、下混、码率、DRC、dialnorm、相位偏移、低通滤波、环绕 3 dB 衰减和 LFE 设置，同时保留 `warpMode`、`bedConform` 和 `pipeMode`。TrueHD Atmos 测量使用 `truehdd` 和 `dee_measure_loudness`；7.0/7.1 声道源测量还会用到 `dee_shim`。
+- **滤波与管线开关**：`noPhaseShift: true` 或 `surroundPhaseShift: false` 对 DD / DDP / DDP Atmos 传递 `-sps off`，`surroundPhaseShift: true` 传递 `-sps on`；`lowPassFilter`（`-lpf`，DD/DDP）、`surround3dbAttenuation`（`-s3a`，DD/DDP/TrueHD）和 `pipeMode`（`-p`：`auto`/`always`/`never`）覆盖对应配置项。当生效配置或 `-s3a on` 会对 5.1/7.1 TrueHD 输出应用 3 dB 环绕衰减时，计划会发出警告（`-s3a off` 可关闭）。
+- **空间音频与 AC4 IMS**：`warpMode`（`-wm`：`normal`/`warping`/`prologiciix`/`loro`）与 `bedConform`（`-bc`）适用于 Atmos 格式、`ac4-ims` 与 `measureOnly`。`ddp-atmos`、`thd-atmos`、`ac4-atmos`、`ac4-ims` 对 TrueHD Atmos 源使用 `truehdd`，对 DTS:X 或 Auro-3D 源使用 `harletty`。`ac4-ims` 使用 `dee_ac4ims_encoder`，接受 5.0/5.1/7.0/7.1 声道源或空间音频源，支持 `--ac4-ims-mode`（`general`/`music`，`music` 需搭配 DRC `music_light`），不支持下混、关闭 LFE 和 dialnorm。AC4 Atmos 默认 DRC 为 `none`；普通 AC4 默认 `music_light` 且不接受 `none`。
+- **高采样率 TrueHD**：以 96 kHz（含重采样到该采样率）编码 TrueHD 时，无论 DRC 设置如何都需要 `dee_shim`。
+- **输出命名与保留文件**：`outputName`（`-on`）和 `outputTemplate`（`-ot`，对应 `[output].template`）用于自定义输出文件名，两者互斥且不可与 `measureOnly` 同用，计划阶段会预先解析最终文件名。`keepTemp` 保留中间文件，`keepLog` 保存诊断日志。
+- **响度遥测**：音频任务快照的 `audioTelemetry.loudnessMetrics` 在可用时提供 `gating`（`dialogue` / `level`）、`speechPercent`、`programLoudnessLkfs`（LKFS）、`loudnessRangeLu`（LU）和 `truePeakDbtp`（dBTP），与取整后的 `deewDb` 独立保存并在重启后保留；缺失字段为 `null`。仅测响度结果可低于 `-31 dB`，不受编码器 dialnorm 范围限制。
 
 ## Tool list
 
 `get_app_status`, `launch_desktop_app`, `get_capabilities`, `probe_media`, `list_templates`, `get_default_profile`, `create_video_plan`, `create_audio_plan`, `create_task_plan`, `submit_plan`, `list_tasks`, `get_task`, `cancel_task`, `retry_task`, `scan_bluray_disc`, `scan_bluray_playlist`.
 
-The generic plan accepts a typed `TaskWorkload` for Video, Audio, BluRay or AutoCompression. For BluRay, obtain actual playlist and track records using the scan tools before creating the request. Full Av1an and Blu-ray media workflows still require suitable local dependencies and source fixtures; the beta real MCP acceptance covers video and audio.
+`create_task_plan` 接收带类型的 `TaskWorkload`，覆盖 Video、Audio、BluRay 和 AutoCompression。创建 BluRay 计划前，需先调用 `scan_bluray_disc` 和 `scan_bluray_playlist` 获取实际的播放列表与轨道记录；BluRay 与 AutoCompression 任务需已配置对应的本地依赖工具。
 
 ## Diagnostics
 
-An `automation_disabled` error means the desktop switch is off. `not_found` identifies a missing task/plan. Stale plans, missing dependencies and output conflicts are rejected before execution or at the final queued preflight. The bridge writes diagnostics to stderr and reserves stdout for MCP JSON-RPC.
-
-In restricted development hosts that deny a freshly built apphost access to named pipes, a diagnostic client may use `dotnet FlowEncode.Mcp.dll` with .NET 8 installed. This was the local acceptance harness fallback; it does not change the desktop pipe ACL or bypass the automation switch.
+- `automation_disabled`：桌面端设置中的「本地 MCP 自动化」处于关闭状态。
+- `not_found`：指定的任务或计划不存在。
+- 过期计划、缺失依赖和输出冲突会在创建计划或入队前校验阶段被拒绝。
+- 桥接程序仅将 MCP JSON-RPC 写入 `stdout`，诊断信息写入 `stderr`。

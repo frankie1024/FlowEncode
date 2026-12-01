@@ -18,8 +18,6 @@ if (-not (Test-Path $testProjectPath)) {
 
 & $versionSyncScript -Check
 New-Item -ItemType Directory -Path $testResultsDirectory -Force | Out-Null
-$runExternalSmokeTests = $env:FLOWENCODE_RUN_EXTERNAL_SMOKE_TESTS
-$externalSmokeTestsEnabled = $runExternalSmokeTests -eq "true" -or $runExternalSmokeTests -eq "1"
 
 $testArgs = @(
     "test",
@@ -37,13 +35,6 @@ $testArgs = @(
 
 if ($env:CI -eq "true") {
     $testArgs += "/p:RestoreLockedMode=true"
-}
-
-if (-not $externalSmokeTestsEnabled) {
-    $testArgs += @(
-        "--filter",
-        "TestCategory!=ExternalToolSmoke"
-    )
 }
 
 Write-Host "Running tests: $testProjectPath"

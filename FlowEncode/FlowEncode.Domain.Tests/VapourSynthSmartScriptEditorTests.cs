@@ -347,7 +347,7 @@ public sealed class VapourSynthSmartScriptEditorTests
     {
         var snapshot = new VapourSynthLanguageFeaturesSnapshot(
             IsRuntimeReady: true,
-            RuntimeSummary: "VapourSynth R79 / 2 plugins",
+            RuntimeSummary: "VapourSynth R82 / 2 plugins",
             CoreMembers: [new VapourSynthCoreMemberDescriptor("resize", "namespace", "zimg", "Resize")],
             Namespaces:
             [

@@ -13,7 +13,7 @@ body:
     attributes:
       label: FlowEncode 版本
       description: 应用内、安装包或 Release 页面显示的版本号。
-      placeholder: "v1.7.2"
+      placeholder: "v3.3.0"
     validations:
       required: true
 
@@ -24,6 +24,7 @@ body:
       description: 你是如何运行 FlowEncode 的？
       options:
         - GitHub Release 安装包
+        - GitHub Release 便携包
         - 从源码构建
         - 其他
     validations:
@@ -87,12 +88,12 @@ body:
     id: toolchain
     attributes:
       label: 相关工具链
-      description: 请列出与问题有关的 FFmpeg、VapourSynth、VSPipe、Av1an、x264、x265、SVT-AV1、Python 或插件版本。
+      description: 请列出与问题有关的 FFmpeg、VapourSynth、Av1an、x264、x265、SVT-AV1、deew、eac3to、DGDemux、Python 或插件版本。
       placeholder: |
         FFmpeg:
         VapourSynth:
-        Av1an:
-        Encoder:
+        Av1an / Encoder:
+        deew / eac3to / DGDemux:
 
   - type: checkboxes
     id: checks

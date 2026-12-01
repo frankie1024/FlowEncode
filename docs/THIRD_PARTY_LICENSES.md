@@ -24,11 +24,13 @@ FlowEncode's own source code is distributed under `GPL-3.0-only`. That license a
 
 | Component | Role | License / Terms |
 | --- | --- | --- |
-| Python 3.14 x64 (recommended) | Script runtime | Python Software Foundation License |
+| Python 3.14 x64 (recommended, minimum 3.13 x64) | Script runtime | Python Software Foundation License |
 | VapourSynth / VSPipe | Script runtime and pipe output | LGPL-2.1 |
+| NumPy | Array runtime installed alongside VapourSynth for preview and repair analysis | BSD-3-Clause |
 | awsmfunc | VapourSynth helper package | MIT |
 | vs-jetpack | VapourSynth helper package | MIT |
-| VapourSynth plugins | User-installed processing plugins | Follow each plugin's own license |
+| jedi-language-server | Optional Python LSP for the VapourSynth editor | MIT |
+| VapourSynth plugins | Required and optional processing plugins (`vapoursynth-fillborders`, `vsfpng`, etc.) | Follow each plugin's own license |
 | x264 | Video encoder | GPL-2.0-or-later |
 | x265 | Video encoder | GPL-2.0 or commercial license, depending on distribution |
 | SVT-AV1 | Video encoder | BSD 3-Clause Clear |
@@ -36,23 +38,17 @@ FlowEncode's own source code is distributed under `GPL-3.0-only`. That license a
 | Av1an | Target-quality encoding orchestration | GPL-3.0 |
 | Avs2PipeMod | `.avs` input bridge | GPL-3.0 |
 
-FlowEncode's setup guide supports automatic installation or updates for Python 3.14, VapourSynth, `vsjetpack[full]`, awsmfunc, FFmpeg / FFprobe, x264, x265, SVT-AV1, and Av1an. Other command-line tools are detected, pinned, or manually imported only.
+FlowEncode's setup guide supports automatic installation or updates for Python, VapourSynth (with `numpy`), `vsjetpack[full]`, `awsmfunc`, optional `Python LSP` (`jedi-language-server`), VapourSynth plugins listed under Other Plugins, FFmpeg / FFprobe, x264, x265, SVT-AV1, and compatible Av1an packages. Other command-line tools are detected, pinned, or manually imported only.
 
 ## Optional User-Supplied Tools
 
-These tools are optional external binaries. FlowEncode may detect them from configured paths, the local tools folder, or `PATH`, and may allow users to copy a local binary into the app workspace. FlowEncode does not bundle them in the installer, download them automatically, or grant a license to use them.
+These tools are optional external binaries. FlowEncode may detect them from configured paths, the local tools folder, or `PATH`, and may allow users to copy a local binary into the app workspace. FlowEncode does not bundle them in the installer or grant a license to use them.
 
 | Component | Role | License / Terms |
 | --- | --- | --- |
 | DGDemux | Blu-ray / UHD Blu-ray demux backend | Upstream/distributor terms; user-supplied only |
 | eac3to | Blu-ray / MKV demux and audio conversion backend | Upstream/distributor terms; user-supplied only |
-| deew | Wrapper used by the DDP workflow | MIT |
+| deew | Audio transcoding wrapper for Dolby formats | MIT |
+| truehdd / harletty / dee_shim | Optional companion binaries downloadable from Settings for deew Atmos, spatial audio, and high-sample-rate TrueHD tasks | Follow each upstream project's own license |
 | Dolby Encoding Engine / DEE | Dolby audio encoding backend used by deew | Proprietary Dolby component; user-supplied and separately licensed |
 | Opus Encoder / opusenc | Opus command-line encoder | opus-tools terms; opusenc is covered by the three-clause BSD-style Opus tools license |
-
-## Release Checklist
-
-- Release assets do not bundle the repository `LICENSE` or this `THIRD_PARTY_LICENSES.md` file; these notices are maintained in the public repository.
-- README and release notes must clearly distinguish automatically installable public toolchain components from optional user-supplied or manually imported binaries.
-- README and release notes must not present locally supplied, private, non-open, unauthorized, proprietary, or license-unclear tools as bundled, auto-installed, publicly licensed, or granted-by-FlowEncode dependencies.
-- Release notes must not include UI details, internal implementation details, build commands, validation output, test results, SHA256 values, checksum logs, or internal QA notes.

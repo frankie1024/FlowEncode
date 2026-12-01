@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>FlowEncode - Windows 视频压制与转码工作流前端</title>
+    <title>FlowEncode - Windows 视频压制、音频转码与 VapourSynth 前端</title>
     <meta
       name="description"
-      content="FlowEncode 是面向 Windows x64 的视频压制、转码与 VapourSynth 工作流前端，支持 x264、x265、SVT-AV1、Av1an、FFmpeg、VapourSynth 与 VMAF 目标质量流程。"
+      content="FlowEncode 是面向 Windows x64 的视频压制、音频转码、蓝光/MKV 解复用与 VapourSynth 桌面前端，支持 x264、x265、SVT-AV1、Av1an、FFmpeg、deew、DGDemux 与 eac3to。"
     >
     <meta
       name="keywords"
-      content="FlowEncode, Windows 视频压制 GUI, 视频转码前端, Av1an GUI, VapourSynth 前端, FFmpeg 工作流, VMAF 目标质量, x264, x265, SVT-AV1"
+      content="FlowEncode, Windows 视频压制 GUI, 视频转码前端, Av1an GUI, VapourSynth 前端, FFmpeg 工作流, x264, x265, SVT-AV1, deew, DGDemux"
     >
     <meta name="author" content="frankie1024">
     <meta name="robots" content="index,follow">
@@ -19,18 +19,18 @@
     <link rel="alternate" hreflang="en" href="https://frankie1024.github.io/FlowEncode/en/">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="FlowEncode">
-    <meta property="og:title" content="FlowEncode - Windows 视频压制与转码工作流前端">
+    <meta property="og:title" content="FlowEncode - Windows 视频压制、音频转码与 VapourSynth 前端">
     <meta
       property="og:description"
-      content="面向 Windows x64 的桌面 GUI，用于 FFmpeg、VapourSynth、Av1an、x264、x265、SVT-AV1 和 VMAF 目标质量压制工作流。"
+      content="面向 Windows x64 的桌面前端，用于视频压制、音频转码、蓝光/MKV 解复用与 VapourSynth 脚本编辑和对比预览。"
     >
     <meta property="og:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-dashboard.png">
     <meta property="og:url" content="https://frankie1024.github.io/FlowEncode/">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="FlowEncode - Windows 视频压制与转码工作流前端">
+    <meta name="twitter:title" content="FlowEncode - Windows 视频压制、音频转码与 VapourSynth 前端">
     <meta
       name="twitter:description"
-      content="面向 Windows x64 的视频压制、转码与 VapourSynth 工作流前端。"
+      content="面向 Windows x64 的视频压制、音频转码、蓝光/MKV 解复用与 VapourSynth 桌面前端。"
     >
     <meta name="twitter:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-dashboard.png">
     <script>
@@ -102,14 +102,13 @@
     <main id="top">
       <section class="hero">
         <div class="hero-copy">
-          <p class="eyebrow">Windows x64 视频压制工作流前端</p>
+          <p class="eyebrow">Windows x64 桌面压制前端</p>
           <h1>FlowEncode</h1>
           <p class="lead">
-            在 Windows x64 上处理视频压制、转码和 VapourSynth 脚本，
-            在同一个界面管理脚本、编码参数、任务队列、模板和实时日志。
+            在 Windows x64 上压制视频、转码音频、提取蓝光或 MKV 轨道，也可以编辑 VapourSynth 脚本并对比预览。
           </p>
           <p class="lead chinese">
-            支持 x264、x265、SVT-AV1、Av1an、FFmpeg、VapourSynth 与 VMAF 目标质量流程。
+            支持 x264、x265、SVT-AV1、Av1an、FFmpeg、VapourSynth、deew、DGDemux 与 eac3to，常用参数可存为模板并由统一队列调度。
           </p>
           <div class="actions" aria-label="主要操作">
             <a class="button primary" href="https://github.com/frankie1024/FlowEncode/releases">
@@ -144,45 +143,44 @@
 
       <section class="section intro" aria-labelledby="intro-title">
         <div>
-          <p class="eyebrow">项目定位</p>
-          <h2 id="intro-title">用于稳定复用的编码工作流控制台</h2>
+          <p class="eyebrow">简介</p>
+          <h2 id="intro-title">用图形界面管理命令行压制流程</h2>
         </div>
         <p>
-          如果你希望通过图形界面管理压制任务，同时保留命令行编码器、
-          VapourSynth 脚本和 Av1an 自动压制的灵活性，可以使用 FlowEncode。
-          输入输出、编码参数、依赖状态、任务队列和日志都在同一个桌面界面中管理。
+          FlowEncode 在图形界面里保留命令行编码器、VapourSynth 脚本和 Av1an 自动压制的完整参数控制。
+          输入输出、依赖状态、模板、任务队列和实时日志都在同一个桌面窗口中管理。
         </p>
       </section>
 
       <section id="features" class="section" aria-labelledby="features-title">
         <div class="section-heading">
           <p class="eyebrow">功能</p>
-          <h2 id="features-title">核心编码模块</h2>
+          <h2 id="features-title">主要模块</h2>
         </div>
         <div class="feature-grid">
           <article>
             <h3>VapourSynth 工作区</h3>
-            <p>内置 .vpy / .py 编辑器，支持链式补全、静态诊断与快速修复、智能滤镜插入、管线节点预览和自动画面检测；预览窗口提供多路对比、裁切助手、自动帧对齐、平面与诊断滤镜、示波器、最差帧扫描和对比篮导出。</p>
+            <p>内置 .vpy / .py 编辑器，支持链式补全、诊断与快速修复、智能滤镜插入、管线节点预览和自动画面检测；预览窗口支持多路对比、裁切叠加、自动帧对齐、平面与诊断滤镜、示波器、最差帧扫描和对比篮导出。</p>
           </article>
           <article>
             <h3>视频压制队列</h3>
-            <p>配置 x264、x265、SVT-AV1 任务，管理输入输出、编码参数、命令预览、实时日志与队列完成后动作。</p>
+            <p>配置 x264、x265 和 SVT-AV1 任务，导入 HDR 参数，预览并复制命令，查看实时日志并设置队列完成后的动作。</p>
           </article>
           <article>
             <h3>音频转码与解复用</h3>
-            <p>支持 deew 5.7.3（配合授权 DEE）、eac3to、FFmpeg 与 opusenc 音频转码，以及 DGDemux 蓝光解复用和 eac3to 蓝光/MKV 轨道与章节提取。</p>
+            <p>支持 deew 5.7.3（需自备授权 DEE）、eac3to、FFmpeg 和 opusenc 音频转码，以及 DGDemux 蓝光解复用和 eac3to 蓝光/MKV 轨道与章节提取。</p>
           </article>
           <article>
-            <h3>Av1an 目标质量</h3>
-            <p>基于 Av1an 执行目标质量流程，支持 VMAF、SSIMULACRA2、XPSNR 等指标，以及探测参数、并行度和编码器附加参数。</p>
+            <h3>Av1an 自动压制</h3>
+            <p>按目标画质执行 Av1an 压制，支持 VMAF、SSIMULACRA2、XPSNR 等后端指标，以及探测参数、并行度和编码器附加参数。</p>
           </article>
           <article>
-            <h3>模板库与首启引导</h3>
-            <p>保存、导入、导出和置顶 .profile 压制模板、VS 脚本模板与个人片段；内置环境引导可检测、安装或更新公开工具链，并支持从解压目录导入工具和一键写入系统 PATH。</p>
+            <h3>模板库与环境引导</h3>
+            <p>管理 .profile 压制模板、VS 脚本模板和个人片段；内置引导可检查、安装或更新公开工具链，导入已有工具并写入系统 PATH。</p>
           </article>
           <article>
-            <h3>本地优先与 MCP</h3>
-            <p>默认全部本地运行，不主动上传源文件、输出文件、模板或本机路径；内置默认关闭的本地 stdio MCP 服务，可供外部 AI 客户端接入统一队列。</p>
+            <h3>本地运行与 MCP</h3>
+            <p>源文件与输出文件默认在本机处理；内置默认关闭的本地 stdio MCP 服务，可供外部 AI 客户端查询工具与媒体并提交任务到队列。</p>
           </article>
         </div>
       </section>
@@ -190,28 +188,28 @@
       <section id="workflow" class="section band" aria-labelledby="workflow-title">
         <div class="section-heading">
           <p class="eyebrow">流程</p>
-          <h2 id="workflow-title">从脚本到队列执行</h2>
+          <h2 id="workflow-title">三步开始处理</h2>
         </div>
         <ol class="steps">
           <li>
             <span>1</span>
             <div>
-              <h3>准备源文件与脚本</h3>
-              <p>在工作目录中准备 FFmpeg、FFprobe、VSPipe 和 VapourSynth 相关资源。</p>
+              <h3>配置工具并导入素材</h3>
+              <p>首次启动按应用内引导安装或导入所需工具，随后把视频、音频、脚本或蓝光目录拖入主窗口。</p>
             </div>
           </li>
           <li>
             <span>2</span>
             <div>
-              <h3>选择编码器与参数</h3>
-              <p>创建 x264、x265、SVT-AV1 或 Av1an 任务，并查看命令预览。</p>
+              <h3>调整参数或对比预览</h3>
+              <p>配置编码器、转码格式、轨道或 VapourSynth 滤镜，按需对比画面并检查生成的命令。</p>
             </div>
           </li>
           <li>
             <span>3</span>
             <div>
-              <h3>执行并检查结果</h3>
-              <p>将任务加入队列，通过日志检查运行情况，使用模板复用常用压制设置。</p>
+              <h3>加入队列并复用模板</h3>
+              <p>运行单个任务或批量排队，查看实时进度和日志，把常用参数与脚本保存为模板。</p>
             </div>
           </li>
         </ol>
@@ -220,13 +218,14 @@
       <section id="toolchain" class="section" aria-labelledby="toolchain-title">
         <div class="section-heading">
           <p class="eyebrow">工具链</p>
-          <h2 id="toolchain-title">支持的编码生态</h2>
+          <h2 id="toolchain-title">支持的工具与组件</h2>
         </div>
         <div class="tool-list" aria-label="支持的工具">
           <span>x264</span>
           <span>x265</span>
           <span>SVT-AV1</span>
           <span>Av1an</span>
+          <span>VMAF</span>
           <span>FFmpeg</span>
           <span>FFprobe</span>
           <span>VapourSynth</span>
@@ -235,20 +234,13 @@
           <span>Python 3.14 x64</span>
           <span>vsjetpack[full]</span>
           <span>awsmfunc</span>
-          <span>VMAF</span>
+          <span>Python LSP</span>
+          <span>DGDemux</span>
+          <span>eac3to</span>
+          <span>deew</span>
+          <span>opusenc</span>
           <span>MCP</span>
         </div>
-      </section>
-
-      <section class="section compare" aria-labelledby="search-title">
-        <div>
-          <p class="eyebrow">关键词</p>
-          <h2 id="search-title">通过功能找到 FlowEncode</h2>
-        </div>
-        <p>
-          FlowEncode 为 Windows 视频压制、Av1an 自动压制和 VapourSynth 脚本处理提供图形界面，
-          支持 x264、x265、SVT-AV1、FFmpeg 转码和 VMAF 目标质量压制。
-        </p>
       </section>
     </main>
 

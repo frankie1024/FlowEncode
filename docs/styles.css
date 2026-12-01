@@ -409,8 +409,7 @@ h3 {
   padding: clamp(50px, 6vw, 84px) clamp(18px, 4vw, 56px);
 }
 
-.intro,
-.compare {
+.intro {
   display: grid;
   grid-template-columns: minmax(220px, 0.75fr) minmax(320px, 1.25fr);
   gap: clamp(24px, 5vw, 80px);
@@ -420,8 +419,7 @@ h3 {
   border-bottom: 1px solid var(--line);
 }
 
-.intro p:last-child,
-.compare p:last-child {
+.intro p:last-child {
   max-width: 860px;
   margin-bottom: 0;
   color: color-mix(in srgb, var(--text) 70%, var(--muted));
@@ -645,8 +643,7 @@ h3 {
 }
 
 @media (max-width: 980px) {
-  .intro,
-  .compare {
+  .intro {
     grid-template-columns: 1fr;
   }
 

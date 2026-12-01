@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>FlowEncode - Windows Video Encoding Workflow Frontend</title>
+    <title>FlowEncode - Windows Video Encoding, Audio Transcoding &amp; VapourSynth Frontend</title>
     <meta
       name="description"
-      content="FlowEncode is a Windows x64 desktop frontend for x264, x265, SVT-AV1, Av1an, FFmpeg, VapourSynth and VMAF-based video encoding workflows."
+      content="FlowEncode is a Windows x64 desktop frontend for video encoding, audio transcoding, Blu-ray/MKV demuxing, and VapourSynth workflows with x264, x265, SVT-AV1, Av1an, FFmpeg, deew, DGDemux, and eac3to."
     >
     <meta
       name="keywords"
-      content="FlowEncode, Windows video encoding GUI, video encoding frontend, Av1an GUI, VapourSynth frontend, FFmpeg workflow, VMAF target quality, x264, x265, SVT-AV1"
+      content="FlowEncode, Windows video encoding GUI, video encoding frontend, Av1an GUI, VapourSynth frontend, FFmpeg workflow, x264, x265, SVT-AV1, deew, DGDemux"
     >
     <meta name="author" content="frankie1024">
     <meta name="robots" content="index,follow">
@@ -19,18 +19,18 @@
     <link rel="alternate" hreflang="en" href="https://frankie1024.github.io/FlowEncode/en/">
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="FlowEncode">
-    <meta property="og:title" content="FlowEncode - Windows Video Encoding Workflow Frontend">
+    <meta property="og:title" content="FlowEncode - Windows Video Encoding, Audio Transcoding &amp; VapourSynth Frontend">
     <meta
       property="og:description"
-      content="A Windows x64 desktop GUI for x264, x265, SVT-AV1, Av1an, FFmpeg, VapourSynth and VMAF target-quality encoding workflows."
+      content="A Windows x64 desktop frontend for video encoding, audio transcoding, Blu-ray/MKV demuxing, and VapourSynth script editing and preview."
     >
     <meta property="og:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-dashboard-en.png">
     <meta property="og:url" content="https://frankie1024.github.io/FlowEncode/en/">
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="FlowEncode - Windows Video Encoding Workflow Frontend">
+    <meta name="twitter:title" content="FlowEncode - Windows Video Encoding, Audio Transcoding &amp; VapourSynth Frontend">
     <meta
       name="twitter:description"
-      content="A Windows x64 desktop GUI for FFmpeg, VapourSynth, Av1an, x264, x265, SVT-AV1 and VMAF-based encoding workflows."
+      content="A Windows x64 desktop frontend for video encoding, audio transcoding, Blu-ray/MKV demuxing, and VapourSynth workflows."
     >
     <meta name="twitter:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-dashboard-en.png">
     <script>
@@ -77,14 +77,13 @@
     <main id="top">
       <section class="hero">
         <div class="hero-copy">
-          <p class="eyebrow">Windows x64 video encoding frontend</p>
+          <p class="eyebrow">Windows x64 desktop frontend</p>
           <h1>FlowEncode</h1>
           <p class="lead">
-            A desktop workflow frontend for x264, x265, SVT-AV1, Av1an, FFmpeg,
-            VapourSynth and VMAF-based target-quality encoding.
+            Encode video, transcode audio, extract Blu-ray or MKV tracks, and edit and compare VapourSynth scripts on Windows x64.
           </p>
           <p class="lead chinese">
-            Manage scripts, encoder parameters, queued jobs, reusable templates and real-time logs in one Windows desktop workflow.
+            Supports x264, x265, SVT-AV1, Av1an, FFmpeg, VapourSynth, deew, DGDemux, and eac3to, with reusable templates and a unified job queue.
           </p>
           <div class="actions" aria-label="Primary actions">
             <a class="button primary" href="https://github.com/frankie1024/FlowEncode/releases">
@@ -119,46 +118,45 @@
 
       <section class="section intro" aria-labelledby="intro-title">
         <div>
-          <p class="eyebrow">What it is</p>
-          <h2 id="intro-title">A GUI for repeatable encoding workflows</h2>
+          <p class="eyebrow">Overview</p>
+          <h2 id="intro-title">A desktop GUI for command-line encoding</h2>
         </div>
         <p>
-          FlowEncode is built for users who want a graphical Windows video encoding GUI
-          without giving up the flexibility of command-line encoders, VapourSynth scripts
-          and Av1an automation. It organizes input/output paths, encoder parameters,
-          dependency state, queued jobs and logs into one desktop workflow.
+          FlowEncode keeps the parameter control of command-line encoders, VapourSynth scripts,
+          and Av1an automation inside one desktop window. Input/output paths, tool status,
+          templates, queued jobs, and live logs stay together in one place.
         </p>
       </section>
 
       <section id="features" class="section" aria-labelledby="features-title">
         <div class="section-heading">
           <p class="eyebrow">Features</p>
-          <h2 id="features-title">Core encoding modules</h2>
+          <h2 id="features-title">Main modules</h2>
         </div>
         <div class="feature-grid">
           <article>
             <h3>VapourSynth workspace</h3>
-            <p>Embedded .vpy and .py editor with chained completion, diagnostics with Quick Fixes, smart filter insertion, pipeline node preview, and automatic issue detection. The preview window adds multi-output comparison, crop assistant, auto frame alignment, plane and diagnostic filters, scopes, worst-frame scanning, and comparison-basket export.</p>
+            <p>Embedded .vpy and .py editor with chained completion, diagnostics with Quick Fixes, smart filter insertion, pipeline node preview, and automatic issue detection. The preview window adds multi-output comparison, crop overlay, auto frame alignment, plane and diagnostic filters, scopes, worst-frame scanning, and comparison-basket export.</p>
           </article>
           <article>
             <h3>Video encoding queue</h3>
-            <p>Configure x264, x265, and SVT-AV1 tasks with input/output paths, encoder parameters, command previews, live logs, and post-queue actions.</p>
+            <p>Configure x264, x265, and SVT-AV1 jobs, import HDR parameters, preview and copy commands, follow live logs, and set post-queue actions.</p>
           </article>
           <article>
             <h3>Audio transcode &amp; demux</h3>
-            <p>Process audio with deew 5.7.3 (with licensed DEE), eac3to, FFmpeg, and opusenc, plus Blu-ray demuxing via DGDemux and Blu-ray/MKV track and chapter extraction via eac3to.</p>
+            <p>Transcode audio with deew 5.7.3 (with user-supplied licensed DEE), eac3to, FFmpeg, and opusenc, plus Blu-ray demuxing via DGDemux and Blu-ray/MKV track and chapter extraction via eac3to.</p>
           </article>
           <article>
-            <h3>Av1an target quality</h3>
-            <p>Run Av1an target-quality workflows with VMAF, SSIMULACRA2, XPSNR, and other backend-supported metrics, plus probe controls, parallelism, and extra encoder arguments.</p>
+            <h3>Av1an auto encode</h3>
+            <p>Run Av1an target-quality encoding with VMAF, SSIMULACRA2, XPSNR, and other backend-supported metrics, plus probe controls, parallelism, and extra encoder arguments.</p>
           </article>
           <article>
-            <h3>Templates &amp; environment guide</h3>
-            <p>Save, import, export, and pin .profile templates, VS script templates, and filter snippets; check, install, or update supported public tools, import extracted tool folders, and register tools to system PATH.</p>
+            <h3>Templates &amp; setup guide</h3>
+            <p>Manage .profile encoding templates, VS script templates, and filter snippets; check, install, or update supported public tools, import existing tools, and register tools to system PATH.</p>
           </article>
           <article>
-            <h3>Local-first with MCP</h3>
-            <p>Runs locally by default without actively uploading source files, outputs, templates, or local paths. Includes an opt-in local stdio MCP server sharing the desktop task queue.</p>
+            <h3>Local execution &amp; MCP</h3>
+            <p>Processes source and output files locally by default. Includes an opt-in local stdio MCP server so external AI clients can inspect tools and media and submit jobs to the queue.</p>
           </article>
         </div>
       </section>
@@ -166,28 +164,28 @@
       <section id="workflow" class="section band" aria-labelledby="workflow-title">
         <div class="section-heading">
           <p class="eyebrow">Workflow</p>
-          <h2 id="workflow-title">From script to queued encode</h2>
+          <h2 id="workflow-title">Three steps to start</h2>
         </div>
         <ol class="steps">
           <li>
             <span>1</span>
             <div>
-              <h3>Prepare sources and scripts</h3>
-              <p>Use FFmpeg, FFprobe, VSPipe and VapourSynth assets in a managed workspace.</p>
+              <h3>Set up tools and add inputs</h3>
+              <p>Install or import needed tools in the in-app guide, then drop videos, audio files, scripts, or Blu-ray folders onto the main window.</p>
             </div>
           </li>
           <li>
             <span>2</span>
             <div>
-              <h3>Choose encoder settings</h3>
-              <p>Build x264, x265, SVT-AV1 or Av1an jobs with visible command previews.</p>
+              <h3>Configure settings or preview</h3>
+              <p>Choose encoder, transcode, or demux options, or edit and compare VapourSynth filters while inspecting the generated command.</p>
             </div>
           </li>
           <li>
             <span>3</span>
             <div>
-              <h3>Run and inspect</h3>
-              <p>Execute queued jobs, watch logs, reuse templates and keep workflows reproducible.</p>
+              <h3>Queue jobs and reuse templates</h3>
+              <p>Run jobs directly or in batches, follow live progress and logs, and save frequent settings and scripts as templates.</p>
             </div>
           </li>
         </ol>
@@ -196,13 +194,14 @@
       <section id="toolchain" class="section" aria-labelledby="toolchain-title">
         <div class="section-heading">
           <p class="eyebrow">Toolchain</p>
-          <h2 id="toolchain-title">Supported encoding ecosystem</h2>
+          <h2 id="toolchain-title">Supported tools and components</h2>
         </div>
         <div class="tool-list" aria-label="Supported tools">
           <span>x264</span>
           <span>x265</span>
           <span>SVT-AV1</span>
           <span>Av1an</span>
+          <span>VMAF</span>
           <span>FFmpeg</span>
           <span>FFprobe</span>
           <span>VapourSynth</span>
@@ -211,21 +210,13 @@
           <span>Python 3.14 x64</span>
           <span>vsjetpack[full]</span>
           <span>awsmfunc</span>
-          <span>VMAF</span>
+          <span>Python LSP</span>
+          <span>DGDemux</span>
+          <span>eac3to</span>
+          <span>deew</span>
+          <span>opusenc</span>
           <span>MCP</span>
         </div>
-      </section>
-
-      <section class="section compare" aria-labelledby="search-title">
-        <div>
-          <p class="eyebrow">Search terms</p>
-          <h2 id="search-title">Find FlowEncode by what it does</h2>
-        </div>
-        <p>
-          FlowEncode is a Windows video encoding GUI, an Av1an GUI for target-quality
-          encoding, a VapourSynth workflow frontend and an FFmpeg-based desktop
-          transcoding tool for repeatable x264, x265 and SVT-AV1 workflows.
-        </p>
       </section>
     </main>
 

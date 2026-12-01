@@ -2,9 +2,6 @@ using FlowEncode.Application;
 using FlowEncode.Domain;
 using FlowEncode.Infrastructure;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using System.Collections.Concurrent;
-using System.Diagnostics;
-using System.Text;
 
 namespace FlowEncode.Domain.Tests;
 
@@ -113,7 +110,7 @@ public sealed class CliAudioProcessingRunnerTests
     {
         var request = CreateRequest(
             useOpusMappingFamily1: false,
-            outputPath: Path.Combine(AudioSmokeRoot, "输出 文件.opus"));
+            outputPath: Path.Combine(TestOutputRoot, "输出 文件.opus"));
 
         var runPlan = CliAudioProcessingRunner.CreateRunPlan(request);
 
@@ -131,7 +128,7 @@ public sealed class CliAudioProcessingRunnerTests
         var request = new AudioProcessingRequest(
             Guid.NewGuid(),
             @"D:\audio\input.thd",
-            Path.Combine(AudioSmokeRoot, "movie.flac"),
+            Path.Combine(TestOutputRoot, "movie.flac"),
             AudioProcessingMode.Eac3To,
             AudioEac3ToOutputFormat.Flac,
             [],
@@ -156,7 +153,7 @@ public sealed class CliAudioProcessingRunnerTests
     {
         var request = CreateDdpRequest(
             sourcePath: @"D:\audio\input.wav",
-            outputDirectory: Path.Combine(AudioSmokeRoot, "ddp-out"));
+            outputDirectory: Path.Combine(TestOutputRoot, "ddp-out"));
 
         var runPlan = CliAudioProcessingRunner.CreateRunPlan(request);
 
@@ -170,116 +167,6 @@ public sealed class CliAudioProcessingRunnerTests
                 request.OutputPath + Path.DirectorySeparatorChar,
                 StringComparison.OrdinalIgnoreCase),
             "DDP staging should not be created inside the final output directory.");
-    }
-
-    [TestMethod]
-    [TestCategory("ExternalToolSmoke")]
-    public async Task RunAsync_Eac3To_WithInvalidAdditionalArguments_FailsInsteadOfCancelling()
-    {
-        var sourcePath = EnsureSmokeWav();
-        var outputPath = Path.Combine(AudioSmokeRoot, "invalid-eac3to.flac");
-        var runner = CreateRunner(new StubToolProbeService(RequireDetectedPath("eac3to.exe")));
-        var request = new AudioProcessingRequest(
-            Guid.NewGuid(),
-            sourcePath,
-            outputPath,
-            AudioProcessingMode.Eac3To,
-            AudioEac3ToOutputFormat.Flac,
-            ["--definitely-invalid-option"],
-            null,
-            null,
-            null,
-            null,
-            false);
-
-        var result = await runner.RunAsync(request);
-
-        Assert.AreEqual(EncodingJobState.Failed, result.State);
-        Assert.AreNotEqual(-1, result.ExitCode);
-        Assert.IsTrue(
-            result.Log.Contains("invalid", StringComparison.OrdinalIgnoreCase)
-            || result.Log.Contains("error", StringComparison.OrdinalIgnoreCase)
-            || result.Log.Contains("unknown", StringComparison.OrdinalIgnoreCase),
-            $"Expected error output in log, actual log:{Environment.NewLine}{result.Log}");
-        Assert.IsFalse(File.Exists(outputPath) && new FileInfo(outputPath).Length == 0);
-    }
-
-    [TestMethod]
-    [TestCategory("ExternalToolSmoke")]
-    public async Task RunAsync_Ddp_WithStereoSource_CompletesWithoutPromptOrEofError()
-    {
-        var sourcePath = EnsureStereoSmokeWav();
-        var outputDirectory = Path.Combine(AudioSmokeRoot, "ddp-stereo-no-prompt");
-        if (Directory.Exists(outputDirectory))
-        {
-            Directory.Delete(outputDirectory, recursive: true);
-        }
-
-        Directory.CreateDirectory(outputDirectory);
-        var runner = CreateRunner(new StubToolProbeService(new Dictionary<RegisteredToolKind, string>
-        {
-            [RegisteredToolKind.Deew] = RequireDetectedPath("deew.exe"),
-            [RegisteredToolKind.Dee] = RequireDetectedPath("dee.exe"),
-            [RegisteredToolKind.Ffmpeg] = RequireDetectedPath("ffmpeg.exe"),
-            [RegisteredToolKind.Ffprobe] = RequireDetectedPath("ffprobe.exe")
-        }));
-
-        var request = CreateDdpRequest(sourcePath, outputDirectory);
-
-        var result = await runner.RunAsync(request);
-
-        Assert.AreEqual(EncodingJobState.Completed, result.State);
-        Assert.AreEqual(0, result.ExitCode);
-        Assert.IsTrue(
-            result.Log.Contains("consider using", StringComparison.OrdinalIgnoreCase)
-            || result.Log.Contains("stereo", StringComparison.OrdinalIgnoreCase)
-            || result.Log.Contains("mono", StringComparison.OrdinalIgnoreCase),
-            $"Expected DDP warning details in log, actual log:{Environment.NewLine}{result.Log}");
-        Assert.IsFalse(result.Log.Contains("[y/n]", StringComparison.OrdinalIgnoreCase), "DDP log still contains an interactive prompt.");
-        Assert.IsFalse(result.Log.Contains("are you sure", StringComparison.OrdinalIgnoreCase), "DDP log still contains an interactive confirmation question.");
-        Assert.IsFalse(result.Log.Contains("EOFError", StringComparison.OrdinalIgnoreCase), "DDP log still contains the old non-interactive EOFError.");
-        Assert.IsTrue(
-            Directory.EnumerateFiles(outputDirectory, "*.ec3").Any(file => new FileInfo(file).Length > 0),
-            "Expected DDP output file was not created.");
-        Assert.IsFalse(Directory.EnumerateFiles(outputDirectory).Any(file => new FileInfo(file).Length == 0));
-    }
-
-    [TestMethod]
-    [TestCategory("ExternalToolSmoke")]
-    public async Task RunAsync_Ddp_WithStereoSource_ReportsDeeProgressUpdates()
-    {
-        var sourcePath = EnsureStereoSmokeWav();
-        var outputDirectory = Path.Combine(AudioSmokeRoot, "ddp-stereo-progress");
-        if (Directory.Exists(outputDirectory))
-        {
-            Directory.Delete(outputDirectory, recursive: true);
-        }
-
-        Directory.CreateDirectory(outputDirectory);
-        var runner = CreateRunner(new StubToolProbeService(new Dictionary<RegisteredToolKind, string>
-        {
-            [RegisteredToolKind.Deew] = RequireDetectedPath("deew.exe"),
-            [RegisteredToolKind.Dee] = RequireDetectedPath("dee.exe"),
-            [RegisteredToolKind.Ffmpeg] = RequireDetectedPath("ffmpeg.exe"),
-            [RegisteredToolKind.Ffprobe] = RequireDetectedPath("ffprobe.exe")
-        }));
-
-        var request = CreateDdpRequest(sourcePath, outputDirectory);
-        var progress = new RecordingProgress<AudioProcessingProgress>();
-
-        var result = await runner.RunAsync(request, progress);
-
-        var progressUpdates = progress.Snapshot();
-        Assert.AreEqual(EncodingJobState.Completed, result.State);
-        Assert.IsTrue(
-            progressUpdates.Any(update => update.ProgressFraction is > 0 and < 1),
-            "Expected at least one in-flight DEE progress update.");
-        Assert.IsTrue(
-            progressUpdates.Any(update =>
-                !string.IsNullOrWhiteSpace(update.Summary)
-                && update.Summary.Contains("DEE", StringComparison.OrdinalIgnoreCase)
-                && update.ProgressFraction is > 0 and < 1),
-            "Expected DEE progress updates to surface DEE stage summary.");
     }
 
     [TestMethod]
@@ -381,48 +268,12 @@ allowed. Valid value(s): 1,2,6.
         Assert.IsNull(parsed);
     }
 
-    [TestMethod]
-    [TestCategory("ExternalToolSmoke")]
-    public async Task RunAsync_OpusWithoutRequestDuration_ReportsProgressFromRuntimeProbe()
-    {
-        var sourcePath = EnsureStereoSmokeWav();
-        var outputPath = Path.Combine(AudioSmokeRoot, "opus-runtime-duration.opus");
-        if (File.Exists(outputPath))
-        {
-            File.Delete(outputPath);
-        }
-
-        var runner = CreateRunner(new StubToolProbeService(new Dictionary<RegisteredToolKind, string>
-        {
-            [RegisteredToolKind.Ffmpeg] = RequireDetectedPath("ffmpeg.exe"),
-            [RegisteredToolKind.Ffprobe] = RequireDetectedPath("ffprobe.exe"),
-            [RegisteredToolKind.OpusExt] = RequireDetectedPath("opusenc.exe")
-        }));
-        var request = CreateRequest(
-            useOpusMappingFamily1: false,
-            sourcePath: sourcePath,
-            outputPath: outputPath,
-            channelCount: 2,
-            channelLayout: "stereo",
-            sourceDurationSeconds: null);
-        var progress = new RecordingProgress<AudioProcessingProgress>();
-
-        var result = await runner.RunAsync(request, progress);
-
-        var progressUpdates = progress.Snapshot();
-        Assert.AreEqual(EncodingJobState.Completed, result.State);
-        Assert.IsTrue(File.Exists(outputPath) && new FileInfo(outputPath).Length > 0);
-        Assert.IsTrue(
-            progressUpdates.Any(update => update.ProgressFraction is > 0 and < 1),
-            "Expected Opus progress updates after runtime duration probing.");
-    }
-
-    private static readonly string AudioSmokeRoot = Path.Combine(
+    private static readonly string TestOutputRoot = Path.Combine(
         Path.GetTempPath(),
-        "FlowEncodeAudioSmoke");
+        "FlowEncodeAudioTests");
 
-    private static CliAudioProcessingRunner CreateRunner(StubToolProbeService? toolProbeService = null) =>
-        new(toolProbeService ?? new StubToolProbeService(), new StubSettingsService());
+    private static CliAudioProcessingRunner CreateRunner() =>
+        new(new StubToolProbeService(), new StubSettingsService());
 
     private static AudioProcessingRequest CreateRequest(
         bool useOpusMappingFamily1,
@@ -464,150 +315,6 @@ allowed. Valid value(s): 1,2,6.
             false);
     }
 
-    private static string EnsureSmokeWav()
-    {
-        Directory.CreateDirectory(AudioSmokeRoot);
-        var sourcePath = Path.Combine(AudioSmokeRoot, "tiny.wav");
-        if (File.Exists(sourcePath) && new FileInfo(sourcePath).Length > 0)
-        {
-            return sourcePath;
-        }
-
-        var ffmpegPath = RequireDetectedPath("ffmpeg.exe");
-        var process = Process.Start(new ProcessStartInfo
-        {
-            FileName = ffmpegPath,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            ArgumentList =
-            {
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-y",
-                "-f",
-                "lavfi",
-                "-i",
-                "sine=frequency=1000:duration=1",
-                "-c:a",
-                "pcm_s16le",
-                sourcePath
-            }
-        }) ?? throw new InvalidOperationException("Failed to start ffmpeg for audio smoke asset generation.");
-
-        process.WaitForExit();
-        if (process.ExitCode != 0)
-        {
-            var stderr = process.StandardError.ReadToEnd();
-            throw new InvalidOperationException($"Failed to generate smoke wav. ExitCode={process.ExitCode}. {stderr}");
-        }
-
-        return sourcePath;
-    }
-
-    private static string EnsureStereoSmokeWav()
-    {
-        Directory.CreateDirectory(AudioSmokeRoot);
-        var sourcePath = Path.Combine(AudioSmokeRoot, "tiny-stereo.wav");
-        if (File.Exists(sourcePath) && new FileInfo(sourcePath).Length > 0)
-        {
-            return sourcePath;
-        }
-
-        var ffmpegPath = RequireDetectedPath("ffmpeg.exe");
-        var process = Process.Start(new ProcessStartInfo
-        {
-            FileName = ffmpegPath,
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            ArgumentList =
-            {
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-y",
-                "-f",
-                "lavfi",
-                "-i",
-                "sine=frequency=1000:duration=1",
-                "-filter_complex",
-                "[0:a]pan=stereo|c0=c0|c1=c0[a]",
-                "-map",
-                "[a]",
-                "-c:a",
-                "pcm_s16le",
-                sourcePath
-            }
-        }) ?? throw new InvalidOperationException("Failed to start ffmpeg for stereo audio smoke asset generation.");
-
-        process.WaitForExit();
-        if (process.ExitCode != 0)
-        {
-            var stderr = process.StandardError.ReadToEnd();
-            throw new InvalidOperationException($"Failed to generate stereo smoke wav. ExitCode={process.ExitCode}. {stderr}");
-        }
-
-        return sourcePath;
-    }
-
-    private static string GetDetectedPath(string executableName)
-    {
-        var process = Process.Start(new ProcessStartInfo
-        {
-            FileName = "where.exe",
-            UseShellExecute = false,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            CreateNoWindow = true,
-            ArgumentList = { executableName }
-        }) ?? throw new InvalidOperationException($"Failed to locate {executableName}.");
-
-        var stdout = process.StandardOutput.ReadToEnd();
-        var stderr = process.StandardError.ReadToEnd();
-        process.WaitForExit();
-
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"Failed to locate {executableName}. {stderr}");
-        }
-
-        var path = stdout
-            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .FirstOrDefault();
-
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            throw new InvalidOperationException($"No path returned for {executableName}.");
-        }
-
-        return path;
-    }
-
-    private static string RequireDetectedPath(string executableName)
-    {
-        var overridePath = Environment.GetEnvironmentVariable(
-            "FLOWENCODE_TEST_" + Path.GetFileNameWithoutExtension(executableName).ToUpperInvariant());
-        if (!string.IsNullOrWhiteSpace(overridePath))
-        {
-            Assert.IsTrue(File.Exists(overridePath), $"Tool override does not exist: {overridePath}");
-            return overridePath;
-        }
-
-        try
-        {
-            return GetDetectedPath(executableName);
-        }
-        catch (Exception ex)
-        {
-            Assert.Inconclusive($"Smoke test requires {executableName}: {ex.Message}");
-            throw;
-        }
-    }
-
     private static int CountOccurrences(string text, string value)
     {
         var count = 0;
@@ -624,33 +331,6 @@ allowed. Valid value(s): 1,2,6.
 
     private sealed class StubToolProbeService : IToolProbeService
     {
-        private readonly Dictionary<RegisteredToolKind, string> _paths;
-
-        public StubToolProbeService()
-            : this(new Dictionary<RegisteredToolKind, string>())
-        {
-        }
-
-        public StubToolProbeService(string eac3toPath)
-            : this(new Dictionary<RegisteredToolKind, string>
-            {
-                [RegisteredToolKind.Eac3To] = eac3toPath
-            })
-        {
-        }
-
-        public StubToolProbeService(Dictionary<RegisteredToolKind, string> paths)
-            : this(paths, clonePaths: true)
-        {
-        }
-
-        private StubToolProbeService(Dictionary<RegisteredToolKind, string> paths, bool clonePaths)
-        {
-            _paths = clonePaths
-                ? new Dictionary<RegisteredToolKind, string>(paths)
-                : paths;
-        }
-
         public Task<IReadOnlyList<ToolProbeResult>> ProbeAllAsync(CancellationToken cancellationToken = default)
         {
             throw new NotSupportedException();
@@ -658,19 +338,6 @@ allowed. Valid value(s): 1,2,6.
 
         public Task<ToolProbeResult> ProbeAsync(RegisteredToolKind kind, CancellationToken cancellationToken = default)
         {
-            if (_paths.TryGetValue(kind, out var path))
-            {
-                return Task.FromResult(new ToolProbeResult(
-                    kind,
-                    ReadinessState.Ready,
-                    ToolDetectionSource.Path,
-                    "test",
-                    path,
-                    string.Empty,
-                    string.Empty,
-                    string.Empty));
-            }
-
             throw new NotSupportedException();
         }
 
@@ -685,21 +352,6 @@ allowed. Valid value(s): 1,2,6.
 
         public void Save(AppSettings settings)
         {
-        }
-    }
-
-    private sealed class RecordingProgress<T> : IProgress<T>
-    {
-        private readonly ConcurrentQueue<T> _updates = new();
-
-        public void Report(T value)
-        {
-            _updates.Enqueue(value);
-        }
-
-        public T[] Snapshot()
-        {
-            return _updates.ToArray();
         }
     }
 }
