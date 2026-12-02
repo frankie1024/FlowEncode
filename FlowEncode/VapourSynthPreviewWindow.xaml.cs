@@ -1326,6 +1326,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private async Task ReloadPreviewFromEditorAsync()
     {
+        var wasSingleOutputSession = _selectedOutputInfo is null || !ViewModel.CanCompareOutputs;
         var preservedCompareMode = _selectedOutputInfo is not null
             ? (ViewModel.IsCompareModeActive ? ViewModel.CompareMode : (PreviewCompareMode?)null)
             : _lastKnownCompareMode;
@@ -1336,6 +1337,14 @@ public sealed partial class VapourSynthPreviewWindow : Window
             {
                 _currentRequest = latestRequest;
             }
+        }
+
+        if (preservedCompareMode is null
+            && wasSingleOutputSession
+            && _currentRequest is not null
+            && VapourSynthSmartScriptEditor.IsBeforeAfterCompareEnabled(_currentRequest.Content))
+        {
+            preservedCompareMode = PreviewCompareMode.Wipe;
         }
 
         await LoadSessionAsync(preserveCurrentFrame: true, initialCompareMode: preservedCompareMode);

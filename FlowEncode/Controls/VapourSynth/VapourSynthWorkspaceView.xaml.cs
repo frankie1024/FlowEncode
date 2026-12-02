@@ -1251,7 +1251,9 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         var cursorLine = Math.Max(1, snapshot?.Line ?? 1);
         var result = await ApplySmartEditorRewriteAsync(script =>
             VapourSynthSmartScriptEditor.ToggleBeforeAfterCompare(script, cursorLine));
-        if (result is null || string.Equals(result.UpdatedScript, beforeScript, StringComparison.Ordinal))
+        if (result is null
+            || string.Equals(result.UpdatedScript, beforeScript, StringComparison.Ordinal)
+            || !ViewModel.Tabs.Contains(tab))
         {
             return;
         }
@@ -1259,10 +1261,19 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         if (result.UpdatedInPlace)
         {
             ViewModel.SetWorkspaceStatus(tab, static t => t.VapourSynthSmartAbRestoredStatus);
+            if (_previewWindow is not null && ReferenceEquals(_previewLogTab, tab) && IsPaneBoundToTab(pane, tab))
+            {
+                await ShowPreviewDeferredAsync(pane, tab, static t => t.VapourSynthSmartAbRestoredStatus);
+            }
         }
         else
         {
-            ViewModel.SetWorkspaceStatus(tab, t => t.VapourSynthSmartAbEnabledStatus(result.ResolvedVariableName));
+            var pairLabel = result.ResolvedVariableName;
+            ViewModel.SetWorkspaceStatus(tab, t => t.VapourSynthSmartAbEnabledStatus(pairLabel));
+            if (IsPaneBoundToTab(pane, tab))
+            {
+                await ShowPreviewDeferredAsync(pane, tab, t => t.VapourSynthSmartAbEnabledStatus(pairLabel));
+            }
         }
     }
 
@@ -1452,10 +1463,11 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
 
     private async Task ShowPreviewDeferredAsync(
         VapourSynthEditorPaneView pane,
-        VapourSynthWorkspaceTabViewModel previewTab)
+        VapourSynthWorkspaceTabViewModel previewTab,
+        Func<AppText, string>? openedStatusFactory = null)
     {
         await RunScriptActionAsync(previewTab, preparingEncode: false, async () =>
-            await OpenPreviewAsync(pane, previewTab));
+            await OpenPreviewAsync(pane, previewTab, openedStatusFactory));
     }
 
     private async Task RunScriptActionAsync(
@@ -1500,7 +1512,8 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
 
     private async Task OpenPreviewAsync(
         VapourSynthEditorPaneView pane,
-        VapourSynthWorkspaceTabViewModel previewTab)
+        VapourSynthWorkspaceTabViewModel previewTab,
+        Func<AppText, string>? openedStatusFactory = null)
     {
         await CaptureEditorStateAsync(pane);
         if (!ViewModel.Tabs.Contains(previewTab))
@@ -1514,14 +1527,20 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         BindPreviewWindowCallbacks(previewWindow, previewTab);
 
         var mainWindowViewModel = App.GetService<MainWindow>().ViewModel;
+        PreviewCompareMode? initialCompareMode = VapourSynthSmartScriptEditor.IsBeforeAfterCompareEnabled(request.Content)
+            ? GetAutoCompareMode(previewWindow)
+            : null;
         var opened = await previewWindow.OpenOrRefreshAsync(
             request,
             mainWindowViewModel.SettingsModule.CurrentLanguagePreference,
-            mainWindowViewModel.SettingsModule.CurrentThemePreference);
+            mainWindowViewModel.SettingsModule.CurrentThemePreference,
+            initialCompareMode: initialCompareMode);
 
         if (opened)
         {
-            ViewModel.SetWorkspaceStatus(previewTab, texts => texts.VapourSynthPreviewOpenedStatus(displayName));
+            ViewModel.SetWorkspaceStatus(
+                previewTab,
+                openedStatusFactory ?? (texts => texts.VapourSynthPreviewOpenedStatus(displayName)));
             return;
         }
 

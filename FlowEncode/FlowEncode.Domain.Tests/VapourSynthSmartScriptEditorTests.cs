@@ -1111,4 +1111,71 @@ public sealed class VapourSynthSmartScriptEditorTests
         StringAssert.Contains(temp, "    pass  # [FlowEncode Node Preview] src.set_output(0)");
         StringAssert.Contains(temp, "flt.set_output(0)");
     }
+
+    [TestMethod]
+    public void BuildTemporaryNodeCompareScript_ComparesDerivedGuardedAndInPlaceNodesWithoutDownstream()
+    {
+        var script = string.Join('\n',
+            "from vstools import core",
+            "file = R\"D:\\movie.mkv\"",
+            "src = core.lsmas.LWLibavSource(file)",
+            "cropped = core.std.CropRel(src, left=220, right=220)",
+            "sample_enabled = True",
+            "sample = cropped",
+            "if sample_enabled:",
+            "    sample = sample.std.Trim(0, 100)",
+            "denoise = sample.std.BoxBlur()",
+            "denoise.set_output(0)");
+
+        // First clip node has no prior clip to compare against.
+        Assert.IsNull(VapourSynthSmartScriptEditor.BuildTemporaryNodeCompareScript(script, "src", 3));
+
+        // Comparing `cropped` compares src vs cropped and omits downstream sample/denoise.
+        var cropCompare = VapourSynthSmartScriptEditor.BuildTemporaryNodeCompareScript(script, "cropped", 4);
+        Assert.IsNotNull(cropCompare);
+        Assert.AreEqual("src", cropCompare.BeforeVariableName);
+        Assert.AreEqual("cropped", cropCompare.AfterVariableName);
+        StringAssert.Contains(cropCompare.Script, "_fe_before = src");
+        StringAssert.Contains(cropCompare.Script, "_fe_after = cropped");
+        StringAssert.Contains(cropCompare.Script, "__flowencode_output_names__ = {0: \"Before (src)\", 1: \"After (cropped)\"}");
+        StringAssert.Contains(cropCompare.Script, "_fe_before.set_output(0)");
+        StringAssert.Contains(cropCompare.Script, "_fe_after.set_output(1)");
+        Assert.IsFalse(cropCompare.Script.Contains("BoxBlur", StringComparison.Ordinal));
+        Assert.IsTrue(cropCompare.Script.IndexOf("_fe_before = src", StringComparison.Ordinal)
+            < cropCompare.Script.IndexOf("cropped = core.std.CropRel", StringComparison.Ordinal));
+        Assert.IsTrue(cropCompare.Script.IndexOf("cropped = core.std.CropRel", StringComparison.Ordinal)
+            < cropCompare.Script.IndexOf("_fe_after = cropped", StringComparison.Ordinal));
+
+        // Comparing guarded `sample` includes the `if sample_enabled:` block before `_fe_after = sample`.
+        var sampleCompare = VapourSynthSmartScriptEditor.BuildTemporaryNodeCompareScript(script, "sample", 6);
+        Assert.IsNotNull(sampleCompare);
+        Assert.AreEqual("cropped", sampleCompare.BeforeVariableName);
+        Assert.AreEqual("sample", sampleCompare.AfterVariableName);
+        Assert.IsTrue(sampleCompare.Script.IndexOf("sample.std.Trim(0, 100)", StringComparison.Ordinal)
+            < sampleCompare.Script.IndexOf("_fe_after = sample", StringComparison.Ordinal));
+        Assert.IsFalse(sampleCompare.Script.Contains("BoxBlur", StringComparison.Ordinal));
+
+        // Existing managed `# [FlowEncode A/B]` blocks are stripped cleanly when building temporary node compare.
+        var toggled = VapourSynthSmartScriptEditor.ToggleBeforeAfterCompare(script, 4).UpdatedScript;
+        var nodesAfterToggle = VapourSynthSmartScriptEditor.ExtractPipelineNodes(toggled);
+        var croppedNode = nodesAfterToggle.Single(n => n.VariableName == "cropped");
+        var cleanCompare = VapourSynthSmartScriptEditor.BuildTemporaryNodeCompareScript(toggled, croppedNode.VariableName, croppedNode.LineNumber);
+        Assert.IsNotNull(cleanCompare);
+        Assert.AreEqual("src", cleanCompare.BeforeVariableName);
+        Assert.AreEqual("cropped", cleanCompare.AfterVariableName);
+        Assert.AreEqual(1, cleanCompare.Script.Split("_fe_before = ").Length - 1);
+        Assert.AreEqual(1, cleanCompare.Script.Split("_fe_after = ").Length - 1);
+
+        // In-place reassignment uses generic Before / After output labels.
+        var inPlaceScript = string.Join('\n',
+            "from vstools import core",
+            "clip = core.std.BlankClip()",
+            "clip = clip.std.FlipVertical()",
+            "clip.set_output(0)");
+        var inPlaceCompare = VapourSynthSmartScriptEditor.BuildTemporaryNodeCompareScript(inPlaceScript, "clip", 3);
+        Assert.IsNotNull(inPlaceCompare);
+        Assert.AreEqual("clip", inPlaceCompare.BeforeVariableName);
+        Assert.AreEqual("clip", inPlaceCompare.AfterVariableName);
+        StringAssert.Contains(inPlaceCompare.Script, "__flowencode_output_names__ = {0: \"Before\", 1: \"After\"}");
+    }
 }

@@ -164,7 +164,10 @@ public sealed partial class VapourSynthWorkspaceView
             };
             compareItem.Click += async (_, _) => await RunUiActionAsync(async () =>
             {
-                await ToggleBeforeAfterCompareAtLineAsync(node.LineNumber);
+                if (TryGetActiveEditorContext(out var pane, out var tab))
+                {
+                    await ComparePipelineNodeAsync(pane, tab, node);
+                }
             });
             menu.Items.Add(compareItem);
 
@@ -293,6 +296,121 @@ public sealed partial class VapourSynthWorkspaceView
         });
     }
 
+    private async Task ComparePipelineNodeAsync(
+        VapourSynthEditorPaneView pane,
+        VapourSynthWorkspaceTabViewModel previewTab,
+        SmartScriptPipelineNode node)
+    {
+        await RunScriptActionAsync(previewTab, preparingEncode: false, async () =>
+        {
+            await CaptureEditorStateAsync(pane);
+            if (!ViewModel.Tabs.Contains(previewTab))
+            {
+                return;
+            }
+
+            var targetVariable = node.VariableName;
+            var targetLine = node.LineNumber;
+            var initialNodes = VapourSynthSmartScriptEditor.ExtractPipelineNodes(previewTab.CurrentContent ?? string.Empty);
+            var targetOccurrenceIndex = initialNodes
+                .Where(n => string.Equals(n.VariableName, targetVariable, StringComparison.Ordinal))
+                .TakeWhile(n => n.LineNumber < targetLine)
+                .Count();
+
+            TemporaryNodeCompareScriptResult? ResolveCompareScript(string content)
+            {
+                var nodes = VapourSynthSmartScriptEditor.ExtractPipelineNodes(content);
+                var sameVarNodes = nodes
+                    .Where(n => string.Equals(n.VariableName, targetVariable, StringComparison.Ordinal))
+                    .ToList();
+
+                SmartScriptPipelineNode? matched = null;
+                if (targetOccurrenceIndex >= 0 && targetOccurrenceIndex < sameVarNodes.Count)
+                {
+                    var byOccurrence = sameVarNodes[targetOccurrenceIndex];
+                    if (nodes.Count <= 1 || !ReferenceEquals(byOccurrence, nodes[0]))
+                    {
+                        matched = byOccurrence;
+                    }
+                }
+
+                matched ??= nodes
+                        .Skip(1)
+                        .FirstOrDefault(n =>
+                            string.Equals(n.VariableName, targetVariable, StringComparison.Ordinal)
+                            && n.LineNumber == targetLine)
+                    ?? nodes
+                        .Skip(1)
+                        .Where(n => string.Equals(n.VariableName, targetVariable, StringComparison.Ordinal))
+                        .OrderBy(n => Math.Abs(n.LineNumber - targetLine))
+                        .FirstOrDefault()
+                    ?? VapourSynthSmartScriptEditor.FindPipelineNodeAtOrBeforeLine(content, targetLine);
+
+                return matched is null
+                    ? null
+                    : VapourSynthSmartScriptEditor.BuildTemporaryNodeCompareScript(
+                        content,
+                        matched.VariableName,
+                        matched.LineNumber);
+            }
+
+            var initialCompare = ResolveCompareScript(previewTab.CurrentContent ?? string.Empty);
+            if (initialCompare is null)
+            {
+                ViewModel.SetWorkspaceStatus(previewTab, static texts => texts.VapourSynthPipelineNoCompareTargetStatus);
+                return;
+            }
+
+            _previewLogTab = previewTab;
+            var baseRequest = CreatePreviewOpenRequest(previewTab, out _);
+
+            VapourSynthPreviewOpenRequest BuildCompareRequest(VapourSynthPreviewOpenRequest source)
+            {
+                var resolved = ResolveCompareScript(source.Content);
+                if (resolved is null)
+                {
+                    return source;
+                }
+
+                return source with
+                {
+                    DisplayName = $"{source.DisplayName} [{resolved.BeforeVariableName} vs {resolved.AfterVariableName}]",
+                    Content = resolved.Script
+                };
+            }
+
+            var request = BuildCompareRequest(baseRequest);
+            var previewWindow = GetOrCreatePreviewWindow();
+            BindPreviewWindowCallbacks(previewWindow, previewTab, BuildCompareRequest);
+
+            var mainWindowViewModel = App.GetService<MainWindow>().ViewModel;
+            var opened = await previewWindow.OpenOrRefreshAsync(
+                request,
+                mainWindowViewModel.SettingsModule.CurrentLanguagePreference,
+                mainWindowViewModel.SettingsModule.CurrentThemePreference,
+                initialCompareMode: GetAutoCompareMode(previewWindow));
+
+            if (opened)
+            {
+                ViewModel.SetWorkspaceStatus(
+                    previewTab,
+                    texts => texts.VapourSynthPipelineNodeCompareOpenedStatus(
+                        initialCompare.BeforeVariableName,
+                        initialCompare.AfterVariableName,
+                        node.LineNumber));
+                return;
+            }
+
+            ViewModel.SetWorkspaceStatus(previewTab, static texts => texts.VapourSynthPreviewEvaluationFailedStatus);
+            await FocusEditorIfStillBoundAsync(pane, previewTab);
+        });
+    }
+
+    private static PreviewCompareMode GetAutoCompareMode(VapourSynthPreviewWindow? previewWindow) =>
+        previewWindow is { ViewModel.IsCompareModeActive: true }
+            ? previewWindow.ViewModel.CompareMode
+            : PreviewCompareMode.Wipe;
+
     private void BindPreviewWindowCallbacks(
         VapourSynthPreviewWindow previewWindow,
         VapourSynthWorkspaceTabViewModel previewTab,
@@ -394,32 +512,6 @@ public sealed partial class VapourSynthWorkspaceView
 
             return inserted;
         };
-    }
-
-    private async Task ToggleBeforeAfterCompareAtLineAsync(int lineNumber)
-    {
-        if (!TryGetActiveEditorContext(out var pane, out var tab) || !IsPaneBoundToTab(pane, tab))
-        {
-            return;
-        }
-
-        await CaptureEditorStateAsync(pane);
-        var beforeScript = tab.CurrentContent ?? string.Empty;
-        var result = await ApplySmartEditorRewriteAsync(script =>
-            VapourSynthSmartScriptEditor.ToggleBeforeAfterCompare(script, Math.Max(1, lineNumber)));
-        if (result is null || string.Equals(result.UpdatedScript, beforeScript, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        if (result.UpdatedInPlace)
-        {
-            ViewModel.SetWorkspaceStatus(tab, static t => t.VapourSynthSmartAbRestoredStatus);
-        }
-        else
-        {
-            ViewModel.SetWorkspaceStatus(tab, t => t.VapourSynthSmartAbEnabledStatus(result.ResolvedVariableName));
-        }
     }
 
     // -------------------------------------------------------------------------

@@ -352,9 +352,15 @@ public sealed class AppText
     public string VapourSynthPipelineNodePreviewOpenedStatus(string variableName, int lineNumber) => IsChinese
         ? $"正在预览节点 {variableName}（第 {lineNumber} 行），原脚本未改动。"
         : $"Previewing node {variableName} (line {lineNumber}) without modifying the script.";
+    public string VapourSynthPipelineNodeCompareOpenedStatus(string beforeVariableName, string afterVariableName, int lineNumber) => IsChinese
+        ? $"正在对比 {beforeVariableName} 与 {afterVariableName}（第 {lineNumber} 行），原脚本未改动。"
+        : $"Comparing {beforeVariableName} vs {afterVariableName} (line {lineNumber}) without modifying the script.";
     public string VapourSynthPipelineNoNodeStatus => Pick(
         "当前脚本中未找到可预览的画面节点。",
         "No previewable clip node was found in the current script.");
+    public string VapourSynthPipelineNoCompareTargetStatus => Pick(
+        "该节点前面没有可对比的画面步骤。",
+        "No previous clip step was found before this node to compare.");
     public string VapourSynthPluginBrowserItem => Pick("插件与函数速查…", "Plugin & Function Browser...");
     public string VapourSynthPluginBrowserTitle => Pick("已安装插件与函数速查", "Installed Plugins & Functions");
     public string VapourSynthPluginBrowserSearchPlaceholder => Pick(
@@ -468,8 +474,8 @@ public sealed class AppText
         ? $"（未安装 {depName}）"
         : $" (missing {depName})";
     public string VapourSynthSmartAbEnabledStatus(string pairLabel) => IsChinese
-        ? $"已切换为前后对比输出（{pairLabel}），按 F5 即可卷帘对比，再次点击还原。"
-        : $"Enabled A/B compare output ({pairLabel}). Press F5 to preview, click again to restore.";
+        ? $"已开启前后对比（{pairLabel}），再次点击可还原单路输出。"
+        : $"Opened A/B compare ({pairLabel}). Click again to restore single-output mode.";
     public string VapourSynthSmartAbRestoredStatus => Pick(
         "已恢复单路输出。",
         "Restored single-output script.");

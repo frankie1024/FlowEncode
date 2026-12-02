@@ -12,6 +12,12 @@ public sealed record SmartScriptPipelineNode(
     string Summary,
     bool IsOutputTarget);
 
+public sealed record TemporaryNodeCompareScriptResult(
+    string Script,
+    string BeforeVariableName,
+    string AfterVariableName,
+    int TargetLineNumber);
+
 public sealed record VapourSynthEncodePreflightReport(
     bool HasActiveSampling,
     bool HasActiveAbCompare,
@@ -357,8 +363,203 @@ public static partial class VapourSynthSmartScriptEditor
         }
 
         var startIdx = Math.Clamp(nodeLineNumber - 1, 0, lines.Count - 1);
-        var endIdx = FindStatementEndLineIndex(lines, startIdx);
+        var endIdx = ExtendNodeEndForManagedGuard(lines, FindStatementEndLineIndex(lines, startIdx), variableName);
 
+        var kept = new List<string>(endIdx + 3);
+        for (var i = 0; i <= endIdx && i < lines.Count; i++)
+        {
+            kept.Add(CommentOutSetOutputLine(lines[i], "[FlowEncode Node Preview]"));
+        }
+
+        kept.Add($"{variableName}.set_output(0)");
+        return string.Join(newline, kept);
+    }
+
+    public static TemporaryNodeCompareScriptResult? BuildTemporaryNodeCompareScript(
+        string script,
+        string variableName,
+        int nodeLineNumber)
+    {
+        if (string.IsNullOrWhiteSpace(script) || string.IsNullOrWhiteSpace(variableName))
+        {
+            return null;
+        }
+
+        var rawLines = SplitLines(script, out var newline);
+        if (rawLines.Count == 0)
+        {
+            return null;
+        }
+
+        // Strip any existing managed A/B compare lines while preserving the target node line mapping.
+        var originalStartIdx = Math.Clamp(nodeLineNumber - 1, 0, rawLines.Count - 1);
+        var lines = new List<string>(rawLines.Count);
+        var removedBeforeTarget = 0;
+        for (var i = 0; i < rawLines.Count; i++)
+        {
+            var rawLine = rawLines[i];
+            if (rawLine.Contains(AbCompareMarker, StringComparison.Ordinal))
+            {
+                if (i < originalStartIdx)
+                {
+                    removedBeforeTarget++;
+                }
+                continue;
+            }
+
+            var trimmedStart = rawLine.TrimStart();
+            if (trimmedStart.StartsWith(AbCompareSavedPrefix, StringComparison.Ordinal))
+            {
+                var leading = rawLine[..(rawLine.Length - trimmedStart.Length)];
+                lines.Add(leading + trimmedStart[AbCompareSavedPrefix.Length..]);
+                continue;
+            }
+
+            lines.Add(rawLine);
+        }
+
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+
+        var startIdx = Math.Clamp(originalStartIdx - removedBeforeTarget, 0, lines.Count - 1);
+        var targetMatch = AssignmentRegex.Match(lines[startIdx]);
+        if (!targetMatch.Success
+            || targetMatch.Groups["indent"].Value.Length != 0
+            || !string.Equals(targetMatch.Groups["var"].Value, variableName, StringComparison.Ordinal))
+        {
+            var fallbackIdx = -1;
+            var bestDistance = int.MaxValue;
+            for (var i = 0; i < lines.Count; i++)
+            {
+                if (string.IsNullOrWhiteSpace(lines[i]) || lines[i][0] is ' ' or '\t' or '#')
+                {
+                    continue;
+                }
+
+                if (IsTopLevelImportStart(lines[i]) || DefOrClassRegex.IsMatch(lines[i]))
+                {
+                    i = FindStatementEndLineIndex(lines, i);
+                    continue;
+                }
+
+                var m = AssignmentRegex.Match(lines[i]);
+                if (m.Success
+                    && m.Groups["indent"].Value.Length == 0
+                    && string.Equals(m.Groups["var"].Value, variableName, StringComparison.Ordinal))
+                {
+                    var distance = Math.Abs(i - startIdx);
+                    if (distance < bestDistance)
+                    {
+                        bestDistance = distance;
+                        fallbackIdx = i;
+                    }
+                }
+
+                i = FindStatementEndLineIndex(lines, i);
+            }
+
+            if (fallbackIdx < 0)
+            {
+                return null;
+            }
+
+            startIdx = fallbackIdx;
+            targetMatch = AssignmentRegex.Match(lines[startIdx]);
+        }
+
+        var afterVar = targetMatch.Groups["var"].Value;
+        var earlierVars = new List<string>();
+        for (var i = 0; i < startIdx; i++)
+        {
+            var rawLine = lines[i];
+            if (string.IsNullOrWhiteSpace(rawLine) || rawLine[0] is ' ' or '\t' or '#')
+            {
+                continue;
+            }
+
+            if (IsTopLevelImportStart(rawLine) || DefOrClassRegex.IsMatch(rawLine))
+            {
+                i = FindStatementEndLineIndex(lines, i);
+                continue;
+            }
+
+            var prevEndIdx = FindStatementEndLineIndex(lines, i);
+            var m = AssignmentRegex.Match(rawLine);
+            if (m.Success && m.Groups["indent"].Value.Length == 0)
+            {
+                var prevVar = m.Groups["var"].Value;
+                if (!NonClipVariableNames.Contains(prevVar)
+                    && !prevVar.StartsWith('_')
+                    && !prevVar.EndsWith("_enabled", StringComparison.Ordinal))
+                {
+                    var prevCombined = string.Join(" ", lines.Skip(i).Take(prevEndIdx - i + 1).Select(static l => StripInlineComment(l).Trim()));
+                    var prevEqIdx = prevCombined.IndexOf('=');
+                    var prevRhs = prevEqIdx >= 0 ? prevCombined[(prevEqIdx + 1)..].Trim() : string.Empty;
+                    if (!IsPureLiteralRhs(prevRhs))
+                    {
+                        earlierVars.Add(prevVar);
+                    }
+                }
+            }
+
+            i = prevEndIdx;
+        }
+
+        if (earlierVars.Count == 0)
+        {
+            return null;
+        }
+
+        var stmtEndIdx = FindStatementEndLineIndex(lines, startIdx);
+        var blockEndIdx = ExtendNodeEndForManagedGuard(lines, stmtEndIdx, afterVar);
+        var targetCombined = string.Join(" ", lines.Skip(startIdx).Take(stmtEndIdx - startIdx + 1).Select(StripCommentsAndStrings));
+        var targetEqIdx = targetCombined.IndexOf('=');
+        var rhsCode = targetEqIdx >= 0 ? targetCombined[(targetEqIdx + 1)..] : targetMatch.Groups["rhs"].Value;
+
+        string beforeVar;
+        if (earlierVars.Contains(afterVar, StringComparer.Ordinal))
+        {
+            beforeVar = afterVar;
+        }
+        else
+        {
+            beforeVar = earlierVars
+                .LastOrDefault(v => Regex.IsMatch(rhsCode, $@"\b{Regex.Escape(v)}\b"))
+                ?? earlierVars[^1];
+        }
+
+        var kept = new List<string>(blockEndIdx + 8);
+        for (var i = 0; i < startIdx; i++)
+        {
+            kept.Add(CommentOutSetOutputLine(lines[i], "[FlowEncode Node Compare]"));
+        }
+
+        kept.Add($"_fe_before = {beforeVar}");
+        for (var i = startIdx; i <= blockEndIdx && i < lines.Count; i++)
+        {
+            kept.Add(CommentOutSetOutputLine(lines[i], "[FlowEncode Node Compare]"));
+        }
+
+        kept.Add($"_fe_after = {afterVar}");
+
+        var isSameName = string.Equals(beforeVar, afterVar, StringComparison.Ordinal);
+        var beforeLabel = isSameName ? "Before" : $"Before ({beforeVar})";
+        var afterLabel = isSameName ? "After" : $"After ({afterVar})";
+        kept.Add($"__flowencode_output_names__ = {{0: \"{beforeLabel}\", 1: \"{afterLabel}\"}}");
+        kept.Add("_fe_before.set_output(0)");
+        kept.Add("_fe_after.set_output(1)");
+
+        return new TemporaryNodeCompareScriptResult(
+            string.Join(newline, kept),
+            beforeVar,
+            afterVar,
+            startIdx + 1);
+    }
+
+    private static int ExtendNodeEndForManagedGuard(List<string> lines, int endIdx, string variableName)
+    {
         // Include an immediately following "if <var>_enabled:" guard block (Smart Sampling / Managed FrameInfo).
         var nextIdx = endIdx + 1;
         while (nextIdx < lines.Count && string.IsNullOrWhiteSpace(lines[nextIdx]))
@@ -389,28 +590,24 @@ public static partial class VapourSynthSmartScriptEditor
                 }
             }
 
-            endIdx = blockEnd;
+            return blockEnd;
         }
 
-        var kept = new List<string>(endIdx + 3);
-        for (var i = 0; i <= endIdx && i < lines.Count; i++)
+        return endIdx;
+    }
+
+    private static string CommentOutSetOutputLine(string line, string tag)
+    {
+        if (!SetOutputMethodRegex.IsMatch(line))
         {
-            if (SetOutputMethodRegex.IsMatch(lines[i]))
-            {
-                var trimmedLine = lines[i].TrimStart();
-                var indentText = lines[i][..(lines[i].Length - trimmedLine.Length)];
-                kept.Add(indentText.Length > 0
-                    ? $"{indentText}pass  # [FlowEncode Node Preview] {trimmedLine}"
-                    : "# [FlowEncode Node Preview] " + lines[i]);
-            }
-            else
-            {
-                kept.Add(lines[i]);
-            }
+            return line;
         }
 
-        kept.Add($"{variableName}.set_output(0)");
-        return string.Join(newline, kept);
+        var trimmedLine = line.TrimStart();
+        var indentText = line[..(line.Length - trimmedLine.Length)];
+        return indentText.Length > 0
+            ? $"{indentText}pass  # {tag} {trimmedLine}"
+            : $"# {tag} {line}";
     }
 
     private static bool IsPureLiteralRhs(string rhs)
