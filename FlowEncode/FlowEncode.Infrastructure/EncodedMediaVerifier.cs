@@ -10,7 +10,7 @@ internal static class EncodedMediaVerifier
     internal static void VerifyVideo(string ffprobePath, string path, VideoOutputContract contract, CancellationToken token)
     {
         var json = Probe(ffprobePath, path, "v:0",
-            "stream=codec_name,pix_fmt,nb_read_frames", contract.Frames.HasValue, token);
+            "stream=codec_name,pix_fmt,nb_read_packets", contract.Frames.HasValue, token);
         ValidateVideo(json, contract);
     }
 
@@ -30,7 +30,7 @@ internal static class EncodedMediaVerifier
             || contract.Chroma is not null && VideoOutputContract.ChromaOf(pixelFormat) != contract.Chroma)
             throw new InvalidOperationException($"Encoded video differs from the plan: expected {expectedCodec} {contract.BitDepth}-bit {contract.Chroma}, received {codec} {pixelFormat}. / 编码产物的格式、位深或色度与计划不符。");
         if (contract.Frames.HasValue
-            && (!stream.TryGetProperty("nb_read_frames", out var value)
+            && (!stream.TryGetProperty("nb_read_packets", out var value)
                 || !long.TryParse(value.GetString(), out var actualFrames) || actualFrames != contract.Frames.Value))
             throw new InvalidOperationException($"Encoded frame count differs from the plan ({contract.Frames}). / 编码产物帧数与计划不符。");
     }
@@ -52,7 +52,15 @@ internal static class EncodedMediaVerifier
         return streams[0];
     }
 
-    private static string Probe(string executable, string path, string streams, string entries, bool countFrames, CancellationToken token)
+    internal static IReadOnlyList<string> BuildProbeArguments(string path, string streams, string entries, bool countPackets)
+    {
+        var arguments = new List<string> { "-v", "error", "-select_streams", streams, "-show_entries", entries, "-of", "json" };
+        if (countPackets) arguments.Add("-count_packets");
+        arguments.Add(path);
+        return arguments;
+    }
+
+    private static string Probe(string executable, string path, string streams, string entries, bool countPackets, CancellationToken token)
     {
         if (!File.Exists(path) || new FileInfo(path).Length == 0)
             throw new InvalidOperationException("The encoder produced no media. / 编码器未生成有效媒体文件。");
@@ -60,10 +68,8 @@ internal static class EncodedMediaVerifier
         {
             UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true
         };
-        foreach (var argument in new[] { "-v", "error", "-select_streams", streams, "-show_entries", entries, "-of", "json" }) start.ArgumentList.Add(argument);
-        if (countFrames) start.ArgumentList.Add("-count_frames");
-        start.ArgumentList.Add(path);
-        var result = ProcessProbeRunner.Run(start, countFrames ? TimeSpan.FromHours(6) : TimeSpan.FromSeconds(30), "Media verification timed out. / 媒体校验超时。", token);
+        foreach (var argument in BuildProbeArguments(path, streams, entries, countPackets)) start.ArgumentList.Add(argument);
+        var result = ProcessProbeRunner.Run(start, countPackets ? TimeSpan.FromHours(6) : TimeSpan.FromSeconds(30), "Media verification timed out. / 媒体校验超时。", token);
         if (result.ExitCode != 0 || !string.IsNullOrWhiteSpace(result.StandardError))
             throw new InvalidOperationException($"Media verification failed. / 媒体校验失败：{result.StandardError}");
         return result.StandardOutput;

@@ -156,9 +156,21 @@ public sealed class ToolchainCompatibilityTests
     public void OutputVerification_RejectsSilentBitDepthFallbackWrongCodecChromaAndTruncation()
     {
         var contract = new VideoOutputContract(EncoderKind.X265, 10, "420", 24);
-        const string valid = """{"streams":[{"codec_name":"hevc","pix_fmt":"yuv420p10le","nb_read_frames":"24"}]}""";
+        const string valid = """{"streams":[{"codec_name":"hevc","pix_fmt":"yuv420p10le","nb_read_packets":"24"}]}""";
         EncodedMediaVerifier.ValidateVideo(valid, contract);
         foreach (var invalid in new[] { valid.Replace("p10le", "p"), valid.Replace("hevc", "h264"), valid.Replace("420", "422"), valid.Replace("24", "23"), valid.Replace("24", "N/A") })
             Assert.ThrowsExactly<InvalidOperationException>(() => EncodedMediaVerifier.ValidateVideo(invalid, contract));
+    }
+
+    [TestMethod]
+    public void OutputVerification_CountsPacketsInsteadOfDecodingAllFrames()
+    {
+        var withCount = EncodedMediaVerifier.BuildProbeArguments("out.hevc", "v:0", "stream=codec_name,pix_fmt,nb_read_packets", countPackets: true);
+        CollectionAssert.Contains(withCount.ToArray(), "-count_packets");
+        CollectionAssert.DoesNotContain(withCount.ToArray(), "-count_frames");
+
+        var withoutCount = EncodedMediaVerifier.BuildProbeArguments("out.hevc", "v:0", "stream=codec_name,pix_fmt,nb_read_packets", countPackets: false);
+        CollectionAssert.DoesNotContain(withoutCount.ToArray(), "-count_packets");
+        CollectionAssert.DoesNotContain(withoutCount.ToArray(), "-count_frames");
     }
 }

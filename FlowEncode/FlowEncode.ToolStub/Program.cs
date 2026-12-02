@@ -64,9 +64,9 @@ if (businessScenario is not null && tool == "ffprobe")
         return 0;
     }
 
-    if (Option("-show_entries") == "stream=codec_name,pix_fmt,nb_read_frames")
+    if (Option("-show_entries") == "stream=codec_name,pix_fmt,nb_read_packets")
     {
-        Console.WriteLine("{\"streams\":[{\"codec_name\":\"av1\",\"pix_fmt\":\"yuv420p\",\"nb_read_frames\":\"1\"}]}");
+        Console.WriteLine("{\"streams\":[{\"codec_name\":\"av1\",\"pix_fmt\":\"yuv420p\",\"nb_read_packets\":\"1\"}]}");
         return 0;
     }
 
