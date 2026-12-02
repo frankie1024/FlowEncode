@@ -10,6 +10,8 @@ internal sealed class ExternalToolLocator
 
     private readonly LocalAppPaths _paths;
     private readonly IAppSettingsService? _settingsService;
+    private readonly object _vspipeCacheGate = new();
+    private ResolvedVspipeCacheEntry? _cachedVspipe;
 
     public ExternalToolLocator(LocalAppPaths paths, IAppSettingsService? settingsService = null)
     {
@@ -17,11 +19,22 @@ internal sealed class ExternalToolLocator
         _settingsService = settingsService;
     }
 
+    internal string? ResolveManualPython() => ResolveManual(RegisteredToolKind.Python);
+
     public string ResolveVspipe()
     {
         var manualVspipe = ResolveManual(RegisteredToolKind.Vspipe);
+        var manualPython = ResolveManual(RegisteredToolKind.Python);
+        var pathEnvironment = Environment.GetEnvironmentVariable("PATH");
+        if (TryGetCachedVspipe(manualVspipe, manualPython, pathEnvironment) is { } cachedVspipe)
+        {
+            return cachedVspipe;
+        }
+
+        using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope();
         if (!string.IsNullOrWhiteSpace(manualVspipe) && IsUsableVspipe(manualVspipe))
         {
+            CacheResolvedVspipe(manualVspipe, manualPython, pathEnvironment, manualVspipe);
             return manualVspipe;
         }
 
@@ -29,6 +42,7 @@ internal sealed class ExternalToolLocator
         {
             if (IsUsableVspipe(candidate))
             {
+                CacheResolvedVspipe(manualVspipe, manualPython, pathEnvironment, candidate);
                 return candidate;
             }
         }
@@ -178,7 +192,7 @@ internal sealed class ExternalToolLocator
                 CreateNoWindow = true
             };
 
-            VapourSynthRuntimePathResolver.EnrichProcessPath(startInfo);
+            VapourSynthRuntimePathResolver.EnrichProcessPath(startInfo, executablePath);
             using var _ = ErrorDialogSuppression.Enter();
             var result = ProcessProbeRunner.Run(startInfo, ProbeTimeout, "vspipe probe timed out.");
             return result.ExitCode == 0;
@@ -186,6 +200,74 @@ internal sealed class ExternalToolLocator
         catch
         {
             return false;
+        }
+    }
+
+    private string? TryGetCachedVspipe(string? manualVspipe, string? manualPython, string? pathEnvironment)
+    {
+        ResolvedVspipeCacheEntry? entry;
+        lock (_vspipeCacheGate)
+        {
+            entry = _cachedVspipe;
+        }
+
+        if (entry is null
+            || !string.Equals(entry.ManualVspipe, manualVspipe, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(entry.ManualPython, manualPython, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(entry.PathEnvironment, pathEnvironment, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        try
+        {
+            var fileInfo = new FileInfo(entry.ResolvedPath);
+            if (fileInfo.Exists
+                && fileInfo.Length == entry.Length
+                && fileInfo.LastWriteTimeUtc.Ticks == entry.LastWriteTimeUtcTicks)
+            {
+                return entry.ResolvedPath;
+            }
+        }
+        catch
+        {
+        }
+
+        lock (_vspipeCacheGate)
+        {
+            if (ReferenceEquals(_cachedVspipe, entry))
+            {
+                _cachedVspipe = null;
+            }
+        }
+
+        return null;
+    }
+
+    private void CacheResolvedVspipe(string? manualVspipe, string? manualPython, string? pathEnvironment, string resolvedPath)
+    {
+        try
+        {
+            var fileInfo = new FileInfo(resolvedPath);
+            if (!fileInfo.Exists)
+            {
+                return;
+            }
+
+            var entry = new ResolvedVspipeCacheEntry(
+                manualVspipe,
+                manualPython,
+                pathEnvironment,
+                resolvedPath,
+                fileInfo.Length,
+                fileInfo.LastWriteTimeUtc.Ticks);
+            lock (_vspipeCacheGate)
+            {
+                _cachedVspipe = entry;
+            }
+        }
+        catch
+        {
         }
     }
 
@@ -229,4 +311,12 @@ internal sealed class ExternalToolLocator
             }
         }
     }
+
+    private sealed record ResolvedVspipeCacheEntry(
+        string? ManualVspipe,
+        string? ManualPython,
+        string? PathEnvironment,
+        string ResolvedPath,
+        long Length,
+        long LastWriteTimeUtcTicks);
 }

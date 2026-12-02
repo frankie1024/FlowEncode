@@ -21,14 +21,15 @@ internal sealed class ParallelVideoEncodingAv1anRunner
 
     public ParallelVideoEncodingAv1anRunner(
         LocalAppPaths paths,
-        IAppSettingsService settingsService)
+        IAppSettingsService settingsService,
+        SourceVideoInfoProbe? sharedSourceInfoProbe = null)
     {
         _appPaths = paths;
         _settingsService = settingsService;
         _toolLocator = new ExternalToolLocator(paths, settingsService);
         _logWriter = new EncodingJobLogWriter(paths, WriteDiagnostic);
         _outputVerifier = new ParallelVideoEncodingOutputVerifier(_toolLocator);
-        _sourceInfoProbe = new SourceVideoInfoProbe(_toolLocator);
+        _sourceInfoProbe = sharedSourceInfoProbe ?? new SourceVideoInfoProbe(_toolLocator);
     }
 
     public string BuildDisplayCommand(EncodingJobRequest request)

@@ -12,6 +12,8 @@ internal sealed partial class SourceVideoInfoProbe
 {
     private const int DefaultMaxCachedSourceInfoEntries = 256;
     private const string VapourSynthFramePropertyProbeResourceName = "FlowEncode.Infrastructure.Resources.VapourSynthFramePropertyProbe.py";
+    private const string VapourSynthProbeResultPrefix = "__FLOWENCODE_VS_PROBE__:";
+    private const string VapourSynthProbeUnavailableMarker = "__FLOWENCODE_VS_UNAVAILABLE__";
 
     private static readonly TimeSpan SourceInfoProbeTimeout = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan FramePropertyProbeTimeout = TimeSpan.FromSeconds(15);
@@ -48,12 +50,46 @@ internal sealed partial class SourceVideoInfoProbe
         if (!File.Exists(sourcePath))
             throw new FileNotFoundException($"Source file not found / 未找到输入源文件：{sourcePath}", sourcePath);
 
-        if (allowCached && TryBuildCacheKey(sourcePath, pipelineKind) is { } cacheKey)
+        if (TryBuildCacheKey(sourcePath, pipelineKind) is { } cacheKey)
         {
-            return ProbeCached(cacheKey, sourcePath, pipelineKind, progress, cancellationToken);
+            if (allowCached)
+            {
+                return ProbeCached(cacheKey, sourcePath, pipelineKind, progress, cancellationToken);
+            }
+
+            return ProbeFreshAndUpdateCache(cacheKey, sourcePath, pipelineKind, progress, cancellationToken);
         }
 
         return ProbeCore(sourcePath, pipelineKind, progress, cancellationToken);
+    }
+
+    private SourceVideoInfo? ProbeFreshAndUpdateCache(
+        SourceVideoInfoCacheKey initialCacheKey,
+        string sourcePath,
+        InputPipelineKind pipelineKind,
+        Action<string>? progress,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            var result = ProbeCore(sourcePath, pipelineKind, progress, cancellationToken);
+            var effectiveCacheKey = TryBuildCacheKey(sourcePath, pipelineKind) ?? initialCacheKey;
+            TrimCacheBeforeAdding(effectiveCacheKey);
+            _cache[effectiveCacheKey] = new Lazy<SourceVideoInfo?>(result);
+            if (!effectiveCacheKey.Equals(initialCacheKey))
+            {
+                _cache.TryRemove(initialCacheKey, out _);
+            }
+
+            return result;
+        }
+        catch
+        {
+            _cache.TryRemove(initialCacheKey, out _);
+            throw;
+        }
     }
 
     private SourceVideoInfo? ProbeCached(
@@ -149,7 +185,15 @@ internal sealed partial class SourceVideoInfoProbe
 
     private SourceVideoInfo ProbeVapourSynth(string sourcePath, Action<string>? progress, CancellationToken cancellationToken)
     {
+        using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope();
         var executablePath = _toolLocator.ResolveVspipe();
+        var unifiedPythonPath = ResolveUnifiedProbePython(executablePath);
+        if (!string.IsNullOrWhiteSpace(unifiedPythonPath)
+            && TryProbeVapourSynthUnified(unifiedPythonPath, sourcePath, progress, cancellationToken, out var unifiedSourceInfo))
+        {
+            return unifiedSourceInfo;
+        }
+
         var startInfo = new ProcessStartInfo
         {
             FileName = executablePath,
@@ -166,7 +210,7 @@ internal sealed partial class SourceVideoInfoProbe
             }
         };
 
-        VapourSynthRuntimePathResolver.EnrichProcessPath(startInfo);
+        VapourSynthRuntimePathResolver.EnrichProcessPath(startInfo, executablePath);
         var result = ProcessProbeRunner.Run(
             startInfo,
             SourceInfoProbeTimeout,
@@ -185,7 +229,12 @@ internal sealed partial class SourceVideoInfoProbe
         }
 
         var sourceInfo = ParseVspipeInfo(result.StandardOutput);
-        return MergeVapourSynthFrameProperties(sourcePath, executablePath, sourceInfo, cancellationToken);
+        return MergeVapourSynthFrameProperties(
+            sourcePath,
+            executablePath,
+            sourceInfo,
+            cancellationToken,
+            skipPythonPath: unifiedPythonPath);
     }
 
     private static SourceVideoInfo ProbeY4m(string sourcePath)
@@ -420,28 +469,149 @@ internal sealed partial class SourceVideoInfoProbe
             IsFrameCountEstimated: !long.TryParse(GetJsonString(streamInfo, "nb_frames"), out var frameCount) || frameCount <= 0);
     }
 
-    private static SourceVideoInfo MergeVapourSynthFrameProperties(
+    private bool TryProbeVapourSynthUnified(
+        string pythonPath,
+        string sourcePath,
+        Action<string>? progress,
+        CancellationToken cancellationToken,
+        out SourceVideoInfo sourceInfo)
+    {
+        sourceInfo = null!;
+
+        ProcessProbeResult result;
+        try
+        {
+            Action<string>? filteredProgress = progress is null
+                ? null
+                : line =>
+                {
+                    if (!line.StartsWith(VapourSynthProbeResultPrefix, StringComparison.Ordinal)
+                        && !line.StartsWith(VapourSynthProbeUnavailableMarker, StringComparison.Ordinal))
+                    {
+                        progress(line);
+                    }
+                };
+
+            result = RunVapourSynthPythonProbe(
+                pythonPath,
+                sourcePath,
+                SourceInfoProbeTimeout,
+                $"VapourSynth 源信息探测超时，已终止探测：{sourcePath}",
+                cancellationToken,
+                filteredProgress);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (TimeoutException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Unified VapourSynth Python probe could not start for '{sourcePath}', falling back to vspipe. {ex}");
+            return false;
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+        if (result.ExitCode == 2
+            && result.StandardError.Contains(VapourSynthProbeUnavailableMarker, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (result.ExitCode != 0)
+        {
+            var detail = string.IsNullOrWhiteSpace(result.StandardError)
+                ? result.StandardOutput.Trim()
+                : result.StandardError.Trim();
+            throw new InvalidOperationException($"VapourSynth script evaluation failed / 脚本加载失败：{Environment.NewLine}{detail}");
+        }
+
+        return TryParseVapourSynthUnifiedProbeOutput(result.StandardOutput, out sourceInfo);
+    }
+
+    internal static bool TryParseVapourSynthUnifiedProbeOutput(string output, out SourceVideoInfo sourceInfo)
+    {
+        sourceInfo = null!;
+        var payload = ExtractVapourSynthProbeJsonPayload(output);
+        if (string.IsNullOrWhiteSpace(payload))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(payload);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return false;
+            }
+
+            var width = TryGetJsonInt(root, "width");
+            var height = TryGetJsonInt(root, "height");
+            if (width is not > 0 || height is not > 0)
+            {
+                return false;
+            }
+
+            var frames = TryGetJsonLong(root, "frames");
+            var formatName = GetJsonString(root, "format_name");
+            var pixelFormat = string.IsNullOrWhiteSpace(formatName) ? "Unknown" : formatName;
+            var bits = TryGetJsonInt(root, "bits");
+            var bitDepth = bits is > 0 ? bits.Value : ParseBitDepthFromFormat(pixelFormat);
+            var fpsNum = TryGetJsonInt(root, "fps_num");
+            var fpsDen = TryGetJsonInt(root, "fps_den");
+            int? fpsNumerator = fpsNum is > 0 && fpsDen is > 0 ? fpsNum : null;
+            int? fpsDenominator = fpsNum is > 0 && fpsDen is > 0 ? fpsDen : null;
+
+            sourceInfo = new SourceVideoInfo(
+                width.Value,
+                height.Value,
+                frames,
+                bitDepth,
+                fpsNumerator,
+                fpsDenominator,
+                pixelFormat,
+                ColorRange: MapVapourSynthRange(root),
+                ColorPrimaries: MapH273ColorPrimaries(TryGetJsonInt(root, "_Primaries")),
+                ColorTransfer: MapH273ColorTransfer(TryGetJsonInt(root, "_Transfer")),
+                ColorMatrix: MapH273ColorMatrix(TryGetJsonInt(root, "_Matrix")),
+                ChromaLocation: MapVapourSynthChromaLocation(root));
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private SourceVideoInfo MergeVapourSynthFrameProperties(
         string sourcePath,
         string vspipePath,
         SourceVideoInfo sourceInfo,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? skipPythonPath = null)
     {
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var pythonPath = ResolvePythonForVspipe(vspipePath);
+            var pythonPath = ResolvePythonForVspipe(vspipePath, skipPythonPath);
             if (string.IsNullOrWhiteSpace(pythonPath))
             {
                 return sourceInfo;
             }
 
             var output = RunVapourSynthFramePropertyProbe(pythonPath, sourcePath, cancellationToken);
-            if (string.IsNullOrWhiteSpace(output))
+            var payload = ExtractVapourSynthProbeJsonPayload(output);
+            if (string.IsNullOrWhiteSpace(payload))
             {
                 return sourceInfo;
             }
 
-            using var document = JsonDocument.Parse(output);
+            using var document = JsonDocument.Parse(payload);
             var root = document.RootElement;
 
             return sourceInfo with
@@ -464,27 +634,25 @@ internal sealed partial class SourceVideoInfoProbe
         }
     }
 
-    private static string? ResolvePythonForVspipe(string vspipePath)
+    private string? ResolveUnifiedProbePython(string vspipePath)
     {
-        var vspipeDirectory = Path.GetDirectoryName(vspipePath);
-        if (!string.IsNullOrWhiteSpace(vspipeDirectory))
+        return ResolveSidecarPythonForVspipe(vspipePath) ?? _toolLocator.ResolveManualPython();
+    }
+
+    private string? ResolvePythonForVspipe(string vspipePath, string? skipPythonPath = null)
+    {
+        var preferred = ResolveUnifiedProbePython(vspipePath);
+        if (!string.IsNullOrWhiteSpace(preferred)
+            && !string.Equals(preferred, skipPythonPath, StringComparison.OrdinalIgnoreCase))
         {
-            var directoryInfo = new DirectoryInfo(vspipeDirectory);
-            if (directoryInfo.Name.Equals("Scripts", StringComparison.OrdinalIgnoreCase)
-                && directoryInfo.Parent is not null)
-            {
-                var sidecarPython = Path.Combine(directoryInfo.Parent.FullName, "python.exe");
-                if (File.Exists(sidecarPython))
-                {
-                    return sidecarPython;
-                }
-            }
+            return preferred;
         }
 
         foreach (var root in EnumeratePathRoots())
         {
             var candidate = Path.Combine(root, "python.exe");
-            if (File.Exists(candidate))
+            if (File.Exists(candidate)
+                && !string.Equals(candidate, skipPythonPath, StringComparison.OrdinalIgnoreCase))
             {
                 return candidate;
             }
@@ -493,10 +661,92 @@ internal sealed partial class SourceVideoInfoProbe
         return null;
     }
 
+    internal static string? ResolveSidecarPythonForVspipe(string vspipePath)
+    {
+        var vspipeDirectory = Path.GetDirectoryName(vspipePath);
+        if (string.IsNullOrWhiteSpace(vspipeDirectory))
+        {
+            return null;
+        }
+
+        var siblingPython = Path.Combine(vspipeDirectory, "python.exe");
+        if (File.Exists(siblingPython))
+        {
+            return siblingPython;
+        }
+
+        var directoryInfo = new DirectoryInfo(vspipeDirectory);
+        if (directoryInfo.Name.Equals("Scripts", StringComparison.OrdinalIgnoreCase)
+            && directoryInfo.Parent is not null)
+        {
+            var scriptsParentPython = Path.Combine(directoryInfo.Parent.FullName, "python.exe");
+            if (File.Exists(scriptsParentPython))
+            {
+                return scriptsParentPython;
+            }
+        }
+
+        if (directoryInfo.Name.Equals("vapoursynth", StringComparison.OrdinalIgnoreCase)
+            && directoryInfo.Parent is { } sitePackages
+            && sitePackages.Name.Equals("site-packages", StringComparison.OrdinalIgnoreCase)
+            && sitePackages.Parent is { } sitePackagesParent)
+        {
+            var packageRoot = sitePackagesParent.Name.Equals("Lib", StringComparison.OrdinalIgnoreCase)
+                ? sitePackagesParent.Parent
+                : sitePackagesParent;
+            if (packageRoot is not null)
+            {
+                var packageRootPython = Path.Combine(packageRoot.FullName, "python.exe");
+                if (File.Exists(packageRootPython))
+                {
+                    return packageRootPython;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string ExtractVapourSynthProbeJsonPayload(string output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return string.Empty;
+        }
+
+        var lines = output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        for (var index = lines.Length - 1; index >= 0; index--)
+        {
+            if (lines[index].StartsWith(VapourSynthProbeResultPrefix, StringComparison.Ordinal))
+            {
+                return lines[index][VapourSynthProbeResultPrefix.Length..].Trim();
+            }
+        }
+
+        return output.Trim();
+    }
+
     private static string RunVapourSynthFramePropertyProbe(
         string pythonPath,
         string sourcePath,
         CancellationToken cancellationToken)
+    {
+        var result = RunVapourSynthPythonProbe(
+            pythonPath,
+            sourcePath,
+            FramePropertyProbeTimeout,
+            $"VapourSynth frame property probe timed out: {sourcePath}",
+            cancellationToken);
+        return result.ExitCode == 0 ? result.StandardOutput : string.Empty;
+    }
+
+    private static ProcessProbeResult RunVapourSynthPythonProbe(
+        string pythonPath,
+        string sourcePath,
+        TimeSpan timeout,
+        string timeoutMessage,
+        CancellationToken cancellationToken,
+        Action<string>? progress = null)
     {
         var tempRoot = Path.GetTempPath();
         CleanupStaleFramePropertyProbeScripts(tempRoot, DateTimeOffset.UtcNow, StaleFramePropertyProbeScriptAge);
@@ -513,6 +763,8 @@ internal sealed partial class SourceVideoInfoProbe
                 UseShellExecute = false,
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
+                StandardOutputEncoding = Encoding.UTF8,
+                StandardErrorEncoding = Encoding.UTF8,
                 CreateNoWindow = true,
                 ArgumentList =
                 {
@@ -521,13 +773,15 @@ internal sealed partial class SourceVideoInfoProbe
                 }
             };
 
-            VapourSynthRuntimePathResolver.EnrichProcessPath(startInfo);
-            var result = ProcessProbeRunner.Run(
+            PythonProcessStartInfoHelper.ApplyUtf8(startInfo);
+            VapourSynthRuntimePathResolver.EnrichProcessPath(startInfo, pythonPath);
+            return ProcessProbeRunner.Run(
                 startInfo,
-                FramePropertyProbeTimeout,
-                $"VapourSynth frame property probe timed out: {sourcePath}",
-                cancellationToken);
-            return result.ExitCode == 0 ? result.StandardOutput : string.Empty;
+                timeout,
+                timeoutMessage,
+                cancellationToken,
+                progress is null ? null : ConsoleOutputLineNormalizer.Normalize,
+                progress);
         }
         finally
         {
@@ -936,6 +1190,7 @@ internal sealed partial class SourceVideoInfoProbe
         {
             JsonValueKind.String => property.GetString() ?? string.Empty,
             JsonValueKind.Number => property.GetRawText(),
+            JsonValueKind.Null or JsonValueKind.Undefined => string.Empty,
             _ => property.GetRawText().Trim('"')
         };
     }
@@ -951,6 +1206,21 @@ internal sealed partial class SourceVideoInfoProbe
         {
             JsonValueKind.Number when property.TryGetInt32(out var number) => number,
             JsonValueKind.String when int.TryParse(property.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) => parsed,
+            _ => null
+        };
+    }
+
+    private static long? TryGetJsonLong(JsonElement element, string propertyName)
+    {
+        if (!element.TryGetProperty(propertyName, out var property))
+        {
+            return null;
+        }
+
+        return property.ValueKind switch
+        {
+            JsonValueKind.Number when property.TryGetInt64(out var number) => number,
+            JsonValueKind.String when long.TryParse(property.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed) => parsed,
             _ => null
         };
     }

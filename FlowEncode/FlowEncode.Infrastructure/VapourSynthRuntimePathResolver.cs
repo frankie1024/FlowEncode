@@ -5,10 +5,13 @@ namespace FlowEncode.Infrastructure;
 internal static class VapourSynthRuntimePathResolver
 {
     public static void EnrichProcessPath(ProcessStartInfo startInfo)
+        => EnrichProcessPath(startInfo, preferredExecutablePath: null);
+
+    public static void EnrichProcessPath(ProcessStartInfo startInfo, string? preferredExecutablePath)
     {
         ArgumentNullException.ThrowIfNull(startInfo);
 
-        var directories = CollectSearchDirectories();
+        var directories = CollectSearchDirectories(preferredExecutablePath);
         if (directories.Count == 0)
         {
             return;
@@ -87,6 +90,9 @@ internal static class VapourSynthRuntimePathResolver
     }
 
     public static IReadOnlyList<string> CollectSearchDirectories()
+        => CollectSearchDirectories(preferredExecutablePath: null);
+
+    private static IReadOnlyList<string> CollectSearchDirectories(string? preferredExecutablePath)
     {
         var result = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -99,6 +105,39 @@ internal static class VapourSynthRuntimePathResolver
             }
 
             result.Add(path);
+        }
+
+        if (!string.IsNullOrWhiteSpace(preferredExecutablePath))
+        {
+            var preferredDirectory = Path.GetDirectoryName(preferredExecutablePath);
+            var owningPython = string.Equals(
+                Path.GetFileName(preferredExecutablePath),
+                "python.exe",
+                StringComparison.OrdinalIgnoreCase)
+                && File.Exists(preferredExecutablePath)
+                ? preferredExecutablePath
+                : PythonRuntimeCompatibility.FindOwningPython(preferredExecutablePath);
+
+            if (!string.IsNullOrWhiteSpace(owningPython))
+            {
+                TryAdd(preferredDirectory);
+                if (!string.IsNullOrWhiteSpace(preferredDirectory))
+                {
+                    foreach (var vapourSynthDirectory in EnumeratePythonVapourSynthDirectories(preferredDirectory))
+                    {
+                        TryAdd(vapourSynthDirectory);
+                    }
+                }
+
+                foreach (var directory in PythonRuntimeCompatibility.EnumeratePythonRuntimeDirectories(owningPython))
+                {
+                    TryAdd(directory);
+                }
+
+                TryAdd(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VapourSynth"));
+                TryAdd(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VapourSynth", "core64"));
+                return result;
+            }
         }
 
         foreach (var root in EnumeratePathRoots())

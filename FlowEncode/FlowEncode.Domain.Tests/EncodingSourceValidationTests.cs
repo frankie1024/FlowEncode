@@ -136,6 +136,29 @@ public sealed class EncodingSourceValidationTests
         AssertEncoderWasNotStarted();
     }
 
+    [TestMethod]
+    public async Task ValidateSourceAsync_ThenBuildDisplayCommand_ReusesValidatedMetadataForStandardAndParallel()
+    {
+        await _runner.ValidateSourceAsync(_script);
+
+        var standardCommand = _runner.BuildDisplayCommand(Request());
+        var parallelCommand = _runner.BuildDisplayCommand(Request() with
+        {
+            UseAv1anParallelVideoEncoding = true,
+            OutputPath = Path.Combine(_root, "parallel.mkv")
+        });
+
+        Assert.IsFalse(string.IsNullOrWhiteSpace(standardCommand));
+        Assert.IsFalse(string.IsNullOrWhiteSpace(parallelCommand));
+
+        var vspipeCalls = File.ReadAllLines(Path.Combine(_root, "vspipe-calls.log"));
+        Assert.AreEqual(1, vspipeCalls.Count(line => line.Contains("--info", StringComparison.Ordinal)),
+            $"Expected a single --info probe, actual calls:{Environment.NewLine}{string.Join(Environment.NewLine, vspipeCalls)}");
+        Assert.AreEqual(1, vspipeCalls.Count(line => line.Contains("--version", StringComparison.Ordinal)),
+            $"Expected a single --version check, actual calls:{Environment.NewLine}{string.Join(Environment.NewLine, vspipeCalls)}");
+        AssertEncoderWasNotStarted();
+    }
+
     private void AssertEncoderWasNotStarted() => Assert.IsFalse(File.Exists(Path.Combine(_root, "x264-calls.log")));
 
     private EncodingJobRequest Request() => new(Guid.NewGuid(),

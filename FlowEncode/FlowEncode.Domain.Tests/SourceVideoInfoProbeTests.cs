@@ -94,6 +94,97 @@ public sealed class SourceVideoInfoProbeTests
         Assert.IsTrue(File.Exists(oldNonMatchingScript));
     }
 
+    [TestMethod]
+    public void Probe_WhenAllowCachedIsFalse_PopulatesCacheForSubsequentCachedLookup()
+    {
+        var probe = new SourceVideoInfoProbe(CreateToolLocator());
+        var sourcePath = WriteY4mFile(0);
+
+        var fresh = probe.Probe(sourcePath, InputPipelineKind.Y4mFile, allowCached: false);
+
+        Assert.IsNotNull(fresh);
+        Assert.AreEqual(1, probe.CacheCountForTesting);
+
+        var cached = probe.Probe(sourcePath, InputPipelineKind.Y4mFile, allowCached: true);
+        Assert.AreEqual(fresh, cached);
+        Assert.AreEqual(1, probe.CacheCountForTesting);
+    }
+
+    [TestMethod]
+    public void Probe_WhenAllowCachedIsFalseFails_RemovesStaleCacheEntry()
+    {
+        var probe = new SourceVideoInfoProbe(CreateToolLocator());
+        var sourcePath = WriteY4mFile(0);
+        var originalTimestamp = File.GetLastWriteTimeUtc(sourcePath);
+        var originalLength = new FileInfo(sourcePath).Length;
+
+        Assert.IsNotNull(probe.Probe(sourcePath, InputPipelineKind.Y4mFile, allowCached: true));
+        Assert.AreEqual(1, probe.CacheCountForTesting);
+
+        File.WriteAllText(sourcePath, new string('X', checked((int)originalLength)));
+        File.SetLastWriteTimeUtc(sourcePath, originalTimestamp);
+
+        Assert.ThrowsExactly<InvalidOperationException>(() =>
+            probe.Probe(sourcePath, InputPipelineKind.Y4mFile, allowCached: false));
+        Assert.AreEqual(0, probe.CacheCountForTesting);
+    }
+
+    [TestMethod]
+    [DataRow("portable", "vspipe.exe")]
+    [DataRow("scripts", @"Scripts\vspipe.exe")]
+    [DataRow("lib-site-packages", @"Lib\site-packages\vapoursynth\vspipe.exe")]
+    [DataRow("site-packages", @"site-packages\vapoursynth\vspipe.exe")]
+    public void ResolveSidecarPythonForVspipe_FindsMatchingPythonLayout(string caseName, string relativeVspipePath)
+    {
+        var envRoot = Path.Combine(_testRoot!, caseName);
+        var pythonPath = Path.Combine(envRoot, "python.exe");
+        var vspipePath = Path.Combine(envRoot, relativeVspipePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(vspipePath)!);
+        File.WriteAllText(pythonPath, string.Empty);
+        File.WriteAllText(vspipePath, string.Empty);
+
+        var resolved = SourceVideoInfoProbe.ResolveSidecarPythonForVspipe(vspipePath);
+
+        Assert.AreEqual(pythonPath, resolved);
+    }
+
+    [TestMethod]
+    public void TryParseVapourSynthUnifiedProbeOutput_ParsesClipMetadataAndFrameProperties()
+    {
+        var output = "Creating lwi index file 100%\n__FLOWENCODE_VS_PROBE__:{\"width\":1920,\"height\":1080,\"frames\":2400,\"format_name\":\"YUV420P10\",\"bits\":10,\"fps_num\":24000,\"fps_den\":1001,\"_Range\":0,\"_Primaries\":1,\"_Transfer\":1,\"_Matrix\":1,\"_ChromaLocation\":0}\n";
+
+        var parsed = SourceVideoInfoProbe.TryParseVapourSynthUnifiedProbeOutput(output, out var info);
+
+        Assert.IsTrue(parsed);
+        Assert.AreEqual(1920, info.Width);
+        Assert.AreEqual(1080, info.Height);
+        Assert.AreEqual(2400L, info.TotalFrames);
+        Assert.AreEqual(10, info.BitDepth);
+        Assert.AreEqual(24000, info.FpsNumerator);
+        Assert.AreEqual(1001, info.FpsDenominator);
+        Assert.AreEqual("YUV420P10", info.PixelFormat);
+        Assert.AreEqual("tv", info.ColorRange);
+        Assert.AreEqual("bt709", info.ColorPrimaries);
+        Assert.AreEqual("bt709", info.ColorTransfer);
+        Assert.AreEqual("bt709", info.ColorMatrix);
+        Assert.AreEqual("left", info.ChromaLocation);
+    }
+
+    [TestMethod]
+    public void TryParseVapourSynthUnifiedProbeOutput_WithoutFrameProps_StillReturnsClipMetadata()
+    {
+        var output = "__FLOWENCODE_VS_PROBE__:{\"width\":1280,\"height\":720,\"frames\":120,\"format_name\":\"YUV420P8\",\"bits\":8,\"fps_num\":30,\"fps_den\":1}\n";
+
+        var parsed = SourceVideoInfoProbe.TryParseVapourSynthUnifiedProbeOutput(output, out var info);
+
+        Assert.IsTrue(parsed);
+        Assert.AreEqual(1280, info.Width);
+        Assert.AreEqual(720, info.Height);
+        Assert.AreEqual(120L, info.TotalFrames);
+        Assert.AreEqual(8, info.BitDepth);
+        Assert.IsNull(info.ColorMatrix);
+    }
+
     private ExternalToolLocator CreateToolLocator()
     {
         var localStatePath = Path.Combine(_testRoot!, "local-state");
