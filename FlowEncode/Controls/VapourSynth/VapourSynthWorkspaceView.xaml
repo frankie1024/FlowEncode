@@ -48,16 +48,26 @@
                             <SymbolIcon Symbol="OpenFile" />
                         </AppBarButton.Icon>
                     </AppBarButton>
-                    <AppBarButton Click="SaveDocumentButton_Click" Label="{Binding Texts.SaveButton}">
-                        <AppBarButton.Icon>
-                            <SymbolIcon Symbol="Save" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Click="SaveDocumentAsButton_Click" Label="{Binding Texts.SaveAsButton}">
-                        <AppBarButton.Icon>
-                            <SymbolIcon Symbol="SaveLocal" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
+                    <AppBarElementContainer VerticalAlignment="Center">
+                        <SplitButton
+                            x:Name="SaveDocumentSplitButton"
+                            AutomationProperties.Name="{Binding Texts.SaveButton}"
+                            Click="SaveDocumentButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <SymbolIcon Symbol="Save" />
+                                <TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding Texts.SaveButton}" />
+                            </StackPanel>
+                            <SplitButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                    <MenuFlyoutItem Click="SaveDocumentAsButton_Click" Text="{Binding Texts.SaveAsButton}">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="SaveLocal" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </SplitButton.Flyout>
+                        </SplitButton>
+                    </AppBarElementContainer>
                     <AppBarSeparator />
                     <AppBarButton Click="UndoButton_Click" Label="{Binding Texts.VapourSynthUndoButton}">
                         <AppBarButton.Icon>
@@ -70,21 +80,31 @@
                         </AppBarButton.Icon>
                     </AppBarButton>
                     <AppBarSeparator />
-                    <AppBarButton Click="FindButton_Click" Label="{Binding Texts.VapourSynthFindButton}">
-                        <AppBarButton.Icon>
-                            <SymbolIcon Symbol="Find" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Click="ReplaceButton_Click" Label="{Binding Texts.VapourSynthReplaceButton}">
-                        <AppBarButton.Icon>
-                            <SymbolIcon Symbol="Switch" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
-                    <AppBarButton Click="GoToButton_Click" Label="{Binding Texts.VapourSynthGoToButton}">
-                        <AppBarButton.Icon>
-                            <SymbolIcon Symbol="Forward" />
-                        </AppBarButton.Icon>
-                    </AppBarButton>
+                    <AppBarElementContainer VerticalAlignment="Center">
+                        <SplitButton
+                            x:Name="ReplaceSplitButton"
+                            AutomationProperties.Name="{Binding Texts.VapourSynthReplaceButton}"
+                            Click="ReplaceButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <SymbolIcon Symbol="Switch" />
+                                <TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding Texts.VapourSynthReplaceButton}" />
+                            </StackPanel>
+                            <SplitButton.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                                    <MenuFlyoutItem Click="FindButton_Click" Text="{Binding Texts.VapourSynthFindButton}">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="Find" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                    <MenuFlyoutItem Click="GoToButton_Click" Text="{Binding Texts.VapourSynthGoToButton}">
+                                        <MenuFlyoutItem.Icon>
+                                            <SymbolIcon Symbol="Forward" />
+                                        </MenuFlyoutItem.Icon>
+                                    </MenuFlyoutItem>
+                                </MenuFlyout>
+                            </SplitButton.Flyout>
+                        </SplitButton>
+                    </AppBarElementContainer>
                     <AppBarButton x:Name="SmartInsertButton" Label="{Binding Texts.VapourSynthSmartInsertButton}">
                         <AppBarButton.Icon>
                             <SymbolIcon Symbol="Add" />
@@ -93,14 +113,22 @@
                             <MenuFlyout x:Name="SmartInsertMenuFlyout" Placement="BottomEdgeAlignedLeft" Opening="SmartInsertMenuFlyout_Opening" />
                         </AppBarButton.Flyout>
                     </AppBarButton>
-                    <AppBarButton x:Name="ScriptToolsButton" Label="{Binding Texts.VapourSynthScriptToolsButton}">
-                        <AppBarButton.Icon>
-                            <SymbolIcon Symbol="Setting" />
-                        </AppBarButton.Icon>
-                        <AppBarButton.Flyout>
-                            <MenuFlyout x:Name="ScriptToolsMenuFlyout" Placement="BottomEdgeAlignedLeft" Opening="ScriptToolsMenuFlyout_Opening" />
-                        </AppBarButton.Flyout>
-                    </AppBarButton>
+                    <AppBarElementContainer VerticalAlignment="Center">
+                        <DropDownButton
+                            x:Name="ScriptToolsButton"
+                            AutomationProperties.Name="{Binding Texts.VapourSynthScriptToolsButton}"
+                            Background="{ThemeResource AppBarButtonBackground}"
+                            BorderBrush="{ThemeResource AppBarButtonBorderBrush}"
+                            BorderThickness="0">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <SymbolIcon Symbol="Setting" />
+                                <TextBlock VerticalAlignment="Center" FontSize="12" Text="{Binding Texts.VapourSynthScriptToolsButton}" />
+                            </StackPanel>
+                            <DropDownButton.Flyout>
+                                <MenuFlyout x:Name="ScriptToolsMenuFlyout" Placement="BottomEdgeAlignedLeft" Opening="ScriptToolsMenuFlyout_Opening" />
+                            </DropDownButton.Flyout>
+                        </DropDownButton>
+                    </AppBarElementContainer>
                 </CommandBar>
 
                 <CommandBar
@@ -110,32 +138,6 @@
                     DefaultLabelPosition="Right"
                     IsDynamicOverflowEnabled="False"
                     OverflowButtonVisibility="Collapsed">
-                    <AppBarElementContainer VerticalAlignment="Center">
-                        <SplitButton
-                            AutomationProperties.Name="{Binding Texts.VapourSynthRepairAnalyzeButton}"
-                            Click="AnalyzeRepairsButton_Click"
-                            IsEnabled="{Binding CanRunScriptAction}">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <SymbolIcon Symbol="Scan" />
-                                <TextBlock VerticalAlignment="Center" Text="{Binding Texts.VapourSynthRepairAnalyzeButton}" />
-                            </StackPanel>
-                            <SplitButton.Flyout>
-                                <MenuFlyout Placement="BottomEdgeAlignedLeft">
-                                    <MenuFlyoutItem Click="DeepScanRepairsButton_Click" Text="{Binding Texts.VapourSynthRepairDeepButton}">
-                                        <MenuFlyoutItem.Icon>
-                                            <SymbolIcon Symbol="Find" />
-                                        </MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                    <MenuFlyoutItem Click="ScanPlaylistSeamsButton_Click" Text="{Binding Texts.VapourSynthRepairPlaylistButton}">
-                                        <MenuFlyoutItem.Icon>
-                                            <SymbolIcon Symbol="List" />
-                                        </MenuFlyoutItem.Icon>
-                                    </MenuFlyoutItem>
-                                </MenuFlyout>
-                            </SplitButton.Flyout>
-                        </SplitButton>
-                    </AppBarElementContainer>
-                    <AppBarSeparator />
                     <AppBarButton x:Name="EncodeButton" Click="EncodeButton_Click" IsEnabled="{Binding CanRunScriptAction}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Label="{Binding Texts.VapourSynthEncodeButton}">
                         <AppBarButton.Icon>
                             <SymbolIcon Symbol="Video" />

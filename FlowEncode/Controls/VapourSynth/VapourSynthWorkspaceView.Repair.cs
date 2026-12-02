@@ -53,28 +53,15 @@ public sealed partial class VapourSynthWorkspaceView
         }
     }
 
-    private async void AnalyzeRepairsButton_Click(SplitButton sender, SplitButtonClickEventArgs e)
+    private async Task ScanPlaylistSeamsAsync()
     {
-        await RunUiActionAsync(() => AnalyzeRepairsAsync(false));
-    }
-
-    private async void DeepScanRepairsButton_Click(object sender, RoutedEventArgs e)
-    {
-        await RunUiActionAsync(() => AnalyzeRepairsAsync(true));
-    }
-
-    private async void ScanPlaylistSeamsButton_Click(object sender, RoutedEventArgs e)
-    {
-        await RunUiActionAsync(async () =>
+        var texts = ViewModel.Texts;
+        var playlist = WindowInteractionHelper.PickOpenFilePath(GetWindowHandle(), texts.VapourSynthRepairPlaylistButton, string.Empty,
+            new NativeFileDialogHelper.FileDialogFilter(texts.VapourSynthRepairPlaylistType, "*.mpls"));
+        if (playlist is not null)
         {
-            var texts = ViewModel.Texts;
-            var playlist = WindowInteractionHelper.PickOpenFilePath(GetWindowHandle(), texts.VapourSynthRepairPlaylistButton, string.Empty,
-                new NativeFileDialogHelper.FileDialogFilter(texts.VapourSynthRepairPlaylistType, "*.mpls"));
-            if (playlist is not null)
-            {
-                await AnalyzeRepairsAsync(true, playlist);
-            }
-        });
+            await AnalyzeRepairsAsync(true, playlist);
+        }
     }
 
     private void CancelRepairScanButton_Click(object sender, RoutedEventArgs e) => _repairAnalysisCancellation?.Cancel();

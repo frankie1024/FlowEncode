@@ -664,7 +664,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         await RunUiActionAsync(OpenDocumentAsync);
     }
 
-    private async void SaveDocumentButton_Click(object sender, RoutedEventArgs e)
+    private async void SaveDocumentButton_Click(SplitButton sender, SplitButtonClickEventArgs e)
     {
         await RunUiActionAsync(() => SaveCurrentDocumentAsync());
     }
@@ -919,7 +919,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         await RunUiActionAsync(() => ExecuteEditorCommandAsync("find"));
     }
 
-    private async void ReplaceButton_Click(object sender, RoutedEventArgs e)
+    private async void ReplaceButton_Click(SplitButton sender, SplitButtonClickEventArgs e)
     {
         await RunUiActionAsync(() => ExecuteEditorCommandAsync("replace"));
     }
@@ -1114,6 +1114,35 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         };
         previewNodeItem.Click += async (_, _) => await RunUiActionAsync(PreviewPipelineNodeAtCursorAsync);
         ScriptToolsMenuFlyout.Items.Add(previewNodeItem);
+
+        ScriptToolsMenuFlyout.Items.Add(new MenuFlyoutSeparator());
+
+        var autoDetectItem = new MenuFlyoutItem
+        {
+            Text = texts.VapourSynthRepairAnalyzeButton,
+            Icon = new SymbolIcon(Symbol.Scan),
+            IsEnabled = ViewModel.CanRunScriptAction
+        };
+        autoDetectItem.Click += async (_, _) => await RunUiActionAsync(() => AnalyzeRepairsAsync(false));
+        ScriptToolsMenuFlyout.Items.Add(autoDetectItem);
+
+        var deepScanItem = new MenuFlyoutItem
+        {
+            Text = texts.VapourSynthRepairDeepButton,
+            Icon = new SymbolIcon(Symbol.Find),
+            IsEnabled = ViewModel.CanRunScriptAction
+        };
+        deepScanItem.Click += async (_, _) => await RunUiActionAsync(() => AnalyzeRepairsAsync(true));
+        ScriptToolsMenuFlyout.Items.Add(deepScanItem);
+
+        var playlistSeamsItem = new MenuFlyoutItem
+        {
+            Text = texts.VapourSynthRepairPlaylistButton,
+            Icon = new SymbolIcon(Symbol.List),
+            IsEnabled = ViewModel.CanRunScriptAction
+        };
+        playlistSeamsItem.Click += async (_, _) => await RunUiActionAsync(ScanPlaylistSeamsAsync);
+        ScriptToolsMenuFlyout.Items.Add(playlistSeamsItem);
 
         ScriptToolsMenuFlyout.Items.Add(new MenuFlyoutSeparator());
 
