@@ -72,6 +72,8 @@ public sealed class LocalEncoderDiscoveryService : IEncoderDiscoveryService
         {
             _systemDiscoveryCache = null;
         }
+
+        EncoderBinaryProbe.InvalidateCache();
     }
 
     private IReadOnlyList<EncoderCandidateDescriptor> DiscoverSystemCandidateDescriptors()

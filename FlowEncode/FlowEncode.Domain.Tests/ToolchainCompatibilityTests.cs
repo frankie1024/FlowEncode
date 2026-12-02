@@ -173,4 +173,44 @@ public sealed class ToolchainCompatibilityTests
         CollectionAssert.DoesNotContain(withoutCount.ToArray(), "-count_packets");
         CollectionAssert.DoesNotContain(withoutCount.ToArray(), "-count_frames");
     }
+
+    [TestMethod]
+    public async Task OpusProgressReader_ReadsIncrementallyAcrossAppendsAndPartialLines()
+    {
+        var tempFile = Path.Combine(Path.GetTempPath(), $"flowencode-opus-progress-{Guid.NewGuid():N}.txt");
+        try
+        {
+            var state = new CliAudioProcessingRunner.OpusProgressFileReaderState();
+            await File.WriteAllTextAsync(tempFile, "out_time=00:00:05.000000\nspeed=12.5x\nout_ti");
+            var first = await CliAudioProcessingRunner.ReadOpusProgressFileSnapshotAsync(tempFile, state);
+            Assert.IsNotNull(first);
+            Assert.AreEqual("out_time=00:00:05.000000", first.ProgressTimeLine);
+            Assert.AreEqual("speed=12.5x", first.SpeedLine);
+            var offsetAfterFirst = state.Offset;
+            Assert.IsGreaterThan(0L, offsetAfterFirst);
+
+            // Second read with no new bytes returns cached values without advancing offset.
+            var unchanged = await CliAudioProcessingRunner.ReadOpusProgressFileSnapshotAsync(tempFile, state);
+            Assert.IsNotNull(unchanged);
+            Assert.AreEqual("out_time=00:00:05.000000", unchanged.ProgressTimeLine);
+            Assert.AreEqual(offsetAfterFirst, state.Offset);
+
+            // Appending completes the partial trailing line and updates speed.
+            await File.AppendAllTextAsync(tempFile, "me=00:00:12.500000\nspeed=18.2x\nout_time=00:00:19.000000");
+            var second = await CliAudioProcessingRunner.ReadOpusProgressFileSnapshotAsync(tempFile, state);
+            Assert.IsNotNull(second);
+            Assert.AreEqual("out_time=00:00:12.500000", second.ProgressTimeLine);
+            Assert.AreEqual("speed=18.2x", second.SpeedLine);
+            Assert.IsGreaterThan(offsetAfterFirst, state.Offset);
+
+            // Final flush after process exit captures a trailing line lacking a newline.
+            var finalSnapshot = await CliAudioProcessingRunner.ReadOpusProgressFileSnapshotAsync(tempFile, state, final: true);
+            Assert.IsNotNull(finalSnapshot);
+            Assert.AreEqual("out_time=00:00:19.000000", finalSnapshot.ProgressTimeLine);
+        }
+        finally
+        {
+            if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
 }

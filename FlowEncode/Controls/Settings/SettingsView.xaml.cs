@@ -374,7 +374,7 @@ public sealed partial class SettingsView : UserControl
             await RunGeneralGuardedAsync(
                 "Failed to persist theme selection",
                 generalViewModel.Texts.ErrorSaveSettingsFailedTitle,
-                () => Host.PersistSettingsAsync(refreshTemplateLibrary: true));
+                () => Host.PersistSettingsAsync(refreshTemplateLibrary: false));
         }
     }
 

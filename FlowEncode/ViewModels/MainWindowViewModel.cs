@@ -1400,6 +1400,27 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         }
     }
 
+    private static bool AreManualToolPathsEqual(
+        IReadOnlyDictionary<string, string> left,
+        IReadOnlyDictionary<string, string> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        foreach (var pair in left)
+        {
+            if (!right.TryGetValue(pair.Key, out var rightValue)
+                || !string.Equals(pair.Value, rightValue, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     internal string? SaveSettings(bool updateStatusText = true)
     {
         var completesWorkspaceRootChange = _isChangingWorkspaceRoot;
@@ -1410,6 +1431,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 ? _appPaths.RootPath
                 : WorkspaceRootPath;
             var currentSettings = _settingsService.Load();
+            var pendingDeew = ConsumePendingDeewOptionsForSettingsSave();
             var settings = RequestValidation.NormalizeAppSettings(currentSettings with
             {
                 PreferSystemEncoders = PreferSystemEncoders,
@@ -1421,7 +1443,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 ManualToolPaths = new Dictionary<string, string>(_manualToolPaths, StringComparer.OrdinalIgnoreCase),
                 MaxConcurrentEncodingJobs = GetMaxConcurrentEncodingJobCount(),
                 QueueCompletionAction = QueueCompletionAction,
-                EnableMcpAutomation = EnableMcpAutomation
+                EnableMcpAutomation = EnableMcpAutomation,
+                DeewOptions = pendingDeew ?? currentSettings.DeewOptions
             });
 
             var workspaceRootActivated = !string.IsNullOrWhiteSpace(_preparedWorkspaceRootPath)
@@ -1454,8 +1477,15 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
             _preparedWorkspaceRootPath = null;
 
-            _encoderDiscoveryService.InvalidateCache();
-            _toolProbeService.InvalidateCache();
+            var toolSettingsChanged = workspaceRootActivated
+                || currentSettings.PreferSystemEncoders != settings.PreferSystemEncoders
+                || !string.Equals(currentSettings.WorkspaceRootPath, settings.WorkspaceRootPath, StringComparison.OrdinalIgnoreCase)
+                || !AreManualToolPathsEqual(currentSettings.EffectiveManualToolPaths, settings.EffectiveManualToolPaths);
+            if (toolSettingsChanged)
+            {
+                _encoderDiscoveryService.InvalidateCache();
+                _toolProbeService.InvalidateCache();
+            }
             WorkspaceRootPath = workspaceRootPathToSave;
             if (updateStatusText)
             {
@@ -2183,8 +2213,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             var progress = new Progress<EncodingJobProgress>(update =>
             {
                 var previousState = job.State;
-                job.ApplyProgress(update);
-                RaiseDashboardCardActivityPropertyChanges();
+                ApplyJobUpdateWithBatchedSelectionMetrics(job, () => job.ApplyProgress(update));
+                RaiseDashboardOverviewCardActivityPropertyChanges();
                 if (previousState != job.State)
                 {
                     RaiseJobStatePropertyChanges();
@@ -2195,8 +2225,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 () => _jobRunner.RunAsync(job.Request, progress, cancellationSource.Token),
                 cancellationSource.Token);
             var previousState = job.State;
-            job.ApplyResult(result);
-            RaiseDashboardCardActivityPropertyChanges();
+            ApplyJobUpdateWithBatchedSelectionMetrics(job, () => job.ApplyResult(result));
+            RaiseDashboardOverviewCardActivityPropertyChanges();
             if (previousState != job.State)
             {
                 RaiseJobStatePropertyChanges();
@@ -2505,22 +2535,43 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         return BuildOutputPreviewText(preview.FinalOutputPath);
     }
 
+    private long _draftOutputPreviewVersion;
+    private long _cachedDraftOutputPreviewVersion = -1;
+    private DateTimeOffset _cachedDraftOutputPreviewAt = DateTimeOffset.MinValue;
+    private QueueJobPreflightResult? _cachedDraftOutputPreview;
+
+    private void InvalidateDraftOutputPreviewCache()
+    {
+        _draftOutputPreviewVersion++;
+        _cachedDraftOutputPreview = null;
+    }
+
     private QueueJobPreflightResult TryResolveDraftOutputPreview()
     {
-        var preflight = AnalyzeCurrentJobForQueue(requireSourceExists: false);
-        if (string.IsNullOrWhiteSpace(preflight.ValidationError))
+        var now = DateTimeOffset.UtcNow;
+        if (_cachedDraftOutputPreview is not null
+            && _cachedDraftOutputPreviewVersion == _draftOutputPreviewVersion
+            && now - _cachedDraftOutputPreviewAt < TimeSpan.FromMilliseconds(100))
         {
-            return preflight;
+            return _cachedDraftOutputPreview;
         }
 
-        return new QueueJobPreflightResult(
-            string.Empty,
-            TryResolveDraftOutputPreviewPath() ?? string.Empty,
-            DuplicateJob: null,
-            RunningOutputConflict: null,
-            QueuedOutputConflictCount: 0,
-            DiskOutputPathExists: false,
-            ValidationError: null);
+        var preflight = AnalyzeCurrentJobForQueue(requireSourceExists: false);
+        var resolved = string.IsNullOrWhiteSpace(preflight.ValidationError)
+            ? preflight
+            : new QueueJobPreflightResult(
+                string.Empty,
+                TryResolveDraftOutputPreviewPath() ?? string.Empty,
+                DuplicateJob: null,
+                RunningOutputConflict: null,
+                QueuedOutputConflictCount: 0,
+                DiskOutputPathExists: false,
+                ValidationError: null);
+
+        _cachedDraftOutputPreviewVersion = _draftOutputPreviewVersion;
+        _cachedDraftOutputPreviewAt = now;
+        _cachedDraftOutputPreview = resolved;
+        return resolved;
     }
 
     private string? TryResolveDraftOutputPreviewPath()
@@ -3528,6 +3579,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
     private void RaiseJobStatePropertyChanges()
     {
+        InvalidateDraftOutputPreviewCache();
         OnPropertyChanged(nameof(HasRunningJobs));
         OnPropertyChanged(nameof(HasRunningAppWork));
         RaiseJobSummaryPropertyChanges();
@@ -3536,6 +3588,14 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
     private void RaiseDashboardCardActivityPropertyChanges()
     {
+        RaiseDashboardBluRayCardActivityPropertyChanges();
+        RaiseDashboardOverviewCardActivityPropertyChanges();
+        RaiseDashboardAudioCardActivityPropertyChanges();
+        RaiseDashboardAutoCompressionCardActivityPropertyChanges();
+    }
+
+    private void RaiseDashboardBluRayCardActivityPropertyChanges()
+    {
         OnPropertyChanged(nameof(DashboardBluRayDemuxActivityVisibility));
         OnPropertyChanged(nameof(DashboardBluRayDemuxStatusVisibility));
         OnPropertyChanged(nameof(DashboardBluRayDemuxProgressVisibility));
@@ -3543,6 +3603,10 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         OnPropertyChanged(nameof(DashboardBluRayDemuxPresentationState));
         OnPropertyChanged(nameof(DashboardBluRayDemuxProgressValue));
         OnPropertyChanged(nameof(DashboardBluRayDemuxProgressIsIndeterminate));
+    }
+
+    private void RaiseDashboardOverviewCardActivityPropertyChanges()
+    {
         OnPropertyChanged(nameof(DashboardOverviewActivityVisibility));
         OnPropertyChanged(nameof(DashboardOverviewStatusVisibility));
         OnPropertyChanged(nameof(DashboardOverviewProgressVisibility));
@@ -3550,6 +3614,10 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         OnPropertyChanged(nameof(DashboardOverviewPresentationState));
         OnPropertyChanged(nameof(DashboardOverviewProgressValue));
         OnPropertyChanged(nameof(DashboardOverviewProgressIsIndeterminate));
+    }
+
+    private void RaiseDashboardAudioCardActivityPropertyChanges()
+    {
         OnPropertyChanged(nameof(DashboardAudioProcessingActivityVisibility));
         OnPropertyChanged(nameof(DashboardAudioProcessingStatusVisibility));
         OnPropertyChanged(nameof(DashboardAudioProcessingProgressVisibility));
@@ -3557,6 +3625,10 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         OnPropertyChanged(nameof(DashboardAudioProcessingPresentationState));
         OnPropertyChanged(nameof(DashboardAudioProcessingProgressValue));
         OnPropertyChanged(nameof(DashboardAudioProcessingProgressIsIndeterminate));
+    }
+
+    private void RaiseDashboardAutoCompressionCardActivityPropertyChanges()
+    {
         OnPropertyChanged(nameof(DashboardAutoCompressionActivityVisibility));
         OnPropertyChanged(nameof(DashboardAutoCompressionStatusVisibility));
         OnPropertyChanged(nameof(DashboardAutoCompressionProgressVisibility));
@@ -3647,6 +3719,34 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         OnPropertyChanged(nameof(SelectedJobEstimatedSizeText));
     }
 
+    private bool _isBatchingSelectedJobMetrics;
+    private bool _pendingSelectedJobMetricsRefresh;
+
+    private void ApplyJobUpdateWithBatchedSelectionMetrics(EncodingJobItemViewModel job, Action updateAction)
+    {
+        if (!ReferenceEquals(job, SelectedJob))
+        {
+            updateAction();
+            return;
+        }
+
+        _isBatchingSelectedJobMetrics = true;
+        _pendingSelectedJobMetricsRefresh = false;
+        try
+        {
+            updateAction();
+        }
+        finally
+        {
+            _isBatchingSelectedJobMetrics = false;
+            if (_pendingSelectedJobMetricsRefresh)
+            {
+                _pendingSelectedJobMetricsRefresh = false;
+                RaiseSelectedJobProgressMetricPropertyChanges();
+            }
+        }
+    }
+
     private void SelectedJob_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (!ReferenceEquals(sender, SelectedJob) || _isDisposed)
@@ -3695,7 +3795,14 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             case nameof(EncodingJobItemViewModel.ProgressTelemetryPrimaryLine):
             case nameof(EncodingJobItemViewModel.EstimatedFileSizeBytes):
             case nameof(EncodingJobItemViewModel.ProgressTelemetrySecondaryLine):
-                RaiseSelectedJobProgressMetricPropertyChanges();
+                if (_isBatchingSelectedJobMetrics)
+                {
+                    _pendingSelectedJobMetricsRefresh = true;
+                }
+                else
+                {
+                    RaiseSelectedJobProgressMetricPropertyChanges();
+                }
                 break;
 
             case nameof(EncodingJobItemViewModel.Log):
@@ -3711,6 +3818,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
     private void RaiseComposerPropertyChanges()
     {
+        InvalidateDraftOutputPreviewCache();
         TemplatesModule.Library.NotifyDraftChanged();
         OnPropertyChanged(nameof(SuggestedOutputExtension));
         OnPropertyChanged(nameof(SuggestedOutputFileName));

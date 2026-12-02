@@ -122,8 +122,25 @@ internal sealed class ExternalToolLocator
         return File.Exists(normalized) ? Path.GetFullPath(normalized) : null;
     }
 
+    private static int _cacheGeneration;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Path, DateTimeOffset CachedAt, int Generation)> _resolvedAnyCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly TimeSpan ResolveAnyCacheTtl = TimeSpan.FromSeconds(5);
+
+    internal static void InvalidateCache() => Interlocked.Increment(ref _cacheGeneration);
+
     private string? ResolveAny(params string[] fileNames)
     {
+        var generation = Volatile.Read(ref _cacheGeneration);
+        var cacheKey = $"{string.Join('|', fileNames)}|{_paths.ToolsRootPath}|{Environment.GetEnvironmentVariable("PATH")}";
+        var now = DateTimeOffset.UtcNow;
+        if (_resolvedAnyCache.TryGetValue(cacheKey, out var cached)
+            && cached.Generation == generation
+            && now - cached.CachedAt < ResolveAnyCacheTtl
+            && File.Exists(cached.Path))
+        {
+            return cached.Path;
+        }
+
         foreach (var root in GetSearchRoots())
         {
             foreach (var fileName in fileNames)
@@ -131,11 +148,13 @@ internal sealed class ExternalToolLocator
                 var candidate = Path.Combine(root, fileName);
                 if (File.Exists(candidate))
                 {
+                    _resolvedAnyCache[cacheKey] = (candidate, now, generation);
                     return candidate;
                 }
             }
         }
 
+        _resolvedAnyCache.TryRemove(cacheKey, out _);
         return null;
     }
 

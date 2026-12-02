@@ -150,6 +150,8 @@ public sealed partial class OverviewView : UserControl
 
     private void OverviewView_Unloaded(object sender, RoutedEventArgs e)
     {
+        _isLoaded = false;
+        _lastProgressVisualState = null;
         AttachQueueViewModel(null);
     }
 
@@ -188,6 +190,8 @@ public sealed partial class OverviewView : UserControl
         }
     }
 
+    private string? _lastProgressVisualState;
+
     private void UpdateSelectedJobProgressVisualState()
     {
         var state = _subscribedQueueViewModel?.SelectedJobPresentationState ?? TaskPresentationState.Idle;
@@ -199,7 +203,15 @@ public sealed partial class OverviewView : UserControl
             TaskPresentationState.Cancelled => "CancelledProgress",
             _ => "DefaultProgress"
         };
-        VisualStateManager.GoToState(this, visualState, false);
+        if (_isLoaded && string.Equals(_lastProgressVisualState, visualState, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (VisualStateManager.GoToState(this, visualState, false) && _isLoaded)
+        {
+            _lastProgressVisualState = visualState;
+        }
     }
 
     private void OverviewScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)

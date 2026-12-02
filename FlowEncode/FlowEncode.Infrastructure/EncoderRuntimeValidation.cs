@@ -17,13 +17,15 @@ internal static class EncoderRuntimeValidation
         var contract = VideoOutputContract.Resolve(profile, source);
         if (profile.Kind == EncoderKind.SvtAv1)
         {
-            var help = HelpCache.GetOrAdd(Identity(encoder), _ => Run(encoder, ["--help"], token));
             var qpArguments = profile.RateControl is RateControlMode.Qp or RateControlMode.Cq
                 ? EncoderCliParameters.BuildSvtQpArguments(profile.Quality) : string.Empty;
-            if ((qpArguments.StartsWith("--cqp", StringComparison.Ordinal)
-                    || EncoderCliParameters.Read(profile.AdditionalArguments).ContainsKey("--cqp"))
-                && !help.Contains("--cqp", StringComparison.Ordinal))
-                throw new InvalidOperationException("This SVT-AV1 version does not support fractional / extended CQP. Upgrade the encoder or select an integer QP from 1 to 63. / 当前 SVT 不支持小数或扩展 CQP，请更新编码器或选择 1–63 的整数 QP。");
+            if (qpArguments.StartsWith("--cqp", StringComparison.Ordinal)
+                || EncoderCliParameters.Read(profile.AdditionalArguments).ContainsKey("--cqp"))
+            {
+                var help = HelpCache.GetOrAdd(Identity(encoder), _ => Run(encoder, ["--help"], token));
+                if (!help.Contains("--cqp", StringComparison.Ordinal))
+                    throw new InvalidOperationException("This SVT-AV1 version does not support fractional / extended CQP. Upgrade the encoder or select an integer QP from 1 to 63. / 当前 SVT 不支持小数或扩展 CQP，请更新编码器或选择 1–63 的整数 QP。");
+            }
             return;
         }
 
@@ -69,9 +71,8 @@ internal static class EncoderRuntimeValidation
     private static string Identity(string path)
     {
         var file = new FileInfo(path);
-        var dlls = Directory.EnumerateFiles(file.DirectoryName!, "*.dll")
-            .OrderBy(static value => value, StringComparer.OrdinalIgnoreCase)
-            .Select(static value => new FileInfo(value))
+        var dlls = new DirectoryInfo(file.DirectoryName!).EnumerateFiles("*.dll")
+            .OrderBy(static value => value.Name, StringComparer.OrdinalIgnoreCase)
             .Select(static value => $"{value.Name}:{value.Length}:{value.LastWriteTimeUtc.Ticks}");
         return $"{file.FullName}:{file.Length}:{file.LastWriteTimeUtc.Ticks}|{string.Join('|', dlls)}";
     }

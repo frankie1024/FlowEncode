@@ -45,12 +45,14 @@ public sealed partial class CliAudioProcessingRunner
         DeewEventsReader? reader = null;
         AudioProcessingTelemetry? currentTelemetry = null;
         var progressPending = true;
+        var logDirty = true;
         void Log(string line)
         {
             lock (gate)
             {
                 log.AppendLine(line);
                 pendingLog.AppendLine(line);
+                logDirty = true;
                 progressPending = true;
             }
         }
@@ -71,8 +73,10 @@ public sealed partial class CliAudioProcessingRunner
                 progressPending = false;
                 var detail = pendingLog.ToString().TrimEnd();
                 pendingLog.Clear();
+                var logSnapshot = logDirty ? log.ToString() : null;
+                logDirty = false;
                 progress?.Report(new(request.JobId, EncodingJobState.Running, currentFraction,
-                    "deew: " + currentStage, detail, currentTelemetry, hasStageEvent ? currentStage : null, log.ToString()));
+                    "deew: " + currentStage, detail, currentTelemetry, hasStageEvent ? currentStage : null, logSnapshot));
             }
         }
         var state = EncodingJobState.Failed;

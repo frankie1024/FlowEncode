@@ -855,11 +855,31 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
             : null;
     }
 
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<MkvChapterEntry>> _mkvChapterCache = new(StringComparer.OrdinalIgnoreCase);
+
     private async Task<IReadOnlyList<MkvChapterEntry>> ProbeMkvChaptersAsync(
         string fullMkvPath,
         CancellationToken cancellationToken,
         bool throwOnError = false)
     {
+        string? cacheKey = null;
+        try
+        {
+            var fileInfo = new FileInfo(fullMkvPath);
+            if (fileInfo.Exists)
+            {
+                cacheKey = $"{fileInfo.FullName}|{fileInfo.Length}|{fileInfo.LastWriteTimeUtc.Ticks}";
+                if (_mkvChapterCache.TryGetValue(cacheKey, out var cachedChapters))
+                {
+                    return cachedChapters;
+                }
+            }
+        }
+        catch
+        {
+            cacheKey = null;
+        }
+
         var ffprobePath = await TryResolveToolPathAsync(RegisteredToolKind.Ffprobe, cancellationToken);
         if (string.IsNullOrWhiteSpace(ffprobePath))
         {
@@ -896,7 +916,14 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
                 return [];
             }
 
-            return ParseFfprobeChaptersJson(result.StandardOutput);
+            var chapters = ParseFfprobeChaptersJson(result.StandardOutput);
+            if (cacheKey is not null)
+            {
+                if (_mkvChapterCache.Count >= 64) _mkvChapterCache.Clear();
+                _mkvChapterCache[cacheKey] = chapters;
+            }
+
+            return chapters;
         }
         catch when (!throwOnError)
         {

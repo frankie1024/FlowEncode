@@ -324,6 +324,8 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         private set => SetProperty(ref _frameSliderMaximum, value);
     }
 
+    private bool _framePropsDirty;
+
     public bool IsFramePropsVisible
     {
         get => _isFramePropsVisible;
@@ -331,6 +333,12 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         {
             if (SetProperty(ref _isFramePropsVisible, value))
             {
+                if (value && _framePropsDirty)
+                {
+                    _framePropsDirty = false;
+                    RebuildFormattedFrameProps();
+                }
+
                 OnPropertyChanged(nameof(FramePropsVisibility));
             }
         }
@@ -1463,6 +1471,9 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         CurrentFrame = 0;
         TotalFrames = SelectedOutput?.Info.TotalFrames ?? 0;
         FrameSliderMaximum = Math.Max(0, TotalFrames - 1);
+        _framePropsDirty = false;
+        _lastPrimaryProps = [];
+        _lastSecondaryProps = [];
         FramePropsText = Texts.VapourSynthPreviewFramePropsPlaceholder;
         CurrentTimeText = Texts.VapourSynthPreviewUnknownTime;
         TotalTimeText = Texts.VapourSynthPreviewUnknownTime;
@@ -1546,7 +1557,15 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             _lastPropsPrimaryFrameNumber = frameData.FrameNumber;
             _lastPropsSecondaryOutputIndex = secondaryOutputInfo.Index;
             _lastPropsSecondaryFrameNumber = secondaryFrameData.FrameNumber;
-            RebuildFormattedFrameProps();
+            if (IsFramePropsVisible)
+            {
+                _framePropsDirty = false;
+                RebuildFormattedFrameProps();
+            }
+            else
+            {
+                _framePropsDirty = true;
+            }
 
             var frameHint = Texts.VapourSynthPreviewCompareSecondaryFrameHint(secondaryOutputInfo.Index, secondaryFrameData.FrameNumber);
             var secondaryDisplayW = secondaryDisplayWidth > 0 ? secondaryDisplayWidth : secondaryFrameData.Width;
@@ -1567,7 +1586,15 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             _lastPropsPrimaryFrameNumber = frameData.FrameNumber;
             _lastPropsSecondaryOutputIndex = null;
             _lastPropsSecondaryFrameNumber = null;
-            RebuildFormattedFrameProps();
+            if (IsFramePropsVisible)
+            {
+                _framePropsDirty = false;
+                RebuildFormattedFrameProps();
+            }
+            else
+            {
+                _framePropsDirty = true;
+            }
             HasCompareDimensionMismatch = false;
             CompareInfoText = string.Empty;
             _secondaryFrameWidth = 0;

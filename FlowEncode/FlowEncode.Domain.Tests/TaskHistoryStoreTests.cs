@@ -47,4 +47,71 @@ public sealed class TaskHistoryStoreTests
         Assert.AreEqual(0, store.Load().Count);
         Assert.AreEqual(1, Directory.GetFiles(Path.Combine(paths.DataRootPath, "tasks")).Length);
     }
+
+    [TestMethod]
+    public void PruneExcessTerminalRecords_KeepsNewestTerminalAndAllActiveAndDamaged()
+    {
+        using var root = new SharedTaskCoordinatorTests.TestRoot();
+        var paths = new LocalAppPaths(root.Path);
+        var store = new TaskHistoryStore(paths);
+        var directory = Path.Combine(paths.DataRootPath, "tasks");
+        Directory.CreateDirectory(directory);
+        var damagedPath = Path.Combine(directory, "damaged.json");
+        File.WriteAllText(damagedPath, "{");
+
+        var baseTime = DateTimeOffset.UtcNow.AddHours(-2);
+        var terminalIds = new List<Guid>();
+        for (var i = 0; i < 4; i++)
+        {
+            var workload = root.Video();
+            terminalIds.Add(workload.TaskId);
+            var snapshot = new TaskSnapshot(
+                workload.TaskId,
+                workload.Kind,
+                TaskOrigin.Manual,
+                null,
+                EncodingJobState.Completed,
+                baseTime.AddMinutes(i),
+                baseTime.AddMinutes(i),
+                baseTime.AddMinutes(i + 1),
+                workload.SourcePath,
+                workload.OutputPath,
+                1.0,
+                "Done",
+                "Completed",
+                string.Empty,
+                []);
+            store.Save(new(snapshot, workload, null));
+        }
+
+        var activeWorkload = root.Video();
+        var activeSnapshot = new TaskSnapshot(
+            activeWorkload.TaskId,
+            activeWorkload.Kind,
+            TaskOrigin.Manual,
+            null,
+            EncodingJobState.Queued,
+            baseTime.AddMinutes(-10),
+            null,
+            null,
+            activeWorkload.SourcePath,
+            activeWorkload.OutputPath,
+            null,
+            "Queued",
+            "queued",
+            string.Empty,
+            []);
+        store.Save(new(activeSnapshot, activeWorkload, null));
+
+        store.PruneExcessTerminalRecords(maxRetained: 2);
+
+        var loadedIds = store.Load().Select(static r => r.Snapshot.TaskId).ToHashSet();
+        Assert.AreEqual(3, loadedIds.Count);
+        Assert.IsTrue(loadedIds.Contains(activeWorkload.TaskId));
+        Assert.IsTrue(loadedIds.Contains(terminalIds[2]));
+        Assert.IsTrue(loadedIds.Contains(terminalIds[3]));
+        Assert.IsFalse(loadedIds.Contains(terminalIds[0]));
+        Assert.IsFalse(loadedIds.Contains(terminalIds[1]));
+        Assert.IsTrue(File.Exists(damagedPath));
+    }
 }

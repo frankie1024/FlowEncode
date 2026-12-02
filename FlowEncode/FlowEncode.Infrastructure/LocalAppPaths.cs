@@ -161,16 +161,19 @@ public sealed class LocalAppPaths
             return;
         }
 
-        ValidateWorkspaceRootCopy(DownloadsRootPath, Path.Combine(targetWorkspaceRootPath, "downloads"), "downloads");
-        ValidateWorkspaceRootCopy(ToolDataRootPath, Path.Combine(targetWorkspaceRootPath, "encoders"), "encoders");
-        ValidateWorkspaceRootCopy(ToolsRootPath, Path.Combine(targetWorkspaceRootPath, "tools"), "tools");
-        ValidateWorkspaceRootCopy(WorkspaceTemplatesRootPath, Path.Combine(targetWorkspaceRootPath, "Templates"), "Templates");
+        var copyPlans = new[]
+        {
+            PlanWorkspaceRootCopy(DownloadsRootPath, Path.Combine(targetWorkspaceRootPath, "downloads"), "downloads"),
+            PlanWorkspaceRootCopy(ToolDataRootPath, Path.Combine(targetWorkspaceRootPath, "encoders"), "encoders"),
+            PlanWorkspaceRootCopy(ToolsRootPath, Path.Combine(targetWorkspaceRootPath, "tools"), "tools"),
+            PlanWorkspaceRootCopy(WorkspaceTemplatesRootPath, Path.Combine(targetWorkspaceRootPath, "Templates"), "Templates")
+        };
 
         Directory.CreateDirectory(targetWorkspaceRootPath);
-        CopyDirectoryContentsIfCompatible(DownloadsRootPath, Path.Combine(targetWorkspaceRootPath, "downloads"), "downloads");
-        CopyDirectoryContentsIfCompatible(ToolDataRootPath, Path.Combine(targetWorkspaceRootPath, "encoders"), "encoders");
-        CopyDirectoryContentsIfCompatible(ToolsRootPath, Path.Combine(targetWorkspaceRootPath, "tools"), "tools");
-        CopyDirectoryContentsIfCompatible(WorkspaceTemplatesRootPath, Path.Combine(targetWorkspaceRootPath, "Templates"), "Templates");
+        foreach (var copyPlan in copyPlans)
+        {
+            ExecuteWorkspaceRootCopy(copyPlan);
+        }
     }
 
     public void ActivateWorkspaceRootPath(string configuredWorkspaceRootPath)
@@ -212,46 +215,78 @@ public sealed class LocalAppPaths
         Directory.CreateDirectory(workspacePaths.WorkspaceTemplatesRootPath);
     }
 
-    private static void ValidateWorkspaceRootCopy(string sourceRootPath, string targetRootPath, string targetRootRelativePath)
+    private sealed record WorkspaceCopyPlan(
+        IReadOnlyList<string> DirectoriesToCreate,
+        IReadOnlyList<(string SourceFilePath, string TargetFilePath)> FilesToCopy);
+
+    private static WorkspaceCopyPlan PlanWorkspaceRootCopy(string sourceRootPath, string targetRootPath, string targetRootRelativePath)
     {
         if (!Directory.Exists(sourceRootPath) || AreSamePath(sourceRootPath, targetRootPath))
         {
-            return;
+            return new WorkspaceCopyPlan([], []);
         }
 
-        var sourceDirectories = Directory.EnumerateDirectories(sourceRootPath, "*", SearchOption.AllDirectories)
-            .Select(sourceDirectory => Path.GetRelativePath(sourceRootPath, sourceDirectory))
-            .ToList();
-        var sourceFiles = Directory.EnumerateFiles(sourceRootPath, "*", SearchOption.AllDirectories)
-            .Select(sourceFile => new
-            {
-                SourceFilePath = sourceFile,
-                RelativePath = Path.GetRelativePath(sourceRootPath, sourceFile)
-            })
-            .ToList();
+        var directoriesToCreate = new List<string>();
+        var filesToCopy = new List<(string SourceFilePath, string TargetFilePath)>();
 
-        foreach (var relativePath in sourceDirectories)
+        foreach (var sourceDirectory in Directory.EnumerateDirectories(sourceRootPath, "*", SearchOption.AllDirectories))
         {
+            var relativePath = Path.GetRelativePath(sourceRootPath, sourceDirectory);
             var targetDirectoryPath = Path.Combine(targetRootPath, relativePath);
             if (File.Exists(targetDirectoryPath))
             {
                 throw new WorkspaceRootConflictException(CombineWorkspaceRelativePath(targetRootRelativePath, relativePath));
             }
+
+            directoriesToCreate.Add(targetDirectoryPath);
         }
 
-        foreach (var sourceFile in sourceFiles)
+        foreach (var sourceFilePath in Directory.EnumerateFiles(sourceRootPath, "*", SearchOption.AllDirectories))
         {
-            var targetFilePath = Path.Combine(targetRootPath, sourceFile.RelativePath);
+            var relativePath = Path.GetRelativePath(sourceRootPath, sourceFilePath);
+            var targetFilePath = Path.Combine(targetRootPath, relativePath);
             if (Directory.Exists(targetFilePath))
             {
-                throw new WorkspaceRootConflictException(CombineWorkspaceRelativePath(targetRootRelativePath, sourceFile.RelativePath));
+                throw new WorkspaceRootConflictException(CombineWorkspaceRelativePath(targetRootRelativePath, relativePath));
             }
 
-            if (File.Exists(targetFilePath)
-                && !FilesAreIdentical(sourceFile.SourceFilePath, targetFilePath))
+            if (File.Exists(targetFilePath))
             {
-                throw new WorkspaceRootConflictException(CombineWorkspaceRelativePath(targetRootRelativePath, sourceFile.RelativePath));
+                if (!FilesAreIdentical(sourceFilePath, targetFilePath))
+                {
+                    throw new WorkspaceRootConflictException(CombineWorkspaceRelativePath(targetRootRelativePath, relativePath));
+                }
+
+                continue;
             }
+
+            filesToCopy.Add((sourceFilePath, targetFilePath));
+        }
+
+        return new WorkspaceCopyPlan(directoriesToCreate, filesToCopy);
+    }
+
+    private static void ExecuteWorkspaceRootCopy(WorkspaceCopyPlan plan)
+    {
+        foreach (var targetDirectoryPath in plan.DirectoriesToCreate)
+        {
+            Directory.CreateDirectory(targetDirectoryPath);
+        }
+
+        foreach (var (sourceFilePath, targetFilePath) in plan.FilesToCopy)
+        {
+            if (File.Exists(targetFilePath))
+            {
+                continue;
+            }
+
+            var targetDirectory = Path.GetDirectoryName(targetFilePath);
+            if (!string.IsNullOrWhiteSpace(targetDirectory))
+            {
+                Directory.CreateDirectory(targetDirectory);
+            }
+
+            File.Copy(sourceFilePath, targetFilePath, false);
         }
     }
 
@@ -497,71 +532,6 @@ public sealed class LocalAppPaths
         }
 
         return false;
-    }
-
-    private static void CopyDirectoryContentsIfCompatible(string sourceRootPath, string targetRootPath, string targetRootRelativePath)
-    {
-        if (!Directory.Exists(sourceRootPath) || AreSamePath(sourceRootPath, targetRootPath))
-        {
-            return;
-        }
-
-        var sourceDirectories = Directory.EnumerateDirectories(sourceRootPath, "*", SearchOption.AllDirectories)
-            .Select(sourceDirectory => Path.GetRelativePath(sourceRootPath, sourceDirectory))
-            .ToList();
-        var sourceFiles = Directory.EnumerateFiles(sourceRootPath, "*", SearchOption.AllDirectories)
-            .Select(sourceFile => new
-            {
-                SourceFilePath = sourceFile,
-                RelativePath = Path.GetRelativePath(sourceRootPath, sourceFile)
-            })
-            .ToList();
-
-        foreach (var relativePath in sourceDirectories)
-        {
-            var targetDirectoryPath = Path.Combine(targetRootPath, relativePath);
-            if (File.Exists(targetDirectoryPath))
-            {
-                throw new WorkspaceRootConflictException(CombineWorkspaceRelativePath(targetRootRelativePath, relativePath));
-            }
-        }
-
-        foreach (var sourceFile in sourceFiles)
-        {
-            var targetFilePath = Path.Combine(targetRootPath, sourceFile.RelativePath);
-            if (Directory.Exists(targetFilePath))
-            {
-                throw new WorkspaceRootConflictException(CombineWorkspaceRelativePath(targetRootRelativePath, sourceFile.RelativePath));
-            }
-
-            if (File.Exists(targetFilePath)
-                && !FilesAreIdentical(sourceFile.SourceFilePath, targetFilePath))
-            {
-                throw new WorkspaceRootConflictException(CombineWorkspaceRelativePath(targetRootRelativePath, sourceFile.RelativePath));
-            }
-        }
-
-        foreach (var relativePath in sourceDirectories)
-        {
-            Directory.CreateDirectory(Path.Combine(targetRootPath, relativePath));
-        }
-
-        foreach (var sourceFile in sourceFiles)
-        {
-            var targetFilePath = Path.Combine(targetRootPath, sourceFile.RelativePath);
-            if (File.Exists(targetFilePath))
-            {
-                continue;
-            }
-
-            var targetDirectory = Path.GetDirectoryName(targetFilePath);
-            if (!string.IsNullOrWhiteSpace(targetDirectory))
-            {
-                Directory.CreateDirectory(targetDirectory);
-            }
-
-            File.Copy(sourceFile.SourceFilePath, targetFilePath, false);
-        }
     }
 
     private static string CombineWorkspaceRelativePath(string rootRelativePath, string nestedRelativePath)

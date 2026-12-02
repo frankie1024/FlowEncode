@@ -130,7 +130,7 @@ public sealed class GitHubReleaseEncoderUpdateService : IEncoderUpdateService, I
             var expectedBinaryPath = _paths.GetBinaryPath(package.Kind, package.Architecture);
 
             cancellationToken.ThrowIfCancellationRequested();
-            ManagedDirectoryInstaller.ReplaceDirectoryContents(
+            ManagedDirectoryInstaller.ReplaceDirectoryByMove(
                 sourceDirectory,
                 targetDirectory,
                 stagedDirectory => LocalEncoderToolchainService.ValidateStagedEncoder(

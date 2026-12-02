@@ -733,14 +733,39 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         }
     }
 
+    private static readonly ConcurrentDictionary<string, byte> VerifiedAv1anRuntimeCache = new(StringComparer.OrdinalIgnoreCase);
+
     internal static async Task EnsureAv1anRuntimeReadyAsync(string av1anPath, AppLanguage language, CancellationToken cancellationToken)
     {
+        string? cacheKey = null;
+        try
+        {
+            var info = new FileInfo(av1anPath);
+            if (info.Exists)
+            {
+                cacheKey = $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+                if (VerifiedAv1anRuntimeCache.ContainsKey(cacheKey))
+                {
+                    return;
+                }
+            }
+        }
+        catch
+        {
+            cacheKey = null;
+        }
+
         using var suppression = ErrorDialogSuppression.Enter();
         using var process = CreateProcess(av1anPath, ["--version"]);
         var result = await ProcessProbeRunner.RunAsync(process.StartInfo, TimeSpan.FromSeconds(10),
             T(language, "Av1an preflight timed out.", "Av1an 启动检查超时。"), cancellationToken);
         if (result.ExitCode == 0)
         {
+            if (cacheKey is not null)
+            {
+                VerifiedAv1anRuntimeCache[cacheKey] = 0;
+            }
+
             return;
         }
 

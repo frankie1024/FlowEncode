@@ -23,9 +23,9 @@ public partial class MainWindowViewModel
 
     private void SharedTasksChanged(object? sender, EventArgs e)
     {
-        var snapshots = _tasks.List();
-        var count = snapshots.Count(s => s.State is EncodingJobState.Queued or EncodingJobState.Running);
+        var count = _tasks.ActiveTaskCount;
         if (Interlocked.Exchange(ref _sharedActiveCount, count) == count) return;
+        var snapshots = _tasks.List();
         _taskDispatcher.TryEnqueue(() =>
         {
             if (_isDisposed) return;

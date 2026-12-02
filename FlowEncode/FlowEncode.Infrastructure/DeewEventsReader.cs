@@ -10,6 +10,8 @@ internal sealed class DeewEventsReader
     private long _offset;
     private readonly Decoder _decoder = new UTF8Encoding(false, false).GetDecoder();
     private readonly StringBuilder _partial = new();
+    private readonly byte[] _bytes = new byte[4096];
+    private readonly char[] _chars = new char[Encoding.UTF8.GetMaxCharCount(4096)];
     private readonly DeewEffectiveOutputProfile _profile;
     private readonly Action<string> _diagnostic;
     private readonly Action<double?, string, double?, DeewDbSource> _progress;
@@ -74,18 +76,19 @@ internal sealed class DeewEventsReader
         {
             await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, true);
             if (stream.Length < _offset) { _diagnostic("deew events file was truncated; progress unavailable."); return; }
-            stream.Position = _offset;
-            var bytes = new byte[4096];
-            var chars = new char[Encoding.UTF8.GetMaxCharCount(bytes.Length)];
-            int count;
-            while ((count = await stream.ReadAsync(bytes, token)) > 0)
+            if (stream.Length > _offset)
             {
-                _offset += count;
-                var charCount = _decoder.GetChars(bytes, 0, count, chars, 0, flush: false);
-                for (var i = 0; i < charCount; i++)
-                    if (chars[i] == '\n') { Accept(_partial.ToString().TrimEnd('\r')); _partial.Clear(); }
-                    else _partial.Append(chars[i]);
-                if (_partial.Length > 1024 * 1024) { _diagnostic("Oversized deew event discarded."); _partial.Clear(); }
+                stream.Position = _offset;
+                int count;
+                while ((count = await stream.ReadAsync(_bytes, token)) > 0)
+                {
+                    _offset += count;
+                    var charCount = _decoder.GetChars(_bytes, 0, count, _chars, 0, flush: false);
+                    for (var i = 0; i < charCount; i++)
+                        if (_chars[i] == '\n') { Accept(_partial.ToString().TrimEnd('\r')); _partial.Clear(); }
+                        else _partial.Append(_chars[i]);
+                    if (_partial.Length > 1024 * 1024) { _diagnostic("Oversized deew event discarded."); _partial.Clear(); }
+                }
             }
             if (final && _partial.Length > 0)
             {

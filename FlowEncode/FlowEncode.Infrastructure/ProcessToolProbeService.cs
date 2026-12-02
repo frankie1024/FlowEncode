@@ -39,10 +39,18 @@ public sealed class ProcessToolProbeService : IToolProbeService
             using var discoveryScope = PythonRuntimeCompatibility.BeginDiscoveryScope();
             cancellationToken.ThrowIfCancellationRequested();
 
-            return _toolRegistryService
-                .GetTools()
-                .Select(definition => ProbeCached(definition, cancellationToken))
-                .ToList();
+            var tools = _toolRegistryService.GetTools();
+            var results = new ToolProbeResult[tools.Count];
+            var parallelOptions = new ParallelOptions
+            {
+                CancellationToken = cancellationToken,
+                MaxDegreeOfParallelism = 4
+            };
+            Parallel.For(0, tools.Count, parallelOptions, index =>
+            {
+                results[index] = ProbeCached(tools[index], cancellationToken);
+            });
+            return results;
         }, cancellationToken);
     }
 
@@ -59,6 +67,10 @@ public sealed class ProcessToolProbeService : IToolProbeService
     public void InvalidateCache()
     {
         _probeCache.Clear();
+        PythonRuntimeCompatibility.InvalidateUnscopedCache();
+        DeewToolchain.InvalidateCache();
+        EncoderBinaryProbe.InvalidateCache();
+        ExternalToolLocator.InvalidateCache();
     }
 
     private ToolProbeResult ProbeCached(
@@ -169,6 +181,12 @@ public sealed class ProcessToolProbeService : IToolProbeService
 
     private ToolProbeResult ProbeWithProcessVersion(ToolDefinition definition, ToolCandidate candidate)
     {
+        if (definition.Kind == RegisteredToolKind.Python)
+        {
+            using var _ = ErrorDialogSuppression.Enter();
+            return EnrichPythonRuntimeCompatibility(definition, candidate);
+        }
+
         try
         {
             var startInfo = new ProcessStartInfo
@@ -204,11 +222,6 @@ public sealed class ProcessToolProbeService : IToolProbeService
                     string.IsNullOrWhiteSpace(failureReason)
                         ? $"Version probe failed with exit code {result.ExitCode}."
                         : failureReason);
-            }
-
-            if (definition.Kind == RegisteredToolKind.Python)
-            {
-                return EnrichPythonRuntimeCompatibility(definition, candidate);
             }
 
             var version = ResolveVersionText(definition, candidate.Path, output);
@@ -636,6 +649,25 @@ public sealed class ProcessToolProbeService : IToolProbeService
     {
         try
         {
+            var capabilities = TryProbeAv1anCapabilities(executablePath);
+            if (capabilities is { Protocol: > 0 } snapshotWithProtocol)
+            {
+                var protocolVersion = snapshotWithProtocol.Protocol.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                var compatibilityDetail = $"Protocol {protocolVersion}";
+                if (snapshotWithProtocol.SupportedMetrics.Count > 0)
+                {
+                    compatibilityDetail = $"{compatibilityDetail} · {snapshotWithProtocol.SupportedMetrics.Count} metrics";
+                }
+
+                return baseResult with
+                {
+                    IsProtocolCompatible = true,
+                    ProtocolVersion = protocolVersion,
+                    BackendCompatibilityDetail = compatibilityDetail,
+                    Av1anCapabilities = snapshotWithProtocol
+                };
+            }
+
             var protocolResult = RunSimpleProbe(
                 executablePath,
                 "--protocol-version",
@@ -649,7 +681,6 @@ public sealed class ProcessToolProbeService : IToolProbeService
             if (protocolResult.ExitCode == 0)
             {
                 var protocolVersion = FirstMeaningfulLine(output);
-                var capabilities = TryProbeAv1anCapabilities(executablePath);
                 var compatibilityDetail = !string.IsNullOrWhiteSpace(protocolVersion)
                     ? $"Protocol {protocolVersion}"
                     : "Protocol probe returned no version";

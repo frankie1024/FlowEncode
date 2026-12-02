@@ -13,9 +13,9 @@ internal static class FfmpegCapabilityProbe
     private static string Identity(string executable)
     {
         var file = new FileInfo(executable);
-        var files = Directory.EnumerateFiles(file.DirectoryName!, "*.dll").Append(file.FullName)
-            .OrderBy(static path => path, StringComparer.OrdinalIgnoreCase)
-            .Select(static path => new FileInfo(path));
+        var directory = new DirectoryInfo(file.DirectoryName!);
+        var files = directory.EnumerateFiles("*.dll").Append(file)
+            .OrderBy(static item => item.FullName, StringComparer.OrdinalIgnoreCase);
         return string.Join('|', files.Select(static item => $"{item.FullName}:{item.Length}:{item.LastWriteTimeUtc.Ticks}"));
     }
 

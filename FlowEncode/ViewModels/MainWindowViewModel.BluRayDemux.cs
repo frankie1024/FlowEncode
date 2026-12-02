@@ -143,7 +143,7 @@ public partial class MainWindowViewModel
             {
                 OnPropertyChanged(nameof(CanClearBluRayDemuxTask));
                 OnPropertyChanged(nameof(BluRayDemuxProgressSecondaryText));
-                RaiseDashboardCardActivityPropertyChanges();
+                RaiseDashboardBluRayCardActivityPropertyChanges();
             }
         }
     }
@@ -1135,13 +1135,18 @@ public partial class MainWindowViewModel
 
         var isStaleRunningUpdate = _isBluRayDemuxCancellationRequested && update.State == EncodingJobState.Running;
         var summary = ResolveBluRayDemuxRunningSummary(update);
+        var statusChanged = false;
         if (!isStaleRunningUpdate && !string.IsNullOrWhiteSpace(summary))
         {
+            statusChanged = !string.Equals(_bluRayDemuxStatusText, summary, StringComparison.Ordinal);
             BluRayDemuxStatusText = summary;
             StatusText = summary;
         }
 
-        RaiseDashboardCardActivityPropertyChanges();
+        if (!statusChanged)
+        {
+            RaiseDashboardBluRayCardActivityPropertyChanges();
+        }
     }
 
     private void AppendBluRayDemuxLogLine(string line)

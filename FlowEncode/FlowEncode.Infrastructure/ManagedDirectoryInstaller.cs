@@ -22,6 +22,38 @@ internal static class ManagedDirectoryInstaller
         });
     }
 
+    public static void ReplaceDirectoryByMove(
+        string sourceDirectory,
+        string targetDirectory,
+        Action<string>? prepareStagedDirectory = null)
+    {
+        if (!Directory.Exists(sourceDirectory))
+        {
+            throw new DirectoryNotFoundException($"Source directory was not found: {sourceDirectory}");
+        }
+
+        var stagingDirectory = CreateSiblingTemporaryDirectory(targetDirectory, "install", createDirectory: false);
+        try
+        {
+            try
+            {
+                Directory.Move(sourceDirectory, stagingDirectory);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Directory.CreateDirectory(stagingDirectory);
+                CopyDirectoryContents(sourceDirectory, stagingDirectory, skipReparsePoints: false);
+            }
+
+            prepareStagedDirectory?.Invoke(stagingDirectory);
+            ReplaceTargetWithStaging(stagingDirectory, targetDirectory);
+        }
+        finally
+        {
+            DeleteDirectoryQuietly(stagingDirectory);
+        }
+    }
+
     public static void ReplaceDirectory(string targetDirectory, Action<string> stageContents)
     {
         var stagingDirectory = CreateSiblingTemporaryDirectory(targetDirectory, "install");

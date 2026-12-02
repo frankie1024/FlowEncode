@@ -636,7 +636,8 @@ public sealed class VapourSynthWorkspaceViewModel : ObservableObject
         }
 
         tab.ApplyCursorState(line, column, lineCount, charCount);
-        RefreshActiveTabBindings();
+        OnPropertyChanged(nameof(EditorStatusText));
+        OnPropertyChanged(nameof(HeaderStatusText));
     }
 
     public void SetWorkspaceStatus(string statusText)

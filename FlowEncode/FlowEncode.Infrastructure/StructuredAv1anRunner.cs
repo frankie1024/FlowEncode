@@ -52,8 +52,13 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
 
         EnsureProtocolSupportsRequest(probe.Av1anCapabilities, request, language);
 
-        var av1anPath = _toolLocator.ResolveAv1an();
-        await LegacyAv1anCliFallbackRunner.EnsureAv1anRuntimeReadyAsync(av1anPath, language, cancellationToken);
+        var av1anPath = !string.IsNullOrWhiteSpace(probe.ExecutablePath) && File.Exists(probe.ExecutablePath)
+            ? probe.ExecutablePath
+            : _toolLocator.ResolveAv1an();
+        if (!string.Equals(av1anPath, probe.ExecutablePath, StringComparison.OrdinalIgnoreCase))
+        {
+            await LegacyAv1anCliFallbackRunner.EnsureAv1anRuntimeReadyAsync(av1anPath, language, cancellationToken);
+        }
 
         var tempDirectory = LegacyAv1anCliFallbackRunner.GetTempDirectory(request);
         ExecutionOutputStaging.EnsureFreshDirectory(tempDirectory);
@@ -91,6 +96,8 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
         var lastFailureMessage = string.Empty;
         var reportedFailure = false;
         var reportedCancellation = false;
+        var lastProgressReportAt = DateTimeOffset.MinValue;
+        var progressReportInterval = TimeSpan.FromMilliseconds(150);
 
         void HandleStructuredStdoutLine(string line)
         {
@@ -110,6 +117,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
             lock (gate)
             {
                 var parsedStructuredEvent = parsedEvent!;
+                var previousStage = currentStage;
                 currentStage = JsonlEventParser.MapStage(parsedStructuredEvent.Type);
                 var eventProgress = JsonlEventParser.TryGetProgressFraction(parsedStructuredEvent);
                 if (eventProgress.HasValue)
@@ -122,12 +130,14 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                 var detailLine = JsonlEventParser.BuildDetailLine(parsedStructuredEvent);
                 LegacyAv1anCliFallbackRunner.AppendVisibleLogLine(logBuilder, detailLine);
 
+                var isCriticalTransition = previousStage != currentStage;
                 switch (currentStage)
                 {
                     case AutoCompressionExecutionStage.Completed:
                         currentState = EncodingJobState.Running;
                         currentStage = AutoCompressionExecutionStage.Concatenating;
                         currentSummary = T(language, "Verifying auto encode output", "正在校验自动压制产物");
+                        isCriticalTransition = true;
                         break;
                     case AutoCompressionExecutionStage.Failed:
                         reportedFailure = true;
@@ -136,11 +146,13 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                         currentSummary = string.IsNullOrWhiteSpace(lastFailureMessage)
                             ? T(language, "Auto encode failed", "自动压制失败")
                             : T(language, $"Auto encode failed: {lastFailureMessage}", $"自动压制失败：{lastFailureMessage}");
+                        isCriticalTransition = true;
                         break;
                     case AutoCompressionExecutionStage.Cancelled:
                         reportedCancellation = true;
                         currentState = EncodingJobState.Running;
                         currentSummary = T(language, "Auto encode cancelled", "自动压制已取消");
+                        isCriticalTransition = true;
                         break;
                     default:
                         currentState = EncodingJobState.Running;
@@ -148,13 +160,19 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                         break;
                 }
 
-                update = new AutoCompressionProgress(
-                    request.JobId,
-                    currentState,
-                    currentStage,
-                    currentProgress,
-                    currentSummary,
-                    detailLine);
+                var now = DateTimeOffset.UtcNow;
+                var isTransientProgressTick = string.Equals(parsedStructuredEvent.Type, "encode_progress", StringComparison.Ordinal);
+                if (!isTransientProgressTick || isCriticalTransition || now - lastProgressReportAt >= progressReportInterval)
+                {
+                    lastProgressReportAt = now;
+                    update = new AutoCompressionProgress(
+                        request.JobId,
+                        currentState,
+                        currentStage,
+                        currentProgress,
+                        currentSummary,
+                        detailLine);
+                }
             }
 
             if (update is not null)
@@ -395,7 +413,6 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
 
     private async Task<ToolProbeResult> ProbeAv1anAsync(CancellationToken cancellationToken)
     {
-        _toolProbeService.InvalidateCache();
         return await _toolProbeService.ProbeAsync(RegisteredToolKind.Av1an, cancellationToken);
     }
 

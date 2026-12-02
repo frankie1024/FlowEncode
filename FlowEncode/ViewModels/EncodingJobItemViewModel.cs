@@ -118,6 +118,9 @@ public sealed class EncodingJobItemViewModel : ObservableObject
         }
     }
 
+    private bool _isBatchingProgressTelemetry;
+    private bool _pendingTelemetryNotification;
+
     public double? ProgressFraction
     {
         get => _progressFraction;
@@ -127,10 +130,7 @@ public sealed class EncodingJobItemViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(ProgressValue));
                 OnPropertyChanged(nameof(ProgressPercentLabel));
-                OnPropertyChanged(nameof(ProgressTelemetryLabel));
-                OnPropertyChanged(nameof(ProgressTelemetryPrimaryLine));
-                OnPropertyChanged(nameof(ProgressTelemetrySecondaryLine));
-                NotifyIsProgressIndeterminateIfChanged();
+                NotifyTelemetryOrDefer();
             }
         }
     }
@@ -434,39 +434,59 @@ public sealed class EncodingJobItemViewModel : ObservableObject
             return;
         }
 
-        SourcePreparationText = string.Empty;
-        if (progress.ProgressFraction is { } fraction)
+        _isBatchingProgressTelemetry = true;
+        _pendingTelemetryNotification = false;
+        try
         {
-            ProgressFraction = Math.Max(ProgressFraction ?? 0, fraction);
+            SourcePreparationText = string.Empty;
+            if (progress.ProgressFraction is { } fraction)
+            {
+                ProgressFraction = Math.Max(ProgressFraction ?? 0, fraction);
+            }
+
+            ApplySnapshot(progress.Snapshot);
+            Summary = progress.Summary;
+            DetailLine = progress.DetailLine;
+
+            if (progress.ShouldShowInLog)
+            {
+                AppendLogLine(progress.DetailLine);
+            }
         }
-
-        ApplySnapshot(progress.Snapshot);
-        Summary = progress.Summary;
-        DetailLine = progress.DetailLine;
-
-        if (progress.ShouldShowInLog)
+        finally
         {
-            AppendLogLine(progress.DetailLine);
+            _isBatchingProgressTelemetry = false;
+            FlushDeferredTelemetryNotification();
         }
     }
 
     public void ApplyResult(EncodingJobResult result)
     {
-        State = result.State;
-        IsSourcePreparation = false;
-        SourcePreparationText = string.Empty;
-        ProgressFraction = result.State == EncodingJobState.Completed ? 1.0 : ProgressFraction;
-        Eta = result.State == EncodingJobState.Completed ? TimeSpan.Zero : null;
-
-        if (result.State == EncodingJobState.Completed && TotalFrames.HasValue)
+        _isBatchingProgressTelemetry = true;
+        _pendingTelemetryNotification = false;
+        try
         {
-            CurrentFrame = TotalFrames;
-        }
+            State = result.State;
+            IsSourcePreparation = false;
+            SourcePreparationText = string.Empty;
+            ProgressFraction = result.State == EncodingJobState.Completed ? 1.0 : ProgressFraction;
+            Eta = result.State == EncodingJobState.Completed ? TimeSpan.Zero : null;
 
-        Summary = result.Summary;
-        DetailLine = LastMeaningfulLine(result.Log);
-        ReplaceLog(result.Log);
-        LogFilePath = result.LogFilePath;
+            if (result.State == EncodingJobState.Completed && TotalFrames.HasValue)
+            {
+                CurrentFrame = TotalFrames;
+            }
+
+            Summary = result.Summary;
+            DetailLine = LastMeaningfulLine(result.Log);
+            ReplaceLog(result.Log);
+            LogFilePath = result.LogFilePath;
+        }
+        finally
+        {
+            _isBatchingProgressTelemetry = false;
+            FlushDeferredTelemetryNotification();
+        }
     }
 
     public void MarkCancelled(string summary, string detail)
@@ -588,14 +608,39 @@ public sealed class EncodingJobItemViewModel : ObservableObject
     {
         if (SetProperty(ref field, value))
         {
-            OnPropertyChanged(nameof(ProgressTelemetryLabel));
-            OnPropertyChanged(nameof(ProgressTelemetryPrimaryLine));
-            OnPropertyChanged(nameof(ProgressTelemetrySecondaryLine));
-            NotifyIsProgressIndeterminateIfChanged();
+            NotifyTelemetryOrDefer();
             return true;
         }
 
         return false;
+    }
+
+    private void NotifyTelemetryOrDefer()
+    {
+        if (_isBatchingProgressTelemetry)
+        {
+            _pendingTelemetryNotification = true;
+            return;
+        }
+
+        OnPropertyChanged(nameof(ProgressTelemetryLabel));
+        OnPropertyChanged(nameof(ProgressTelemetryPrimaryLine));
+        OnPropertyChanged(nameof(ProgressTelemetrySecondaryLine));
+        NotifyIsProgressIndeterminateIfChanged();
+    }
+
+    private void FlushDeferredTelemetryNotification()
+    {
+        if (!_pendingTelemetryNotification)
+        {
+            return;
+        }
+
+        _pendingTelemetryNotification = false;
+        OnPropertyChanged(nameof(ProgressTelemetryLabel));
+        OnPropertyChanged(nameof(ProgressTelemetryPrimaryLine));
+        OnPropertyChanged(nameof(ProgressTelemetrySecondaryLine));
+        NotifyIsProgressIndeterminateIfChanged();
     }
 
     private void NotifyIsProgressIndeterminateIfChanged()

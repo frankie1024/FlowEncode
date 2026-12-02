@@ -129,6 +129,10 @@ internal static class DeewToolchain
         return null;
     }
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> ProbeCache = new(StringComparer.OrdinalIgnoreCase);
+
+    internal static void InvalidateCache() => ProbeCache.Clear();
+
     public static async Task ValidateAsync(string deew, string ffmpeg, string ffprobe,
         DeewEffectiveOutputProfile profile, Action<string> log, CancellationToken token)
     {
@@ -137,7 +141,9 @@ internal static class DeewToolchain
         var version = await ProbeAsync(environment, "--version", token);
         var deewLine = version.Split('\n').FirstOrDefault(l => Regex.IsMatch(l.TrimStart(), @"^deew\s", RegexOptions.IgnoreCase)) ?? "";
         if (!IsSupportedVersion(deewLine)) throw new InvalidOperationException($"FlowEncode requires deew >={DeewArguments.MinimumVersion}. Upgrade the portable deew executable. " + deewLine);
-        foreach (var name in new[] { "ffmpeg", "ffprobe" }.Concat(profile.RequiredTools))
+
+        var toolNames = new[] { "ffmpeg", "ffprobe" }.Concat(profile.RequiredTools).ToArray();
+        var probeTasks = toolNames.Select(async name =>
         {
             var actual = Resolve(deew, name, searchPath);
             var dee = IsDeeComponent(name);
@@ -155,16 +161,52 @@ internal static class DeewToolchain
                 if (!Version.TryParse(match.Value, out var installed) || installed < minimum)
                     throw new InvalidOperationException($"{name} at {actual} requires version {minimum} or newer. Use Download other components in the deew settings card.");
             }
-            log($"{name}: {actual} — {output.Split('\n').FirstOrDefault()?.Trim()}");
-        }
+            return $"{name}: {actual} — {output.Split('\n').FirstOrDefault()?.Trim()}";
+        }).ToArray();
+
+        var logLines = await Task.WhenAll(probeTasks);
+        foreach (var line in logLines) log(line);
     }
 
     public static async Task<string> ProbeAsync(ProcessStartInfo info, string argument, CancellationToken token)
     {
+        var cacheable = argument is "--version" or "-version" or "--help";
+        string? cacheKey = null;
+        if (cacheable)
+        {
+            try
+            {
+                var file = new FileInfo(info.FileName);
+                if (file.Exists)
+                {
+                    var dirTicks = file.Directory?.LastWriteTimeUtc.Ticks ?? 0;
+                    var dllStamp = file.Directory is not null
+                        ? string.Join(',', file.Directory.EnumerateFiles("*.dll")
+                            .OrderBy(static d => d.Name, StringComparer.OrdinalIgnoreCase)
+                            .Select(static d => $"{d.Name}:{d.Length}:{d.LastWriteTimeUtc.Ticks}"))
+                        : string.Empty;
+                    cacheKey = $"{file.FullName}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{dirTicks}|{dllStamp}|{argument}";
+                    if (ProbeCache.TryGetValue(cacheKey, out var cached))
+                    {
+                        return cached;
+                    }
+                }
+            }
+            catch
+            {
+                cacheKey = null;
+            }
+        }
+
         info.ArgumentList.Add(argument);
         var result = await ProcessProbeRunner.RunAsync(info, TimeSpan.FromSeconds(15), "deew tool probe timed out: " + info.FileName, token);
         var output = result.StandardOutput + "\n" + result.StandardError;
         if (result.ExitCode != 0) throw new InvalidOperationException($"{info.FileName} {argument} exited {result.ExitCode}: {output.Trim()}");
+        if (cacheKey is not null)
+        {
+            ProbeCache[cacheKey] = output;
+        }
+
         return output;
     }
 }

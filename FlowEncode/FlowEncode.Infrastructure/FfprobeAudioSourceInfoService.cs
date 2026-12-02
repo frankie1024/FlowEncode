@@ -9,6 +9,9 @@ namespace FlowEncode.Infrastructure;
 public sealed class FfprobeAudioSourceInfoService : IAudioSourceInfoService
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMinutes(2);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, AudioSourceInfo?> ProbeCache = new(StringComparer.OrdinalIgnoreCase);
+
+    internal static void InvalidateCache() => ProbeCache.Clear();
 
     private readonly IToolProbeService _toolProbeService;
 
@@ -50,6 +53,24 @@ public sealed class FfprobeAudioSourceInfoService : IAudioSourceInfoService
     internal static async Task<AudioSourceInfo?> ProbeAtPathAsync(string ffprobePath, string sourcePath, int trackIndex,
         bool estimatePacketDuration, CancellationToken cancellationToken)
     {
+        string? cacheKey = null;
+        try
+        {
+            var sourceFile = new FileInfo(sourcePath);
+            var probeFile = new FileInfo(ffprobePath);
+            if (sourceFile.Exists && probeFile.Exists)
+            {
+                cacheKey = $"{sourceFile.FullName}|{sourceFile.Length}|{sourceFile.LastWriteTimeUtc.Ticks}|{probeFile.FullName}|{probeFile.Length}|{probeFile.LastWriteTimeUtc.Ticks}|{trackIndex}|{estimatePacketDuration}";
+                if (ProbeCache.TryGetValue(cacheKey, out var cached))
+                {
+                    return cached;
+                }
+            }
+        }
+        catch
+        {
+            cacheKey = null;
+        }
 
         var output = await RunFfprobeAsync(
             ffprobePath,
@@ -99,7 +120,7 @@ public sealed class FfprobeAudioSourceInfoService : IAudioSourceInfoService
                 }
             }
 
-            return new AudioSourceInfo(
+            var probed = new AudioSourceInfo(
                 codecName,
                 GetJsonString(stream, "profile"),
                 ParseInt(GetJsonString(stream, "channels")),
@@ -109,6 +130,13 @@ public sealed class FfprobeAudioSourceInfoService : IAudioSourceInfoService
                 durationSeconds,
                 ReadStreamTag(stream, "language"),
                 ReadStreamTag(stream, "title"));
+            if (cacheKey is not null)
+            {
+                if (ProbeCache.Count >= 256) ProbeCache.Clear();
+                ProbeCache[cacheKey] = probed;
+            }
+
+            return probed;
         }
 
         return null;

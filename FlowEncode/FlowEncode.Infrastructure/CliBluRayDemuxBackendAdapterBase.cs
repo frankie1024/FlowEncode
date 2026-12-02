@@ -143,6 +143,9 @@ public abstract class CliBluRayDemuxBackendAdapterBase : IBluRayDemuxBackendAdap
         var gate = new object();
         var lastReportedProgress = 0.0;
         var hasKnownProgress = false;
+        var hasReportedAny = false;
+        var lastReportAt = DateTimeOffset.MinValue;
+        var reportInterval = TimeSpan.FromMilliseconds(150);
         var lastDetailLine = string.Empty;
 
         void HandleLine(string line)
@@ -152,24 +155,38 @@ public abstract class CliBluRayDemuxBackendAdapterBase : IBluRayDemuxBackendAdap
                 return;
             }
 
+            BluRayDemuxProgress? update = null;
             lock (gate)
             {
                 if (logBuilder.Length < MaxLogLength) logBuilder.AppendLine(line);
                 lastDetailLine = line;
+                var previousProgress = lastReportedProgress;
                 var parsedProgress = progressParser(line);
                 if (parsedProgress.HasValue)
                 {
                     hasKnownProgress = true;
                     lastReportedProgress = Math.Max(lastReportedProgress, Math.Clamp(parsedProgress.Value, 0.0, 1.0));
                 }
+
+                var now = DateTimeOffset.UtcNow;
+                var reachedTerminalProgress = parsedProgress.HasValue && lastReportedProgress >= 1.0 && previousProgress < 1.0;
+                if (!hasReportedAny || reachedTerminalProgress || !parsedProgress.HasValue || now - lastReportAt >= reportInterval)
+                {
+                    hasReportedAny = true;
+                    lastReportAt = now;
+                    update = new BluRayDemuxProgress(
+                        request.JobId,
+                        EncodingJobState.Running,
+                        hasKnownProgress ? lastReportedProgress : null,
+                        hasKnownProgress ? $"{startSummary} {lastReportedProgress * 100:0.#}%" : startSummary,
+                        line);
+                }
             }
 
-            progress?.Report(new BluRayDemuxProgress(
-                request.JobId,
-                EncodingJobState.Running,
-                hasKnownProgress ? lastReportedProgress : null,
-                hasKnownProgress ? $"{startSummary} {lastReportedProgress * 100:0.#}%" : startSummary,
-                line));
+            if (update is not null)
+            {
+                progress?.Report(update);
+            }
         }
 
         Process? process = null;

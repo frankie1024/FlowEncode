@@ -39,16 +39,17 @@ internal sealed class PreviewRenderDiagnostics
             return;
         }
 
-        AppDiagnosticsLog.Write(
-            _appPaths,
-            nameof(VapourSynthPreviewWindow),
-            string.Create(
-                CultureInfo.InvariantCulture,
-                $"Frame render output={outputIndex} frame={frameNumber} playback={playbackActive} crop={cropVisible} " +
-                $"source={sourceWidth}x{sourceHeight}/{sourceBytes}B display={displayWidth}x{displayHeight}/{displayBytes}B " +
-                $"helperMs={helperRenderElapsed.TotalMilliseconds:0.###} transportMs={transportReadElapsed.TotalMilliseconds:0.###} " +
-                $"composeMs={composeElapsed.TotalMilliseconds:0.###} surfaceMs={surfaceUpdateElapsed.TotalMilliseconds:0.###} " +
-                $"totalMs={totalElapsed.TotalMilliseconds:0.###}"));
+        var message = string.Create(
+            CultureInfo.InvariantCulture,
+            $"Frame render output={outputIndex} frame={frameNumber} playback={playbackActive} crop={cropVisible} " +
+            $"source={sourceWidth}x{sourceHeight}/{sourceBytes}B display={displayWidth}x{displayHeight}/{displayBytes}B " +
+            $"helperMs={helperRenderElapsed.TotalMilliseconds:0.###} transportMs={transportReadElapsed.TotalMilliseconds:0.###} " +
+            $"composeMs={composeElapsed.TotalMilliseconds:0.###} surfaceMs={surfaceUpdateElapsed.TotalMilliseconds:0.###} " +
+            $"totalMs={totalElapsed.TotalMilliseconds:0.###}");
+        System.Threading.ThreadPool.QueueUserWorkItem(
+            static state => AppDiagnosticsLog.Write(state.AppPaths, nameof(VapourSynthPreviewWindow), state.Message),
+            (AppPaths: _appPaths, Message: message),
+            preferLocal: false);
     }
 
     public void WriteFrameFailure(

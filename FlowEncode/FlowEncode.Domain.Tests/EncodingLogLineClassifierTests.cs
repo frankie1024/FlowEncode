@@ -35,4 +35,24 @@ public sealed class EncodingLogLineClassifierTests
 
         Assert.IsTrue(result);
     }
+
+    [TestMethod]
+    public void IsTransientProgressLine_PreservesEncoderSummariesForX264X265AndSvtAv1()
+    {
+        Assert.IsTrue(EncodingLogLineClassifier.IsTransientProgressLine(
+            EncoderKind.SvtAv1,
+            "Encoding: 133035/133035 Frames @ 27.01 fps | 4933.73 kb/s | Size: 3418.53 MB [3418.53 MB] | Time: 1:22:05 [-0:00:00]"));
+        Assert.IsFalse(EncodingLogLineClassifier.IsTransientProgressLine(
+            EncoderKind.SvtAv1,
+            "SUMMARY ---------------------------------------------------------"));
+        Assert.IsFalse(EncodingLogLineClassifier.IsTransientProgressLine(
+            EncoderKind.SvtAv1,
+            "Average Speed:    27.010 fps"));
+        Assert.IsFalse(EncodingLogLineClassifier.IsTransientProgressLine(
+            EncoderKind.X264,
+            "encoded 133035 frames, 27.01 fps, 4933.73 kb/s"));
+        Assert.IsFalse(EncodingLogLineClassifier.IsTransientProgressLine(
+            EncoderKind.X265,
+            "encoded 133035 frames in 4925.39s (27.01 fps), 4933.73 kb/s, Avg QP:16.24"));
+    }
 }

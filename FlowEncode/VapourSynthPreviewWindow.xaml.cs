@@ -933,8 +933,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                         readySecondary.Index,
                         secondaryFrameData.FrameNumber)
                     : ViewModel.Texts.VapourSynthPreviewReadyStatus(request.OutputInfo.Index, request.FrameNumber));
-            SyncControls();
-            InvalidateScopeCanvasIfVisible();
+            SyncFramePlaybackControls();
             if (ViewModel.IsPipetteEnabled && ViewModel.IsPipetteLocked && _pipetteLockedX >= 0 && _pipetteLockedY >= 0)
             {
                 UpdatePipetteFromMemory(_pipetteLockedX, _pipetteLockedY, isLocked: true, _pipetteLockedIsSecondary);
@@ -1229,6 +1228,58 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     && request.SecondaryOutputInfo is { } secondaryOutput
                     && _secondaryOutputInfo is { } activeSecondary
                     && activeSecondary.Index == secondaryOutput.Index));
+    }
+
+    private int _lastDrawnActiveChapterIndex = int.MinValue;
+
+    private void SyncFramePlaybackControls()
+    {
+        var wasInternal = _isInternalControlUpdate;
+        _isInternalControlUpdate = true;
+        try
+        {
+            var activeFrame = _isFrameSliderInteracting
+                ? (int)Math.Round(FrameSlider.Value)
+                : ViewModel.CurrentFrame;
+            var expectedMax = Math.Max(0, ViewModel.TotalFrames - 1);
+            if (FrameNumberBox.Maximum != expectedMax)
+            {
+                FrameNumberBox.Maximum = expectedMax;
+            }
+
+            if (FrameNumberBox.Value != activeFrame)
+            {
+                FrameNumberBox.Value = activeFrame;
+            }
+
+            if (FrameSlider.Maximum != ViewModel.FrameSliderMaximum)
+            {
+                FrameSlider.Maximum = ViewModel.FrameSliderMaximum;
+            }
+
+            if (!_isFrameSliderInteracting && FrameSlider.Value != ViewModel.CurrentFrame)
+            {
+                FrameSlider.Value = ViewModel.CurrentFrame;
+            }
+
+            UpdateActiveChapter(activeFrame);
+            var expectedChapter = _activeChapterIndex >= 0 && _activeChapterIndex < ViewModel.Chapters.Count
+                ? ViewModel.Chapters[_activeChapterIndex]
+                : null;
+            if (!ReferenceEquals(ChapterSelectorComboBox.SelectedItem, expectedChapter))
+            {
+                ChapterSelectorComboBox.SelectedItem = expectedChapter;
+            }
+
+            if (ViewModel.Chapters.Count > 0 && _activeChapterIndex != _lastDrawnActiveChapterIndex)
+            {
+                RedrawChapterMarkers();
+            }
+        }
+        finally
+        {
+            _isInternalControlUpdate = wasInternal;
+        }
     }
 
     private void SyncControls()
@@ -4133,9 +4184,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         if (ViewModel.Chapters.Count == 0)
         {
+            _lastDrawnActiveChapterIndex = -1;
             return;
         }
 
+        _lastDrawnActiveChapterIndex = _activeChapterIndex;
         var markerStyle = (Style)ChapterMarkerCanvas.Resources["ChapterMarkerStyle"];
         var activeMarkerStyle = (Style)ChapterMarkerCanvas.Resources["ActiveChapterMarkerStyle"];
         for (var index = 0; index < ViewModel.Chapters.Count; index++)

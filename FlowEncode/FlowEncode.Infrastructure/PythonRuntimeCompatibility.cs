@@ -3,6 +3,21 @@ namespace FlowEncode.Infrastructure;
 internal static class PythonRuntimeCompatibility
 {
     private static readonly AsyncLocal<Lazy<IReadOnlyList<PythonRuntimeProbe>>?> DiscoveryCache = new();
+    private static readonly object UnscopedCacheGate = new();
+    private static readonly TimeSpan UnscopedCacheTtl = TimeSpan.FromSeconds(30);
+    private static string? _unscopedCacheSignature;
+    private static DateTimeOffset _unscopedCacheAt;
+    private static IReadOnlyList<PythonRuntimeProbe>? _unscopedCacheValue;
+
+    internal static void InvalidateUnscopedCache()
+    {
+        lock (UnscopedCacheGate)
+        {
+            _unscopedCacheSignature = null;
+            _unscopedCacheValue = null;
+            _unscopedCacheAt = DateTimeOffset.MinValue;
+        }
+    }
 
     // Candidate lookup and child-process PATH enrichment both discover Python.
     // Share that discovery within a scan, including concurrent async continuations.
@@ -160,7 +175,48 @@ internal static class PythonRuntimeCompatibility
     }
 
     private static IReadOnlyList<PythonRuntimeProbe> BuildCompatiblePythonRuntimes()
-        => DiscoveryCache.Value?.Value ?? DiscoverCompatiblePythonRuntimes();
+    {
+        if (DiscoveryCache.Value is { } scoped)
+        {
+            return scoped.Value;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var signature = BuildUnscopedEnvironmentSignature();
+        lock (UnscopedCacheGate)
+        {
+            if (_unscopedCacheValue is not null
+                && string.Equals(_unscopedCacheSignature, signature, StringComparison.Ordinal)
+                && now - _unscopedCacheAt < UnscopedCacheTtl)
+            {
+                return _unscopedCacheValue;
+            }
+        }
+
+        var discovered = DiscoverCompatiblePythonRuntimes();
+        lock (UnscopedCacheGate)
+        {
+            _unscopedCacheSignature = signature;
+            _unscopedCacheValue = discovered;
+            _unscopedCacheAt = DateTimeOffset.UtcNow;
+        }
+
+        return discovered;
+    }
+
+    private static string BuildUnscopedEnvironmentSignature()
+    {
+        var parts = new List<string>(EnvironmentVariableNames.Count + 1)
+        {
+            Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Process) ?? string.Empty
+        };
+        foreach (var name in EnvironmentVariableNames)
+        {
+            parts.Add(Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Process) ?? string.Empty);
+        }
+
+        return string.Join('|', parts);
+    }
 
     private static IReadOnlyList<PythonRuntimeProbe> DiscoverCompatiblePythonRuntimes()
     {

@@ -30,9 +30,9 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
         _commandBuilder = new EncodingCommandBuilder(_toolLocator);
         _logWriter = new EncodingJobLogWriter(paths, WriteDiagnostic);
         _sourceInfoProbe = new SourceVideoInfoProbe(_toolLocator);
-        _parallelVideoAv1anRunner = new ParallelVideoEncodingAv1anRunner(paths, settingsService, _sourceInfoProbe);
         _discoveryService = discoveryService;
         _settingsService = settingsService;
+        _parallelVideoAv1anRunner = new ParallelVideoEncodingAv1anRunner(paths, settingsService, _sourceInfoProbe, discoveryService);
     }
 
     public string BuildDisplayCommand(EncodingJobRequest request)
@@ -121,6 +121,8 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
         EncodingExecutionPlan? plan = null;
         var preserveStagedOutput = false;
         var displayCommand = string.Empty;
+        string? lastTransientLine = null;
+        string? lastSourceProgressLine = null;
 
         if (!string.IsNullOrWhiteSpace(outputDirectory))
         {
@@ -137,7 +139,14 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
 
             lock (lineGate)
             {
-                rawLogWriter.WriteLine(parsedLine.DisplayLine);
+                if (!parsedLine.ProgressPercent.HasValue || parsedLine.ShouldShowInLog)
+                {
+                    rawLogWriter.WriteLine(parsedLine.DisplayLine);
+                }
+                else
+                {
+                    lastSourceProgressLine = parsedLine.DisplayLine;
+                }
                 if (parsedLine.ShouldShowInLog)
                 {
                     visibleLogBuilder.AppendLine(parsedLine.DisplayLine);
@@ -156,6 +165,22 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
                 Snapshot: null,
                 IsSourcePreparation: true,
                 ShouldShowInLog: parsedLine.ShouldShowInLog));
+        }
+
+        void AppendLastProgressSnapshotToRawLog()
+        {
+            if (rawLogWriterClosed)
+            {
+                return;
+            }
+
+            var snapshotLine = !string.IsNullOrWhiteSpace(lastTransientLine)
+                ? lastTransientLine
+                : lastSourceProgressLine;
+            if (!string.IsNullOrWhiteSpace(snapshotLine))
+            {
+                rawLogWriter.WriteLine($"[last progress] {snapshotLine}");
+            }
         }
 
         async Task CloseRawLogWriterAsync()
@@ -219,6 +244,8 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
             foreach (var step in plan.Steps)
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                lastTransientLine = null;
+                lastSourceProgressLine = null;
 
                 EncodingJobLogWriter.AppendStageHeader(
                     step with { DisplayCommand = ResolveDisplayCommand(step.DisplayCommand, stagedOutputPath, request.OutputPath) },
@@ -300,7 +327,14 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
 
                     lock (lineGate)
                     {
-                        rawLogWriter.WriteLine(parsedLine.NormalizedLine);
+                        if (!parsedLine.IsTransient)
+                        {
+                            rawLogWriter.WriteLine(parsedLine.NormalizedLine);
+                        }
+                        else
+                        {
+                            lastTransientLine = parsedLine.NormalizedLine;
+                        }
 
                         if (parsedLine.ShouldShowInLog)
                         {
@@ -352,7 +386,14 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
 
                     lock (lineGate)
                     {
-                        rawLogWriter.WriteLine(parsedLine.DisplayLine);
+                        if (!parsedLine.ProgressPercent.HasValue || parsedLine.ShouldShowInLog)
+                        {
+                            rawLogWriter.WriteLine(parsedLine.DisplayLine);
+                        }
+                        else
+                        {
+                            lastSourceProgressLine = parsedLine.DisplayLine;
+                        }
                         if (parsedLine.ShouldShowInLog)
                         {
                             visibleLogBuilder.AppendLine(parsedLine.DisplayLine);
@@ -470,6 +511,7 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
                     var effectiveExitCode = ResolveStageExitCode(exitCode, sourceExitCode);
                     var failedSummary = BuildStageFailureSummary(language, step, exitCode, sourceExitCode);
                     var failedVisibleLog = visibleLogBuilder.ToString();
+                    AppendLastProgressSnapshotToRawLog();
                     await CloseRawLogWriterAsync();
                     var failedSidecarLogPath = await _logWriter.WriteSidecarLogAsync(request, displayCommand, currentState, effectiveExitCode, rawLogPath);
 
@@ -556,6 +598,7 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
                 WriteDiagnostic($"Cancelled encoding output drain: {drainError.Message}");
             }
 
+            AppendLastProgressSnapshotToRawLog();
             await CloseRawLogWriterAsync();
             var cancelledLogPath = await _logWriter.WriteSidecarLogAsync(request, displayCommand, currentState, -1, rawLogPath);
             return new EncodingJobResult(
@@ -577,6 +620,7 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
             catch (Exception drainError) { WriteDiagnostic($"Encoding output drain failed: {drainError.Message}"); }
             currentState = EncodingJobState.Failed;
             visibleLogBuilder.AppendLine(ex.Message);
+            AppendLastProgressSnapshotToRawLog();
             if (!rawLogWriterClosed) rawLogWriter.WriteLine(ex.Message);
             await CloseRawLogWriterAsync();
             var failureLogPath = await _logWriter.WriteSidecarLogAsync(request, displayCommand, currentState, -1, rawLogPath);

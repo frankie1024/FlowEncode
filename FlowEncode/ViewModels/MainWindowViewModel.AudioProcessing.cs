@@ -59,14 +59,88 @@ public partial class MainWindowViewModel
     internal DeewOptions LoadDeewOptions() =>
         (_settingsService.Load().DeewOptions ?? new()) with { Format = "ddp" };
 
+    private readonly object _deewOptionsSaveGate = new();
+    private CancellationTokenSource? _deewOptionsSaveCts;
+    private DeewOptions? _pendingDeewOptions;
+
     internal void DeewOptionsChanged(bool trackSelectionChanged)
     {
         var form = AudioProcessingModule?.Form;
         if (form is null) return;
-        _settingsService.Save(_settingsService.Load() with { DeewOptions = form.Deew.Stored });
+        ScheduleDeewOptionsPersist(form.Deew.Stored);
         CancelAudioSourceProbeForPendingInputRefresh();
         if (trackSelectionChanged) ClearAudioSourceInfo();
         ScheduleAudioProcessingInputRefresh(probeSource: true);
+    }
+
+    private void ScheduleDeewOptionsPersist(DeewOptions storedOptions)
+    {
+        CancellationToken token;
+        lock (_deewOptionsSaveGate)
+        {
+            _pendingDeewOptions = storedOptions;
+            _deewOptionsSaveCts?.Cancel();
+            _deewOptionsSaveCts?.Dispose();
+            var cts = new CancellationTokenSource();
+            _deewOptionsSaveCts = cts;
+            token = cts.Token;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(300, token).ConfigureAwait(false);
+                FlushPendingDeewOptions();
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"Failed to persist deew options. {ex}");
+            }
+        });
+    }
+
+    private DeewOptions? ConsumePendingDeewOptionsForSettingsSave()
+    {
+        lock (_deewOptionsSaveGate)
+        {
+            var pending = _pendingDeewOptions;
+            _pendingDeewOptions = null;
+            _deewOptionsSaveCts?.Cancel();
+            _deewOptionsSaveCts?.Dispose();
+            _deewOptionsSaveCts = null;
+            return pending;
+        }
+    }
+
+    private void FlushPendingDeewOptions()
+    {
+        DeewOptions? pending;
+        lock (_deewOptionsSaveGate)
+        {
+            pending = _pendingDeewOptions;
+            if (pending is null)
+            {
+                return;
+            }
+
+            _pendingDeewOptions = null;
+            _deewOptionsSaveCts?.Cancel();
+            _deewOptionsSaveCts?.Dispose();
+            _deewOptionsSaveCts = null;
+        }
+
+        try
+        {
+            _settingsService.Save(_settingsService.Load() with { DeewOptions = pending });
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to flush deew options. {ex}");
+        }
     }
 
     internal Visibility AudioDeewOptionsVisibility => SelectedAudioWorkflow?.Value == AudioProcessingMode.Ddp ? Visibility.Visible : Visibility.Collapsed;
@@ -251,7 +325,7 @@ public partial class MainWindowViewModel
                 OnPropertyChanged(nameof(CanClearAudioProcessingTask));
                 OnPropertyChanged(nameof(AudioProcessingProgressPrimaryText));
                 OnPropertyChanged(nameof(AudioProcessingProgressSecondaryText));
-                RaiseDashboardCardActivityPropertyChanges();
+                RaiseDashboardAudioCardActivityPropertyChanges();
             }
         }
     }
@@ -666,6 +740,7 @@ public partial class MainWindowViewModel
 
     partial void DisposeAudioProcessingState()
     {
+        FlushPendingDeewOptions();
         CancelAudioProcessing();
         CancelPendingAudioProcessingInputRefresh();
         DisposeAudioProcessingCancellation();
@@ -1472,15 +1547,20 @@ public partial class MainWindowViewModel
             ClampAudioProcessingProgressForTerminalState(progress.State);
         }
 
+        var statusChanged = false;
         if (!isStaleRunningUpdate && !string.IsNullOrWhiteSpace(progress.Summary))
         {
+            statusChanged = !string.Equals(_audioProcessingStatusText, progress.Summary, StringComparison.Ordinal);
             AudioProcessingStatusText = progress.Summary;
         }
 
         SetAudioProcessingPhaseLabel(progress.PhaseLabel ?? string.Empty);
         SetAudioProcessingTelemetry(progress.Telemetry);
         ApplyAudioProcessingLogUpdate(progress);
-        RaiseDashboardCardActivityPropertyChanges();
+        if (!statusChanged)
+        {
+            RaiseDashboardAudioCardActivityPropertyChanges();
+        }
     }
 
     private void ReplaceAudioProcessingLogLine(string line)

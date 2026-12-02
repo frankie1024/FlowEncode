@@ -40,7 +40,10 @@ public sealed class TaskPlanningService(TaskCoordinator tasks, IAppSettingsServi
         return plan;
     }
 
-    public async Task<TaskSubmission> SubmitAsync(Guid planId, string idempotencyKey, CancellationToken cancellationToken = default)
+    public Task<TaskSubmission> SubmitAsync(Guid planId, string idempotencyKey, CancellationToken cancellationToken = default) =>
+        SubmitCoreAsync(planId, idempotencyKey, skipInitialEnsureCurrent: false, cancellationToken);
+
+    private async Task<TaskSubmission> SubmitCoreAsync(Guid planId, string idempotencyKey, bool skipInitialEnsureCurrent, CancellationToken cancellationToken)
     {
         ValidateKey(idempotencyKey);
         if (tasks.FindSubmission(idempotencyKey, planId) is { } existing) return existing;
@@ -53,8 +56,11 @@ public sealed class TaskPlanningService(TaskCoordinator tasks, IAppSettingsServi
         try
         {
             ThrowIfExpired(plan);
-            await EnsureCurrentAsync(plan, cancellationToken).ConfigureAwait(false);
-            ThrowIfExpired(plan);
+            if (!skipInitialEnsureCurrent)
+            {
+                await EnsureCurrentAsync(plan, cancellationToken).ConfigureAwait(false);
+                ThrowIfExpired(plan);
+            }
         }
         catch
         {
@@ -90,7 +96,7 @@ public sealed class TaskPlanningService(TaskCoordinator tasks, IAppSettingsServi
             var plan = await CreatePlanAsync(tasks.GetRequest(taskId), taskId, cancellationToken).ConfigureAwait(false);
             try
             {
-                return await SubmitAsync(plan.PlanId, idempotencyKey, cancellationToken).ConfigureAwait(false);
+                return await SubmitCoreAsync(plan.PlanId, idempotencyKey, skipInitialEnsureCurrent: true, cancellationToken).ConfigureAwait(false);
             }
             finally
             {

@@ -1564,25 +1564,34 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
             return null;
         }
 
+        private long? _cachedOutputBytes;
+        private DateTimeOffset _lastOutputBytesCheckAt = DateTimeOffset.MinValue;
+        private static readonly TimeSpan OutputSizeCacheTtl = TimeSpan.FromMilliseconds(500);
+
         private long? TryGetOutputFileSize()
         {
+            var now = DateTimeOffset.UtcNow;
+            if (now - _lastOutputBytesCheckAt < OutputSizeCacheTtl)
+            {
+                return _cachedOutputBytes;
+            }
+
+            _lastOutputBytesCheckAt = now;
             try
             {
-                if (!File.Exists(_outputPath))
-                {
-                    return null;
-                }
-
-                return new FileInfo(_outputPath).Length;
+                var info = new FileInfo(_outputPath);
+                _cachedOutputBytes = info.Exists ? info.Length : null;
+                return _cachedOutputBytes;
             }
             catch
             {
+                _cachedOutputBytes = null;
                 return null;
             }
         }
     }
 
-    private sealed record OpusProgressFileSnapshot(
+    internal sealed record OpusProgressFileSnapshot(
         string ProgressTimeLine,
         string? SpeedLine);
 
@@ -1675,27 +1684,34 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
     private static async Task PumpProgressFileAsync(Process process, string path, Action<string> onLine)
     {
         OpusProgressFileSnapshot? lastSnapshot = null;
+        var readerState = new OpusProgressFileReaderState();
+
+        void EmitIfChanged(OpusProgressFileSnapshot? snapshot)
+        {
+            if (snapshot is null)
+            {
+                return;
+            }
+
+            if (!string.Equals(snapshot.ProgressTimeLine, lastSnapshot?.ProgressTimeLine, StringComparison.Ordinal))
+            {
+                onLine(snapshot.ProgressTimeLine);
+            }
+
+            if (!string.IsNullOrWhiteSpace(snapshot.SpeedLine)
+                && !string.Equals(snapshot.SpeedLine, lastSnapshot?.SpeedLine, StringComparison.Ordinal))
+            {
+                onLine(snapshot.SpeedLine);
+            }
+
+            lastSnapshot = snapshot;
+        }
 
         while (true)
         {
-            var snapshot = await ReadOpusProgressFileSnapshotAsync(path);
-            if (snapshot is not null)
-            {
-                if (!string.Equals(snapshot.ProgressTimeLine, lastSnapshot?.ProgressTimeLine, StringComparison.Ordinal))
-                {
-                    onLine(snapshot.ProgressTimeLine);
-                }
-
-                if (!string.IsNullOrWhiteSpace(snapshot.SpeedLine)
-                    && !string.Equals(snapshot.SpeedLine, lastSnapshot?.SpeedLine, StringComparison.Ordinal))
-                {
-                    onLine(snapshot.SpeedLine);
-                }
-
-                lastSnapshot = snapshot;
-            }
-
-            if (process.HasExited)
+            var exited = process.HasExited;
+            EmitIfChanged(await ReadOpusProgressFileSnapshotAsync(path, readerState, final: exited));
+            if (exited)
             {
                 break;
             }
@@ -1704,7 +1720,30 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
         }
     }
 
-    private static async Task<OpusProgressFileSnapshot?> ReadOpusProgressFileSnapshotAsync(string path)
+    internal sealed class OpusProgressFileReaderState
+    {
+        public long Offset;
+        public string? OutTimeLine;
+        public string? OutTimeMsLine;
+        public string? OutTimeUsLine;
+        public string? SpeedLine;
+        public string PartialLine = string.Empty;
+
+        public void Reset()
+        {
+            Offset = 0;
+            OutTimeLine = null;
+            OutTimeMsLine = null;
+            OutTimeUsLine = null;
+            SpeedLine = null;
+            PartialLine = string.Empty;
+        }
+    }
+
+    internal static async Task<OpusProgressFileSnapshot?> ReadOpusProgressFileSnapshotAsync(
+        string path,
+        OpusProgressFileReaderState state,
+        bool final = false)
     {
         try
         {
@@ -1713,53 +1752,76 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
                 return null;
             }
 
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 1024, leaveOpen: true);
-            var content = await reader.ReadToEndAsync();
-            if (string.IsNullOrWhiteSpace(content))
+            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, useAsync: true);
+            var liveLength = stream.Length;
+            if (liveLength == 0)
             {
+                state.Reset();
                 return null;
             }
 
-            string? outTimeLine = null;
-            string? outTimeMsLine = null;
-            string? outTimeUsLine = null;
-            string? speedLine = null;
-
-            var lines = content.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            foreach (var rawLine in lines)
+            if (liveLength < state.Offset)
             {
-                if (rawLine.StartsWith("out_time=", StringComparison.OrdinalIgnoreCase))
-                {
-                    outTimeLine = rawLine;
-                    continue;
-                }
+                state.Reset();
+            }
 
-                if (rawLine.StartsWith("out_time_ms=", StringComparison.OrdinalIgnoreCase))
-                {
-                    outTimeMsLine = rawLine;
-                    continue;
-                }
+            string delta = string.Empty;
+            if (liveLength > state.Offset)
+            {
+                stream.Position = state.Offset;
+                using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: state.Offset == 0, bufferSize: 1024, leaveOpen: true);
+                delta = await reader.ReadToEndAsync();
+                state.Offset = stream.Position;
+            }
 
-                if (rawLine.StartsWith("out_time_us=", StringComparison.OrdinalIgnoreCase))
-                {
-                    outTimeUsLine = rawLine;
-                    continue;
-                }
+            if (!string.IsNullOrEmpty(delta) || (final && state.PartialLine.Length > 0))
+            {
+                var chunk = state.PartialLine.Length > 0 ? state.PartialLine + delta : delta;
+                var endsWithNewLine = final || (chunk.Length > 0 && chunk[^1] is '\n' or '\r');
+                var lines = chunk.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+                var completeCount = endsWithNewLine ? lines.Length : Math.Max(0, lines.Length - 1);
+                state.PartialLine = endsWithNewLine || lines.Length == 0 ? string.Empty : lines[^1];
 
-                if (rawLine.StartsWith("speed=", StringComparison.OrdinalIgnoreCase))
+                for (var index = 0; index < completeCount; index++)
                 {
-                    speedLine = rawLine;
+                    var rawLine = lines[index].Trim();
+                    if (rawLine.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    if (rawLine.StartsWith("out_time=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        state.OutTimeLine = rawLine;
+                        continue;
+                    }
+
+                    if (rawLine.StartsWith("out_time_ms=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        state.OutTimeMsLine = rawLine;
+                        continue;
+                    }
+
+                    if (rawLine.StartsWith("out_time_us=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        state.OutTimeUsLine = rawLine;
+                        continue;
+                    }
+
+                    if (rawLine.StartsWith("speed=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        state.SpeedLine = rawLine;
+                    }
                 }
             }
 
-            var progressTimeLine = outTimeLine ?? outTimeMsLine ?? outTimeUsLine;
+            var progressTimeLine = state.OutTimeLine ?? state.OutTimeMsLine ?? state.OutTimeUsLine;
             if (string.IsNullOrWhiteSpace(progressTimeLine))
             {
                 return null;
             }
 
-            return new OpusProgressFileSnapshot(progressTimeLine, speedLine);
+            return new OpusProgressFileSnapshot(progressTimeLine, state.SpeedLine);
         }
         catch (IOException ex)
         {

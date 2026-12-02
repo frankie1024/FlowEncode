@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 using FlowEncode.Domain;
@@ -8,8 +9,34 @@ internal static class EncoderBinaryProbe
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromSeconds(5);
     private const string TimeoutMessage = "Version probe timed out.";
+    private static readonly ConcurrentDictionary<string, string> VersionCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, EncoderArchitecture> ArchitectureCache = new(StringComparer.OrdinalIgnoreCase);
+
+    public static void InvalidateCache()
+    {
+        VersionCache.Clear();
+        ArchitectureCache.Clear();
+    }
 
     public static string ProbeVersion(string executablePath, EncoderKind kind)
+    {
+        var cacheKey = BuildFileStampKey(executablePath, kind.ToString(), includeCompanionDlls: true);
+        if (cacheKey is not null && VersionCache.TryGetValue(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
+        var detected = ProbeVersionCore(executablePath, kind);
+        if (cacheKey is not null
+            && !detected.StartsWith("Present (version probe", StringComparison.OrdinalIgnoreCase))
+        {
+            VersionCache[cacheKey] = detected;
+        }
+
+        return detected;
+    }
+
+    private static string ProbeVersionCore(string executablePath, EncoderKind kind)
     {
         try
         {
@@ -56,6 +83,12 @@ internal static class EncoderBinaryProbe
 
     public static EncoderArchitecture DetectArchitecture(string executablePath)
     {
+        var cacheKey = BuildFileStampKey(executablePath, "arch");
+        if (cacheKey is not null && ArchitectureCache.TryGetValue(cacheKey, out var cached))
+        {
+            return cached;
+        }
+
         try
         {
             using var stream = File.OpenRead(executablePath);
@@ -66,17 +99,49 @@ internal static class EncoderBinaryProbe
             stream.Seek(peHeaderOffset + 4, SeekOrigin.Begin);
             var machine = reader.ReadUInt16();
 
-            return machine switch
+            var architecture = machine switch
             {
                 0x014C => EncoderArchitecture.X86,
                 0x8664 => EncoderArchitecture.X64,
                 0xAA64 => EncoderArchitecture.X64,
                 _ => Environment.Is64BitOperatingSystem ? EncoderArchitecture.X64 : EncoderArchitecture.X86
             };
+            if (cacheKey is not null)
+            {
+                ArchitectureCache[cacheKey] = architecture;
+            }
+
+            return architecture;
         }
         catch
         {
             return Environment.Is64BitOperatingSystem ? EncoderArchitecture.X64 : EncoderArchitecture.X86;
+        }
+    }
+
+    private static string? BuildFileStampKey(string executablePath, string suffix, bool includeCompanionDlls = false)
+    {
+        try
+        {
+            var info = new FileInfo(executablePath);
+            if (!info.Exists)
+            {
+                return null;
+            }
+
+            if (!includeCompanionDlls || info.Directory is null)
+            {
+                return $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{suffix}";
+            }
+
+            var dlls = info.Directory.EnumerateFiles("*.dll")
+                .OrderBy(static item => item.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(static item => $"{item.Name}:{item.Length}:{item.LastWriteTimeUtc.Ticks}");
+            return $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}|{suffix}|{string.Join(',', dlls)}";
+        }
+        catch
+        {
+            return null;
         }
     }
 

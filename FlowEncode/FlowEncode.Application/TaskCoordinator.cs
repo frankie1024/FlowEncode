@@ -7,6 +7,7 @@ namespace FlowEncode.Application;
 public sealed class TaskCoordinator
 {
     private readonly object _gate = new();
+    private readonly object _persistGate = new();
     private readonly Dictionary<Guid, Entry> _entries = new();
     private readonly Dictionary<string, Guid> _keys = new(StringComparer.Ordinal);
     private readonly IAppSettingsService _settings;
@@ -36,6 +37,7 @@ public sealed class TaskCoordinator
     }
 
     public bool HasActiveTasks { get { lock (_gate) return _entries.Values.Any(e => IsActive(e.Snapshot.State)); } }
+    public int ActiveTaskCount { get { lock (_gate) return _entries.Values.Count(e => IsActive(e.Snapshot.State)); } }
     public IReadOnlyList<TaskSnapshot> List() { lock (_gate) return _entries.Values.Select(e => e.Snapshot).OrderByDescending(s => s.CreatedAt).ToArray(); }
     public TaskSnapshot Get(Guid id) { lock (_gate) return Find(id).Snapshot; }
     public TaskWorkload GetRequest(Guid id) { lock (_gate) return Clone(Find(id).Workload); }
@@ -156,8 +158,8 @@ public sealed class TaskCoordinator
                 entry.Completion.TrySetCanceled();
             }
             else entry.Snapshot = entry.Snapshot with { Summary = "Cancelling; waiting for the process tree to exit" };
-            Persist(entry);
         }
+        PersistLatest(entry);
         entry.Cancellation.Cancel();
         Notify();
         Pump();
@@ -179,11 +181,14 @@ public sealed class TaskCoordinator
                 if (entry.Workload.Kind != TaskKind.Video && _entries.Values.Any(e => e.Snapshot.State == EncodingJobState.Running && e.Workload.Kind == entry.Workload.Kind)) continue;
                 entry.Snapshot = entry.Snapshot with { State = EncodingJobState.Running, StartedAt = DateTimeOffset.UtcNow, Summary = "Starting", Stage = "starting" };
                 _running++;
-                Persist(entry);
                 start.Add(entry);
             }
         }
-        foreach (var entry in start) _ = Task.Run(() => ExecuteAsync(entry));
+        foreach (var entry in start)
+        {
+            PersistLatest(entry);
+            _ = Task.Run(() => ExecuteAsync(entry));
+        }
         if (start.Count > 0) Notify();
     }
 
@@ -213,13 +218,25 @@ public sealed class TaskCoordinator
             entry.Preflight = null;
             entry.Work = null;
             _running--;
-            Persist(entry);
         }
+        PersistLatest(entry);
         if (failure is OperationCanceledException) entry.Completion.TrySetCanceled(entry.Cancellation.Token);
         else if (failure is not null) entry.Completion.TrySetException(failure);
         else entry.Completion.TrySetResult(result!);
         Notify();
         Pump();
+    }
+
+    private void PersistLatest(Entry entry)
+    {
+        if (_history is null) return;
+        lock (_persistGate)
+        {
+            TaskHistoryRecord record;
+            lock (_gate) record = new(entry.Snapshot, entry.Workload, entry.Key);
+            try { _history.Save(record); }
+            catch (Exception) { /* Persistence failure must not lose in-memory task state. */ }
+        }
     }
 
     private void Update(Entry entry, TaskUpdate update)

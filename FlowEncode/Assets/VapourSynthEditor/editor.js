@@ -482,13 +482,17 @@ function queueBufferBroadcast() {
 function queueCursorBroadcast() {
     window.clearTimeout(cursorTimer);
     cursorTimer = window.setTimeout(() => {
-        const state = buildState();
+        if (!editorInstance || !editorModel || typeof monaco === "undefined") {
+            return;
+        }
+
+        const position = editorInstance.getPosition() ?? { lineNumber: 1, column: 1 };
         postMessage({
             type: "cursorChanged",
-            line: state.line,
-            column: state.column,
-            lineCount: state.lineCount,
-            charCount: state.charCount
+            line: position.lineNumber,
+            column: position.column,
+            lineCount: editorModel.getLineCount(),
+            charCount: editorModel.getValueLength(monaco.editor.EndOfLinePreference.LF)
         });
     }, 20);
 }

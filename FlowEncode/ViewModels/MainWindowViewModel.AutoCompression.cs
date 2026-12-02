@@ -297,7 +297,7 @@ public partial class MainWindowViewModel
         {
             if (SetProperty(ref _autoCompressionStatusText, value))
             {
-                RaiseDashboardCardActivityPropertyChanges();
+                RaiseDashboardAutoCompressionCardActivityPropertyChanges();
             }
         }
     }
@@ -858,13 +858,18 @@ public partial class MainWindowViewModel
             ClampAutoCompressionProgressForTerminalState(progress.State);
         }
 
+        var statusChanged = false;
         if (!isStaleRunningUpdate && !string.IsNullOrWhiteSpace(progress.Summary))
         {
+            statusChanged = !string.Equals(_autoCompressionStatusText, progress.Summary, StringComparison.Ordinal);
             AutoCompressionStatusText = progress.Summary;
         }
 
         AppendAutoCompressionLogLine(progress.DetailLine);
-        RaiseDashboardCardActivityPropertyChanges();
+        if (!statusChanged)
+        {
+            RaiseDashboardAutoCompressionCardActivityPropertyChanges();
+        }
     }
 
     private void AppendAutoCompressionLogLine(string line)

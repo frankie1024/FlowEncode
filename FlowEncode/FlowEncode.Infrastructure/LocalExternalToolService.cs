@@ -527,7 +527,7 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
         string? expectedVersion)
     {
         var targetDirectory = _paths.GetManagedExternalToolDirectory(kind);
-        ManagedDirectoryInstaller.ReplaceDirectoryContents(
+        ManagedDirectoryInstaller.ReplaceDirectoryByMove(
             sourceDirectory,
             targetDirectory,
             stagedDirectory => ValidateStagedToolDirectory(stagedDirectory, kind, expectedVersion));
@@ -570,7 +570,6 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
                 throw new FileNotFoundException("The staged FFmpeg bundle does not contain ffprobe.exe.", ffprobePath);
             }
 
-            _ = RunValidationProbe(ffprobePath, "-version");
             FfmpegCapabilityProbe.ValidatePair(executablePath, ffprobePath);
             FfmpegCapabilityProbe.RequireVideo(executablePath);
         }

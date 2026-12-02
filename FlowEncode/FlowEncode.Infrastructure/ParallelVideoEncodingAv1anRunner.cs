@@ -13,8 +13,8 @@ internal sealed class ParallelVideoEncodingAv1anRunner
     private const string TempWorkspaceFolderName = ".flowencode-temp";
     private readonly ExternalToolLocator _toolLocator;
     private readonly EncodingJobLogWriter _logWriter;
-    private readonly ParallelVideoEncodingOutputVerifier _outputVerifier;
     private readonly SourceVideoInfoProbe _sourceInfoProbe;
+    private readonly IEncoderDiscoveryService _discoveryService;
     private readonly IAppSettingsService _settingsService;
     private readonly LocalAppPaths _appPaths;
     private readonly ConcurrentDictionary<Guid, ManagedProcessExecution> _activeExecutions = new();
@@ -22,14 +22,15 @@ internal sealed class ParallelVideoEncodingAv1anRunner
     public ParallelVideoEncodingAv1anRunner(
         LocalAppPaths paths,
         IAppSettingsService settingsService,
-        SourceVideoInfoProbe? sharedSourceInfoProbe = null)
+        SourceVideoInfoProbe? sharedSourceInfoProbe = null,
+        IEncoderDiscoveryService? discoveryService = null)
     {
         _appPaths = paths;
         _settingsService = settingsService;
         _toolLocator = new ExternalToolLocator(paths, settingsService);
         _logWriter = new EncodingJobLogWriter(paths, WriteDiagnostic);
-        _outputVerifier = new ParallelVideoEncodingOutputVerifier(_toolLocator);
         _sourceInfoProbe = sharedSourceInfoProbe ?? new SourceVideoInfoProbe(_toolLocator);
+        _discoveryService = discoveryService ?? new LocalEncoderDiscoveryService(paths, settingsService);
     }
 
     public string BuildDisplayCommand(EncodingJobRequest request)
@@ -183,6 +184,10 @@ internal sealed class ParallelVideoEncodingAv1anRunner
             rawLogWriterDisposed = true;
         }
 
+        var lastReportAt = DateTimeOffset.MinValue;
+        var reportInterval = TimeSpan.FromMilliseconds(150);
+        string? lastProgressDetailLine = null;
+
         void HandleLine(string line)
         {
             var normalizedLine = ConsoleOutputLineNormalizer.Normalize(line);
@@ -194,12 +199,16 @@ internal sealed class ParallelVideoEncodingAv1anRunner
             EncodingJobProgress? update = null;
             lock (gate)
             {
+                var now = DateTimeOffset.UtcNow;
                 if (JsonlEventParser.TryParse(normalizedLine, out var parsedEvent) && parsedEvent is not null)
                 {
                     var encoderLogLines = JsonlEventParser.BuildEncoderLogLines(parsedEvent);
                     foreach (var encoderLogLine in encoderLogLines)
                     {
-                        AppendRawLine(encoderLogLine);
+                        if (!EncodingLogLineClassifier.IsTransientProgressLine(parallelRequest.EncoderKind, encoderLogLine))
+                        {
+                            AppendRawLine(encoderLogLine);
+                        }
                     }
 
                     var eventProgress = JsonlEventParser.TryGetProgressFraction(parsedEvent);
@@ -211,34 +220,77 @@ internal sealed class ParallelVideoEncodingAv1anRunner
                     }
 
                     var detailLine = JsonlEventParser.BuildDetailLine(parsedEvent);
-                    AppendLine(detailLine);
-                    switch (JsonlEventParser.MapStage(parsedEvent.Type))
+                    var isProgressTick = string.Equals(parsedEvent.Type, "encode_progress", StringComparison.Ordinal);
+                    if (isProgressTick)
+                    {
+                        lastProgressDetailLine = detailLine;
+                    }
+                    else
+                    {
+                        AppendLine(detailLine);
+                    }
+                    var stage = JsonlEventParser.MapStage(parsedEvent.Type);
+                    var isCriticalStage = false;
+                    switch (stage)
                     {
                         case AutoCompressionExecutionStage.Failed:
                             reportedFailure = true;
                             backendFailureMessage = JsonlEventParser.TryGetFailureMessage(parsedEvent) ?? backendFailureMessage ?? detailLine;
+                            if (!string.IsNullOrWhiteSpace(lastProgressDetailLine))
+                            {
+                                AppendRawLine($"[last progress] {lastProgressDetailLine}");
+                                lastProgressDetailLine = null;
+                            }
+                            isCriticalStage = true;
                             break;
                         case AutoCompressionExecutionStage.Cancelled:
                             reportedCancellation = true;
+                            if (!string.IsNullOrWhiteSpace(lastProgressDetailLine))
+                            {
+                                AppendRawLine($"[last progress] {lastProgressDetailLine}");
+                                lastProgressDetailLine = null;
+                            }
+                            isCriticalStage = true;
+                            break;
+                        case AutoCompressionExecutionStage.Completed:
+                            isCriticalStage = true;
                             break;
                     }
                     currentSummary = BuildRunningSummary(language, currentProgress);
-                    update = new EncodingJobProgress(
-                        request.JobId,
-                        currentState,
-                        currentProgress,
-                        currentSummary,
-                        detailLine);
+                    if (!isProgressTick || isCriticalStage || now - lastReportAt >= reportInterval)
+                    {
+                        lastReportAt = now;
+                        update = new EncodingJobProgress(
+                            request.JobId,
+                            currentState,
+                            currentProgress,
+                            currentSummary,
+                            detailLine,
+                            ShouldShowInLog: !isProgressTick);
+                    }
                 }
                 else
                 {
-                    AppendLine(normalizedLine);
-                    update = new EncodingJobProgress(
-                        request.JobId,
-                        currentState,
-                        currentProgress,
-                        currentSummary,
-                        normalizedLine);
+                    var isTransient = EncodingLogLineClassifier.IsTransientProgressLine(parallelRequest.EncoderKind, normalizedLine);
+                    if (!isTransient)
+                    {
+                        AppendLine(normalizedLine);
+                    }
+                    else
+                    {
+                        lastProgressDetailLine = normalizedLine;
+                    }
+                    if (!isTransient || now - lastReportAt >= reportInterval)
+                    {
+                        lastReportAt = now;
+                        update = new EncodingJobProgress(
+                            request.JobId,
+                            currentState,
+                            currentProgress,
+                            currentSummary,
+                            normalizedLine,
+                            ShouldShowInLog: !isTransient);
+                    }
                 }
             }
 
@@ -292,12 +344,11 @@ internal sealed class ParallelVideoEncodingAv1anRunner
             {
                 try
                 {
-                    _outputVerifier.VerifyVideoOutput(stagedOutputPath, language, cancellationToken);
                     EncodedMediaVerifier.VerifyVideo(_toolLocator.ResolveFfprobe(), stagedOutputPath, outputContract, cancellationToken);
-                    var completionSnapshot = BuildCompletionSnapshot(request, stagedOutputPath, startedAt, cancellationToken);
+                    var completionSnapshot = BuildCompletionSnapshot(request, stagedOutputPath, startedAt, sourceInfo, cancellationToken);
                     var reportLine = BuildPostEncodeReportLine(language, completionSnapshot);
                     AppendLine(reportLine);
-                    AppendAv1anFileLog(av1anLogPath, AppendLine);
+                    AppendAv1anFileLog(av1anLogPath, parallelRequest.EncoderKind, rawLogWriter, visibleLogBuilder);
                     await rawLogWriter.FlushAsync();
                     visibleLog = visibleLogBuilder.ToString();
                     FinalizeOutputFile(stagedOutputPath, request.OutputPath, request.JobId, request.OverwriteOutput);
@@ -365,6 +416,11 @@ internal sealed class ParallelVideoEncodingAv1anRunner
             var failureSummary = currentState == EncodingJobState.Cancelled
                 ? T(language, "Av1an parallel encoding cancelled", "Av1an 并行压制已取消")
                 : BuildFailureSummary(language, finalExitCode, visibleLog, backendFailureMessage);
+            if (!string.IsNullOrWhiteSpace(lastProgressDetailLine))
+            {
+                AppendRawLine($"[last progress] {lastProgressDetailLine}");
+                lastProgressDetailLine = null;
+            }
             await CloseRawLogWriterAsync();
             var failedLogPath = await _logWriter.WriteSidecarLogAsync(request, displayCommand, currentState, finalExitCode, rawLogPath);
             progress?.Report(new EncodingJobProgress(
@@ -395,6 +451,11 @@ internal sealed class ParallelVideoEncodingAv1anRunner
             }
 
             currentState = EncodingJobState.Cancelled;
+            if (!string.IsNullOrWhiteSpace(lastProgressDetailLine))
+            {
+                AppendRawLine($"[last progress] {lastProgressDetailLine}");
+                lastProgressDetailLine = null;
+            }
             await CloseRawLogWriterAsync();
             var visibleLog = visibleLogBuilder.ToString();
             var sidecarLogPath = await _logWriter.WriteSidecarLogAsync(request, displayCommand, currentState, -1, rawLogPath);
@@ -445,8 +506,7 @@ internal sealed class ParallelVideoEncodingAv1anRunner
     private string ResolveEncoderForValidation(EncoderKind kind)
     {
         var setting = _settingsService.Load();
-        var discovery = new LocalEncoderDiscoveryService(_appPaths, _settingsService);
-        return discovery.ResolveEncoder(kind, EncoderArchitecture.X64, setting.PreferSystemEncoders)?.ExecutablePath
+        return _discoveryService.ResolveEncoder(kind, EncoderArchitecture.X64, setting.PreferSystemEncoders)?.ExecutablePath
             ?? throw new FileNotFoundException($"{kind} was not found. / 未找到编码器 {kind}。");
     }
 
@@ -544,21 +604,27 @@ internal sealed class ParallelVideoEncodingAv1anRunner
         EncodingJobRequest request,
         string outputPath,
         long startedAt,
+        SourceVideoInfo? sourceInfo,
         CancellationToken cancellationToken)
     {
         var elapsed = Stopwatch.GetElapsedTime(startedAt);
-        SourceVideoInfo? sourceInfo = null;
-        try
+        if (sourceInfo is null)
         {
-            sourceInfo = _sourceInfoProbe.Probe(
-                request.SourcePath,
-                request.PipelineKind,
-                cancellationToken: cancellationToken,
-                allowCached: true);
-        }
-        catch (Exception ex)
-        {
-            WriteDiagnostic($"Failed to probe source info for parallel video completion report. {ex.GetType().Name}: {ex.Message}");
+            try
+            {
+                var resolvedPipeline = request.PipelineKind == InputPipelineKind.Auto
+                    ? InputSourceSupport.ResolvePipelineKind(request.SourcePath)
+                    : request.PipelineKind;
+                sourceInfo = _sourceInfoProbe.Probe(
+                    request.SourcePath,
+                    resolvedPipeline,
+                    cancellationToken: cancellationToken,
+                    allowCached: true);
+            }
+            catch (Exception ex)
+            {
+                WriteDiagnostic($"Failed to probe source info for parallel video completion report. {ex.GetType().Name}: {ex.Message}");
+            }
         }
 
         var outputSizeBytes = File.Exists(outputPath)
@@ -646,7 +712,7 @@ internal sealed class ParallelVideoEncodingAv1anRunner
     internal static string GetTemporaryLogDirectory(EncodingJobRequest request, string tempDirectory) =>
         Path.Combine(Path.GetDirectoryName(tempDirectory) ?? tempDirectory, "logs", request.JobId.ToString("N"));
 
-    private void AppendAv1anFileLog(string av1anLogPath, Action<string> appendLine)
+    private void AppendAv1anFileLog(string av1anLogPath, EncoderKind encoderKind, StreamWriter rawLogWriter, StringBuilder visibleLogBuilder)
     {
         if (!File.Exists(av1anLogPath))
         {
@@ -655,11 +721,21 @@ internal sealed class ParallelVideoEncodingAv1anRunner
 
         try
         {
-            appendLine("--- AV1AN LOG ---");
+            rawLogWriter.WriteLine("--- AV1AN LOG ---");
+            visibleLogBuilder.AppendLine("--- AV1AN LOG ---");
             foreach (var line in File.ReadLines(av1anLogPath))
             {
-                appendLine(line);
+                if (string.IsNullOrWhiteSpace(line)
+                    || EncodingLogLineClassifier.IsTransientProgressLine(encoderKind, line))
+                {
+                    continue;
+                }
+
+                rawLogWriter.WriteLine(line);
+                visibleLogBuilder.AppendLine(line);
             }
+
+            EncodingJobLogWriter.TrimVisibleLogIfNeeded(visibleLogBuilder);
         }
         catch (Exception ex)
         {

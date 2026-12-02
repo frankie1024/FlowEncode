@@ -57,40 +57,36 @@ public sealed class LocalEncoderToolchainService : IEncoderToolchainService
 
         var sourceDirectory = Path.GetDirectoryName(sourcePath)
             ?? throw new InvalidOperationException("The encoder source directory could not be resolved.");
-        var stagingDirectory = Path.Combine(_paths.DownloadsRootPath, $"import-{kind.ToShortName()}-{Guid.NewGuid():N}");
-        try
+        var canonicalFileName = GetCanonicalExecutableName(kind);
+        var filesToCopy = new List<(string SourcePath, string TargetFileName)>
         {
-            Directory.CreateDirectory(stagingDirectory);
-            foreach (var filePath in Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.TopDirectoryOnly))
+            (sourcePath, canonicalFileName)
+        };
+        foreach (var dllPath in Directory.EnumerateFiles(sourceDirectory, "*.dll", SearchOption.TopDirectoryOnly))
+        {
+            var fileName = Path.GetFileName(dllPath);
+            if (!string.Equals(fileName, canonicalFileName, StringComparison.OrdinalIgnoreCase))
             {
-                await using var sourceStream = File.Open(filePath, FileMode.Open, FileAccess.Read, FileShare.Read);
-                await using var targetStream = File.Open(
-                    Path.Combine(stagingDirectory, Path.GetFileName(filePath)),
-                    FileMode.Create,
-                    FileAccess.Write,
-                    FileShare.None);
-                await sourceStream.CopyToAsync(targetStream, cancellationToken);
+                filesToCopy.Add((dllPath, fileName));
             }
+        }
 
-            var selectedStagedPath = Path.Combine(stagingDirectory, Path.GetFileName(sourcePath));
-            var canonicalStagedPath = Path.Combine(stagingDirectory, GetCanonicalExecutableName(kind));
-            if (!string.Equals(selectedStagedPath, canonicalStagedPath, StringComparison.OrdinalIgnoreCase))
-            {
-                File.Move(selectedStagedPath, canonicalStagedPath, overwrite: true);
-            }
-
-            ManagedDirectoryInstaller.ReplaceDirectoryContents(
-                stagingDirectory,
+        await Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ManagedDirectoryInstaller.ReplaceDirectory(
                 _paths.GetBinaryDirectory(kind, architecture),
-                stagedDirectory => ValidateStagedEncoder(stagedDirectory, kind, architecture, expectedVersion: null));
-        }
-        finally
-        {
-            if (Directory.Exists(stagingDirectory))
-            {
-                Directory.Delete(stagingDirectory, recursive: true);
-            }
-        }
+                stagingDirectory =>
+                {
+                    foreach (var (filePath, targetFileName) in filesToCopy)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        File.Copy(filePath, Path.Combine(stagingDirectory, targetFileName), overwrite: true);
+                    }
+
+                    ValidateStagedEncoder(stagingDirectory, kind, architecture, expectedVersion: null);
+                });
+        }, cancellationToken);
 
         InvalidateProbeCaches();
     }
