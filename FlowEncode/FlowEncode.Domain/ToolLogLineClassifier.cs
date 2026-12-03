@@ -19,7 +19,7 @@ public static class ToolLogLineClassifier
 
         return mode switch
         {
-            AudioProcessingMode.Eac3To => normalized.StartsWith("process:", StringComparison.OrdinalIgnoreCase),
+            AudioProcessingMode.Eac3To => IsEac3ToProcessLine(normalized) || IsEac3ToAnalyzeLine(normalized),
             AudioProcessingMode.Opus => normalized.StartsWith("process:", StringComparison.OrdinalIgnoreCase)
                 || LooksLikeOpusCliProgressLine(normalized),
             _ => false

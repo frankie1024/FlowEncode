@@ -25,6 +25,14 @@ public sealed class ToolLogLineClassifierTests
     }
 
     [TestMethod]
+    public void IsAudioTransientLine_TreatsEac3ToAnalyzeAndProcessAsTransient()
+    {
+        Assert.IsTrue(ToolLogLineClassifier.IsAudioTransientLine(AudioProcessingMode.Eac3To, "analyze: 45%"));
+        Assert.IsTrue(ToolLogLineClassifier.IsAudioTransientLine(AudioProcessingMode.Eac3To, "process: 80%"));
+        Assert.IsFalse(ToolLogLineClassifier.IsAudioTransientLine(AudioProcessingMode.Eac3To, "Done."));
+    }
+
+    [TestMethod]
     public void IsBluRayTransientLine_TreatsDgDemuxPercentTickerAsTransient()
     {
         var result = ToolLogLineClassifier.IsBluRayTransientLine(BluRayDemuxBackend.DgDemux, "54.7%");

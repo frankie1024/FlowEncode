@@ -12,6 +12,7 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
 {
     private const string TempWorkspaceFolderName = ".flowencode-temp";
     private static readonly Regex Eac3ToProcessProgressRegex = new(@"^\s*process:\s*(?<value>\d{1,3}(?:\.\d+)?)\s*%", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex Eac3ToAnalyzeProgressRegex = new(@"^\s*analyze:\s*(?<value>\d{1,3}(?:\.\d+)?)\s*%", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex Eac3ToAdditionalPassNeededRegex = new(@"(?<pass>\d+)(?:st|nd|rd|th)\s+pass\s+will\s+be\s+necessary", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex Eac3ToStartingPassRegex = new(@"Starting\s+(?<pass>\d+)(?:st|nd|rd|th)\s+pass", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex FfmpegOutTimeRegex = new(@"^\s*out_time=(?<value>\d{1,}:\d{2}:\d{2}\.\d+)\s*$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
@@ -77,6 +78,14 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
         IProgress<AudioProcessingProgress>? progress,
         CancellationToken cancellationToken)
     {
+        var language = GetLanguage();
+        ReportPreparationStage(
+            progress,
+            request.JobId,
+            language,
+            "Checking eac3to...",
+            "正在检查 eac3to...");
+
         var runPlan = CreateRunPlan(request);
         var eac3toPath = await ResolveToolPathAsync(RegisteredToolKind.Eac3To, cancellationToken);
         var arguments = BuildEac3ToArgumentParts(runPlan.ExecutionRequest);
@@ -87,8 +96,6 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8,
             CreateNoWindow = true
         };
         foreach (var argument in arguments)
@@ -109,11 +116,43 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
         IProgress<AudioProcessingProgress>? progress,
         CancellationToken cancellationToken)
     {
+        var language = GetLanguage();
+        var useFfmpegLibOpus = ShouldUseFfmpegLibOpusMappingFamily1(request);
+        ReportPreparationStage(
+            progress,
+            request.JobId,
+            language,
+            "Checking FFmpeg and FFprobe...",
+            "正在检查 FFmpeg 与 FFprobe...");
+
         var ffmpegPath = await ResolveToolPathAsync(RegisteredToolKind.Ffmpeg, cancellationToken);
-        request = await ResolveOpusDurationFallbackAsync(request, cancellationToken);
         var ffprobePath = await ResolveToolPathAsync(RegisteredToolKind.Ffprobe, cancellationToken);
-        FfmpegCapabilityProbe.ValidatePair(ffmpegPath, ffprobePath, cancellationToken);
-        FfmpegCapabilityProbe.RequireOpus(ffmpegPath, ShouldUseFfmpegLibOpusMappingFamily1(request), cancellationToken);
+        await Task.Run(() =>
+        {
+            FfmpegCapabilityProbe.ValidatePair(ffmpegPath, ffprobePath, cancellationToken);
+            FfmpegCapabilityProbe.RequireOpus(ffmpegPath, useFfmpegLibOpus, cancellationToken);
+        }, cancellationToken);
+
+        if (request.SourceDurationSeconds is not > 0)
+        {
+            ReportPreparationStage(
+                progress,
+                request.JobId,
+                language,
+                "Estimating audio duration for progress...",
+                "正在估算音频时长以显示进度...");
+            request = await ResolveOpusDurationFallbackAsync(request, cancellationToken);
+            if (request.SourceDurationSeconds is not > 0)
+            {
+                ReportPreparationStage(
+                    progress,
+                    request.JobId,
+                    language,
+                    "Source duration unavailable; continuing with elapsed time and speed.",
+                    "未获取到源音频时长，将继续编码并显示已处理时长与速度。");
+            }
+        }
+
         var runPlan = CreateRunPlan(request);
         var progressFilePath = Path.Combine(
             Path.GetTempPath(),
@@ -121,7 +160,7 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
 
         try
         {
-            if (ShouldUseFfmpegLibOpusMappingFamily1(request))
+            if (useFfmpegLibOpus)
             {
                 var displayArguments = BuildFfmpegLibOpusDisplayArguments(request);
                 var runArguments = BuildFfmpegLibOpusArgumentParts(runPlan.ExecutionRequest, progressFilePath);
@@ -167,6 +206,22 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
         {
             BestEffortCleanup.DeleteFile(progressFilePath, $"Opus progress file '{progressFilePath}'");
         }
+    }
+
+    private static void ReportPreparationStage(
+        IProgress<AudioProcessingProgress>? progress,
+        Guid jobId,
+        AppLanguage language,
+        string englishMessage,
+        string chineseMessage)
+    {
+        var message = T(language, englishMessage, chineseMessage);
+        progress?.Report(new AudioProcessingProgress(
+            jobId,
+            EncodingJobState.Running,
+            null,
+            message,
+            message));
     }
 
     private async Task<AudioProcessingRequest> ResolveOpusDurationFallbackAsync(
@@ -234,12 +289,28 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
             cancellationToken);
     }
 
+    internal Task<AudioProcessingResult> RunProcessWithProgressForTestingAsync(
+        AudioProcessingRequest request,
+        IProgress<AudioProcessingProgress>? progress,
+        Func<Action<string>, CancellationToken, Task<int>> executeAsync,
+        CancellationToken cancellationToken = default)
+    {
+        return RunProcessWithProgressAsync(
+            new AudioProcessingRunPlan(request, request, null, null),
+            progress,
+            BuildDisplayCommand(request),
+            async (handleLine, token) => new ProcessExecutionResult(await executeAsync(handleLine, token)),
+            cancellationToken,
+            verifyOpusOutput: false);
+    }
+
     private async Task<AudioProcessingResult> RunProcessWithProgressAsync(
         AudioProcessingRunPlan runPlan,
         IProgress<AudioProcessingProgress>? progress,
         string displayCommand,
         Func<Action<string>, CancellationToken, Task<ProcessExecutionResult>> executeAsync,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool verifyOpusOutput = true)
     {
         var language = GetLanguage();
         var request = runPlan.DisplayRequest;
@@ -308,8 +379,8 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
 
                 var phaseLabel = eac3ToProgressState?.PhaseLabel ?? string.Empty;
                 var telemetry = opusTelemetryState?.Build(hasKnownProgress ? lastProgress : null);
-                var detailLine = NormalizeDetailLine(request, rawLine, parsedProgress);
-                line = NormalizeDisplayLine(request, rawLine, parsedProgress);
+                var detailLine = NormalizeDetailLine(request, rawLine, parsedProgress, telemetry);
+                line = NormalizeDisplayLine(request, rawLine, parsedProgress, telemetry);
                 var telemetryChanged = !EqualityComparer<AudioProcessingTelemetry?>.Default.Equals(telemetry, lastReportedTelemetry);
                 var phaseChanged = !string.Equals(phaseLabel, lastReportedPhaseLabel, StringComparison.Ordinal);
                 if (string.IsNullOrWhiteSpace(line))
@@ -323,6 +394,14 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
                         {
                             hasReportedProgress = true;
                             lastReportedProgress = lastProgress;
+                        }
+                        else if (opusTelemetryState?.ProcessedSeconds is >= 0)
+                        {
+                            var elapsedLine = FormatOpusElapsedProgressLine(
+                                opusTelemetryState.ProcessedSeconds.Value,
+                                telemetry?.SpeedMultiplier);
+                            lastReportedLine = elapsedLine;
+                            lastReportedDetailLine = elapsedLine;
                         }
 
                         lastReportedTelemetry = telemetry;
@@ -356,50 +435,58 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
                             null,
                             phaseLabel);
                     }
-
-                    return;
                 }
-
-                var reachedReportWindow = now - lastReportAt >= ProgressReportInterval;
-                var progressAdvancedEnough = hasKnownProgress
-                    && (!hasReportedProgress || lastProgress - lastReportedProgress >= SignificantProgressDelta);
-                var lineChanged = !string.Equals(line, lastReportedLine, StringComparison.Ordinal);
-                var detailLineChanged = !string.Equals(detailLine, lastReportedDetailLine, StringComparison.Ordinal);
-                var immediateCliLine = ShouldReportImmediateCliLine(request.Mode, detailLine, detailLineChanged);
-                var shouldReport = immediateCliLine
-                        || ShouldReportGenericLine(reachedReportWindow, progressAdvancedEnough, lineChanged)
-                        || (request.Mode == AudioProcessingMode.Opus && reachedReportWindow && (telemetryChanged || parsedProgress.HasValue))
-                        || (request.Mode == AudioProcessingMode.Eac3To && phaseChanged && reachedReportWindow);
-
-                if (ShouldAppendLogLine(request.Mode, detailLine, parsedProgress, ref lastLoggedLine))
+                else
                 {
-                    logBuilder.AppendLine(detailLine);
-                }
+                    var reachedReportWindow = now - lastReportAt >= ProgressReportInterval;
+                    var progressAdvancedEnough = hasKnownProgress
+                        && (!hasReportedProgress || lastProgress - lastReportedProgress >= SignificantProgressDelta);
+                    var lineChanged = !string.Equals(line, lastReportedLine, StringComparison.Ordinal);
+                    var detailLineChanged = !string.Equals(detailLine, lastReportedDetailLine, StringComparison.Ordinal);
+                    var immediateCliLine = ShouldReportImmediateCliLine(request.Mode, detailLine, detailLineChanged);
+                    var firstOpusElapsedTick = request.Mode == AudioProcessingMode.Opus
+                        && !hasKnownProgress
+                        && line.StartsWith("process:", StringComparison.OrdinalIgnoreCase)
+                        && !lastReportedLine.StartsWith("process:", StringComparison.OrdinalIgnoreCase);
+                    var firstEac3ToAnalyzeTick = request.Mode == AudioProcessingMode.Eac3To
+                        && !hasKnownProgress
+                        && ToolLogLineClassifier.IsEac3ToAnalyzeLine(line)
+                        && !ToolLogLineClassifier.IsEac3ToAnalyzeLine(lastReportedLine);
+                    var shouldReport = immediateCliLine
+                            || firstOpusElapsedTick
+                            || firstEac3ToAnalyzeTick
+                            || ShouldReportGenericLine(reachedReportWindow, progressAdvancedEnough, lineChanged)
+                            || (request.Mode == AudioProcessingMode.Opus && reachedReportWindow && (telemetryChanged || parsedProgress.HasValue))
+                            || (request.Mode == AudioProcessingMode.Eac3To && phaseChanged && reachedReportWindow);
 
-                if (!shouldReport)
-                {
-                    return;
-                }
+                    if (ShouldAppendLogLine(request.Mode, detailLine, parsedProgress, ref lastLoggedLine))
+                    {
+                        logBuilder.AppendLine(detailLine);
+                    }
 
-                lastReportAt = now;
-                if (hasKnownProgress)
-                {
-                    hasReportedProgress = true;
-                    lastReportedProgress = lastProgress;
-                }
+                    if (shouldReport)
+                    {
+                        lastReportAt = now;
+                        if (hasKnownProgress)
+                        {
+                            hasReportedProgress = true;
+                            lastReportedProgress = lastProgress;
+                        }
 
-                lastReportedLine = line;
-                lastReportedDetailLine = detailLine;
-                lastReportedTelemetry = telemetry;
-                lastReportedPhaseLabel = phaseLabel;
-                update = new AudioProcessingProgress(
-                    request.JobId,
-                    EncodingJobState.Running,
-                    hasKnownProgress ? lastProgress : null,
-                    BuildRunningSummary(language, request.Mode, lastProgress, hasKnownProgress, line, phaseLabel),
-                    detailLine,
-                    telemetry,
-                    phaseLabel);
+                        lastReportedLine = line;
+                        lastReportedDetailLine = detailLine;
+                        lastReportedTelemetry = telemetry;
+                        lastReportedPhaseLabel = phaseLabel;
+                        update = new AudioProcessingProgress(
+                            request.JobId,
+                            EncodingJobState.Running,
+                            hasKnownProgress ? lastProgress : null,
+                            BuildRunningSummary(language, request.Mode, lastProgress, hasKnownProgress, line, phaseLabel),
+                            detailLine,
+                            telemetry,
+                            phaseLabel);
+                    }
+                }
             }
 
             if (update is not null)
@@ -425,7 +512,7 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
                 ?? TryBuildSemanticFailureDetail(request.Mode, log);
             if (executionResult.ExitCode == 0 && string.IsNullOrWhiteSpace(semanticFailureDetail))
             {
-                if (request.Mode == AudioProcessingMode.Opus)
+                if (verifyOpusOutput && request.Mode == AudioProcessingMode.Opus)
                 {
                     try
                     {
@@ -536,8 +623,13 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
                 }
             }, activeExecution);
 
-            pumpOutput = PumpAsync(process.StandardOutput, handleLine, cancellationToken);
-            pumpError = PumpAsync(process.StandardError, handleLine, cancellationToken);
+            var useWindowsAnsiDecoding = request.Mode == AudioProcessingMode.Eac3To;
+            pumpOutput = useWindowsAnsiDecoding
+                ? PumpWindowsAnsiAsync(process.StandardOutput.BaseStream, handleLine, cancellationToken)
+                : PumpAsync(process.StandardOutput, handleLine, cancellationToken);
+            pumpError = useWindowsAnsiDecoding
+                ? PumpWindowsAnsiAsync(process.StandardError.BaseStream, handleLine, cancellationToken)
+                : PumpAsync(process.StandardError, handleLine, cancellationToken);
             if (request.Mode == AudioProcessingMode.Opus
                 && !string.IsNullOrWhiteSpace(supplementalProgressFilePath))
             {
@@ -1215,10 +1307,18 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
         return true;
     }
 
-    private string NormalizeDetailLine(AudioProcessingRequest request, string line, double? parsedProgress)
-        => NormalizeDisplayLine(request, line, parsedProgress);
+    private string NormalizeDetailLine(
+        AudioProcessingRequest request,
+        string line,
+        double? parsedProgress,
+        AudioProcessingTelemetry? telemetry = null)
+        => NormalizeDisplayLine(request, line, parsedProgress, telemetry);
 
-    private string NormalizeDisplayLine(AudioProcessingRequest request, string line, double? parsedProgress)
+    private string NormalizeDisplayLine(
+        AudioProcessingRequest request,
+        string line,
+        double? parsedProgress,
+        AudioProcessingTelemetry? telemetry = null)
     {
         if (request.Mode != AudioProcessingMode.Opus)
         {
@@ -1230,9 +1330,25 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
             return $"process: {NormalizeRunningProgress(parsedProgress.Value) * 100:0.##}%";
         }
 
+        var processedSeconds = ParseFfmpegProcessedSeconds(line);
+        if (processedSeconds.HasValue && processedSeconds.Value >= 0)
+        {
+            return FormatOpusElapsedProgressLine(processedSeconds.Value, telemetry?.SpeedMultiplier);
+        }
+
         return LooksLikeFfmpegProgressMetadataLine(line)
             ? string.Empty
             : line;
+    }
+
+    private static string FormatOpusElapsedProgressLine(double processedSeconds, double? speedMultiplier)
+    {
+        var elapsed = TimeSpan.FromSeconds(Math.Max(0, processedSeconds));
+        var totalHours = (int)elapsed.TotalHours;
+        var formattedTime = $"{totalHours:00}:{elapsed.Minutes:00}:{elapsed.Seconds:00}";
+        return speedMultiplier is > 0
+            ? $"process: {formattedTime} ({speedMultiplier.Value:0.#}x)"
+            : $"process: {formattedTime}";
     }
 
     private static bool LooksLikeFfmpegProgressMetadataLine(string line)
@@ -1440,6 +1556,8 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
         private double? _lastObservedProcessedSeconds;
         private DateTimeOffset? _lastObservedProcessedAt;
 
+        public double? ProcessedSeconds => _processedSeconds;
+
         public OpusTelemetryState(double? sourceDurationSeconds, int? targetBitrateKbps, string outputPath)
         {
             _sourceDurationSeconds = sourceDurationSeconds;
@@ -1640,6 +1758,58 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
                 {
                     segmentBuilder.Append(character);
                 }
+            }
+        }
+
+        FlushConsoleSegment(segmentBuilder, onLine);
+    }
+
+    private static async Task PumpWindowsAnsiAsync(Stream stream, Action<string> onLine, CancellationToken cancellationToken)
+    {
+        var buffer = new byte[1024];
+        using var lineBytes = new MemoryStream();
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), cancellationToken);
+            if (read == 0)
+            {
+                break;
+            }
+
+            for (var i = 0; i < read; i++)
+            {
+                var value = buffer[i];
+                if (value is (byte)'\r' or (byte)'\n')
+                {
+                    FlushConsoleByteSegment(lineBytes, onLine);
+                    continue;
+                }
+
+                lineBytes.WriteByte(value);
+            }
+        }
+
+        FlushConsoleByteSegment(lineBytes, onLine);
+    }
+
+    private static void FlushConsoleByteSegment(MemoryStream lineBytes, Action<string> onLine)
+    {
+        if (lineBytes.Length == 0)
+        {
+            return;
+        }
+
+        var decoded = WindowsConsoleTextDecoder.Decode(lineBytes.GetBuffer().AsSpan(0, (int)lineBytes.Length));
+        lineBytes.SetLength(0);
+
+        var segmentBuilder = new StringBuilder(decoded.Length);
+        foreach (var character in decoded)
+        {
+            if (!char.IsControl(character) || character is '\t' or '\u001B')
+            {
+                segmentBuilder.Append(character);
             }
         }
 
@@ -1878,9 +2048,13 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
 
     private static string BuildStartingDetail(AppLanguage language, AudioProcessingMode mode)
     {
-        return mode == AudioProcessingMode.Ddp
-            ? GetDeewWarmupDisplayLine(language)
-            : string.Empty;
+        return mode switch
+        {
+            AudioProcessingMode.Eac3To => T(language, "Starting eac3to processing...", "正在启动 eac3to 处理..."),
+            AudioProcessingMode.Ddp => GetDeewWarmupDisplayLine(language),
+            AudioProcessingMode.Opus => T(language, "Starting Opus encoding...", "正在启动 Opus 编码..."),
+            _ => string.Empty
+        };
     }
 
     private static string BuildRunningSummary(
@@ -1904,9 +2078,29 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
             };
         }
 
-        if (mode == AudioProcessingMode.Eac3To && !string.IsNullOrWhiteSpace(phaseLabel))
+        if (mode == AudioProcessingMode.Eac3To)
         {
-            return T(language, $"eac3to {phaseLabel}", $"eac3to 转换中 {phaseLabel}");
+            var analyzeMatch = Eac3ToAnalyzeProgressRegex.Match(line);
+            if (analyzeMatch.Success
+                && double.TryParse(analyzeMatch.Groups["value"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var analyzePercent))
+            {
+                return T(language, $"eac3to analyzing {analyzePercent:0.#}%", $"eac3to 分析中 {analyzePercent:0.#}%");
+            }
+
+            if (!string.IsNullOrWhiteSpace(phaseLabel))
+            {
+                return T(language, $"eac3to {phaseLabel}", $"eac3to 转换中 {phaseLabel}");
+            }
+        }
+
+        if (mode == AudioProcessingMode.Opus
+            && line.StartsWith("process:", StringComparison.OrdinalIgnoreCase))
+        {
+            var elapsedDetail = line["process:".Length..].Trim();
+            if (!string.IsNullOrWhiteSpace(elapsedDetail))
+            {
+                return T(language, $"Opus {elapsedDetail}", $"Opus 转换中 {elapsedDetail}");
+            }
         }
 
         return string.IsNullOrWhiteSpace(line)

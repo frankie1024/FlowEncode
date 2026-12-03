@@ -16,6 +16,8 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
     private static readonly Regex MkvDurationRegex = new(@"\b(?<duration>\d{1,2}:\d{2}:\d{2})\b", RegexOptions.Compiled);
     private static readonly Regex TrackLineRegex = new(@"^(?<index>\d+):\s+(?<body>.+)$", RegexOptions.Compiled);
     private static readonly Regex ProgressRegex = new(@"^process:\s*(?<value>\d{1,3}(?:\.\d+)?)\s*%$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex AdditionalPassNeededRegex = new(@"(?<pass>\d+)(?:st|nd|rd|th)\s+pass\s+will\s+be\s+necessary", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex StartingPassRegex = new(@"Starting\s+(?<pass>\d+)(?:st|nd|rd|th)\s+pass", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly string[] VideoCodecTokens =
     [
         "AVC",
@@ -170,7 +172,7 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
             BluRayDemuxResult result;
             if (eac3ToSelections.Count == 0)
             {
-                progress?.Report(new(request.JobId, EncodingJobState.Running, null, "正在提取 MKV 章节...", string.Empty));
+                progress?.Report(new(request.JobId, EncodingJobState.Running, null, "正在提取 MKV 章节...", "正在提取 MKV 章节..."));
                 var chapterLog = await ExportMkvChaptersAsync(sourcePath, mkvChapterSelections, cancellationToken);
                 result = new BluRayDemuxResult(
                     request.JobId,
@@ -201,21 +203,26 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
 
                 startInfo.ArgumentList.Add("-progressnumbers");
 
+                var passState = new Eac3ToDemuxPassState();
                 result = await RunProcessAsync(
                     request,
                     displayCommand,
                     startInfo,
-                    ParseProgress,
+                    passState.ParseProgress,
                     IsSuccessfulTerminalLine,
                     "eac3to 解复用中",
                     "eac3to 解复用完成",
                     "eac3to 解复用已取消",
                     "eac3to 解复用失败",
                     progress,
-                    cancellationToken);
+                    cancellationToken,
+                    startDetail: "正在启动 eac3to 解复用...",
+                    runningSummaryFormatter: (fraction, hasKnown) => passState.FormatSummary("eac3to 解复用中", fraction, hasKnown),
+                    allowProgressReset: () => passState.TotalPasses > 1);
 
                 if (result.State == EncodingJobState.Completed && mkvChapterSelections.Count > 0)
                 {
+                    progress?.Report(new(request.JobId, EncodingJobState.Running, 0.999, "正在提取 MKV 章节...", "正在提取 MKV 章节..."));
                     var chapterLog = await ExportMkvChaptersAsync(sourcePath, mkvChapterSelections, cancellationToken);
                     if (!string.IsNullOrWhiteSpace(chapterLog))
                     {
@@ -792,6 +799,64 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
         return string.IsNullOrWhiteSpace(language)
             ? $"#{trackIndex:00} · {coreLabel}"
             : $"#{trackIndex:00} · {coreLabel} · {language}";
+    }
+
+    internal sealed class Eac3ToDemuxPassState
+    {
+        public int CurrentPass { get; private set; } = 1;
+
+        public int TotalPasses { get; private set; } = 1;
+
+        public string? PhaseLabel => TotalPasses > 1 ? $"Pass {CurrentPass}/{TotalPasses}" : null;
+
+        public double? ParseProgress(string line)
+        {
+            var additionalMatch = AdditionalPassNeededRegex.Match(line);
+            if (additionalMatch.Success
+                && int.TryParse(additionalMatch.Groups["pass"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var requiredPass)
+                && requiredPass > 1)
+            {
+                TotalPasses = Math.Max(TotalPasses, requiredPass);
+            }
+
+            var startingMatch = StartingPassRegex.Match(line);
+            if (startingMatch.Success
+                && int.TryParse(startingMatch.Groups["pass"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var currentPass)
+                && currentPass > 1)
+            {
+                CurrentPass = Math.Max(CurrentPass, currentPass);
+                TotalPasses = Math.Max(TotalPasses, currentPass);
+            }
+
+            var rawProgress = Eac3ToBackendAdapter.ParseProgress(line);
+            if (!rawProgress.HasValue)
+            {
+                return null;
+            }
+
+            if (TotalPasses <= 1)
+            {
+                return rawProgress.Value;
+            }
+
+            var passIndex = Math.Clamp(CurrentPass - 1, 0, TotalPasses - 1);
+            return ((double)passIndex + rawProgress.Value) / TotalPasses;
+        }
+
+        public string FormatSummary(string startSummary, double progress, bool hasKnownProgress)
+        {
+            var phase = PhaseLabel;
+            if (hasKnownProgress)
+            {
+                return string.IsNullOrWhiteSpace(phase)
+                    ? $"{startSummary} {progress * 100:0.#}%"
+                    : $"{startSummary} {phase} · {progress * 100:0.#}%";
+            }
+
+            return string.IsNullOrWhiteSpace(phase)
+                ? startSummary
+                : $"{startSummary} {phase}";
+        }
     }
 
     private static double? ParseProgress(string line)

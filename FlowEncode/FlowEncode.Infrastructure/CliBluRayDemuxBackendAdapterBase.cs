@@ -137,7 +137,10 @@ public abstract class CliBluRayDemuxBackendAdapterBase : IBluRayDemuxBackendAdap
         string cancelledSummary,
         string failedSummary,
         IProgress<BluRayDemuxProgress>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? startDetail = null,
+        Func<double, bool, string>? runningSummaryFormatter = null,
+        Func<bool>? allowProgressReset = null)
     {
         var logBuilder = new StringBuilder();
         var gate = new object();
@@ -165,20 +168,26 @@ public abstract class CliBluRayDemuxBackendAdapterBase : IBluRayDemuxBackendAdap
                 if (parsedProgress.HasValue)
                 {
                     hasKnownProgress = true;
-                    lastReportedProgress = Math.Max(lastReportedProgress, Math.Clamp(parsedProgress.Value, 0.0, 1.0));
+                    var normalizedProgress = NormalizeRunningProgress(parsedProgress.Value);
+                    lastReportedProgress = allowProgressReset?.Invoke() == true
+                        ? normalizedProgress
+                        : Math.Max(lastReportedProgress, normalizedProgress);
                 }
 
                 var now = DateTimeOffset.UtcNow;
-                var reachedTerminalProgress = parsedProgress.HasValue && lastReportedProgress >= 1.0 && previousProgress < 1.0;
+                var reachedTerminalProgress = parsedProgress.HasValue && lastReportedProgress >= 0.999 && previousProgress < 0.999;
                 if (!hasReportedAny || reachedTerminalProgress || !parsedProgress.HasValue || now - lastReportAt >= reportInterval)
                 {
                     hasReportedAny = true;
                     lastReportAt = now;
+                    var runningSummary = runningSummaryFormatter is not null
+                        ? runningSummaryFormatter(lastReportedProgress, hasKnownProgress)
+                        : hasKnownProgress ? $"{startSummary} {lastReportedProgress * 100:0.#}%" : startSummary;
                     update = new BluRayDemuxProgress(
                         request.JobId,
                         EncodingJobState.Running,
                         hasKnownProgress ? lastReportedProgress : null,
-                        hasKnownProgress ? $"{startSummary} {lastReportedProgress * 100:0.#}%" : startSummary,
+                        runningSummary,
                         line);
                 }
             }
@@ -201,7 +210,7 @@ public abstract class CliBluRayDemuxBackendAdapterBase : IBluRayDemuxBackendAdap
             EncodingJobState.Running,
             null,
             startSummary,
-            string.Empty));
+            string.IsNullOrWhiteSpace(startDetail) ? startSummary : startDetail));
 
         try
         {
@@ -520,6 +529,12 @@ public abstract class CliBluRayDemuxBackendAdapterBase : IBluRayDemuxBackendAdap
             .Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .LastOrDefault(static line => !string.IsNullOrWhiteSpace(line))
             ?? string.Empty;
+    }
+
+    private static double NormalizeRunningProgress(double value)
+    {
+        var clamped = Math.Clamp(value, 0.0, 1.0);
+        return clamped >= 1.0 ? 0.999 : clamped;
     }
 
     protected sealed record ProcessCaptureResult(int ExitCode, string Output);

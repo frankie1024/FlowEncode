@@ -55,8 +55,58 @@ if (businessScenario is not null && tool == "ffmpeg" && args.Contains("-muxers")
     Console.WriteLine("yuv4mpegpipe");
     return 0;
 }
+if (businessScenario == "opus-libopus-noduration" && tool == "ffmpeg")
+{
+    if (args.Contains("-encoders"))
+    {
+        Console.WriteLine(" A..... libopus              libopus Opus");
+        return 0;
+    }
+
+    if (args.Contains("-filters"))
+    {
+        Console.WriteLine(" ... channelmap        A->A       Remap audio channels.");
+        return 0;
+    }
+
+    var progressPath = Option("-progress");
+    var outputPath = args[^1];
+    Console.Error.WriteLine("Input #0, truehd, from 'movie.thd':");
+    Console.Error.Flush();
+    if (!string.IsNullOrWhiteSpace(progressPath))
+    {
+        await File.WriteAllTextAsync(progressPath, "out_time=00:00:12.000000\nspeed=36.0x\nprogress=continue\n");
+        await Task.Delay(350);
+    }
+
+    Directory.CreateDirectory(Path.GetDirectoryName(outputPath)!);
+    await File.WriteAllTextAsync(outputPath, "encoded opus");
+    if (!string.IsNullOrWhiteSpace(progressPath))
+    {
+        await File.AppendAllTextAsync(progressPath, "out_time=00:00:24.000000\nspeed=40.0x\nprogress=end\n");
+    }
+
+    return 0;
+}
 if (businessScenario is not null && tool == "ffmpeg" && (args.Contains("-encoders") || args.Contains("-filters")))
     return 0;
+if (businessScenario == "opus-libopus-noduration" && tool == "ffprobe")
+{
+    if (args.Contains("-show_packets"))
+    {
+        Console.WriteLine("{\"packets\":[]}");
+        return 0;
+    }
+
+    if (Option("-show_entries") == "stream=codec_name,channels,sample_rate")
+    {
+        Console.WriteLine("{\"streams\":[{\"codec_name\":\"opus\",\"channels\":8,\"sample_rate\":\"48000\"}]}");
+        return 0;
+    }
+
+    Console.WriteLine("{\"format\":{\"format_name\":\"truehd\"},\"streams\":[{\"codec_name\":\"truehd\",\"channels\":8,\"channel_layout\":\"7.1\",\"sample_rate\":\"48000\",\"bits_per_raw_sample\":\"24\"}]}");
+    return 0;
+}
 if (businessScenario is not null && tool == "ffprobe")
 {
     if (args.Contains("-show_chapters"))

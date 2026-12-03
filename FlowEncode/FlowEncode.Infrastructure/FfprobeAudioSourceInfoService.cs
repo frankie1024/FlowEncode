@@ -10,8 +10,14 @@ public sealed class FfprobeAudioSourceInfoService : IAudioSourceInfoService
 {
     private static readonly TimeSpan ProbeTimeout = TimeSpan.FromMinutes(2);
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, AudioSourceInfo?> ProbeCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, InFlightProbe> InFlightProbes = new(StringComparer.OrdinalIgnoreCase);
+    private static int _cacheGeneration;
 
-    internal static void InvalidateCache() => ProbeCache.Clear();
+    internal static void InvalidateCache()
+    {
+        Interlocked.Increment(ref _cacheGeneration);
+        ProbeCache.Clear();
+    }
 
     private readonly IToolProbeService _toolProbeService;
 
@@ -61,10 +67,6 @@ public sealed class FfprobeAudioSourceInfoService : IAudioSourceInfoService
             if (sourceFile.Exists && probeFile.Exists)
             {
                 cacheKey = $"{sourceFile.FullName}|{sourceFile.Length}|{sourceFile.LastWriteTimeUtc.Ticks}|{probeFile.FullName}|{probeFile.Length}|{probeFile.LastWriteTimeUtc.Ticks}|{trackIndex}|{estimatePacketDuration}";
-                if (ProbeCache.TryGetValue(cacheKey, out var cached))
-                {
-                    return cached;
-                }
             }
         }
         catch
@@ -72,6 +74,71 @@ public sealed class FfprobeAudioSourceInfoService : IAudioSourceInfoService
             cacheKey = null;
         }
 
+        if (cacheKey is null)
+        {
+            return await ExecuteProbeAtPathAsync(ffprobePath, sourcePath, trackIndex, estimatePacketDuration, cancellationToken);
+        }
+
+        return await RunDeduplicatedProbeAsync(
+            cacheKey,
+            ct => ExecuteProbeAtPathAsync(ffprobePath, sourcePath, trackIndex, estimatePacketDuration, ct),
+            cancellationToken);
+    }
+
+    internal static async Task<AudioSourceInfo?> RunDeduplicatedProbeAsync(
+        string cacheKey,
+        Func<CancellationToken, Task<AudioSourceInfo?>> probeFactory,
+        CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (ProbeCache.TryGetValue(cacheKey, out var cached))
+            {
+                return cached;
+            }
+
+            var generation = Volatile.Read(ref _cacheGeneration);
+            var inFlight = InFlightProbes.GetOrAdd(cacheKey, static _ => new InFlightProbe());
+            if (!inFlight.TryAttach(
+                async ct =>
+                {
+                    try
+                    {
+                        var probed = await probeFactory(ct).ConfigureAwait(false);
+                        if (probed is not null && Volatile.Read(ref _cacheGeneration) == generation)
+                        {
+                            if (ProbeCache.Count >= 256) ProbeCache.Clear();
+                            ProbeCache[cacheKey] = probed;
+                        }
+
+                        return probed;
+                    }
+                    finally
+                    {
+                        InFlightProbes.TryRemove(new KeyValuePair<string, InFlightProbe>(cacheKey, inFlight));
+                    }
+                },
+                out var sharedTask))
+            {
+                InFlightProbes.TryRemove(new KeyValuePair<string, InFlightProbe>(cacheKey, inFlight));
+                continue;
+            }
+
+            try
+            {
+                return await sharedTask.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                inFlight.Detach();
+            }
+        }
+    }
+
+    private static async Task<AudioSourceInfo?> ExecuteProbeAtPathAsync(string ffprobePath, string sourcePath, int trackIndex,
+        bool estimatePacketDuration, CancellationToken cancellationToken)
+    {
         var output = await RunFfprobeAsync(
             ffprobePath,
             [
@@ -114,13 +181,17 @@ public sealed class FfprobeAudioSourceInfoService : IAudioSourceInfoService
                     durationSeconds = await EstimateDurationFromPacketsAsync(ffprobePath, sourcePath, cancellationToken)
                         ?? durationSeconds;
                 }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
                 catch (Exception ex)
                 {
                     Debug.WriteLine($"Failed to estimate audio duration from packets for '{sourcePath}'. {ex}");
                 }
             }
 
-            var probed = new AudioSourceInfo(
+            return new AudioSourceInfo(
                 codecName,
                 GetJsonString(stream, "profile"),
                 ParseInt(GetJsonString(stream, "channels")),
@@ -130,16 +201,91 @@ public sealed class FfprobeAudioSourceInfoService : IAudioSourceInfoService
                 durationSeconds,
                 ReadStreamTag(stream, "language"),
                 ReadStreamTag(stream, "title"));
-            if (cacheKey is not null)
-            {
-                if (ProbeCache.Count >= 256) ProbeCache.Clear();
-                ProbeCache[cacheKey] = probed;
-            }
-
-            return probed;
         }
 
         return null;
+    }
+
+    private sealed class InFlightProbe
+    {
+        private readonly object _gate = new();
+        private readonly CancellationTokenSource _cts = new();
+        private int _waiters;
+        private bool _cancelling;
+        private bool _completed;
+        private bool _disposed;
+        private Task<AudioSourceInfo?>? _task;
+
+        public bool TryAttach(Func<CancellationToken, Task<AudioSourceInfo?>> factory, out Task<AudioSourceInfo?> task)
+        {
+            lock (_gate)
+            {
+                if (_completed || _cancelling)
+                {
+                    task = null!;
+                    return false;
+                }
+
+                _waiters++;
+                _task ??= Task.Run(() => RunAsync(factory));
+                task = _task;
+                return true;
+            }
+        }
+
+        public void Detach()
+        {
+            var shouldCancel = false;
+            lock (_gate)
+            {
+                if (_waiters > 0)
+                {
+                    _waiters--;
+                }
+
+                if (_waiters == 0 && !_completed && !_cancelling)
+                {
+                    _cancelling = true;
+                    shouldCancel = true;
+                }
+                else if (_waiters == 0 && _completed && !_disposed)
+                {
+                    _disposed = true;
+                    _cts.Dispose();
+                }
+            }
+
+            if (shouldCancel)
+            {
+                try
+                {
+                    _cts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
+        }
+
+        private async Task<AudioSourceInfo?> RunAsync(Func<CancellationToken, Task<AudioSourceInfo?>> factory)
+        {
+            try
+            {
+                return await factory(_cts.Token).ConfigureAwait(false);
+            }
+            finally
+            {
+                lock (_gate)
+                {
+                    _completed = true;
+                    if (_waiters == 0 && !_disposed)
+                    {
+                        _disposed = true;
+                        _cts.Dispose();
+                    }
+                }
+            }
+        }
     }
 
     private static async Task<string> RunFfprobeAsync(
@@ -258,22 +404,35 @@ public sealed class FfprobeAudioSourceInfoService : IAudioSourceInfoService
             || formatName.Contains("mlp", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static async Task<double?> EstimateDurationFromPacketsAsync(
-        string ffprobePath,
-        string sourcePath,
+    internal static async Task<double?> EstimateDurationFromPacketsCoreAsync(
+        Func<CancellationToken, Task<double?>> readFirstPacketDurationAsync,
+        Func<CancellationToken, Task<long?>> readPacketCountAsync,
         CancellationToken cancellationToken)
     {
-        var packetDurationSeconds = await ReadFirstPacketDurationSecondsAsync(ffprobePath, sourcePath, cancellationToken);
-        var packetCount = await ReadPacketCountAsync(ffprobePath, sourcePath, cancellationToken);
-        if (!packetDurationSeconds.HasValue
-            || packetDurationSeconds.Value <= 0
-            || !packetCount.HasValue
-            || packetCount.Value <= 0)
+        var packetDurationSeconds = await readFirstPacketDurationAsync(cancellationToken).ConfigureAwait(false);
+        if (!packetDurationSeconds.HasValue || packetDurationSeconds.Value <= 0)
+        {
+            return null;
+        }
+
+        var packetCount = await readPacketCountAsync(cancellationToken).ConfigureAwait(false);
+        if (!packetCount.HasValue || packetCount.Value <= 0)
         {
             return null;
         }
 
         return packetDurationSeconds.Value * packetCount.Value;
+    }
+
+    private static Task<double?> EstimateDurationFromPacketsAsync(
+        string ffprobePath,
+        string sourcePath,
+        CancellationToken cancellationToken)
+    {
+        return EstimateDurationFromPacketsCoreAsync(
+            ct => ReadFirstPacketDurationSecondsAsync(ffprobePath, sourcePath, ct),
+            ct => ReadPacketCountAsync(ffprobePath, sourcePath, ct),
+            cancellationToken);
     }
 
     private static async Task<double?> ReadFirstPacketDurationSecondsAsync(

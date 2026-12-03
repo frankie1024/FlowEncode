@@ -308,4 +308,64 @@ public sealed class Eac3ToMkvDemuxTests
         StringAssert.Contains(chapterText, "CHAPTER02=00:05:12.345");
         StringAssert.Contains(chapterText, "CHAPTER02NAME=第一章");
     }
+
+    [TestMethod]
+    public void Eac3ToDemuxPassState_NormalizesMultiPassProgressAndFormatsSummary()
+    {
+        var state = new Eac3ToBackendAdapter.Eac3ToDemuxPassState();
+
+        Assert.AreEqual(0.5, state.ParseProgress("process: 50%")!.Value, 0.0001);
+        Assert.AreEqual("eac3to 解复用中 50%", state.FormatSummary("eac3to 解复用中", 0.5, true));
+
+        Assert.IsNull(state.ParseProgress("A 2nd pass will be necessary."));
+        Assert.AreEqual(2, state.TotalPasses);
+        Assert.AreEqual("Pass 1/2", state.PhaseLabel);
+
+        Assert.IsNull(state.ParseProgress("Starting 2nd pass..."));
+        Assert.AreEqual(2, state.CurrentPass);
+        Assert.AreEqual(0.75, state.ParseProgress("process: 50%")!.Value, 0.0001);
+        Assert.AreEqual("eac3to 解复用中 Pass 2/2 · 75%", state.FormatSummary("eac3to 解复用中", 0.75, true));
+    }
+
+    [TestMethod]
+    public async Task Eac3To_DemuxRun_ReportsNonEmptyStartDetailAndCapsRunningProgressBeforeCompletion()
+    {
+        using var fixture = new BusinessExecutionSafetyTests.Fixture("mkv-demux-no-chapters");
+        var mkvPath = Path.Combine(fixture.Root, "movie.mkv");
+        await File.WriteAllTextAsync(mkvPath, "fake mkv");
+        var outputDirectory = Path.Combine(fixture.Root, "movie_demux");
+        var adapter = new Eac3ToBackendAdapter(fixture.Probes, fixture.Paths);
+
+        var items = await adapter.ScanDiscAsync(mkvPath);
+        var scanResult = await adapter.ScanPlaylistAsync(mkvPath, items[0]);
+        var selections = scanResult.Tracks
+            .Select(track => new BluRayTrackSelection(
+                track,
+                BluRayDemuxSourceSupport.ResolveTrackOutputPath(BluRayDemuxBackend.Eac3To, outputDirectory, items[0], track)))
+            .ToList();
+        var request = new BluRayDemuxRequest(
+            Guid.NewGuid(),
+            BluRayDemuxBackend.Eac3To,
+            mkvPath,
+            outputDirectory,
+            Path.Combine(outputDirectory, items[0].Id),
+            items[0],
+            selections);
+        var updates = new List<BluRayDemuxProgress>();
+
+        var result = await adapter.RunAsync(request, new ProgressSink(updates.Add));
+
+        Assert.AreEqual(EncodingJobState.Completed, result.State, result.Log);
+        Assert.IsTrue(updates.Count >= 2);
+        Assert.AreEqual("正在启动 eac3to 解复用...", updates[0].DetailLine);
+        Assert.IsTrue(updates.Where(u => u.State == EncodingJobState.Running && u.ProgressFraction.HasValue)
+            .All(u => u.ProgressFraction!.Value < 1.0), "Running demux progress should stay below 100% until finalization.");
+        Assert.IsTrue(updates.Any(u => u.DetailLine == "正在提取 MKV 章节..."));
+        Assert.AreEqual(1.0, updates[^1].ProgressFraction);
+    }
+
+    private sealed class ProgressSink(Action<BluRayDemuxProgress> report) : IProgress<BluRayDemuxProgress>
+    {
+        public void Report(BluRayDemuxProgress value) => report(value);
+    }
 }

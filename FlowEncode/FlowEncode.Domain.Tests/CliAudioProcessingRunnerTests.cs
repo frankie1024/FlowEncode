@@ -268,12 +268,306 @@ allowed. Valid value(s): 1,2,6.
         Assert.IsNull(parsed);
     }
 
+    [TestMethod]
+    public async Task RunProcessWithProgressForTestingAsync_OpusWithoutDuration_ReportsStartingDetailAndElapsedTimeAndSpeed()
+    {
+        var runner = CreateRunner(AppLanguage.Chinese);
+        var request = CreateRequest(
+            useOpusMappingFamily1: true,
+            channelCount: 8,
+            channelLayout: "7.1",
+            sourceDurationSeconds: null);
+        var updates = new List<AudioProcessingProgress>();
+        var progress = new InlineProgress(updates.Add);
+
+        var result = await runner.RunProcessWithProgressForTestingAsync(
+            request,
+            progress,
+            async (handleLine, _) =>
+            {
+                handleLine("Input #0, truehd, from 'movie.thd':");
+                await Task.Delay(800);
+                handleLine("out_time=00:01:23.000000");
+                await Task.Delay(800);
+                handleLine("speed=42.5x");
+                return 0;
+            });
+
+        Assert.AreEqual(EncodingJobState.Completed, result.State);
+        Assert.IsTrue(updates.Count >= 4, $"Expected at least 4 updates, got {updates.Count}.");
+        Assert.AreEqual("Opus 转换已启动", updates[0].Summary);
+        Assert.AreEqual("正在启动 Opus 编码...", updates[0].DetailLine);
+
+        var elapsedUpdate = updates.FirstOrDefault(u => u.DetailLine == "process: 00:01:23");
+        Assert.IsNotNull(elapsedUpdate, "Expected elapsed time update when duration is unavailable.");
+        Assert.IsNull(elapsedUpdate.ProgressFraction);
+        Assert.AreEqual("Opus 转换中 00:01:23", elapsedUpdate.Summary);
+
+        var speedUpdate = updates.FirstOrDefault(u => u.Telemetry?.SpeedMultiplier is > 40 && u.DetailLine == "process: 00:01:23 (42.5x)");
+        Assert.IsNotNull(speedUpdate, "Expected speed telemetry update not to be dropped when normalized line is empty.");
+        Assert.AreEqual("Opus 转换中 00:01:23 (42.5x)", speedUpdate.Summary);
+
+        StringAssert.Contains(result.Log, "Input #0, truehd, from 'movie.thd':");
+        Assert.IsFalse(result.Log.Contains("process: 00:01:23", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task RunProcessWithProgressForTestingAsync_OpusWithDuration_ReportsPercentProgress()
+    {
+        var runner = CreateRunner(AppLanguage.English);
+        var request = CreateRequest(
+            useOpusMappingFamily1: true,
+            channelCount: 8,
+            channelLayout: "7.1",
+            sourceDurationSeconds: 120d);
+        var updates = new List<AudioProcessingProgress>();
+        var progress = new InlineProgress(updates.Add);
+
+        var result = await runner.RunProcessWithProgressForTestingAsync(
+            request,
+            progress,
+            (handleLine, _) =>
+            {
+                handleLine("out_time=00:01:00.000000");
+                return Task.FromResult(0);
+            });
+
+        Assert.AreEqual(EncodingJobState.Completed, result.State);
+        Assert.AreEqual("Starting Opus encoding...", updates[0].DetailLine);
+        var percentUpdate = updates.FirstOrDefault(u => u.ProgressFraction is >= 0.49 and <= 0.51);
+        Assert.IsNotNull(percentUpdate);
+        Assert.AreEqual("process: 50%", percentUpdate.DetailLine);
+        Assert.AreEqual("Opus 50%", percentUpdate.Summary);
+    }
+
+    [TestMethod]
+    public async Task EstimateDurationFromPacketsCoreAsync_WhenFirstPacketDurationMissing_SkipsFullPacketCount()
+    {
+        var packetCountCalled = false;
+
+        var duration = await FfprobeAudioSourceInfoService.EstimateDurationFromPacketsCoreAsync(
+            _ => Task.FromResult<double?>(null),
+            _ =>
+            {
+                packetCountCalled = true;
+                return Task.FromResult<long?>(1000);
+            },
+            CancellationToken.None);
+
+        Assert.IsNull(duration);
+        Assert.IsFalse(packetCountCalled);
+    }
+
+    [TestMethod]
+    public async Task RunDeduplicatedProbeAsync_SharesInFlightProbeAndSurvivesSingleWaiterCancellation()
+    {
+        FfprobeAudioSourceInfoService.InvalidateCache();
+        var cacheKey = $"test-single-flight-{Guid.NewGuid():N}";
+        var invocations = 0;
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<AudioSourceInfo?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        async Task<AudioSourceInfo?> ProbeFactory(CancellationToken ct)
+        {
+            Interlocked.Increment(ref invocations);
+            started.TrySetResult();
+            using var _ = ct.Register(() => release.TrySetCanceled(ct));
+            return await release.Task;
+        }
+
+        using var firstCts = new CancellationTokenSource();
+        var firstTask = FfprobeAudioSourceInfoService.RunDeduplicatedProbeAsync(cacheKey, ProbeFactory, firstCts.Token);
+        await started.Task;
+
+        var secondTask = FfprobeAudioSourceInfoService.RunDeduplicatedProbeAsync(cacheKey, ProbeFactory, CancellationToken.None);
+        firstCts.Cancel();
+        await Assert.ThrowsAsync<OperationCanceledException>(() => firstTask);
+
+        var expected = new AudioSourceInfo("truehd", string.Empty, 8, "7.1", 48000, 24, 3600d);
+        release.TrySetResult(expected);
+
+        var secondResult = await secondTask;
+        Assert.AreEqual(1, invocations);
+        Assert.AreEqual(expected, secondResult);
+
+        var cachedResult = await FfprobeAudioSourceInfoService.RunDeduplicatedProbeAsync(
+            cacheKey,
+            _ =>
+            {
+                Interlocked.Increment(ref invocations);
+                return Task.FromResult<AudioSourceInfo?>(null);
+            },
+            CancellationToken.None);
+        Assert.AreEqual(1, invocations);
+        Assert.AreEqual(expected, cachedResult);
+    }
+
+    [TestMethod]
+    public async Task RunDeduplicatedProbeAsync_WhenAllWaitersCancel_CancelsFactoryAndDoesNotCache()
+    {
+        FfprobeAudioSourceInfoService.InvalidateCache();
+        var cacheKey = $"test-cancel-all-{Guid.NewGuid():N}";
+        var invocations = 0;
+        var factoryCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var cts = new CancellationTokenSource();
+        var firstTask = FfprobeAudioSourceInfoService.RunDeduplicatedProbeAsync(
+            cacheKey,
+            async ct =>
+            {
+                Interlocked.Increment(ref invocations);
+                started.TrySetResult();
+                try
+                {
+                    await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+                }
+                catch (OperationCanceledException)
+                {
+                    factoryCancelled.TrySetResult();
+                    throw;
+                }
+
+                return null;
+            },
+            cts.Token);
+
+        await started.Task;
+        cts.Cancel();
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => firstTask);
+        await factoryCancelled.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var expected = new AudioSourceInfo("truehd", string.Empty, 8, "7.1", 48000, 24, 1800d);
+        var retryResult = await FfprobeAudioSourceInfoService.RunDeduplicatedProbeAsync(
+            cacheKey,
+            _ =>
+            {
+                Interlocked.Increment(ref invocations);
+                return Task.FromResult<AudioSourceInfo?>(expected);
+            },
+            CancellationToken.None);
+
+        Assert.AreEqual(2, invocations);
+        Assert.AreEqual(expected, retryResult);
+    }
+
+    [TestMethod]
+    public async Task RunOpusAsync_LibOpusWithoutDuration_ReportsPreparationStagesAndLiveProgress()
+    {
+        FfprobeAudioSourceInfoService.InvalidateCache();
+        using var fixture = new BusinessExecutionSafetyTests.Fixture("opus-libopus-noduration");
+        File.Copy(Path.Combine(fixture.Root, "FlowEncode.ToolStub.exe"), Path.Combine(fixture.Root, "ffmpeg.exe"));
+        var source = Path.Combine(fixture.Root, "movie.thd");
+        await File.WriteAllTextAsync(source, "truehd");
+        var output = Path.Combine(fixture.Root, "out", "movie.opus");
+        var request = new AudioProcessingRequest(
+            Guid.NewGuid(),
+            source,
+            output,
+            AudioProcessingMode.Opus,
+            null,
+            [],
+            null,
+            8,
+            "7.1",
+            510,
+            true);
+        var updates = new List<AudioProcessingProgress>();
+        var runner = new CliAudioProcessingRunner(fixture.Probes, new StubSettingsService(AppLanguage.Chinese));
+
+        var result = await runner.RunAsync(request, new InlineProgress(updates.Add));
+
+        Assert.AreEqual(EncodingJobState.Completed, result.State, result.Log);
+        Assert.IsTrue(File.Exists(output));
+
+        var summaries = updates.Select(u => u.Summary).ToList();
+        var details = updates.Select(u => u.DetailLine).ToList();
+        Assert.IsTrue(summaries.Contains("正在检查 FFmpeg 与 FFprobe..."), string.Join(" | ", summaries));
+        Assert.IsTrue(summaries.Contains("正在估算音频时长以显示进度..."), string.Join(" | ", summaries));
+        Assert.IsTrue(details.Contains("未获取到源音频时长，将继续编码并显示已处理时长与速度。"), string.Join(" | ", details));
+        Assert.IsTrue(details.Contains("正在启动 Opus 编码..."), string.Join(" | ", details));
+        Assert.IsTrue(details.Any(d => d.StartsWith("process: 00:00:", StringComparison.Ordinal)), string.Join(" | ", details));
+
+        var ffprobeCalls = await File.ReadAllTextAsync(Path.Combine(fixture.Root, "ffprobe-calls.log"));
+        Assert.IsFalse(ffprobeCalls.Contains("-count_packets", StringComparison.Ordinal),
+            "Should skip -count_packets full scan when first packet has no duration_time.");
+    }
+
+    [TestMethod]
+    public async Task RunProcessWithProgressForTestingAsync_Eac3ToAnalyzeAndProcess_ReportsStartingDetailAndAnalyzeSummary()
+    {
+        var runner = CreateRunner(AppLanguage.Chinese);
+        var request = new AudioProcessingRequest(
+            Guid.NewGuid(),
+            @"D:\audio\input.thd",
+            Path.Combine(TestOutputRoot, "eac3to_out.flac"),
+            AudioProcessingMode.Eac3To,
+            AudioEac3ToOutputFormat.Flac,
+            [],
+            null,
+            null,
+            null,
+            null,
+            false);
+        var updates = new List<AudioProcessingProgress>();
+        var progress = new InlineProgress(updates.Add);
+
+        var result = await runner.RunProcessWithProgressForTestingAsync(
+            request,
+            progress,
+            (handleLine, _) =>
+            {
+                handleLine("TrueHD, 7.1 channels, 48kHz");
+                handleLine("analyze: 25%");
+                handleLine("process: 50%");
+                handleLine("Done.");
+                return Task.FromResult(0);
+            });
+
+        Assert.AreEqual(EncodingJobState.Completed, result.State);
+        Assert.AreEqual("eac3to 转换已启动", updates[0].Summary);
+        Assert.AreEqual("正在启动 eac3to 处理...", updates[0].DetailLine);
+
+        var analyzeUpdate = updates.FirstOrDefault(u => u.DetailLine == "analyze: 25%");
+        Assert.IsNotNull(analyzeUpdate, "Expected analyze progress line to be reported immediately.");
+        Assert.IsNull(analyzeUpdate.ProgressFraction);
+        Assert.AreEqual("eac3to 分析中 25%", analyzeUpdate.Summary);
+
+        var processUpdate = updates.FirstOrDefault(u => u.ProgressFraction is >= 0.49 and <= 0.51);
+        Assert.IsNotNull(processUpdate);
+        Assert.AreEqual("eac3to 转换中 50%", processUpdate.Summary);
+
+        Assert.IsFalse(result.Log.Contains("analyze: 25%", StringComparison.Ordinal));
+        Assert.IsFalse(result.Log.Contains("process: 50%", StringComparison.Ordinal));
+        StringAssert.Contains(result.Log, "Done.");
+    }
+
+    [TestMethod]
+    public async Task RunDdpAsync_ReportsPreparationStagesAndLogSnapshotBeforeProcessLaunch()
+    {
+        using var fixture = new Deew5ExecutionTests.Fixture(["dee_ddp_encoder"]);
+        var updates = new List<AudioProcessingProgress>();
+        var request = fixture.Request(new(PipeMode: "always"), scenario: "piped-progress", channels: 6);
+        var runner = new CliAudioProcessingRunner(fixture.Probes, new StubSettingsService(AppLanguage.Chinese));
+
+        var result = await runner.RunAsync(request, new InlineProgress(updates.Add));
+
+        Assert.AreEqual(EncodingJobState.Completed, result.State, result.Log);
+        var summaries = updates.Select(u => u.Summary).ToList();
+        Assert.IsTrue(summaries.Contains("正在检查 deew、FFmpeg 与 FFprobe..."), string.Join(" | ", summaries));
+        Assert.IsTrue(summaries.Contains("正在探测源音频轨道..."), string.Join(" | ", summaries));
+        Assert.IsTrue(summaries.Contains("正在校验 deew 配置与 DEE 组件..."), string.Join(" | ", summaries));
+        Assert.IsTrue(updates[0].LogSnapshot?.Contains("正在检查 deew、FFmpeg 与 FFprobe...", StringComparison.Ordinal) == true);
+        Assert.IsTrue(summaries.Any(s => s.StartsWith("deew:", StringComparison.Ordinal)), string.Join(" | ", summaries));
+    }
+
     private static readonly string TestOutputRoot = Path.Combine(
         Path.GetTempPath(),
         "FlowEncodeAudioTests");
 
-    private static CliAudioProcessingRunner CreateRunner() =>
-        new(new StubToolProbeService(), new StubSettingsService());
+    private static CliAudioProcessingRunner CreateRunner(AppLanguage language = AppLanguage.English) =>
+        new(new StubToolProbeService(), new StubSettingsService(language));
 
     private static AudioProcessingRequest CreateRequest(
         bool useOpusMappingFamily1,
@@ -346,12 +640,17 @@ allowed. Valid value(s): 1,2,6.
         }
     }
 
-    private sealed class StubSettingsService : IAppSettingsService
+    private sealed class StubSettingsService(AppLanguage language = AppLanguage.English) : IAppSettingsService
     {
-        public AppSettings Load() => AppSettings.Default with { Language = AppLanguage.English };
+        public AppSettings Load() => AppSettings.Default with { Language = language };
 
         public void Save(AppSettings settings)
         {
         }
+    }
+
+    private sealed class InlineProgress(Action<AudioProcessingProgress> report) : IProgress<AudioProcessingProgress>
+    {
+        public void Report(AudioProcessingProgress value) => report(value);
     }
 }

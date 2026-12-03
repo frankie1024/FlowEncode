@@ -12,33 +12,16 @@ public sealed partial class CliAudioProcessingRunner
     private async Task<AudioProcessingResult> RunDdpAsync(AudioProcessingRequest request,
         IProgress<AudioProcessingProgress>? progress, CancellationToken token)
     {
+        var language = GetLanguage();
         var warnings = new List<string>();
         var options = DeewArguments.Normalize(request.Deew, warnings);
         AudioSourceSupport.ValidateDeewInput(request.SourcePath, options);
-        var deew = await ResolveToolPathAsync(RegisteredToolKind.Deew, token);
-        var ffmpeg = await ResolveToolPathAsync(RegisteredToolKind.Ffmpeg, token);
-        var ffprobe = await ResolveToolPathAsync(RegisteredToolKind.Ffprobe, token);
-        // Version validation precedes config initialization: never ask legacy deew to generate a config.
-        var version = await DeewToolchain.ProbeAsync(DeewToolchain.StartInfo(deew, ffmpeg, ffprobe), "--version", token);
-        var deewLine = version.Split('\n').FirstOrDefault(l => l.TrimStart().StartsWith("deew ", StringComparison.OrdinalIgnoreCase)) ?? "";
-        if (!DeewToolchain.IsSupportedVersion(deewLine)) throw new InvalidOperationException($"FlowEncode requires deew >={DeewArguments.MinimumVersion}. Upgrade the portable deew executable. " + deewLine);
-        var environment = DeewToolchain.StartInfo(deew, ffmpeg, ffprobe);
-        var source = await DeewToolchain.ProbeSourceAsync(environment, request.SourcePath, options, token);
-        var outputRoot = Path.GetFullPath(request.OutputPath);
-        if (options.TempMode == DeewTempMode.Custom && string.IsNullOrWhiteSpace(options.CustomTempRoot))
-            throw new InvalidOperationException("Select a writable custom temporary directory.");
-        var tempRoot = options.TempMode == DeewTempMode.Custom ? Path.GetFullPath(options.CustomTempRoot!) : outputRoot;
-        var jobRoot = Path.Combine(tempRoot, ".flowencode-temp", "deew", request.JobId.ToString("N"));
-        var temp = Path.Combine(jobRoot, "temp");
-        var eventsPath = Path.Combine(jobRoot, "events.jsonl");
-        var staging = GetStagingDirectory(request);
-        var diagnostics = new List<string>();
-        var outputs = new List<string>();
         var log = new StringBuilder();
         var pendingLog = new StringBuilder();
         var gate = new object();
         double? currentFraction = null;
         var currentStage = "starting";
+        string? currentStatus = null;
         var hasStageEvent = false;
         double? currentDb = null;
         var currentDbSource = DeewDbSource.Unknown;
@@ -58,6 +41,7 @@ public sealed partial class CliAudioProcessingRunner
         }
         void PublishProgress()
         {
+            AudioProcessingProgress? update;
             lock (gate)
             {
                 var remaining = reader?.Remaining;
@@ -75,10 +59,47 @@ public sealed partial class CliAudioProcessingRunner
                 pendingLog.Clear();
                 var logSnapshot = logDirty ? log.ToString() : null;
                 logDirty = false;
-                progress?.Report(new(request.JobId, EncodingJobState.Running, currentFraction,
-                    "deew: " + currentStage, detail, currentTelemetry, hasStageEvent ? currentStage : null, logSnapshot));
+                update = new(request.JobId, EncodingJobState.Running, currentFraction,
+                    currentStatus ?? ("deew: " + currentStage), detail, currentTelemetry, hasStageEvent ? currentStage : null, logSnapshot);
             }
+
+            progress?.Report(update);
         }
+        void ReportPreparation(string en, string zh)
+        {
+            var message = T(language, en, zh);
+            lock (gate)
+            {
+                currentStatus = message;
+                log.AppendLine(message);
+                pendingLog.AppendLine(message);
+                logDirty = true;
+                progressPending = true;
+            }
+            PublishProgress();
+        }
+
+        ReportPreparation("Checking deew, FFmpeg and FFprobe...", "正在检查 deew、FFmpeg 与 FFprobe...");
+        var deew = await ResolveToolPathAsync(RegisteredToolKind.Deew, token);
+        var ffmpeg = await ResolveToolPathAsync(RegisteredToolKind.Ffmpeg, token);
+        var ffprobe = await ResolveToolPathAsync(RegisteredToolKind.Ffprobe, token);
+        // Version validation precedes config initialization: never ask legacy deew to generate a config.
+        var version = await DeewToolchain.ProbeAsync(DeewToolchain.StartInfo(deew, ffmpeg, ffprobe), "--version", token);
+        var deewLine = version.Split('\n').FirstOrDefault(l => l.TrimStart().StartsWith("deew ", StringComparison.OrdinalIgnoreCase)) ?? "";
+        if (!DeewToolchain.IsSupportedVersion(deewLine)) throw new InvalidOperationException($"FlowEncode requires deew >={DeewArguments.MinimumVersion}. Upgrade the portable deew executable. " + deewLine);
+        var environment = DeewToolchain.StartInfo(deew, ffmpeg, ffprobe);
+        ReportPreparation("Inspecting source audio track...", "正在探测源音频轨道...");
+        var source = await DeewToolchain.ProbeSourceAsync(environment, request.SourcePath, options, token);
+        var outputRoot = Path.GetFullPath(request.OutputPath);
+        if (options.TempMode == DeewTempMode.Custom && string.IsNullOrWhiteSpace(options.CustomTempRoot))
+            throw new InvalidOperationException("Select a writable custom temporary directory.");
+        var tempRoot = options.TempMode == DeewTempMode.Custom ? Path.GetFullPath(options.CustomTempRoot!) : outputRoot;
+        var jobRoot = Path.Combine(tempRoot, ".flowencode-temp", "deew", request.JobId.ToString("N"));
+        var temp = Path.Combine(jobRoot, "temp");
+        var eventsPath = Path.Combine(jobRoot, "events.jsonl");
+        var staging = GetStagingDirectory(request);
+        var diagnostics = new List<string>();
+        var outputs = new List<string>();
         var state = EncodingJobState.Failed;
         var exit = -1;
         var summary = "deew failed";
@@ -90,6 +111,7 @@ public sealed partial class CliAudioProcessingRunner
         string command = BuildDisplayCommand(request);
         try
         {
+            ReportPreparation("Validating deew configuration and DEE components...", "正在校验 deew 配置与 DEE 组件...");
             Directory.CreateDirectory(jobRoot);
             // Create fresh files exclusively; stale events can never prove this task succeeded.
             using (new FileStream(eventsPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite)) { }
@@ -134,6 +156,7 @@ public sealed partial class CliAudioProcessingRunner
                 {
                     if (fraction.HasValue) currentFraction = fraction;
                     currentStage = stage;
+                    currentStatus = null;
                     hasStageEvent = true;
                     currentDb = db;
                     currentDbSource = origin;
@@ -143,6 +166,12 @@ public sealed partial class CliAudioProcessingRunner
             var info = DeewToolchain.StartInfo(deew, ffmpeg, ffprobe);
             foreach (var arg in DeewArguments.Build(request.SourcePath, staging, options)) info.ArgumentList.Add(arg);
             info.Environment["DEEW_EVENTS_FILE"] = eventsPath;
+            lock (gate)
+            {
+                currentStatus = null;
+                progressPending = true;
+            }
+            Log(T(language, "Starting deew...", "正在启动 deew..."));
             PublishProgress();
             exit = await ExecuteDeewAsync(request.JobId, info, eventsPath, reader, Log, PublishProgress, token);
             if (token.IsCancellationRequested || _abortedDeew.ContainsKey(request.JobId) || exit == 130) state = EncodingJobState.Cancelled;
