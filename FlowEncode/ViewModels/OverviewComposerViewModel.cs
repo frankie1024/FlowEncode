@@ -106,8 +106,6 @@ public sealed class OverviewComposerViewModel : ModuleViewModelBase
         set => Owner.DraftBitrate = value;
     }
 
-    public ObservableCollection<TemplateLibraryItemViewModel> TemplateLibraryItems => Owner.TemplatesModule.Library.TemplateLibraryItems;
-
     public string DraftTemplateName
     {
         get => Owner.DraftTemplateName;
@@ -154,9 +152,17 @@ public sealed class OverviewComposerViewModel : ModuleViewModelBase
 
     public ObservableCollection<SavedTemplate> UserTemplates => Owner.TemplatesModule.Library.UserTemplates;
 
-    public Task SelectUserTemplateAsync(SavedTemplate? template)
+    public SavedTemplate? FindUserTemplateByName(string? templateName)
     {
-        return Owner.TemplatesModule.Library.SelectUserTemplateAsync(template);
+        return Owner.TemplatesModule.Library.FindUserTemplateByName(templateName);
+    }
+
+    public Task<SavedTemplate?> SaveEncodingDraftAsTemplateAsync(
+        string templateName,
+        string templateNotes,
+        string? overwriteTemplateId = null)
+    {
+        return Owner.SaveEncodingDraftAsTemplateAsync(templateName, templateNotes, overwriteTemplateId);
     }
 
     public Task ApplyUserTemplateToEncodingDraftAsync(SavedTemplate? template)

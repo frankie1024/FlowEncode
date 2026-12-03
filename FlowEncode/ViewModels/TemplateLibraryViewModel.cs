@@ -16,6 +16,7 @@ public sealed class TemplateLibraryViewModel : CommunityToolkit.Mvvm.ComponentMo
     private readonly ITemplateLibraryHost _host;
     private readonly LocalAppPaths _appPaths;
 
+    private ITemplateDraftEditor? _editor;
     private string _templateSearchText = string.Empty;
     private string? _editingTemplateId;
     private string? _currentTemplateSelectionKey;
@@ -29,6 +30,11 @@ public sealed class TemplateLibraryViewModel : CommunityToolkit.Mvvm.ComponentMo
         _profileLibraryService = profileLibraryService;
         _host = host;
         _appPaths = appPaths;
+    }
+
+    internal void AttachEditor(ITemplateDraftEditor editor)
+    {
+        _editor = editor;
     }
 
     public AppText Texts => _host.Texts;
@@ -71,7 +77,7 @@ public sealed class TemplateLibraryViewModel : CommunityToolkit.Mvvm.ComponentMo
 
     public bool CanEditTemplateDraft => !IsEditingPinnedTemplate;
 
-    public bool HasUnsavedTemplateChanges => !IsEditingPinnedTemplate && !MatchesTemplateEditingBaseline();
+    public bool HasUnsavedTemplateChanges => _editor is not null && !IsEditingPinnedTemplate && !MatchesTemplateEditingBaseline();
 
     public void ClearTemplateSearch()
     {
@@ -101,21 +107,21 @@ public sealed class TemplateLibraryViewModel : CommunityToolkit.Mvvm.ComponentMo
 
     public async Task SelectUserTemplateAsync(SavedTemplate? template)
     {
-        if (template is null)
+        if (template is null || _editor is null)
         {
             return;
         }
 
-        _host.ApplyUserTemplateToDraft(template);
+        _editor.ApplyUserTemplateToDraft(template);
 
         CaptureTemplateEditingBaseline(
             template.Id,
             $"user:{template.Id}",
             template.Name,
             template.Notes,
-            _host.ActiveProfile);
+            _editor.ActiveProfile);
 
-        await _host.RefreshActiveProfilePreviewAsync();
+        await _editor.RefreshActiveProfilePreviewAsync();
     }
 
     public Task<SavedTemplate> ReadTemplateAsync(string filePath)
@@ -125,13 +131,13 @@ public sealed class TemplateLibraryViewModel : CommunityToolkit.Mvvm.ComponentMo
 
     public async Task<SavedTemplate?> SaveCurrentTemplateAsync()
     {
-        if (_host.ActiveProfile is null || string.IsNullOrWhiteSpace(_host.DraftTemplateName))
+        if (_editor?.ActiveProfile is null || string.IsNullOrWhiteSpace(_editor.DraftTemplateName))
         {
             return null;
         }
 
-        var normalizedTemplateName = _host.DraftTemplateName?.Trim() ?? string.Empty;
-        var normalizedTemplateNotes = _host.DraftTemplateNotes?.Trim() ?? string.Empty;
+        var normalizedTemplateName = _editor.DraftTemplateName?.Trim() ?? string.Empty;
+        var normalizedTemplateNotes = _editor.DraftTemplateNotes?.Trim() ?? string.Empty;
         var editingTemplate = GetEditingUserTemplate();
         if (editingTemplate?.IsPinned == true
             && string.Equals(editingTemplate.Name, normalizedTemplateName, StringComparison.OrdinalIgnoreCase))
@@ -139,7 +145,7 @@ public sealed class TemplateLibraryViewModel : CommunityToolkit.Mvvm.ComponentMo
             throw new InvalidOperationException(Texts.PinnedTemplateLockedMessage);
         }
 
-        var profileToSave = _host.ActiveProfile with
+        var profileToSave = _editor.ActiveProfile with
         {
             Name = normalizedTemplateName,
             Description = normalizedTemplateNotes
@@ -152,6 +158,72 @@ public sealed class TemplateLibraryViewModel : CommunityToolkit.Mvvm.ComponentMo
             editingTemplate?.IsPinned == true ? null : _editingTemplateId,
             isPinned: false,
             Texts.TemplateSavedStatus(normalizedTemplateName));
+    }
+
+    public async Task<SavedTemplate?> SaveProfileAsTemplateAsync(
+        string templateName,
+        string templateNotes,
+        EncodingProfile? profile,
+        string? overwriteTemplateId = null)
+    {
+        if (profile is null || string.IsNullOrWhiteSpace(templateName))
+        {
+            return null;
+        }
+
+        var normalizedTemplateName = templateName.Trim();
+        var normalizedTemplateNotes = templateNotes?.Trim() ?? string.Empty;
+        var targetTemplate = FindUserTemplateById(overwriteTemplateId)
+            ?? FindUserTemplateByName(normalizedTemplateName);
+        if (targetTemplate?.IsPinned == true)
+        {
+            throw new InvalidOperationException(Texts.PinnedTemplateLockedMessage);
+        }
+
+        var profileToSave = profile with
+        {
+            Name = normalizedTemplateName,
+            Description = normalizedTemplateNotes
+        };
+
+        BeginWorkspaceMutation();
+        try
+        {
+            var wasEditingTargetCleanly = _editor is not null
+                && !string.IsNullOrWhiteSpace(_editingTemplateId)
+                && string.Equals(targetTemplate?.Id, _editingTemplateId, StringComparison.OrdinalIgnoreCase)
+                && !HasUnsavedTemplateChanges;
+
+            var savedTemplate = await _profileLibraryService.SaveTemplateAsync(
+                normalizedTemplateName,
+                normalizedTemplateNotes,
+                profileToSave,
+                overwriteTemplateId ?? targetTemplate?.Id,
+                isPinned: false);
+
+            ReplaceItems(UserTemplates, await _profileLibraryService.GetUserTemplatesAsync());
+            RefreshTemplateLibraryItems();
+
+            if (wasEditingTargetCleanly && _editor is not null)
+            {
+                _editor.ApplySavedTemplateToDraft(savedTemplate);
+                CaptureTemplateEditingBaseline(
+                    savedTemplate.Id,
+                    $"user:{savedTemplate.Id}",
+                    savedTemplate.Name,
+                    savedTemplate.Notes,
+                    _editor.ActiveProfile);
+                await _editor.RefreshActiveProfilePreviewAsync();
+            }
+
+            _host.RaiseSummaryPropertyChanges();
+            _host.StatusText = Texts.TemplateSavedStatus(normalizedTemplateName);
+            return savedTemplate;
+        }
+        finally
+        {
+            _host.EndTemplateLibraryMutation();
+        }
     }
 
     public async Task<SavedTemplate> ImportTemplateAsync(SavedTemplate template, string? overwriteTemplateId = null)
@@ -237,7 +309,7 @@ public sealed class TemplateLibraryViewModel : CommunityToolkit.Mvvm.ComponentMo
 
             if (string.Equals(_editingTemplateId, templateId, StringComparison.OrdinalIgnoreCase))
             {
-                _host.BeginNewTemplateDraft();
+                _editor?.BeginNewTemplateDraft();
             }
 
             _host.RaiseSummaryPropertyChanges();
@@ -338,23 +410,23 @@ public sealed class TemplateLibraryViewModel : CommunityToolkit.Mvvm.ComponentMo
 
     private SavedTemplate? BuildDraftTemplateForExchange()
     {
-        if (_host.ActiveProfile is null)
+        if (_editor?.ActiveProfile is null)
         {
             return null;
         }
 
-        var normalizedTemplateName = _host.DraftTemplateName?.Trim() ?? string.Empty;
+        var normalizedTemplateName = _editor.DraftTemplateName?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(normalizedTemplateName))
         {
             return null;
         }
 
-        var normalizedTemplateNotes = _host.DraftTemplateNotes?.Trim() ?? string.Empty;
+        var normalizedTemplateNotes = _editor.DraftTemplateNotes?.Trim() ?? string.Empty;
         return new SavedTemplate(
             _editingTemplateId ?? Guid.NewGuid().ToString("N"),
             normalizedTemplateName,
             normalizedTemplateNotes,
-            _host.ActiveProfile with
+            _editor.ActiveProfile with
             {
                 Name = normalizedTemplateName,
                 Description = normalizedTemplateNotes
@@ -382,13 +454,18 @@ public sealed class TemplateLibraryViewModel : CommunityToolkit.Mvvm.ComponentMo
 
             ReplaceItems(UserTemplates, await _profileLibraryService.GetUserTemplatesAsync());
             RefreshTemplateLibraryItems();
-            _host.ApplySavedTemplateToDraft(savedTemplate);
+            _editor?.ApplySavedTemplateToDraft(savedTemplate);
             CaptureTemplateEditingBaseline(
                 savedTemplate.Id,
                 $"user:{savedTemplate.Id}",
                 savedTemplate.Name,
                 savedTemplate.Notes,
-                savedTemplate.Profile);
+                _editor?.ActiveProfile ?? savedTemplate.Profile);
+            if (_editor is not null)
+            {
+                await _editor.RefreshActiveProfilePreviewAsync();
+            }
+
             _host.RaiseSummaryPropertyChanges();
             _host.StatusText = statusText;
             return savedTemplate;
@@ -409,10 +486,15 @@ public sealed class TemplateLibraryViewModel : CommunityToolkit.Mvvm.ComponentMo
 
     private bool MatchesTemplateEditingBaseline()
     {
+        if (_editor is null)
+        {
+            return true;
+        }
+
         return _templateEditingBaseline.Matches(
-            _host.DraftTemplateName,
-            _host.DraftTemplateNotes,
-            _host.ActiveProfile);
+            _editor.DraftTemplateName,
+            _editor.DraftTemplateNotes,
+            _editor.ActiveProfile);
     }
 
     private TemplateLibraryItemViewModel BuildUserTemplateLibraryItem(SavedTemplate template)
@@ -451,5 +533,4 @@ public sealed class TemplateLibraryViewModel : CommunityToolkit.Mvvm.ComponentMo
             target.Add(item);
         }
     }
-
 }

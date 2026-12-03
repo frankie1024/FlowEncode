@@ -221,7 +221,7 @@
                                         HorizontalAlignment="Stretch"
                                         MinHeight="36"
                                         DisplayMemberPath="Name"
-                                        ItemsSource="{Binding TemplateLibraryItems}"
+                                        ItemsSource="{Binding UserTemplates}"
                                         PlaceholderText="{Binding Texts.LoadTemplateButton}"
                                         SelectionChanged="OverviewTemplatePicker_SelectionChanged" />
                                     <Button

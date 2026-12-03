@@ -110,16 +110,12 @@ public sealed partial class TemplatesView : UserControl
             RestoreCurrentTemplateSelection();
         }
 
-        if (TemplateLibraryList.Items.Count > 0 && TemplateLibraryList.SelectedIndex < 0)
+        if (TemplateLibraryList.Items.Count > 0
+            && TemplateLibraryList.SelectedIndex < 0
+            && LibraryViewModel?.HasUnsavedTemplateChanges != true)
         {
             TemplateLibraryList.SelectedIndex = 0;
         }
-    }
-
-    public void SetTemplateLibrarySelection(TemplateLibraryItemViewModel? templateItem)
-    {
-        RunWithTemplateSelectionSync(() => TemplateLibraryList.SelectedItem = templateItem);
-        LibraryViewModel?.UpdateTemplateSelection(templateItem);
     }
 
     public void RestoreCurrentTemplateSelection()
@@ -137,8 +133,6 @@ public sealed partial class TemplatesView : UserControl
 
         RunWithTemplateSelectionSync(() => TemplateLibraryList.SelectedItem = selectedItem);
         libraryViewModel.UpdateTemplateSelection(selectedItem);
-        Host?.SetOverviewTemplateSelection(selectedItem);
-        Host?.SetSavedTemplateQuickSelection(selectedItem?.UserTemplate);
     }
 
     private async void TemplateLibraryList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -205,7 +199,6 @@ public sealed partial class TemplatesView : UserControl
 
                 RunWithTemplateSelectionSync(() => TemplateLibraryList.SelectedItem = null);
                 LibraryViewModel?.UpdateTemplateSelection(null);
-                Host?.SetSavedTemplateQuickSelection(null);
                 editorViewModel.BeginNewTemplateDraft();
             });
     }
@@ -528,8 +521,6 @@ public sealed partial class TemplatesView : UserControl
     {
         RunWithTemplateSelectionSync(() => TemplateLibraryList.SelectedItem = templateItem);
         LibraryViewModel?.UpdateTemplateSelection(templateItem);
-        Host?.SetOverviewTemplateSelection(templateItem);
-        Host?.SetSavedTemplateQuickSelection(templateItem?.UserTemplate);
     }
 
     private void RunWithTemplateSelectionSync(Action action)

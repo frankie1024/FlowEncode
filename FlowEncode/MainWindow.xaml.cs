@@ -624,6 +624,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
                 else
                 {
                     TemplatesPanel?.SelectEncodingProfilesSection();
+                    TemplatesPanel?.RestoreCurrentTemplateSelection();
                 }
             }
         }
@@ -1561,18 +1562,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         SelectNavigationItem(tag);
     }
 
-    void ITemplatesViewHost.SetOverviewTemplateSelection(TemplateLibraryItemViewModel? templateItem)
-    {
-        EnsureShellSectionControl(MainShellSections.Overview);
-        OverviewPanel?.SetOverviewTemplateSelection(templateItem);
-    }
-
-    void ITemplatesViewHost.SetSavedTemplateQuickSelection(SavedTemplate? template)
-    {
-        EnsureShellSectionControl(MainShellSections.Overview);
-        OverviewPanel?.SetSavedTemplateQuickSelection(template);
-    }
-
     async Task ITemplatesViewHost.OpenVapourSynthScriptTemplateAsync(VapourSynthUserScriptTemplate template)
     {
         SelectNavigationItem(MainShellSections.VapourSynthWorkspace);
@@ -1623,22 +1612,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
     public void NotifyTemplatesVapourSynthLibraryChanged()
     {
         TemplatesPanel?.RefreshVapourSynthUserLibrary();
-    }
-
-    void IOverviewViewHost.SetTemplateLibrarySelection(TemplateLibraryItemViewModel? templateItem)
-    {
-        EnsureShellSectionControl(MainShellSections.Templates);
-        TemplatesPanel?.SetTemplateLibrarySelection(templateItem);
-    }
-
-    async Task IOverviewViewHost.SaveCurrentTemplateAsync()
-    {
-        EnsureShellSectionControl(MainShellSections.Templates);
-        if (await WaitForShellSectionMaterializedAsync(MainShellSections.Templates)
-            && TemplatesPanel is not null)
-        {
-            await TemplatesPanel.SaveCurrentTemplateAsync();
-        }
     }
 
     private void ApplyEmbeddedAppIcon()

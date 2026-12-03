@@ -6,7 +6,8 @@ public sealed class TemplatesViewModel : ModuleViewModelBase
         : base(owner)
     {
         Library = TrackDisposable(new TemplateLibraryViewModel(owner.ProfileLibraryService, owner, owner.AppPaths));
-        Editor = TrackDisposable(new TemplateEditorViewModel(owner, Library));
+        Editor = TrackDisposable(new TemplateEditorViewModel(owner, Library, owner.ProfileLibraryService));
+        Library.AttachEditor(Editor);
     }
 
     public AppText Texts => Owner.Texts;
@@ -14,4 +15,15 @@ public sealed class TemplatesViewModel : ModuleViewModelBase
     public TemplateLibraryViewModel Library { get; }
 
     public TemplateEditorViewModel Editor { get; }
+
+    internal void RefreshEncoderCatalog()
+    {
+        Editor.RefreshEncoderCatalog();
+    }
+
+    internal void ApplyLanguageState()
+    {
+        Library.RefreshLibraryView();
+        Editor.ApplyLanguageState();
+    }
 }

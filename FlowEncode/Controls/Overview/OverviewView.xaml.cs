@@ -119,16 +119,6 @@ public sealed partial class OverviewView : UserControl
         Grid.SetColumn(DraftAv1anParallelWorkersNumberBox, showWorkers ? 2 : 0);
     }
 
-    public void SetOverviewTemplateSelection(TemplateLibraryItemViewModel? templateItem)
-    {
-        RunWithTemplateSelectionSync(() => OverviewTemplatePicker.SelectedItem = templateItem);
-    }
-
-    public void SetSavedTemplateQuickSelection(SavedTemplate? template)
-    {
-        RunWithTemplateSelectionSync(() => SavedTemplatesQuickSelect.SelectedItem = template);
-    }
-
     private void OverviewView_Loaded(object sender, RoutedEventArgs e)
     {
         if (!_interactionsInitialized)
@@ -317,18 +307,17 @@ public sealed partial class OverviewView : UserControl
                     return;
                 }
 
-                if (OverviewTemplatePicker.SelectedItem is not TemplateLibraryItemViewModel templateItem
-                    || templateItem.UserTemplate is null)
+                if (OverviewTemplatePicker.SelectedItem is not SavedTemplate template)
                 {
                     return;
                 }
 
                 RunWithTemplateSelectionSync(() =>
                 {
-                    SavedTemplatesQuickSelect.SelectedItem = templateItem.UserTemplate;
+                    SavedTemplatesQuickSelect.SelectedItem = template;
                 });
 
-                await composerViewModel.ApplyUserTemplateToEncodingDraftAsync(templateItem.UserTemplate);
+                await composerViewModel.ApplyUserTemplateToEncodingDraftAsync(template);
             });
     }
 
@@ -339,7 +328,7 @@ public sealed partial class OverviewView : UserControl
             async () =>
             {
                 var composerViewModel = ComposerViewModel;
-                if (composerViewModel is null || Host is null)
+                if (composerViewModel is null)
                 {
                     return;
                 }
@@ -383,12 +372,52 @@ public sealed partial class OverviewView : UserControl
                     return;
                 }
 
-                composerViewModel.DraftTemplateName = nameTextBox.Text;
-                composerViewModel.DraftTemplateNotes = notesTextBox.Text;
+                var normalizedTemplateName = nameTextBox.Text?.Trim() ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(normalizedTemplateName))
+                {
+                    await ShowMessageAsync(composerViewModel.Texts.ErrorCannotSaveTemplateTitle, composerViewModel.Texts.EmptyTemplateNameMessage);
+                    return;
+                }
+
+                var existingTemplate = composerViewModel.FindUserTemplateByName(normalizedTemplateName);
+                if (existingTemplate?.IsPinned == true)
+                {
+                    await ShowMessageAsync(composerViewModel.Texts.ErrorCannotSaveTemplateTitle, composerViewModel.Texts.PinnedTemplateLockedMessage);
+                    return;
+                }
+
+                if (existingTemplate is not null)
+                {
+                    var overwriteConfirmed = await ShowConfirmationAsync(
+                        composerViewModel.Texts.OverwriteTemplateTitle,
+                        composerViewModel.Texts.OverwriteTemplateMessage(normalizedTemplateName),
+                        composerViewModel.Texts.OverwriteButton,
+                        composerViewModel.Texts.CancelButton);
+                    if (!overwriteConfirmed)
+                    {
+                        return;
+                    }
+                }
 
                 try
                 {
-                    await Host.SaveCurrentTemplateAsync();
+                    var savedTemplate = await composerViewModel.SaveEncodingDraftAsTemplateAsync(
+                        normalizedTemplateName,
+                        notesTextBox.Text ?? string.Empty,
+                        existingTemplate?.Id);
+                    if (savedTemplate is null)
+                    {
+                        await ShowMessageAsync(composerViewModel.Texts.ErrorCannotSaveTemplateTitle, composerViewModel.Texts.IncompleteTemplateMessage);
+                        return;
+                    }
+
+                    var refreshedTemplate = composerViewModel.UserTemplates
+                        .FirstOrDefault(item => string.Equals(item.Id, savedTemplate.Id, StringComparison.OrdinalIgnoreCase));
+                    RunWithTemplateSelectionSync(() =>
+                    {
+                        OverviewTemplatePicker.SelectedItem = refreshedTemplate;
+                        SavedTemplatesQuickSelect.SelectedItem = refreshedTemplate;
+                    });
                 }
                 catch (Exception ex)
                 {
@@ -462,12 +491,8 @@ public sealed partial class OverviewView : UserControl
                     return;
                 }
 
-                var templateItem = composerViewModel.TemplateLibraryItems
-                    .FirstOrDefault(item => string.Equals(item.TemplateId, template.Id, StringComparison.OrdinalIgnoreCase));
-                var selectTask = composerViewModel.SelectUserTemplateAsync(template);
-                RunWithTemplateSelectionSync(() => OverviewTemplatePicker.SelectedItem = templateItem);
-                Host?.SetTemplateLibrarySelection(templateItem);
-                await selectTask;
+                RunWithTemplateSelectionSync(() => OverviewTemplatePicker.SelectedItem = template);
+                await composerViewModel.ApplyUserTemplateToEncodingDraftAsync(template);
             });
     }
 

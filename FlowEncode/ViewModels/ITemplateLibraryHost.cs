@@ -5,29 +5,30 @@ namespace FlowEncode.ViewModels;
 
 public interface ITemplateLibraryHost
 {
-    EncodingProfile? ActiveProfile { get; }
-
-    string DraftTemplateName { get; }
-
-    string DraftTemplateNotes { get; }
-
     AppText Texts { get; }
 
     bool TryBeginTemplateLibraryMutation();
 
     void EndTemplateLibraryMutation();
 
-    void ApplyUserTemplateToDraft(SavedTemplate template);
+    void RaiseSummaryPropertyChanges();
 
-    Task RefreshActiveProfilePreviewAsync();
+    string StatusText { set; }
+}
+
+public interface ITemplateDraftEditor
+{
+    EncodingProfile? ActiveProfile { get; }
+
+    string DraftTemplateName { get; }
+
+    string DraftTemplateNotes { get; }
+
+    void ApplyUserTemplateToDraft(SavedTemplate template);
 
     void ApplySavedTemplateToDraft(SavedTemplate savedTemplate);
 
     void BeginNewTemplateDraft();
 
-    void RaiseSummaryPropertyChanges();
-
-    void NotifyDraftChanged();
-
-    string StatusText { set; }
+    Task RefreshActiveProfilePreviewAsync();
 }

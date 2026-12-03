@@ -1022,7 +1022,7 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(AutoCompressionOutputPreviewText));
     }
 
-    private static double NormalizeBoundedDouble(double value, double minimum, double maximum)
+    internal static double NormalizeBoundedDouble(double value, double minimum, double maximum)
     {
         return double.IsNaN(value) || double.IsInfinity(value)
             ? minimum

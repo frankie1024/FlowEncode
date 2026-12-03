@@ -69,7 +69,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     private string _previewTitle;
     private string _previewCommandLine = string.Empty;
     private string _previewNotes;
-    private string _selectedProfileCaption;
 
     private string _draftProfileName;
     private string _draftProfileDescription;
@@ -176,7 +175,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         _statusText = _texts.QueuePreparing;
         _previewTitle = _texts.InitialPreviewTitle;
         _previewNotes = _texts.InitialPreviewNotes;
-        _selectedProfileCaption = _texts.NoProfileSelectedCaption;
         _draftProfileName = $"x264 {_texts.DraftSuffix}";
         _draftProfileDescription = _texts.DraftNotReadyNotes;
 
@@ -511,34 +509,16 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         private set => SetProperty(ref _previewNotes, value);
     }
 
-    internal string SelectedProfileCaption
-    {
-        get => _selectedProfileCaption;
-        private set => SetProperty(ref _selectedProfileCaption, value);
-    }
-
     internal string DraftTemplateName
     {
         get => _draftTemplateName;
-        set
-        {
-            if (SetProperty(ref _draftTemplateName, value) && !_isSynchronizingDraft)
-            {
-                TemplatesModule?.Library.NotifyDraftChanged();
-            }
-        }
+        set => SetProperty(ref _draftTemplateName, value);
     }
 
     internal string DraftTemplateNotes
     {
         get => _draftTemplateNotes;
-        set
-        {
-            if (SetProperty(ref _draftTemplateNotes, value) && !_isSynchronizingDraft)
-            {
-                TemplatesModule?.Library.NotifyDraftChanged();
-            }
-        }
+        set => SetProperty(ref _draftTemplateNotes, value);
     }
 
     internal string SourcePath
@@ -1246,6 +1226,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             ReplaceItems(Encoders, encoderCatalog);
             TemplatesModule.Library.ApplyLoadedTemplates(userTemplates);
             RefreshEncoderOptions();
+            TemplatesModule.RefreshEncoderCatalog();
 
             if (environmentReadinessTask is not null)
             {
@@ -1258,11 +1239,11 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
             if (_activeProfile is null)
             {
-                BeginNewTemplateDraft();
+                InitializeDefaultEncodingDraft();
             }
             else
             {
-                ApplyProfileToDraft(_activeProfile, SelectedProfileCaption, DraftTemplateName, DraftTemplateNotes);
+                ApplyProfileToDraft(_activeProfile, DraftTemplateName, DraftTemplateNotes);
                 await RefreshPreviewNowAsync(_activeProfile);
             }
 
@@ -1536,7 +1517,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         RaiseQueueSelectionPropertyChanges();
     }
 
-    public void BeginNewTemplateDraft()
+    private void InitializeDefaultEncodingDraft()
     {
         var targetKind = SelectedEncoder?.Value ?? _activeProfile?.Kind ?? EncoderKind.X264;
 
@@ -1556,13 +1537,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         }
 
         FinalizeDraftChange(syncOutputPath: false, markAsCustomized: false);
-        SelectedProfileCaption = Texts.NewTemplateCaption;
-        TemplatesModule.Library.CaptureTemplateEditingBaseline(
-            null,
-            null,
-            DraftTemplateName,
-            DraftTemplateNotes,
-            _activeProfile);
     }
 
     internal Task<string?> QueueCurrentJobAsync(bool startImmediately = false, QueueJobPreflightResult? preflight = null)
@@ -2602,7 +2576,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             : Texts.OutputPreviewText(outputPath);
     }
 
-    private string? GetProfileConstraintError(EncodingProfile? profile)
+    internal string? GetProfileConstraintError(EncodingProfile? profile)
     {
         if (profile is null)
         {
@@ -2789,13 +2763,18 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         return Texts.ResolvedPreviewNotes(request.OutputPath, binarySummary);
     }
 
+    internal IReadOnlyList<EncoderOption> BuildEncoderOptions()
+    {
+        return Encoders.Count == 0
+            ? Enum.GetValues<EncoderKind>().Select(kind => new EncoderOption(kind, kind.ToDisplayName())).ToList()
+            : Encoders.Select(item => new EncoderOption(item.Capability.Kind, item.Capability.DisplayName)).ToList();
+    }
+
     private void RefreshEncoderOptions()
     {
         var currentKind = SelectedEncoder?.Value ?? _activeProfile?.Kind ?? EncoderKind.X264;
         var autoKind = SelectedAutoEncoder?.Value ?? currentKind;
-        var source = Encoders.Count == 0
-            ? Enum.GetValues<EncoderKind>().Select(kind => new EncoderOption(kind, kind.ToDisplayName()))
-            : Encoders.Select(item => new EncoderOption(item.Capability.Kind, item.Capability.DisplayName));
+        var source = BuildEncoderOptions();
 
         _isSynchronizingDraft = true;
 
@@ -2915,7 +2894,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
     private void ApplyProfileToDraft(
         EncodingProfile profile,
-        string sourceCaption,
         string templateName,
         string templateNotes)
     {
@@ -2927,7 +2905,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             _draftProfileDescription = profile.Description;
             DraftTemplateName = templateName;
             DraftTemplateNotes = templateNotes;
-            SelectedProfileCaption = sourceCaption;
             SelectedEncoder = EncoderOptions.FirstOrDefault(option => option.Value == profile.Kind) ?? EncoderOptions.FirstOrDefault();
             ApplyCapabilityDefaults(profile);
         }
@@ -3039,12 +3016,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
     private void FinalizeDraftChange(bool syncOutputPath, bool markAsCustomized)
     {
+        _ = markAsCustomized;
         _activeProfile = BuildCurrentDraftProfile();
-
-        if (markAsCustomized)
-        {
-            SelectedProfileCaption = Texts.ManualDraftCaption;
-        }
 
         if (_activeProfile is not null)
         {
@@ -3088,6 +3061,11 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         return profile;
     }
 
+    internal EncoderCapability? GetEncoderCapability(EncoderKind kind)
+    {
+        return Encoders.FirstOrDefault(item => item.Capability.Kind == kind)?.Capability;
+    }
+
     private EncoderCapability? GetSelectedCapability()
     {
         if (SelectedEncoder is null)
@@ -3095,7 +3073,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             return null;
         }
 
-        return Encoders.FirstOrDefault(item => item.Capability.Kind == SelectedEncoder.Value)?.Capability;
+        return GetEncoderCapability(SelectedEncoder.Value);
     }
 
     private static List<StringChoiceOption> BuildChoiceOptions(IEnumerable<string> values, string emptyLabel)
@@ -3819,7 +3797,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     private void RaiseComposerPropertyChanges()
     {
         InvalidateDraftOutputPreviewCache();
-        TemplatesModule.Library.NotifyDraftChanged();
         OnPropertyChanged(nameof(SuggestedOutputExtension));
         OnPropertyChanged(nameof(SuggestedOutputFileName));
         OnPropertyChanged(nameof(DraftOutputPreviewText));
@@ -4126,9 +4103,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             job.SetLanguage(language);
         }
 
-        TemplatesModule.Library.RefreshLibraryView();
+        TemplatesModule.ApplyLanguageState();
         RaiseSetupGuidePropertyChanges();
-        RefreshSelectedProfileCaption();
         RaiseSummaryPropertyChanges();
         RaiseComposerPropertyChanges();
         RaiseJobSummaryPropertyChanges();
@@ -4263,53 +4239,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     partial void HandleBluRayEnvironmentReadinessApplied();
 
     partial void ApplyBluRayDemuxLanguageState();
-
-    private void RefreshSelectedProfileCaption()
-    {
-        var library = TemplatesModule?.Library;
-        var selectionKey = library?.CurrentTemplateSelectionKey;
-        var editingId = library?.EditingUserTemplateId;
-        var hasUnsaved = library?.HasUnsavedTemplateChanges == true;
-
-        if (selectionKey is not null && hasUnsaved)
-        {
-            SelectedProfileCaption = Texts.ManualDraftCaption;
-            return;
-        }
-
-        if (selectionKey is not null)
-        {
-            if (selectionKey.StartsWith("user:", StringComparison.Ordinal))
-            {
-                var name = string.IsNullOrWhiteSpace(DraftTemplateName) ? _activeProfile?.Name ?? string.Empty : DraftTemplateName;
-                SelectedProfileCaption = Texts.UserCaption(name);
-                return;
-            }
-        }
-
-        if (editingId is not null)
-        {
-            var name = string.IsNullOrWhiteSpace(DraftTemplateName) ? _activeProfile?.Name ?? string.Empty : DraftTemplateName;
-            SelectedProfileCaption = Texts.UserCaption(name);
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(DraftTemplateName)
-            && string.IsNullOrWhiteSpace(DraftTemplateNotes)
-            && selectionKey is null)
-        {
-            SelectedProfileCaption = Texts.NewTemplateCaption;
-            return;
-        }
-
-        if (_activeProfile is null)
-        {
-            SelectedProfileCaption = Texts.NoProfileSelectedCaption;
-            return;
-        }
-
-        SelectedProfileCaption = Texts.ManualDraftCaption;
-    }
 
     private string BuildBinarySourceSummary(DiscoveredEncoderBinary binary)
     {
