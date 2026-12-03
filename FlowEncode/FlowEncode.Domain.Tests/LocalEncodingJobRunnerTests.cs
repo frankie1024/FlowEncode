@@ -68,4 +68,31 @@ public sealed class LocalEncodingJobRunnerTests
         Assert.IsTrue(process.StartInfo.RedirectStandardInput);
         CollectionAssert.AreEqual(command.Arguments.ToArray(), process.StartInfo.ArgumentList.ToArray());
     }
+
+    [TestMethod]
+    public void TryCaptureVapourSynthScriptSnapshot_CapturesCustomSampleScriptAndIgnoresOtherPipelines()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "FlowEncodeSnapshotTests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var scriptPath = Path.Combine(tempRoot, "mutiny.vpy");
+            const string scriptBody = "import awsmfunc as awf\nsample = awf.SelectRangeEvery(src, every=2400, length=80, offset=[3000, 3000])\nsample.set_output()\n";
+            File.WriteAllText(scriptPath, scriptBody, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+            var captured = LocalEncodingJobRunner.TryCaptureVapourSynthScriptSnapshot(scriptPath, InputPipelineKind.VapourSynth);
+            Assert.AreEqual(scriptBody, captured);
+
+            // Editing the script after capture must not affect the already-captured snapshot.
+            File.WriteAllText(scriptPath, "src.set_output()\n", System.Text.Encoding.UTF8);
+            Assert.AreEqual(scriptBody, captured);
+
+            Assert.IsNull(LocalEncodingJobRunner.TryCaptureVapourSynthScriptSnapshot(scriptPath, InputPipelineKind.FfmpegPipe));
+            Assert.IsNull(LocalEncodingJobRunner.TryCaptureVapourSynthScriptSnapshot(Path.Combine(tempRoot, "missing.vpy"), InputPipelineKind.VapourSynth));
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }

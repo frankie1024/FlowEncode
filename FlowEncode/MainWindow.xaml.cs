@@ -505,14 +505,22 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         string sourceAPath,
         string sourceBPath,
         string? labelA = null,
-        string? labelB = null)
+        string? labelB = null,
+        string? sourceAScriptContent = null,
+        int? preferredOutputIndexA = null)
     {
         try
         {
             EnsureShellSectionControl(MainShellSections.VapourSynthWorkspace);
             if (VapourSynthWorkspacePanel is not null)
             {
-                await VapourSynthWorkspacePanel.OpenQuickComparePreviewAsync(sourceAPath, sourceBPath, labelA, labelB);
+                await VapourSynthWorkspacePanel.OpenQuickComparePreviewAsync(
+                    sourceAPath,
+                    sourceBPath,
+                    labelA,
+                    labelB,
+                    sourceAScriptContent,
+                    preferredOutputIndexA);
             }
         }
         catch (Exception ex)

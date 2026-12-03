@@ -6,4 +6,5 @@ public sealed record EncodingJobResult(
     int ExitCode,
     string Summary,
     string Log,
-    string LogFilePath);
+    string LogFilePath,
+    string? SourceScriptSnapshot = null);

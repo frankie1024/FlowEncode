@@ -1797,6 +1797,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             if (job.State == EncodingJobState.Queued) _tasks.Cancel(job.Request.JobId);
             if (Jobs.Remove(job))
             {
+                job.ClearEncodedSourceScriptSnapshot();
                 removedCount++;
             }
         }
@@ -1873,6 +1874,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         {
             return Texts.RemoveJobFailedError;
         }
+
+        job.ClearEncodedSourceScriptSnapshot();
 
         if (ReferenceEquals(SelectedJob, job))
         {
@@ -2265,6 +2268,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
         if (runningJobs.Count == 0 && !IsAutoCompressionRunning && !IsAudioProcessingRunning && !IsBluRayDemuxRunning && !_tasks.HasActiveTasks)
         {
+            ClearAllJobSourceScriptSnapshots();
             return;
         }
 
@@ -2287,6 +2291,16 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                && DateTimeOffset.UtcNow < timeoutAt)
         {
             await Task.Delay(100);
+        }
+
+        ClearAllJobSourceScriptSnapshots();
+    }
+
+    private void ClearAllJobSourceScriptSnapshots()
+    {
+        foreach (var job in Jobs)
+        {
+            job.ClearEncodedSourceScriptSnapshot();
         }
     }
 

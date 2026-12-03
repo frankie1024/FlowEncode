@@ -70,6 +70,8 @@ public sealed class EncodingJobItemViewModel : ObservableObject
 
     public string OutputPath => Request.OutputPath;
 
+    public string? EncodedSourceScriptContent { get; private set; }
+
     public string CodecAndCrfLabel => Request.Profile.RateControl == RateControlMode.Crf
         ? $"{Request.Profile.Kind.ToShortName()} crf{Request.Profile.Quality.ToString("0.0##", CultureInfo.InvariantCulture)}"
         : Request.Profile.Kind.ToShortName();
@@ -402,6 +404,7 @@ public sealed class EncodingJobItemViewModel : ObservableObject
 
     public void MarkRunning()
     {
+        EncodedSourceScriptContent = null;
         _isCancellationRequested = false;
         OnPropertyChanged(nameof(CanCancel));
         State = EncodingJobState.Running;
@@ -481,6 +484,9 @@ public sealed class EncodingJobItemViewModel : ObservableObject
             DetailLine = LastMeaningfulLine(result.Log);
             ReplaceLog(result.Log);
             LogFilePath = result.LogFilePath;
+            EncodedSourceScriptContent = result.State == EncodingJobState.Completed
+                ? result.SourceScriptSnapshot
+                : null;
         }
         finally
         {
@@ -489,8 +495,14 @@ public sealed class EncodingJobItemViewModel : ObservableObject
         }
     }
 
+    public void ClearEncodedSourceScriptSnapshot()
+    {
+        EncodedSourceScriptContent = null;
+    }
+
     public void MarkCancelled(string summary, string detail)
     {
+        EncodedSourceScriptContent = null;
         State = EncodingJobState.Cancelled;
         IsSourcePreparation = false;
         SourcePreparationText = string.Empty;
@@ -502,6 +514,7 @@ public sealed class EncodingJobItemViewModel : ObservableObject
 
     public void MarkFailed(string summary, string detail)
     {
+        EncodedSourceScriptContent = null;
         State = EncodingJobState.Failed;
         IsSourcePreparation = false;
         SourcePreparationText = string.Empty;

@@ -927,10 +927,11 @@ public sealed partial class OverviewView : UserControl
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(CreateMenuItem(texts.JobMenuCancel, Symbol.Cancel, AbortJobMenuItem_Click, job, job.CanCancel));
         flyout.Items.Add(new MenuFlyoutSeparator());
+        var hasSourceForCompare = !string.IsNullOrWhiteSpace(job.SourcePath)
+            && (!string.IsNullOrWhiteSpace(job.EncodedSourceScriptContent) || File.Exists(job.SourcePath));
         var canCompareWithSource = job.State == EncodingJobState.Completed
-            && !string.IsNullOrWhiteSpace(job.SourcePath)
+            && hasSourceForCompare
             && !string.IsNullOrWhiteSpace(job.OutputPath)
-            && File.Exists(job.SourcePath)
             && File.Exists(job.OutputPath);
         flyout.Items.Add(CreateMenuItem(texts.JobMenuCompareWithSource, Symbol.View, CompareJobWithSourceMenuItem_Click, job, canCompareWithSource));
         flyout.Items.Add(new MenuFlyoutSeparator());
@@ -947,9 +948,10 @@ public sealed partial class OverviewView : UserControl
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(job.SourcePath)
+        var hasSourceForCompare = !string.IsNullOrWhiteSpace(job.SourcePath)
+            && (!string.IsNullOrWhiteSpace(job.EncodedSourceScriptContent) || File.Exists(job.SourcePath));
+        if (!hasSourceForCompare
             || string.IsNullOrWhiteSpace(job.OutputPath)
-            || !File.Exists(job.SourcePath)
             || !File.Exists(job.OutputPath))
         {
             return;
@@ -961,7 +963,9 @@ public sealed partial class OverviewView : UserControl
             job.SourcePath,
             job.OutputPath,
             texts.CompareSourceOutputLabel(Path.GetFileName(job.SourcePath)),
-            texts.CompareEncodedOutputLabel(Path.GetFileName(job.OutputPath)));
+            texts.CompareEncodedOutputLabel(Path.GetFileName(job.OutputPath)),
+            sourceAScriptContent: job.EncodedSourceScriptContent,
+            preferredOutputIndexA: 0);
     }
 
     private static MenuFlyoutItem CreateMenuItem(string text, Symbol icon, RoutedEventHandler click, EncodingJobItemViewModel job, bool isEnabled = true)

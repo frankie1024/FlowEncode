@@ -71,4 +71,35 @@ public sealed class PreviewAnalysisToolsTests
         StringAssert.Contains(inlineVsFile, "clip.set_output(1)");
         StringAssert.Contains(inlineVsFile, ", 1)");
     }
+
+    [TestMethod]
+    public void PreviewCompareScriptBuilder_UsesVspipeRunNameAndPreservesCustomSampleSnapshot()
+    {
+        const string customSampleScript = "\uFEFFimport awsmfunc as awf\nsample = awf.SelectRangeEvery(src, every=2400, length=80, offset=[3000, 3000])\nsample.set_output()\n";
+
+        var snapshotCompare = PreviewCompareScriptBuilder.BuildScriptVsFileCompareScript(
+            customSampleScript,
+            @"C:\videos\mutiny.vpy",
+            @"C:\videos",
+            preferredOutputIndexA: 0,
+            sourceBPath: @"C:\videos\mutiny-svtav1-crf17.ivf",
+            labelA: "源 · mutiny.vpy",
+            labelB: "成片 · mutiny-svtav1-crf17.ivf");
+
+        StringAssert.Contains(snapshotCompare, "def _flowencode_eval_script_code(code, compile_path, work_dir, preferred_index=None, run_name='__vapoursynth__'):");
+        StringAssert.Contains(snapshotCompare, "ns = {'__name__': run_name or '__vapoursynth__', '__file__': compile_path, '__package__': None}");
+        StringAssert.Contains(snapshotCompare, "every=2400, length=80, offset=[3000, 3000]");
+        Assert.IsFalse(snapshotCompare.Contains('\uFEFF'), "Leading UTF-8 BOM should be stripped from inline script snapshots.");
+        StringAssert.Contains(snapshotCompare, ", 0)");
+
+        var previewCompare = PreviewCompareScriptBuilder.BuildScriptVsFileCompareScript(
+            "clip.set_output(0)",
+            @"C:\videos\mutiny.vpy",
+            @"C:\videos",
+            preferredOutputIndexA: 0,
+            sourceBPath: @"C:\videos\mutiny-svtav1-crf17.ivf",
+            scriptARunName: "__flowencode_vapoursynth_preview__");
+
+        StringAssert.Contains(previewCompare, ", 0, \"__flowencode_vapoursynth_preview__\")");
+    }
 }

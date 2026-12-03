@@ -457,7 +457,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 activeOutputIndex,
                 sourceBPath,
                 labelA,
-                labelB);
+                labelB,
+                scriptARunName: "__flowencode_vapoursynth_preview__");
             workingDir = !string.IsNullOrWhiteSpace(_currentRequest.WorkingDirectory) && Directory.Exists(_currentRequest.WorkingDirectory)
                 ? _currentRequest.WorkingDirectory
                 : (Path.GetDirectoryName(sourceBPath) ?? AppContext.BaseDirectory);

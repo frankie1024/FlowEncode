@@ -123,6 +123,7 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
         var displayCommand = string.Empty;
         string? lastTransientLine = null;
         string? lastSourceProgressLine = null;
+        string? sourceScriptSnapshot = null;
 
         if (!string.IsNullOrWhiteSpace(outputDirectory))
         {
@@ -209,6 +210,8 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
             RequestValidation.ValidateEncodingJobRequest(request);
             if (!File.Exists(request.SourcePath))
                 throw new FileNotFoundException(T(language, "Encoding source file was not found.", "未找到压制输入源文件。"), request.SourcePath);
+
+            sourceScriptSnapshot = TryCaptureVapourSynthScriptSnapshot(request.SourcePath, pipelineKind);
 
             if (pipelineKind == InputPipelineKind.VapourSynth)
             {
@@ -565,7 +568,8 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
                 0,
                 summary,
                 visibleLog,
-                sidecarLogPath);
+                sidecarLogPath,
+                sourceScriptSnapshot);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -1164,6 +1168,30 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
     private void WriteDiagnostic(string message)
     {
         AppDiagnosticsLog.Write(_appPaths, nameof(LocalEncodingJobRunner), message);
+    }
+
+    internal static string? TryCaptureVapourSynthScriptSnapshot(string sourcePath, InputPipelineKind pipelineKind)
+    {
+        if (pipelineKind != InputPipelineKind.VapourSynth || string.IsNullOrWhiteSpace(sourcePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var fileInfo = new FileInfo(sourcePath);
+            if (!fileInfo.Exists || fileInfo.Length > 2 * 1024 * 1024)
+            {
+                return null;
+            }
+
+            var content = File.ReadAllText(sourcePath, Encoding.UTF8).TrimStart('\uFEFF');
+            return string.IsNullOrWhiteSpace(content) ? null : content;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static InputPipelineKind ResolvePipelineKind(EncodingJobRequest request)

@@ -1581,7 +1581,9 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         string sourceAPath,
         string sourceBPath,
         string? labelA = null,
-        string? labelB = null)
+        string? labelB = null,
+        string? sourceAScriptContent = null,
+        int? preferredOutputIndexA = null)
     {
         if (string.IsNullOrWhiteSpace(sourceAPath) || string.IsNullOrWhiteSpace(sourceBPath))
         {
@@ -1592,7 +1594,21 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         var fullB = Path.GetFullPath(sourceBPath);
         var nameA = string.IsNullOrWhiteSpace(labelA) ? Path.GetFileName(fullA) : labelA.Trim();
         var nameB = string.IsNullOrWhiteSpace(labelB) ? Path.GetFileName(fullB) : labelB.Trim();
-        var scriptContent = PreviewCompareScriptBuilder.BuildTwoSourceCompareScript(fullA, fullB, nameA, nameB);
+        var scriptContent = sourceAScriptContent is not null
+            ? PreviewCompareScriptBuilder.BuildScriptVsFileCompareScript(
+                sourceAScriptContent,
+                fullA,
+                Path.GetDirectoryName(fullA),
+                preferredOutputIndexA ?? 0,
+                fullB,
+                nameA,
+                nameB)
+            : PreviewCompareScriptBuilder.BuildTwoSourceCompareScript(
+                fullA,
+                fullB,
+                nameA,
+                nameB,
+                preferredOutputIndexA);
         var workingDirectory = Path.GetDirectoryName(fullB) ?? Path.GetDirectoryName(fullA) ?? Environment.CurrentDirectory;
         var mainWindow = App.GetService<MainWindow>();
         var displayName = mainWindow.ViewModel.Texts.VapourSynthPreviewQuickCompareTitle(nameA, nameB);

@@ -89,6 +89,11 @@ internal sealed class ParallelVideoEncodingAv1anRunner
             throw new FileNotFoundException(T(language, "Encoding source file was not found.", "未找到压制输入源文件。"), request.SourcePath);
         }
 
+        var pipelineKind = request.PipelineKind == InputPipelineKind.Auto
+            ? InputSourceSupport.ResolvePipelineKind(request.SourcePath)
+            : request.PipelineKind;
+        var sourceScriptSnapshot = LocalEncodingJobRunner.TryCaptureVapourSynthScriptSnapshot(request.SourcePath, pipelineKind);
+
         var av1anPath = _toolLocator.ResolveAv1an();
         await LegacyAv1anCliFallbackRunner.EnsureAv1anRuntimeReadyAsync(av1anPath, language, cancellationToken);
 
@@ -419,7 +424,8 @@ internal sealed class ParallelVideoEncodingAv1anRunner
                     0,
                     summary,
                     visibleLog,
-                    sidecarLogPath);
+                    sidecarLogPath,
+                    sourceScriptSnapshot);
             }
 
             currentState = reportedCancellation && !reportedFailure ? EncodingJobState.Cancelled : EncodingJobState.Failed;
