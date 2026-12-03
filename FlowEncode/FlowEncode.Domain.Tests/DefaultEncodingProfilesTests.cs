@@ -48,7 +48,7 @@ public sealed class DefaultEncodingProfilesTests
         Assert.AreEqual(RateControlMode.Crf, profile.RateControl);
         Assert.AreEqual(17d, profile.Quality);
         Assert.AreEqual("ivf", profile.OutputContainer);
-        Assert.AreEqual("--keyint 10s --lookahead 60 --hierarchical-levels 4 --enable-tf 0 --enable-qm 1 --qm-min 8 --enable-variance-boost 1 --variance-boost-strength 2 --sharpness 0 --ac-bias 1.5", profile.AdditionalArguments);
+        Assert.AreEqual("--keyint 10s --lookahead 60 --hierarchical-levels 4 --enable-tf 0 --enable-qm 1 --qm-min 8 --enable-variance-boost 1 --variance-boost-strength 2 --sharpness 0 --ac-bias 1.5 --enable-stat-report 1", profile.AdditionalArguments);
         Assert.AreEqual(string.Empty, profile.UhdParameters);
     }
 
