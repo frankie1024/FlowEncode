@@ -37,7 +37,6 @@
             IsBackButtonVisible="Collapsed"
             IsEnabled="{x:Bind ViewModel.IsWorkspaceRootChangeIdle, Mode=OneWay}"
             IsSettingsVisible="True"
-            ItemInvoked="ShellNavigationView_ItemInvoked"
             OpenPaneLength="172"
             SelectionChanged="ShellNavigationView_SelectionChanged">
             <NavigationView.MenuItems>
@@ -49,26 +48,6 @@
                 <NavigationViewItem AutomationProperties.Name="{x:Bind ViewModel.Texts.NavAudioProcessing, Mode=OneWay}" Content="{x:Bind ViewModel.Texts.NavAudioProcessing, Mode=OneWay}" Icon="Audio" Tag="audio-process" />
                 <NavigationViewItem AutomationProperties.Name="{x:Bind ViewModel.Texts.NavAutoCompression, Mode=OneWay}" Content="{x:Bind ViewModel.Texts.NavAutoCompression, Mode=OneWay}" Icon="Play" Tag="auto-compress" />
             </NavigationView.MenuItems>
-
-            <NavigationView.FooterMenuItems>
-                <NavigationViewItemSeparator x:Name="VsQuickLinksSeparator" Visibility="Collapsed" />
-                <NavigationViewItem
-                    x:Name="VsQuickScriptTemplatesNavItem"
-                    AutomationProperties.Name="{x:Bind ViewModel.Texts.TemplatesCategoryVsScriptTemplates, Mode=OneWay}"
-                    Content="{x:Bind ViewModel.Texts.TemplatesCategoryVsScriptTemplates, Mode=OneWay}"
-                    Icon="Document"
-                    SelectsOnInvoked="False"
-                    Tag="quick-vs-scripts"
-                    Visibility="Collapsed" />
-                <NavigationViewItem
-                    x:Name="VsQuickUserSnippetsNavItem"
-                    AutomationProperties.Name="{x:Bind ViewModel.Texts.TemplatesCategoryVsUserSnippets, Mode=OneWay}"
-                    Content="{x:Bind ViewModel.Texts.TemplatesCategoryVsUserSnippets, Mode=OneWay}"
-                    Icon="Library"
-                    SelectsOnInvoked="False"
-                    Tag="quick-vs-snippets"
-                    Visibility="Collapsed" />
-            </NavigationView.FooterMenuItems>
 
             <Grid x:Name="ShellContentHost" />
         </NavigationView>

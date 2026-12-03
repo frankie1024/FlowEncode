@@ -335,24 +335,12 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
     {
         _activeShellSectionTag = MainShellSections.Normalize(tag);
         _shellSections.Show(_activeShellSectionTag);
-        UpdateContextualVsNavigationVisibility(_activeShellSectionTag);
     }
 
     private void ShowShellSection(string tag, MainWindowShellSectionTransitionKind transitionKind)
     {
         _activeShellSectionTag = MainShellSections.Normalize(tag);
         _shellSections.Show(_activeShellSectionTag, transitionKind);
-        UpdateContextualVsNavigationVisibility(_activeShellSectionTag);
-    }
-
-    private void UpdateContextualVsNavigationVisibility(string activeTag)
-    {
-        var visibility = string.Equals(activeTag, MainShellSections.VapourSynthWorkspace, StringComparison.Ordinal)
-            ? Visibility.Visible
-            : Visibility.Collapsed;
-        VsQuickLinksSeparator.Visibility = visibility;
-        VsQuickScriptTemplatesNavItem.Visibility = visibility;
-        VsQuickUserSnippetsNavItem.Visibility = visibility;
     }
 
     private void ApplyVapourSynthWorkspacePresentationIfLoaded()
@@ -582,26 +570,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         ViewModel.SourcePath = sourcePath;
         SelectNavigationItem("overview");
         ActivateAndBringToFront();
-    }
-
-    private async void ShellNavigationView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
-    {
-        try
-        {
-            var tag = args.InvokedItemContainer?.Tag?.ToString();
-            if (string.Equals(tag, "quick-vs-scripts", StringComparison.Ordinal))
-            {
-                await OpenTemplatesPageForVapourSynthAsync(showSnippetsTab: false);
-            }
-            else if (string.Equals(tag, "quick-vs-snippets", StringComparison.Ordinal))
-            {
-                await OpenTemplatesPageForVapourSynthAsync(showSnippetsTab: true);
-            }
-        }
-        catch (Exception ex)
-        {
-            await ReportNonFatalWindowExceptionAsync("Failed to invoke contextual navigation item", ViewModel.Texts.ErrorSelectionFailedTitle, ex);
-        }
     }
 
     private async void ShellNavigationView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
