@@ -41,7 +41,7 @@ public static class DefaultEncodingProfiles
         17,
         null,
         "ivf",
-        "--keyint 10s --lookahead 60 --hierarchical-levels 4 --enable-tf 0 --enable-qm 1 --qm-min 8 --enable-variance-boost 1 --variance-boost-strength 2 --sharpness 0 --ac-bias 1.5 --enable-stat-report 1",
+        "--keyint 10s --lookahead 60 --hierarchical-levels 4 --enable-qm 1 --qm-min 8 --enable-variance-boost 1 --variance-boost-strength 2 --sharpness 0 --ac-bias 1.5 --enable-stat-report 1",
         string.Empty);
 
     public static EncodingProfile GetDefault(EncoderKind kind)
