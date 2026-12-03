@@ -182,6 +182,12 @@ public sealed partial class VapourSynthWorkspaceView
             });
             menu.Items.Add(jumpItem);
 
+            var canCompareNode = i > 0;
+            menu.Opening += (_, _) =>
+            {
+                previewItem.IsEnabled = ViewModel.CanRunScriptAction;
+                compareItem.IsEnabled = canCompareNode && ViewModel.CanRunScriptAction;
+            };
             pill.ContextFlyout = menu;
             PipelineNodesPanel.Children.Add(pill);
         }
@@ -291,6 +297,7 @@ public sealed partial class VapourSynthWorkspaceView
                 return;
             }
 
+            LogExpander.IsExpanded = true;
             ViewModel.SetWorkspaceStatus(previewTab, static texts => texts.VapourSynthPreviewEvaluationFailedStatus);
             await FocusEditorIfStillBoundAsync(pane, previewTab);
         });
@@ -401,6 +408,7 @@ public sealed partial class VapourSynthWorkspaceView
                 return;
             }
 
+            LogExpander.IsExpanded = true;
             ViewModel.SetWorkspaceStatus(previewTab, static texts => texts.VapourSynthPreviewEvaluationFailedStatus);
             await FocusEditorIfStillBoundAsync(pane, previewTab);
         });

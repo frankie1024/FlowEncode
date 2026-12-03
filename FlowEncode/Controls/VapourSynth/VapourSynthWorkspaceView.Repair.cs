@@ -306,6 +306,12 @@ public sealed partial class VapourSynthWorkspaceView
                             return;
                         }
 
+                        if (!ViewModel.TryBeginScriptAction(preparingEncode: false))
+                        {
+                            status.Text = texts.VapourSynthPreviewBusyToolTip;
+                            return;
+                        }
+
                         previewBusy = true;
                         UpdateDraft();
                         status.Text = texts.VapourSynthRepairPreviewLoading;
@@ -336,6 +342,7 @@ public sealed partial class VapourSynthWorkspaceView
                         finally
                         {
                             previewBusy = false;
+                            ViewModel.EndScriptAction();
                             UpdateDraft();
                         }
                     };

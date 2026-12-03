@@ -101,5 +101,19 @@ public sealed class PreviewAnalysisToolsTests
             scriptARunName: "__flowencode_vapoursynth_preview__");
 
         StringAssert.Contains(previewCompare, ", 0, \"__flowencode_vapoursynth_preview__\")");
+
+        var threeWayCompare = PreviewCompareScriptBuilder.BuildScriptVsFileCompareScript(
+            "import vapoursynth as vs\ncore = vs.core\nsrc = core.lsmas.LWLibavSource('a.mkv')\nclip = src.std.Crop(top=2, bottom=2)\nclip.set_output()\n",
+            @"C:\videos\ep01.vpy",
+            @"C:\videos",
+            preferredOutputIndexA: 0,
+            sourceBPath: @"C:\videos\ep01_enc.mkv",
+            labelA: "源 · ep01.vpy",
+            labelB: "成片 · ep01_enc.mkv",
+            filteredLabel: "滤镜 · ep01.vpy");
+        StringAssert.Contains(threeWayCompare, "clip_raw_source.set_output(0)");
+        StringAssert.Contains(threeWayCompare, "clip_a.set_output(1)");
+        StringAssert.Contains(threeWayCompare, "clip_b.set_output(2)");
+        StringAssert.Contains(threeWayCompare, "1: \"滤镜 · ep01.vpy\"");
     }
 }

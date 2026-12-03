@@ -1514,12 +1514,6 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         try
         {
             ViewModel.ClearPreviewLog(tab);
-            ViewModel.AppendPreviewLog(tab, new VapourSynthPreviewLogEntry(
-                DateTimeOffset.Now,
-                VapourSynthPreviewLogLevel.Information,
-                "FlowEncode",
-                ViewModel.ScriptActionStatusText));
-            LogExpander.IsExpanded = true;
             await Task.Yield();
             await action();
         }
@@ -1528,6 +1522,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             TryWriteDiagnosticException(preparingEncode ? "Prepare encoding" : "Open preview", ex);
             ViewModel.AppendPreviewLog(tab, new VapourSynthPreviewLogEntry(
                 DateTimeOffset.Now, VapourSynthPreviewLogLevel.Error, "FlowEncode", ex.Message));
+            LogExpander.IsExpanded = true;
             ViewModel.SetWorkspaceStatus(tab, texts => preparingEncode
                 ? texts.VapourSynthEncodePreparationFailedStatus
                 : texts.VapourSynthPreviewEvaluationFailedStatus);
@@ -1573,60 +1568,85 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             return;
         }
 
+        LogExpander.IsExpanded = true;
         ViewModel.SetWorkspaceStatus(previewTab, static texts => texts.VapourSynthPreviewEvaluationFailedStatus);
         await FocusEditorIfStillBoundAsync(pane, previewTab);
     }
 
-    public async Task<bool> OpenQuickComparePreviewAsync(
+    public readonly record struct QuickComparePreviewResult(bool Opened, bool Busy, string? ErrorMessage);
+
+    public async Task<QuickComparePreviewResult> OpenQuickComparePreviewAsync(
         string sourceAPath,
         string sourceBPath,
         string? labelA = null,
         string? labelB = null,
         string? sourceAScriptContent = null,
-        int? preferredOutputIndexA = null)
+        int? preferredOutputIndexA = null,
+        string? labelFiltered = null)
     {
-        if (string.IsNullOrWhiteSpace(sourceAPath) || string.IsNullOrWhiteSpace(sourceBPath))
+        if (_isDisposed || string.IsNullOrWhiteSpace(sourceAPath) || string.IsNullOrWhiteSpace(sourceBPath))
         {
-            return false;
+            return new QuickComparePreviewResult(Opened: false, Busy: false, ErrorMessage: null);
         }
 
-        var fullA = Path.GetFullPath(sourceAPath);
-        var fullB = Path.GetFullPath(sourceBPath);
-        var nameA = string.IsNullOrWhiteSpace(labelA) ? Path.GetFileName(fullA) : labelA.Trim();
-        var nameB = string.IsNullOrWhiteSpace(labelB) ? Path.GetFileName(fullB) : labelB.Trim();
-        var scriptContent = sourceAScriptContent is not null
-            ? PreviewCompareScriptBuilder.BuildScriptVsFileCompareScript(
-                sourceAScriptContent,
-                fullA,
-                Path.GetDirectoryName(fullA),
-                preferredOutputIndexA ?? 0,
-                fullB,
-                nameA,
-                nameB)
-            : PreviewCompareScriptBuilder.BuildTwoSourceCompareScript(
-                fullA,
-                fullB,
-                nameA,
-                nameB,
-                preferredOutputIndexA);
-        var workingDirectory = Path.GetDirectoryName(fullB) ?? Path.GetDirectoryName(fullA) ?? Environment.CurrentDirectory;
-        var mainWindow = App.GetService<MainWindow>();
-        var displayName = mainWindow.ViewModel.Texts.VapourSynthPreviewQuickCompareTitle(nameA, nameB);
-        var request = new VapourSynthPreviewOpenRequest(
-            null,
-            displayName,
-            scriptContent,
-            workingDirectory);
+        if (!ViewModel.TryBeginScriptAction(
+                preparingEncode: false,
+                status: static texts => texts.VapourSynthComparePreparingStatus))
+        {
+            return new QuickComparePreviewResult(Opened: false, Busy: true, ErrorMessage: null);
+        }
 
-        var previewWindow = GetOrCreatePreviewWindow();
-        previewWindow.SmartEditScriptAsync = null;
-        previewWindow.RefreshRequestAsync = null;
-        previewWindow.InsertTextAtCursorAsync = null;
-        return await previewWindow.OpenOrRefreshAsync(
-            request,
-            mainWindow.ViewModel.SettingsModule.CurrentLanguagePreference,
-            mainWindow.ViewModel.SettingsModule.CurrentThemePreference,
-            initialCompareMode: PreviewCompareMode.Wipe);
+        try
+        {
+            var fullA = Path.GetFullPath(sourceAPath);
+            var fullB = Path.GetFullPath(sourceBPath);
+            var nameA = string.IsNullOrWhiteSpace(labelA) ? Path.GetFileName(fullA) : labelA.Trim();
+            var nameB = string.IsNullOrWhiteSpace(labelB) ? Path.GetFileName(fullB) : labelB.Trim();
+            var scriptContent = sourceAScriptContent is not null
+                ? PreviewCompareScriptBuilder.BuildScriptVsFileCompareScript(
+                    sourceAScriptContent,
+                    fullA,
+                    Path.GetDirectoryName(fullA),
+                    preferredOutputIndexA ?? 0,
+                    fullB,
+                    nameA,
+                    nameB,
+                    filteredLabel: labelFiltered)
+                : PreviewCompareScriptBuilder.BuildTwoSourceCompareScript(
+                    fullA,
+                    fullB,
+                    nameA,
+                    nameB,
+                    preferredOutputIndexA,
+                    filteredLabel: labelFiltered);
+            var workingDirectory = Path.GetDirectoryName(fullB) ?? Path.GetDirectoryName(fullA) ?? Environment.CurrentDirectory;
+            var mainWindow = App.GetService<MainWindow>();
+            var displayName = mainWindow.ViewModel.Texts.VapourSynthPreviewQuickCompareTitle(nameA, nameB);
+            var request = new VapourSynthPreviewOpenRequest(
+                null,
+                displayName,
+                scriptContent,
+                workingDirectory);
+
+            var previewWindow = GetOrCreatePreviewWindow();
+            previewWindow.SmartEditScriptAsync = null;
+            previewWindow.RefreshRequestAsync = null;
+            previewWindow.InsertTextAtCursorAsync = null;
+            await Task.Yield();
+            var opened = await previewWindow.OpenOrRefreshAsync(
+                request,
+                mainWindow.ViewModel.SettingsModule.CurrentLanguagePreference,
+                mainWindow.ViewModel.SettingsModule.CurrentThemePreference,
+                initialCompareMode: PreviewCompareMode.Wipe);
+            return new QuickComparePreviewResult(
+                Opened: opened,
+                Busy: false,
+                ErrorMessage: opened ? null : previewWindow.LastLoadErrorMessage);
+        }
+        finally
+        {
+            ViewModel.EndScriptAction();
+        }
     }
 
     public void UpdatePreviewPresentation(AppLanguage language, AppThemePreference themePreference)
@@ -1753,10 +1773,16 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             if (targetTab is not null && ViewModel.Tabs.Contains(targetTab))
             {
                 ViewModel.AppendPreviewLog(targetTab, e.Entry);
-                return;
+            }
+            else
+            {
+                ViewModel.AppendPreviewLog(e.Entry);
             }
 
-            ViewModel.AppendPreviewLog(e.Entry);
+            if (e.Entry.Level is VapourSynthPreviewLogLevel.Warning or VapourSynthPreviewLogLevel.Error)
+            {
+                LogExpander.IsExpanded = true;
+            }
         });
     }
 

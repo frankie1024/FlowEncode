@@ -650,10 +650,40 @@
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
 
-                                <Grid x:Name="QueueTableHeader" Padding="12,8" Background="{ThemeResource HeroSecondaryBrush}">
+                                <Border
+                                    x:Name="PreviewActionStatusBanner"
+                                    Grid.Row="0"
+                                    Padding="12,8"
+                                    Background="{ThemeResource CardBrush}"
+                                    BorderBrush="{ThemeResource AppDividerBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Visibility="Collapsed">
+                                    <Grid ColumnSpacing="{StaticResource AppSpacingS}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <ProgressRing
+                                            x:Name="PreviewActionProgressRing"
+                                            Width="16"
+                                            Height="16"
+                                            VerticalAlignment="Center"
+                                            IsActive="False" />
+                                        <TextBlock
+                                            x:Name="PreviewActionStatusText"
+                                            Grid.Column="1"
+                                            VerticalAlignment="Center"
+                                            AutomationProperties.LiveSetting="Polite"
+                                            FontSize="{StaticResource AppSmallFontSize}"
+                                            TextWrapping="Wrap" />
+                                    </Grid>
+                                </Border>
+
+                                <Grid x:Name="QueueTableHeader" Grid.Row="1" Padding="12,8" Background="{ThemeResource HeroSecondaryBrush}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="2*" />
                                         <ColumnDefinition Width="*" />
@@ -666,7 +696,7 @@
                                     <TextBlock Grid.Column="3" FontSize="{StaticResource AppCaptionFontSize}" FontWeight="SemiBold" Foreground="{ThemeResource SubtleTextBrush}" HorizontalAlignment="Center" Text="{Binding Texts.QueueProgressColumn}" />
                                 </Grid>
 
-                                <Grid Grid.Row="1">
+                                <Grid Grid.Row="2">
                                     <ListView
                                         x:Name="JobsList"
                                         ItemsSource="{Binding Jobs}"

@@ -148,6 +148,14 @@ public sealed class VapourSynthWorkspaceViewModel : ObservableObject
         ? Texts.VapourSynthEncodePreparingStatus
         : Texts.VapourSynthPreviewPreparingStatus);
 
+    public string PreviewButtonToolTip => _isScriptActionRunning
+        ? Texts.VapourSynthPreviewBusyToolTip
+        : Texts.VapourSynthPreviewButton;
+
+    public string EncodeButtonToolTip => _isScriptActionRunning
+        ? Texts.VapourSynthEncodeBusyToolTip
+        : Texts.VapourSynthEncodeButton;
+
     internal bool TryBeginScriptAction(bool preparingEncode, Func<AppText, string>? status = null)
     {
         if (_isScriptActionRunning)
@@ -165,6 +173,7 @@ public sealed class VapourSynthWorkspaceViewModel : ObservableObject
     internal void EndScriptAction()
     {
         _isScriptActionRunning = false;
+        _isPreparingEncode = false;
         _scriptActionStatus = null;
         RaiseScriptActionPropertyChanges();
     }
@@ -175,6 +184,8 @@ public sealed class VapourSynthWorkspaceViewModel : ObservableObject
         OnPropertyChanged(nameof(CanRunScriptAction));
         OnPropertyChanged(nameof(ScriptActionProgressVisibility));
         OnPropertyChanged(nameof(ScriptActionStatusText));
+        OnPropertyChanged(nameof(PreviewButtonToolTip));
+        OnPropertyChanged(nameof(EncodeButtonToolTip));
     }
 
     public IReadOnlyList<VapourSynthWorkspaceTabViewModel> DirtyTabs =>
@@ -740,6 +751,8 @@ public sealed class VapourSynthWorkspaceViewModel : ObservableObject
 
         Texts = new AppText(language);
         OnPropertyChanged(nameof(ScriptActionStatusText));
+        OnPropertyChanged(nameof(PreviewButtonToolTip));
+        OnPropertyChanged(nameof(EncodeButtonToolTip));
         foreach (var tab in _tabs)
         {
             tab.ApplyLanguage(language);

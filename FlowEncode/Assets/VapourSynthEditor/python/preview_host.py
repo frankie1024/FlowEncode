@@ -1028,6 +1028,97 @@ class PreviewSession:
         with open(file_path, "wb") as f:
             f.write(png_bytes)
 
+    _FRAMEINFO_DEFAULT_STYLE = (
+        "sans-serif,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
+        "0,0,0,0,100,100,0,0,1,2,0,7,10,10,10,1"
+    )
+
+    @classmethod
+    def _build_sub_frame_info_clip(cls, clip, title):
+        core = vs.core
+        total_frames = clip.num_frames
+
+        def _frame_props(n, f):
+            pict_type = f.props.get("_PictType")
+            if pict_type is not None:
+                pict_text = pict_type.decode("utf-8", errors="replace") if isinstance(pict_type, bytes) else str(pict_type)
+            else:
+                pict_text = "N/A"
+            info = f"Frame {n} of {total_frames}\nPicture type: {pict_text}"
+            return core.sub.Subtitle(clip, text=[info], style=cls._FRAMEINFO_DEFAULT_STYLE)
+
+        annotated = core.std.FrameEval(clip, _frame_props, prop_src=clip)
+        return core.sub.Subtitle(annotated, text=[" \n\n\n" + title], style=cls._FRAMEINFO_DEFAULT_STYLE)
+
+    @staticmethod
+    def _build_text_frame_info_clip(clip, title):
+        core = vs.core
+        total_frames = clip.num_frames
+
+        def _frame_props(n, f):
+            pict_type = f.props.get("_PictType")
+            if pict_type is not None:
+                pict_text = pict_type.decode("utf-8", errors="replace") if isinstance(pict_type, bytes) else str(pict_type)
+            else:
+                pict_text = "N/A"
+            info = f"Frame {n} of {total_frames}\nPicture type: {pict_text}\n\n{title}"
+            return core.text.Text(clip, text=info, alignment=7, scale=1)
+
+        return core.std.FrameEval(clip, _frame_props, prop_src=clip)
+
+    @classmethod
+    def _prepare_frame_info_clip(cls, render_clip, title, force_text_fallback=False):
+        core = vs.core
+        # Render clips are SDR RGB24 carrying source frame props (such as _PictType);
+        # normalize color props so sub.Subtitle renders full-range white/black text cleanly.
+        overlay_base = render_clip.std.SetFrameProps(_Matrix=0, _Range=1, _Transfer=1, _Primaries=1)
+
+        has_sub = hasattr(core, "sub") and hasattr(core.sub, "Subtitle")
+        if not force_text_fallback and has_sub:
+            try:
+                import awsmfunc as awf
+
+                if hasattr(awf, "FrameInfo"):
+                    return awf.FrameInfo(overlay_base, title=title), "sub"
+            except Exception:
+                pass
+            try:
+                return cls._build_sub_frame_info_clip(overlay_base, title), "sub"
+            except Exception:
+                pass
+
+        if hasattr(core, "text") and hasattr(core.text, "Text"):
+            return cls._build_text_frame_info_clip(overlay_base, title), "text"
+
+        return overlay_base, "none"
+
+    def _write_export_frame(self, export_clip, frame_index, file_path, has_fpng):
+        core = vs.core
+        os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        wrote_with_fpng = False
+        if has_fpng:
+            try:
+                with redirect_script_stdout():
+                    single = export_clip[frame_index]
+                    writer = core.fpng.Write(single, filename=file_path, overwrite=True)
+                    _ = writer.get_frame(0)
+                wrote_with_fpng = os.path.isfile(file_path) and os.path.getsize(file_path) > 0
+            except Exception:
+                wrote_with_fpng = False
+
+        if wrote_with_fpng:
+            return "fpng"
+
+        with redirect_script_stdout():
+            frame = export_clip.get_frame(frame_index)
+        self._write_png_rgb_fallback(
+            file_path,
+            np.asarray(frame[0], dtype=np.uint8),
+            np.asarray(frame[1], dtype=np.uint8),
+            np.asarray(frame[2], dtype=np.uint8),
+        )
+        return "zlib-png"
+
     def export_frames(
         self,
         items,
@@ -1042,6 +1133,7 @@ class PreviewSession:
         has_fpng = hasattr(core, "fpng") and hasattr(core.fpng, "Write")
         encoder_used = "fpng" if has_fpng else "zlib-png"
         exported = 0
+        frame_info_cache = {}
 
         for item in items:
             out_idx = int(item["outputIndex"])
@@ -1049,6 +1141,8 @@ class PreviewSession:
             file_path = str(item["filePath"])
             dx = float(item.get("subpixelOffsetX") or 0.0)
             dy = float(item.get("subpixelOffsetY") or 0.0)
+            raw_title = item.get("frameInfoTitle")
+            frame_info_title = str(raw_title).strip() if raw_title is not None and str(raw_title).strip() else None
 
             if out_idx not in self.video_outputs:
                 raise RuntimeError(f"Output {out_idx} does not exist.")
@@ -1063,30 +1157,34 @@ class PreviewSession:
                     subpixel_offset_x=dx,
                     subpixel_offset_y=dy,
                 )
-            clamped = max(0, min(frame_num, render_clip.num_frames - 1))
-            os.makedirs(os.path.dirname(file_path), exist_ok=True)
 
-            wrote_with_fpng = False
-            if has_fpng:
-                try:
+            export_clip = render_clip
+            overlay_backend = "none"
+            overlay_key = (out_idx, round(dx, 4), round(dy, 4), frame_info_title) if frame_info_title else None
+            if frame_info_title:
+                cached_overlay = frame_info_cache.get(overlay_key)
+                if cached_overlay is None:
                     with redirect_script_stdout():
-                        single = render_clip[clamped]
-                        writer = core.fpng.Write(single, filename=file_path, overwrite=True)
-                        _ = writer.get_frame(0)
-                    wrote_with_fpng = os.path.isfile(file_path) and os.path.getsize(file_path) > 0
-                except Exception:
-                    wrote_with_fpng = False
+                        cached_overlay = self._prepare_frame_info_clip(render_clip, frame_info_title)
+                    frame_info_cache[overlay_key] = cached_overlay
+                export_clip, overlay_backend = cached_overlay
 
-            if not wrote_with_fpng:
-                encoder_used = "zlib-png"
-                with redirect_script_stdout():
-                    frame = render_clip.get_frame(clamped)
-                self._write_png_rgb_fallback(
-                    file_path,
-                    np.asarray(frame[0], dtype=np.uint8),
-                    np.asarray(frame[1], dtype=np.uint8),
-                    np.asarray(frame[2], dtype=np.uint8),
-                )
+            clamped = max(0, min(frame_num, export_clip.num_frames - 1))
+            try:
+                used = self._write_export_frame(export_clip, clamped, file_path, has_fpng)
+            except Exception:
+                if frame_info_title and overlay_backend == "sub":
+                    with redirect_script_stdout():
+                        fallback_clip, fallback_backend = self._prepare_frame_info_clip(
+                            render_clip, frame_info_title, force_text_fallback=True
+                        )
+                    frame_info_cache[overlay_key] = (fallback_clip, fallback_backend)
+                    used = self._write_export_frame(fallback_clip, clamped, file_path, has_fpng)
+                else:
+                    raise
+
+            if used != "fpng":
+                encoder_used = used
 
             exported += 1
             progress()

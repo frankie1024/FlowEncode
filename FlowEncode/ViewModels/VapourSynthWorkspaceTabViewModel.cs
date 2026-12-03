@@ -455,9 +455,7 @@ public sealed class VapourSynthWorkspaceTabViewModel : ObservableObject
         {
             foreach (var line in session.LogText.Split(new[] { Environment.NewLine, "\n" }, StringSplitOptions.None))
             {
-                if (!string.IsNullOrWhiteSpace(line)
-                    && !string.Equals(line, new AppText(AppLanguage.Chinese).VapourSynthLogEmptyPlaceholder, StringComparison.Ordinal)
-                    && !string.Equals(line, new AppText(AppLanguage.English).VapourSynthLogEmptyPlaceholder, StringComparison.Ordinal))
+                if (!ShouldIgnoreRestoredLogLine(line))
                 {
                     _previewLogLines.Enqueue(line);
                 }
@@ -466,6 +464,32 @@ public sealed class VapourSynthWorkspaceTabViewModel : ObservableObject
 
         UpdateLogText();
         OnPropertyChanged(nameof(EditorStatusText));
+    }
+
+    private static readonly AppText RestoredLogChineseTexts = new(AppLanguage.Chinese);
+    private static readonly AppText RestoredLogEnglishTexts = new(AppLanguage.English);
+
+    private static bool ShouldIgnoreRestoredLogLine(string line)
+    {
+        if (string.IsNullOrWhiteSpace(line)
+            || string.Equals(line, RestoredLogChineseTexts.VapourSynthLogEmptyPlaceholder, StringComparison.Ordinal)
+            || string.Equals(line, RestoredLogEnglishTexts.VapourSynthLogEmptyPlaceholder, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        const string transientInfoMarker = "] [INFO] [FlowEncode] ";
+        var markerIndex = line.IndexOf(transientInfoMarker, StringComparison.Ordinal);
+        if (markerIndex < 0)
+        {
+            return false;
+        }
+
+        var message = line[(markerIndex + transientInfoMarker.Length)..];
+        return string.Equals(message, RestoredLogChineseTexts.VapourSynthPreviewPreparingStatus, StringComparison.Ordinal)
+            || string.Equals(message, RestoredLogEnglishTexts.VapourSynthPreviewPreparingStatus, StringComparison.Ordinal)
+            || string.Equals(message, RestoredLogChineseTexts.VapourSynthEncodePreparingStatus, StringComparison.Ordinal)
+            || string.Equals(message, RestoredLogEnglishTexts.VapourSynthEncodePreparingStatus, StringComparison.Ordinal);
     }
 
     private static string? NormalizeFilePath(string? filePath)

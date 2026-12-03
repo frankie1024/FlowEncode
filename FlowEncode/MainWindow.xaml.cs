@@ -432,7 +432,12 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
             if (droppedFiles.Count == 2 && IsQuickCompareFilePair(droppedFiles[0].Path, droppedFiles[1].Path))
             {
                 e.AcceptedOperation = DataPackageOperation.Copy;
-                await OpenQuickComparePreviewAsync(droppedFiles[0].Path, droppedFiles[1].Path);
+                var firstPath = droppedFiles[0].Path;
+                var isScriptFirst = AppLaunchActivation.ClassifyFilePath(firstPath) == DragDropPayloadType.Script;
+                await OpenQuickComparePreviewAsync(
+                    firstPath,
+                    droppedFiles[1].Path,
+                    labelFiltered: isScriptFirst ? ViewModel.Texts.CompareFilteredOutputLabel(Path.GetFileName(firstPath)) : null);
                 return;
             }
 
@@ -507,25 +512,49 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         string? labelA = null,
         string? labelB = null,
         string? sourceAScriptContent = null,
-        int? preferredOutputIndexA = null)
+        int? preferredOutputIndexA = null,
+        string? labelFiltered = null)
     {
         try
         {
+            var workspaceViewModel = App.GetService<VapourSynthWorkspaceViewModel>();
+            if (workspaceViewModel.IsScriptActionRunning)
+            {
+                await ShowMessageAsync(
+                    ViewModel.Texts.JobMenuCompareWithSource,
+                    ViewModel.Texts.JobMenuCompareWithSourceBusyToolTip);
+                return;
+            }
+
             EnsureShellSectionControl(MainShellSections.VapourSynthWorkspace);
             if (VapourSynthWorkspacePanel is not null)
             {
-                await VapourSynthWorkspacePanel.OpenQuickComparePreviewAsync(
+                var result = await VapourSynthWorkspacePanel.OpenQuickComparePreviewAsync(
                     sourceAPath,
                     sourceBPath,
                     labelA,
                     labelB,
                     sourceAScriptContent,
-                    preferredOutputIndexA);
+                    preferredOutputIndexA,
+                    labelFiltered);
+                if (result.Busy)
+                {
+                    await ShowMessageAsync(
+                        ViewModel.Texts.JobMenuCompareWithSource,
+                        ViewModel.Texts.JobMenuCompareWithSourceBusyToolTip);
+                }
+                else if (!result.Opened)
+                {
+                    var detail = string.IsNullOrWhiteSpace(result.ErrorMessage)
+                        ? ViewModel.Texts.CompareWithSourceFailedMessage
+                        : result.ErrorMessage;
+                    await ShowMessageAsync(ViewModel.Texts.CompareWithSourceFailedTitle, detail);
+                }
             }
         }
         catch (Exception ex)
         {
-            await ReportNonFatalWindowExceptionAsync("Failed to open quick compare preview", ViewModel.Texts.ErrorSelectionFailedTitle, ex);
+            await ReportNonFatalWindowExceptionAsync("Failed to open quick compare preview", ViewModel.Texts.CompareWithSourceFailedTitle, ex);
         }
     }
 

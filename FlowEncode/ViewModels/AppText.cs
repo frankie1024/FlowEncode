@@ -488,9 +488,18 @@ public sealed class AppText
     public string VapourSynthPreviewPreparingStatus => Pick(
         "正在加载预览。首次读取视频可能需要建立 .lwi 等索引，请稍候，无需重复点击。",
         "Loading preview. The first read may need to build an index such as .lwi. Please wait; no need to click again.");
+    public string VapourSynthComparePreparingStatus => Pick(
+        "正在准备与源文件对比。首次读取视频可能需要建立 .lwi 索引，请稍候，无需重复点击。",
+        "Preparing source comparison. The first read may need to build an .lwi index. Please wait; no need to click again.");
     public string VapourSynthEncodePreparingStatus => Pick(
         "正在准备压制。首次读取视频可能需要建立 .lwi 等索引，请稍候，无需重复点击。",
         "Preparing to encode. The first read may need to build an index such as .lwi. Please wait; no need to click again.");
+    public string VapourSynthPreviewBusyToolTip => Pick(
+        "当前正在处理其他任务，请等待完成后再预览。",
+        "Another task is currently running. Please wait for it to finish before previewing.");
+    public string VapourSynthEncodeBusyToolTip => Pick(
+        "当前正在处理其他任务，请等待完成后再压制。",
+        "Another task is currently running. Please wait for it to finish before encoding.");
     public string VapourSynthPinTabButton => Pick("固定标签", "Pin Tab");
     public string VapourSynthUnpinTabButton => Pick("取消固定", "Unpin Tab");
     public string VapourSynthShowSideBySideButton => Pick("加入左右展示", "Show Side by Side");
@@ -712,13 +721,13 @@ public sealed class AppText
     public string VapourSynthPreviewPropsDiffsHeader => Pick("── A / B 差异属性 ──", "── A / B Differences ──");
     public string VapourSynthPreviewInspectorTabBasket => Pick("对比篮", "Basket");
     public string VapourSynthPreviewBookmarkFrameMenu => Pick("收藏当前帧", "Bookmark Frame");
-    public string VapourSynthPreviewOpenBasketMenu => Pick("对比篮 / 导出 HTML / slow.pics", "Compare Basket / HTML / slow.pics");
+    public string VapourSynthPreviewOpenBasketMenu => Pick("对比篮 / 导出 HTML / PNG", "Compare Basket / HTML / PNG");
     public string VapourSynthPreviewBasketAddCurrentButton => Pick("收藏当前帧", "Add Current");
     public string VapourSynthPreviewBasketSampleButton => Pick("片中抽 8 帧", "Sample 8");
     public string VapourSynthPreviewBasketClearButton => Pick("清空", "Clear");
     public string VapourSynthPreviewBasketEmptyHint => Pick(
-        "按 B 收藏当前帧，或点“片中抽 8 帧”快速填充。随后可导出离线 HTML 对比页或 slow.pics 图包。",
-        "Press B to bookmark frames or click Sample 8, then export an offline HTML comparison or a slow.pics PNG folder.");
+        "按 B 收藏当前帧，或点“片中抽 8 帧”快速填充。随后可导出离线 HTML 对比页或 PNG 图包。",
+        "Press B to bookmark frames or click Sample 8, then export an offline HTML comparison or a PNG folder.");
     public string VapourSynthPreviewBasketModeHint(int frameCount) => IsChinese
         ? (frameCount <= PreviewComparisonExportCoordinator.AutoSingleFileFrameThreshold
             ? $"当前 {frameCount} 帧（≤ 10 帧默认导出单文件便携 HTML）"
@@ -727,7 +736,7 @@ public sealed class AppText
             ? $"{frameCount} frame(s) (<= 10: single self-contained HTML)"
             : $"{frameCount} frame(s) (> 10: folder mode with images/)");
     public string VapourSynthPreviewExportHtmlButton => Pick("导出离线 HTML", "Export Offline HTML");
-    public string VapourSynthPreviewExportSlowPicsButton => Pick("导出 slow.pics 图包", "Export slow.pics PNGs");
+    public string VapourSynthPreviewExportPngPackButton => Pick("导出 PNG 图包", "Export PNGs");
     public string VapourSynthPreviewBookmarkedAddedStatus(int frame, int total) =>
         IsChinese ? $"已收藏第 {frame} 帧到对比篮（共 {total} 帧）。" : $"Bookmarked frame {frame} ({total} total).";
     public string VapourSynthPreviewBookmarkedRemovedStatus(int frame, int total) =>
@@ -736,10 +745,10 @@ public sealed class AppText
         IsChinese ? $"正在导出 {totalImages} 张无损 PNG…" : $"Exporting {totalImages} lossless PNG frames...";
     public string VapourSynthPreviewHtmlExportedStatus(string path, int count, double elapsedMs) =>
         IsChinese ? $"离线对比页已导出（{count} 张图，{elapsedMs / 1000.0:0.0}s）：{path}" : $"Offline HTML exported ({count} images, {elapsedMs / 1000.0:0.0}s): {path}";
-    public string VapourSynthPreviewSlowPicsExportedStatus(string folderPath, int count, double elapsedMs) =>
+    public string VapourSynthPreviewPngPackExportedStatus(string folderPath, int count, double elapsedMs) =>
         IsChinese
-            ? $"已导出 slow.pics 图包（{count} 张 PNG，{elapsedMs / 1000.0:0.0}s），已打开目录与网页：{folderPath}"
-            : $"Exported {count} PNGs for slow.pics ({elapsedMs / 1000.0:0.0}s); opened folder & slow.pics: {folderPath}";
+            ? $"已导出 PNG 图包（{count} 张，{elapsedMs / 1000.0:0.0}s），已打开目录：{folderPath}"
+            : $"Exported {count} PNGs ({elapsedMs / 1000.0:0.0}s); opened folder: {folderPath}";
     public string VapourSynthPreviewCancelButton => Pick("取消", "Cancel");
     public string VapourSynthPreviewCancelledStatus => Pick("已取消当前操作。", "Operation cancelled.");
     public string VapourSynthPreviewInspectorTabWorst => Pick("检错", "QC");
@@ -1114,7 +1123,16 @@ public sealed class AppText
     public string JobMenuRestart => Pick("重启任务", "Restart Job");
     public string JobMenuDelete => Pick("删除任务", "Delete Job");
     public string JobMenuCompareWithSource => Pick("与源文件对比", "Compare with Source");
+    public string JobMenuCompareWithSourceBusy => Pick("与源文件对比（正在处理中）", "Compare with Source (Busy)");
+    public string JobMenuCompareWithSourceBusyToolTip => Pick(
+        "已有预览或对比任务正在处理，请等待完成后再操作。",
+        "Another preview or comparison task is already running. Please wait for it to finish.");
+    public string CompareWithSourceFailedTitle => Pick("无法打开对比预览", "Unable to Open Compare Preview");
+    public string CompareWithSourceFailedMessage => Pick(
+        "对比预览加载失败。请确认源文件和输出文件可读，且 VapourSynth 源滤镜可用。",
+        "Failed to load the comparison preview. Make sure both files are readable and a VapourSynth source plugin is available.");
     public string CompareSourceOutputLabel(string fileName) => Pick($"源 · {fileName}", $"Source · {fileName}");
+    public string CompareFilteredOutputLabel(string fileName) => Pick($"滤镜 · {fileName}", $"Filtered · {fileName}");
     public string CompareEncodedOutputLabel(string fileName) => Pick($"成片 · {fileName}", $"Encode · {fileName}");
     public string VapourSynthPreviewFrameInfoHudToggle => Pick("帧信息", "FrameInfo");
     public string QueueSelectAllButton => Pick("全选", "Select All");

@@ -232,8 +232,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
     };
 
     private bool _isEnteringQuickCompare;
+    private bool _isLoadingSession;
     private bool _spacePressedForPan;
     private bool _spacePanUsed;
+
+    public string? LastLoadErrorMessage { get; private set; }
 
     public async Task<bool> OpenOrRefreshAsync(
         VapourSynthPreviewOpenRequest request,
@@ -242,7 +245,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         PreviewCompareMode? initialCompareMode = null,
         int? repairFrameNumber = null)
     {
-        if (_previewLifetimeToken.IsCancellationRequested)
+        if (_previewLifetimeToken.IsCancellationRequested || _isLoadingSession)
         {
             return false;
         }
@@ -413,7 +416,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     var sourceBPath = Path.GetFullPath(files[1].Path);
                     labelA = Path.GetFileName(sourceAPath);
                     labelB = Path.GetFileName(sourceBPath);
-                    compareScript = PreviewCompareScriptBuilder.BuildTwoSourceCompareScript(sourceAPath, sourceBPath, labelA, labelB);
+                    var isScriptA = AppLaunchActivation.ClassifyFilePath(sourceAPath) == DragDropPayloadType.Script;
+                    compareScript = PreviewCompareScriptBuilder.BuildTwoSourceCompareScript(
+                        sourceAPath,
+                        sourceBPath,
+                        labelA,
+                        labelB,
+                        filteredLabel: isScriptA ? ViewModel.Texts.CompareFilteredOutputLabel(labelA) : null);
                     workingDir = Path.GetDirectoryName(sourceBPath) ?? Path.GetDirectoryName(sourceAPath) ?? AppContext.BaseDirectory;
                 }
                 else
@@ -458,7 +467,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 sourceBPath,
                 labelA,
                 labelB,
-                scriptARunName: "__flowencode_vapoursynth_preview__");
+                scriptARunName: "__flowencode_vapoursynth_preview__",
+                filteredLabel: ViewModel.Texts.CompareFilteredOutputLabel(labelA));
             workingDir = !string.IsNullOrWhiteSpace(_currentRequest.WorkingDirectory) && Directory.Exists(_currentRequest.WorkingDirectory)
                 ? _currentRequest.WorkingDirectory
                 : (Path.GetDirectoryName(sourceBPath) ?? AppContext.BaseDirectory);
@@ -469,12 +479,14 @@ public sealed partial class VapourSynthPreviewWindow : Window
         {
             var sourceAPath = Path.GetFullPath(_currentRequest.SourceFilePath);
             labelA = Path.GetFileName(sourceAPath);
+            var isScriptA = AppLaunchActivation.ClassifyFilePath(sourceAPath) == DragDropPayloadType.Script;
             compareScript = PreviewCompareScriptBuilder.BuildTwoSourceCompareScript(
                 sourceAPath,
                 sourceBPath,
                 labelA,
                 labelB,
-                preferredOutputIndexA: activeOutputIndex);
+                preferredOutputIndexA: activeOutputIndex,
+                filteredLabel: isScriptA ? ViewModel.Texts.CompareFilteredOutputLabel(labelA) : null);
             workingDir = Path.GetDirectoryName(sourceBPath) ?? Path.GetDirectoryName(sourceAPath) ?? AppContext.BaseDirectory;
             return true;
         }
@@ -484,35 +496,51 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private async Task EnterQuickCompareSessionAsync(string compareScript, string labelA, string labelB, string workingDir)
     {
-        if (!ViewModel.CanReturnToBoundScript
-            && _currentRequest is not null
-            && (RefreshRequestAsync is not null || SmartEditScriptAsync is not null || InsertTextAtCursorAsync is not null))
+        var workspaceViewModel = App.GetService<VapourSynthWorkspaceViewModel>();
+        if (!workspaceViewModel.TryBeginScriptAction(
+                preparingEncode: false,
+                status: static texts => texts.VapourSynthComparePreparingStatus))
         {
-            _savedBoundRequest = _currentRequest;
-            _savedSmartEditScriptAsync = SmartEditScriptAsync;
-            _savedRefreshRequestAsync = RefreshRequestAsync;
-            _savedInsertTextAtCursorAsync = InsertTextAtCursorAsync;
-            ViewModel.CanReturnToBoundScript = true;
+            SetStatusText(ViewModel.Texts.VapourSynthPreviewBusyToolTip);
+            return;
         }
 
-        SetStatusText(ViewModel.Texts.VapourSynthPreviewDropCompareLoadingStatus(labelA, labelB));
-        var displayName = ViewModel.Texts.VapourSynthPreviewQuickCompareTitle(labelA, labelB);
-        var compareRequest = new VapourSynthPreviewOpenRequest(null, displayName, compareScript, workingDir);
-        SmartEditScriptAsync = null;
-        RefreshRequestAsync = null;
-        InsertTextAtCursorAsync = null;
-        _isEnteringQuickCompare = true;
         try
         {
-            await OpenOrRefreshAsync(
-                compareRequest,
-                _lastLanguage,
-                _lastThemePreference,
-                initialCompareMode: PreviewCompareMode.Wipe);
+            if (!ViewModel.CanReturnToBoundScript
+                && _currentRequest is not null
+                && (RefreshRequestAsync is not null || SmartEditScriptAsync is not null || InsertTextAtCursorAsync is not null))
+            {
+                _savedBoundRequest = _currentRequest;
+                _savedSmartEditScriptAsync = SmartEditScriptAsync;
+                _savedRefreshRequestAsync = RefreshRequestAsync;
+                _savedInsertTextAtCursorAsync = InsertTextAtCursorAsync;
+                ViewModel.CanReturnToBoundScript = true;
+            }
+
+            SetStatusText(ViewModel.Texts.VapourSynthPreviewDropCompareLoadingStatus(labelA, labelB));
+            var displayName = ViewModel.Texts.VapourSynthPreviewQuickCompareTitle(labelA, labelB);
+            var compareRequest = new VapourSynthPreviewOpenRequest(null, displayName, compareScript, workingDir);
+            SmartEditScriptAsync = null;
+            RefreshRequestAsync = null;
+            InsertTextAtCursorAsync = null;
+            _isEnteringQuickCompare = true;
+            try
+            {
+                await OpenOrRefreshAsync(
+                    compareRequest,
+                    _lastLanguage,
+                    _lastThemePreference,
+                    initialCompareMode: PreviewCompareMode.Wipe);
+            }
+            finally
+            {
+                _isEnteringQuickCompare = false;
+            }
         }
         finally
         {
-            _isEnteringQuickCompare = false;
+            workspaceViewModel.EndScriptAction();
         }
     }
 
@@ -527,26 +555,40 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     return;
                 }
 
-                var boundRequest = _savedBoundRequest;
-                SmartEditScriptAsync = _savedSmartEditScriptAsync;
-                RefreshRequestAsync = _savedRefreshRequestAsync;
-                InsertTextAtCursorAsync = _savedInsertTextAtCursorAsync;
-                _savedBoundRequest = null;
-                _savedSmartEditScriptAsync = null;
-                _savedRefreshRequestAsync = null;
-                _savedInsertTextAtCursorAsync = null;
-                ViewModel.CanReturnToBoundScript = false;
-
-                if (RefreshRequestAsync is not null)
+                var workspaceViewModel = App.GetService<VapourSynthWorkspaceViewModel>();
+                if (!workspaceViewModel.TryBeginScriptAction(preparingEncode: false))
                 {
-                    var latest = await RefreshRequestAsync();
-                    if (latest is not null)
-                    {
-                        boundRequest = latest;
-                    }
+                    SetStatusText(ViewModel.Texts.VapourSynthPreviewBusyToolTip);
+                    return;
                 }
 
-                await OpenOrRefreshAsync(boundRequest, _lastLanguage, _lastThemePreference);
+                try
+                {
+                    var boundRequest = _savedBoundRequest;
+                    SmartEditScriptAsync = _savedSmartEditScriptAsync;
+                    RefreshRequestAsync = _savedRefreshRequestAsync;
+                    InsertTextAtCursorAsync = _savedInsertTextAtCursorAsync;
+                    _savedBoundRequest = null;
+                    _savedSmartEditScriptAsync = null;
+                    _savedRefreshRequestAsync = null;
+                    _savedInsertTextAtCursorAsync = null;
+                    ViewModel.CanReturnToBoundScript = false;
+
+                    if (RefreshRequestAsync is not null)
+                    {
+                        var latest = await RefreshRequestAsync();
+                        if (latest is not null)
+                        {
+                            boundRequest = latest;
+                        }
+                    }
+
+                    await OpenOrRefreshAsync(boundRequest, _lastLanguage, _lastThemePreference);
+                }
+                finally
+                {
+                    workspaceViewModel.EndScriptAction();
+                }
             });
     }
 
@@ -555,91 +597,110 @@ public sealed partial class VapourSynthPreviewWindow : Window
         PreviewCompareMode? initialCompareMode = null,
         int? repairFrameNumber = null)
     {
-        if (_currentRequest is null || _previewLifetimeToken.IsCancellationRequested)
+        if (_currentRequest is null || _previewLifetimeToken.IsCancellationRequested || _isLoadingSession)
         {
             return false;
         }
 
-        _previewSessionRevision++;
-        StopPlayback();
-        _frameRequestScheduler.ClearPending();
-        SaveCurrentOutputState();
-        foreach (var state in _outputStates.Values)
-        {
-            state.AutoCropRepair = null;
-        }
-        if (repairFrameNumber.HasValue)
-        {
-            _outputStates.Clear();
-            _selectedOutputInfo = null;
-            _secondaryOutputInfo = null;
-            ViewModel.SecondaryFrameOffset = 0;
-            ViewModel.SubpixelOffsetX = 0;
-            ViewModel.SubpixelOffsetY = 0;
-        }
-
-        if (_selectedOutputInfo is not null)
-        {
-            _lastKnownOutputIndex = _selectedOutputInfo.Index;
-            _lastKnownFrame = ViewModel.CurrentFrame;
-            _lastKnownCompareMode = ViewModel.IsCompareModeActive ? ViewModel.CompareMode : null;
-        }
-
-        var previousOutputIndex = _selectedOutputInfo?.Index ?? (preserveCurrentFrame ? _lastKnownOutputIndex : 0);
-        var previousFrame = repairFrameNumber ?? (preserveCurrentFrame ? (_selectedOutputInfo is not null ? ViewModel.CurrentFrame : _lastKnownFrame) : 0);
-        var effectiveCompareMode = initialCompareMode ?? (preserveCurrentFrame ? _lastKnownCompareMode : null);
-
-        ViewModel.ResetForSession(
-            _currentRequest.DisplayName,
-            ViewModel.Texts.VapourSynthPreviewEvaluatingStatus(_currentRequest.DisplayName),
-            []);
-        ResetDisplayedFrameState();
-        SyncControls();
-
+        _isLoadingSession = true;
+        LastLoadErrorMessage = null;
         try
         {
-            _currentSession = await _previewService.OpenSessionAsync(_currentRequest, _previewLifetimeToken);
-            _previewLifetimeToken.ThrowIfCancellationRequested();
-            ViewModel.ApplySessionCapabilities(_currentSession.HasCambi);
-            ViewModel.ResetForSession(
-                _currentRequest.DisplayName,
-                ViewModel.Texts.VapourSynthPreviewSessionReadyStatus,
-                _currentSession.Outputs);
-            PruneOutputStates(_currentSession.Outputs);
-            if (effectiveCompareMode is { } targetCompareMode && ViewModel.CanCompareOutputs)
+            _previewSessionRevision++;
+            StopPlayback();
+            _frameRequestScheduler.ClearPending();
+            SaveCurrentOutputState();
+            foreach (var state in _outputStates.Values)
             {
-                ViewModel.CompareMode = PreviewCompareCoordinator.NormalizeMode(targetCompareMode, ViewModel.Outputs.Count);
-                UpdateCompareModeSelection();
-                SyncFlickerTimer();
+                state.AutoCropRepair = null;
             }
-            else if (!ViewModel.CanCompareOutputs)
+            if (repairFrameNumber.HasValue)
             {
-                _lastKnownCompareMode = null;
+                _outputStates.Clear();
+                _selectedOutputInfo = null;
+                _secondaryOutputInfo = null;
+                ViewModel.SecondaryFrameOffset = 0;
+                ViewModel.SubpixelOffsetX = 0;
+                ViewModel.SubpixelOffsetY = 0;
             }
 
-            var output = _currentSession.Outputs.FirstOrDefault(item => item.Index == previousOutputIndex)
-                ?? _currentSession.Outputs[0];
-            EnsureSecondaryOutputSelection(output);
-            UpdateCompareModeSelection();
-            await SelectOutputAsync(output, previousFrame, useExplicitFrame: true);
-            if (ViewModel.Chapters.Count == 0)
+            if (_selectedOutputInfo is not null)
             {
-                _ = TryAutoLoadEmbeddedChaptersAsync(_currentRequest, _previewSessionRevision);
+                _lastKnownOutputIndex = _selectedOutputInfo.Index;
+                _lastKnownFrame = ViewModel.CurrentFrame;
+                _lastKnownCompareMode = ViewModel.IsCompareModeActive ? ViewModel.CompareMode : null;
             }
-            return true;
-        }
-        catch (OperationCanceledException) when (_previewLifetimeToken.IsCancellationRequested)
-        {
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _selectedOutputInfo = null;
-            _secondaryOutputInfo = null;
-            _currentSession = null;
-            SetStatusText(ViewModel.Texts.VapourSynthPreviewRenderFailedStatus(ex.Message));
+
+            var previousOutputIndex = _selectedOutputInfo?.Index ?? (preserveCurrentFrame ? _lastKnownOutputIndex : 0);
+            var previousFrame = repairFrameNumber ?? (preserveCurrentFrame ? (_selectedOutputInfo is not null ? ViewModel.CurrentFrame : _lastKnownFrame) : 0);
+            var effectiveCompareMode = initialCompareMode ?? (preserveCurrentFrame ? _lastKnownCompareMode : null);
+
+            ViewModel.ResetForSession(
+                _currentRequest.DisplayName,
+                ViewModel.Texts.VapourSynthPreviewEvaluatingStatus(_currentRequest.DisplayName),
+                []);
+            ResetDisplayedFrameState();
             SyncControls();
-            return false;
+
+            try
+            {
+                _currentSession = await _previewService.OpenSessionAsync(_currentRequest, _previewLifetimeToken);
+                _previewLifetimeToken.ThrowIfCancellationRequested();
+                ViewModel.ApplySessionCapabilities(_currentSession.HasCambi);
+                ViewModel.ResetForSession(
+                    _currentRequest.DisplayName,
+                    ViewModel.Texts.VapourSynthPreviewSessionReadyStatus,
+                    _currentSession.Outputs);
+                PruneOutputStates(_currentSession.Outputs);
+                if (effectiveCompareMode is { } targetCompareMode && ViewModel.CanCompareOutputs)
+                {
+                    ViewModel.CompareMode = PreviewCompareCoordinator.NormalizeMode(targetCompareMode, ViewModel.Outputs.Count);
+                    UpdateCompareModeSelection();
+                    SyncFlickerTimer();
+                }
+                else if (!ViewModel.CanCompareOutputs)
+                {
+                    _lastKnownCompareMode = null;
+                }
+
+                var output = initialCompareMode.HasValue && !preserveCurrentFrame
+                    ? _currentSession.Outputs[0]
+                    : (_currentSession.Outputs.FirstOrDefault(item => item.Index == previousOutputIndex)
+                        ?? _currentSession.Outputs[0]);
+                if (initialCompareMode.HasValue && !preserveCurrentFrame && _currentSession.Outputs.Count >= 3)
+                {
+                    // In 3-way Source / Filtered / Encode sessions, default compare B to Encode (last output)
+                    // while keeping Filtered available in the dropdowns and included in comparison exports.
+                    _secondaryOutputInfo = _currentSession.Outputs[^1];
+                    ViewModel.SelectedSecondaryOutput = ViewModel.Outputs.FirstOrDefault(option => option.Info.Index == _secondaryOutputInfo.Index);
+                }
+                EnsureSecondaryOutputSelection(output);
+                UpdateCompareModeSelection();
+                await SelectOutputAsync(output, previousFrame, useExplicitFrame: true);
+                if (ViewModel.Chapters.Count == 0)
+                {
+                    _ = TryAutoLoadEmbeddedChaptersAsync(_currentRequest, _previewSessionRevision);
+                }
+                return true;
+            }
+            catch (OperationCanceledException) when (_previewLifetimeToken.IsCancellationRequested)
+            {
+                return false;
+            }
+            catch (Exception ex)
+            {
+                _selectedOutputInfo = null;
+                _secondaryOutputInfo = null;
+                _currentSession = null;
+                LastLoadErrorMessage = ex.Message;
+                SetStatusText(ViewModel.Texts.VapourSynthPreviewRenderFailedStatus(ex.Message));
+                SyncControls();
+                return false;
+            }
+        }
+        finally
+        {
+            _isLoadingSession = false;
         }
     }
 
@@ -1378,28 +1439,42 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private async Task ReloadPreviewFromEditorAsync()
     {
-        var wasSingleOutputSession = _selectedOutputInfo is null || !ViewModel.CanCompareOutputs;
-        var preservedCompareMode = _selectedOutputInfo is not null
-            ? (ViewModel.IsCompareModeActive ? ViewModel.CompareMode : (PreviewCompareMode?)null)
-            : _lastKnownCompareMode;
-        if (RefreshRequestAsync is not null)
+        var workspaceViewModel = App.GetService<VapourSynthWorkspaceViewModel>();
+        if (!workspaceViewModel.TryBeginScriptAction(preparingEncode: false))
         {
-            var latestRequest = await RefreshRequestAsync();
-            if (latestRequest is not null)
+            SetStatusText(ViewModel.Texts.VapourSynthPreviewBusyToolTip);
+            return;
+        }
+
+        try
+        {
+            var wasSingleOutputSession = _selectedOutputInfo is null || !ViewModel.CanCompareOutputs;
+            var preservedCompareMode = _selectedOutputInfo is not null
+                ? (ViewModel.IsCompareModeActive ? ViewModel.CompareMode : (PreviewCompareMode?)null)
+                : _lastKnownCompareMode;
+            if (RefreshRequestAsync is not null)
             {
-                _currentRequest = latestRequest;
+                var latestRequest = await RefreshRequestAsync();
+                if (latestRequest is not null)
+                {
+                    _currentRequest = latestRequest;
+                }
             }
-        }
 
-        if (preservedCompareMode is null
-            && wasSingleOutputSession
-            && _currentRequest is not null
-            && VapourSynthSmartScriptEditor.IsBeforeAfterCompareEnabled(_currentRequest.Content))
+            if (preservedCompareMode is null
+                && wasSingleOutputSession
+                && _currentRequest is not null
+                && VapourSynthSmartScriptEditor.IsBeforeAfterCompareEnabled(_currentRequest.Content))
+            {
+                preservedCompareMode = PreviewCompareMode.Wipe;
+            }
+
+            await LoadSessionAsync(preserveCurrentFrame: true, initialCompareMode: preservedCompareMode);
+        }
+        finally
         {
-            preservedCompareMode = PreviewCompareMode.Wipe;
+            workspaceViewModel.EndScriptAction();
         }
-
-        await LoadSessionAsync(preserveCurrentFrame: true, initialCompareMode: preservedCompareMode);
     }
 
     private async void SaveSnapshotButton_Click(SplitButton sender, SplitButtonClickEventArgs args)
@@ -6588,21 +6663,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private IReadOnlyList<PreviewExportOutputSpec> BuildExportOutputSpecs()
     {
-        if (ViewModel.IsCompareModeActive && _selectedOutputInfo is not null && _secondaryOutputInfo is not null)
-        {
-            return
-            [
-                new PreviewExportOutputSpec(_selectedOutputInfo.Index, _selectedOutputInfo.Name, 0, 0, 0),
-                new PreviewExportOutputSpec(
-                    _secondaryOutputInfo.Index,
-                    _secondaryOutputInfo.Name,
-                    ViewModel.SecondaryFrameOffset,
-                    ViewModel.SubpixelOffsetX,
-                    ViewModel.SubpixelOffsetY)
-            ];
-        }
-
         return ViewModel.Outputs
+            .OrderBy(static opt => opt.Info.Index)
             .Select(opt => new PreviewExportOutputSpec(
                 opt.Info.Index,
                 opt.Info.Name,
@@ -6617,6 +6679,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
         bool useRelativePathsForHtml)
     {
         var specs = BuildExportOutputSpecs();
+        var frameInfoLabels = PreviewComparisonExportCoordinator.ResolveFrameInfoLabels(specs);
+        var baseDocumentName = PreviewComparisonExportCoordinator.ResolveComparisonExportBaseName(
+            specs,
+            _currentRequest?.SourceFilePath,
+            ViewModel.WindowTitleDocumentName);
         var items = new List<PreviewExportFrameRequestItem>();
         var groups = new List<PreviewComparisonGroup>();
         var primaryOutput = _selectedOutputInfo ?? ViewModel.Outputs.First().Info;
@@ -6638,8 +6705,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
                         ViewModel.IsTimelineTimeMode,
                         spec.FrameOffset);
 
-                var safeOutName = PreviewComparisonExportCoordinator.SanitizeFileNameSegment(spec.DisplayName, $"out{spec.OutputIndex}");
-                var fileName = $"f{bookmark.FrameNumber:D6}_{s:D2}_{safeOutName}.png";
+                var fileName = PreviewComparisonExportCoordinator.BuildComparisonExportFileName(
+                    bookmark.FrameNumber,
+                    spec.OutputIndex,
+                    frameInfoLabels[s],
+                    baseDocumentName);
                 var fullPath = Path.Combine(imagesDirectory, fileName);
 
                 items.Add(new PreviewExportFrameRequestItem(
@@ -6650,7 +6720,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     targetFrame,
                     fullPath,
                     spec.SubpixelOffsetX,
-                    spec.SubpixelOffsetY));
+                    spec.SubpixelOffsetY,
+                    frameInfoLabels[s]));
 
                 groupImages.Add(new PreviewComparisonImageEntry(
                     spec.DisplayName,
@@ -6781,10 +6852,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
             });
     }
 
-    private async void ExportSlowPicsButton_Click(object sender, RoutedEventArgs e)
+    private async void ExportPngPackButton_Click(object sender, RoutedEventArgs e)
     {
         await RunWindowEventHandlerAsync(
-            nameof(ExportSlowPicsButton_Click),
+            nameof(ExportPngPackButton_Click),
             async () =>
             {
                 if (!ViewModel.CanExportBasket || _selectedOutputInfo is null)
@@ -6800,9 +6871,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 var exportToken = _basketExportCts.Token;
                 try
                 {
-                    var safeTitle = PreviewComparisonExportCoordinator.SanitizeFileNameSegment(ViewModel.WindowTitleDocumentName, "slowpics");
+                    var safeTitle = PreviewComparisonExportCoordinator.SanitizeFileNameSegment(ViewModel.WindowTitleDocumentName, "comparison");
                     var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-                    var localDir = Path.Combine(ResolveComparisonExportRootDirectory(), $"slowpics-{safeTitle}-{stamp}");
+                    var localDir = Path.Combine(ResolveComparisonExportRootDirectory(), $"png-{safeTitle}-{stamp}");
                     Directory.CreateDirectory(localDir);
 
                     var (items, _) = BuildComparisonExportPlan(localDir, useRelativePathsForHtml: false);
@@ -6812,19 +6883,12 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
                     var exportResult = await _previewService.ExportFramesAsync(items, CreateCleanExportRenderOptions(), exportToken);
 
-                    var doneMsg = ViewModel.Texts.VapourSynthPreviewSlowPicsExportedStatus(localDir, exportResult.ExportedCount, exportResult.ElapsedMs);
+                    var doneMsg = ViewModel.Texts.VapourSynthPreviewPngPackExportedStatus(localDir, exportResult.ExportedCount, exportResult.ElapsedMs);
                     ViewModel.BasketStatusText = doneMsg;
                     SetStatusText(doneMsg);
                     try
                     {
                         Process.Start(new ProcessStartInfo(localDir) { UseShellExecute = true });
-                    }
-                    catch
-                    {
-                    }
-                    try
-                    {
-                        Process.Start(new ProcessStartInfo("https://slow.pics/comparison") { UseShellExecute = true });
                     }
                     catch
                     {

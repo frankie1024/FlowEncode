@@ -31,6 +31,7 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
     private readonly TimeSpan _closeTimeout = TimeSpan.FromSeconds(2);
     private readonly TimeSpan _killWaitTimeout = TimeSpan.FromSeconds(5);
     private readonly TimeSpan _responseTimeout;
+    private readonly TimeSpan _sessionOpenTimeout;
     private static readonly string[] WarningTokens = ["warning", "warn"];
     private static readonly string[] ErrorTokens = ["error", "failed", "exception", "fatal"];
     private readonly StringBuilder _stderrBuffer = new();
@@ -67,6 +68,7 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         _appPaths = appPaths;
         _hostFactory = hostFactory;
         _responseTimeout = responseTimeout ?? TimeSpan.FromMinutes(2);
+        _sessionOpenTimeout = responseTimeout ?? TimeSpan.FromMinutes(10);
         _frameTransportFactory = frameTransportFactory ?? new SharedMemoryPreviewFrameTransportFactory();
         _sessionRootPath = string.IsNullOrWhiteSpace(sessionRootPath)
             ? Path.Combine(appPaths.DataRootPath, "vapoursynth-preview")
@@ -125,7 +127,7 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                 HostSession_StderrLineReceived,
                 cancellationToken).ConfigureAwait(false);
 
-            var response = await ReadResponseAsync(cancellationToken).ConfigureAwait(false);
+            var response = await ReadResponseAsync(cancellationToken, _sessionOpenTimeout).ConfigureAwait(false);
             if (!string.Equals(response.Type, "ready", StringComparison.Ordinal))
             {
                 throw new InvalidOperationException(GetResponseErrorMessage(response)
@@ -471,7 +473,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                     i.TargetFrameNumber,
                     i.FilePath,
                     i.SubpixelOffsetX,
-                    i.SubpixelOffsetY)).ToArray(),
+                    i.SubpixelOffsetY,
+                    i.FrameInfoTitle)).ToArray(),
                 opts.ToPlaneModeWireValue(),
                 opts.ToneMapHdr,
                 opts.ToneMapTargetNits,
@@ -886,10 +889,12 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
             line);
     }
 
-    private async Task<HostResponseDto> ReadResponseAsync(CancellationToken cancellationToken)
+    private async Task<HostResponseDto> ReadResponseAsync(
+        CancellationToken cancellationToken,
+        TimeSpan? timeoutOverride = null)
     {
         using var responseCancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        responseCancellation.CancelAfter(_responseTimeout);
+        responseCancellation.CancelAfter(timeoutOverride ?? _responseTimeout);
         try
         {
             return await ReadResponseCoreAsync(responseCancellation.Token).ConfigureAwait(false);
@@ -1228,7 +1233,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         int TargetFrameNumber,
         string FilePath,
         double SubpixelOffsetX,
-        double SubpixelOffsetY);
+        double SubpixelOffsetY,
+        string? FrameInfoTitle);
 
     private sealed record ExportFramesCommandDto(
         string Command,

@@ -707,9 +707,9 @@
                                 HorizontalAlignment="Stretch"
                                 IsEnabled="{Binding CanExportBasket}" />
                             <Button
-                                x:Name="ExportSlowPicsButton"
-                                Click="ExportSlowPicsButton_Click"
-                                Content="{Binding Texts.VapourSynthPreviewExportSlowPicsButton}"
+                                x:Name="ExportPngPackButton"
+                                Click="ExportPngPackButton_Click"
+                                Content="{Binding Texts.VapourSynthPreviewExportPngPackButton}"
                                 HorizontalAlignment="Stretch"
                                 IsEnabled="{Binding CanExportBasket}" />
                             <Button

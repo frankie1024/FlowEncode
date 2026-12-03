@@ -40,7 +40,8 @@ public sealed record PreviewExportFrameRequestItem(
     int TargetFrameNumber,
     string FilePath,
     double SubpixelOffsetX = 0.0,
-    double SubpixelOffsetY = 0.0);
+    double SubpixelOffsetY = 0.0,
+    string? FrameInfoTitle = null);
 
 public sealed record PreviewExportFramesResult(
     int ExportedCount,
@@ -125,6 +126,199 @@ public static class PreviewComparisonExportCoordinator
 
         var cleaned = sb.ToString().Trim().Trim('.');
         return string.IsNullOrWhiteSpace(cleaned) ? fallback : cleaned;
+    }
+
+    public static IReadOnlyList<string> ResolveFrameInfoLabels(IReadOnlyList<PreviewExportOutputSpec> specs)
+    {
+        ArgumentNullException.ThrowIfNull(specs);
+        if (specs.Count == 0)
+        {
+            return [];
+        }
+
+        if (specs.Count == 1)
+        {
+            return [TryClassifyCompareRole(specs[0].DisplayName) ?? "Source"];
+        }
+
+        if (specs.Count == 2)
+        {
+            var role0 = TryClassifyCompareRole(specs[0].DisplayName);
+            var role1 = TryClassifyCompareRole(specs[1].DisplayName);
+            if (role0 is not null && role1 is not null && !string.Equals(role0, role1, StringComparison.Ordinal))
+            {
+                return [role0, role1];
+            }
+
+            if (string.Equals(role0, "Encode", StringComparison.Ordinal) && role1 is null)
+            {
+                return ["Encode", "Source"];
+            }
+
+            if (string.Equals(role1, "Source", StringComparison.Ordinal) && role0 is null)
+            {
+                return ["Encode", "Source"];
+            }
+
+            if (string.Equals(role0, "Filtered", StringComparison.Ordinal) && role1 is null)
+            {
+                return ["Filtered", "Encode"];
+            }
+
+            if (string.Equals(role1, "Filtered", StringComparison.Ordinal) && role0 is null)
+            {
+                return ["Source", "Filtered"];
+            }
+
+            return ["Source", "Encode"];
+        }
+
+        var labels = new string[specs.Count];
+        for (var i = 0; i < specs.Count; i++)
+        {
+            var role = TryClassifyCompareRole(specs[i].DisplayName);
+            labels[i] = i switch
+            {
+                0 => role ?? "Source",
+                1 => role ?? "Filtered",
+                2 => role ?? "Encode",
+                _ => role ?? (string.IsNullOrWhiteSpace(specs[i].DisplayName) ? $"Output {specs[i].OutputIndex}" : specs[i].DisplayName.Trim())
+            };
+        }
+
+        return labels;
+    }
+
+    public static string? ResolveComparisonExportBaseName(
+        IReadOnlyList<PreviewExportOutputSpec> specs,
+        string? sourceFilePath = null,
+        string? fallbackDocumentName = null)
+    {
+        if (!string.IsNullOrWhiteSpace(sourceFilePath))
+        {
+            var fileName = Path.GetFileName(sourceFilePath.Trim());
+            if (!string.IsNullOrWhiteSpace(fileName))
+            {
+                return fileName;
+            }
+        }
+
+        if (specs is not null && specs.Count > 0)
+        {
+            // Prefer the VPY/source name carried by Filtered or Source outputs.
+            foreach (var preferredRole in new[] { "Filtered", "Source" })
+            {
+                foreach (var spec in specs)
+                {
+                    if (string.Equals(TryClassifyCompareRole(spec.DisplayName), preferredRole, StringComparison.Ordinal))
+                    {
+                        var stripped = StripCompareRolePrefix(spec.DisplayName);
+                        if (!string.IsNullOrWhiteSpace(stripped) && !IsGenericOutputLabel(stripped))
+                        {
+                            return stripped;
+                        }
+                    }
+                }
+            }
+
+            foreach (var spec in specs)
+            {
+                var stripped = StripCompareRolePrefix(spec.DisplayName);
+                if (!string.IsNullOrWhiteSpace(stripped) && !IsGenericOutputLabel(stripped))
+                {
+                    return stripped;
+                }
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(fallbackDocumentName))
+        {
+            var trimmed = fallbackDocumentName.Trim();
+            if (!trimmed.Contains('↔') && !IsGenericOutputLabel(trimmed))
+            {
+                return trimmed;
+            }
+        }
+
+        return null;
+    }
+
+    public static string BuildComparisonExportFileName(
+        int primaryFrameNumber,
+        int outputIndex,
+        string roleLabel,
+        string? baseDocumentName)
+    {
+        var safeRole = SanitizeFileNameSegment(roleLabel, $"out{outputIndex}");
+        var safeBase = string.IsNullOrWhiteSpace(baseDocumentName)
+            ? string.Empty
+            : SanitizeFileNameSegment(baseDocumentName, string.Empty);
+        var suffix = string.IsNullOrWhiteSpace(safeBase)
+            ? safeRole
+            : $"{safeRole} · {safeBase}";
+        return $"f{Math.Max(0, primaryFrameNumber):D6}_{Math.Max(0, outputIndex):D2}_{suffix}.png";
+    }
+
+    private static string? TryClassifyCompareRole(string? displayName)
+    {
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            return null;
+        }
+
+        var trimmed = displayName.Trim();
+        if (string.Equals(trimmed, "Source", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Source · ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("源 · ", StringComparison.Ordinal))
+        {
+            return "Source";
+        }
+
+        if (string.Equals(trimmed, "Filtered", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Filtered · ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("滤镜 · ", StringComparison.Ordinal))
+        {
+            return "Filtered";
+        }
+
+        if (string.Equals(trimmed, "Encode", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("Encode · ", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("成片 · ", StringComparison.Ordinal))
+        {
+            return "Encode";
+        }
+
+        return null;
+    }
+
+    private static string StripCompareRolePrefix(string? displayName)
+    {
+        if (string.IsNullOrWhiteSpace(displayName))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = displayName.Trim();
+        string[] prefixes = ["Source · ", "Filtered · ", "Encode · ", "源 · ", "滤镜 · ", "成片 · "];
+        foreach (var prefix in prefixes)
+        {
+            if (trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                return trimmed[prefix.Length..].Trim();
+            }
+        }
+
+        return trimmed;
+    }
+
+    private static bool IsGenericOutputLabel(string value)
+    {
+        return string.Equals(value, "Source", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value, "Filtered", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value, "Encode", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value, "Before", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(value, "After", StringComparison.OrdinalIgnoreCase)
+            || value.StartsWith("Output ", StringComparison.OrdinalIgnoreCase);
     }
 }
 
@@ -233,7 +427,7 @@ public static class PreviewOfflineHtmlBuilder
   .pixelated img, .pixelated canvas { image-rendering: pixelated; }
   .wipe-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
   .wipe-line { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(255,255,255,.92); box-shadow: 0 0 8px rgba(0,0,0,.85); pointer-events: none; }
-  .badge { position: absolute; top: 12px; left: 12px; background: rgba(12,14,18,.82); border: 1px solid rgba(255,255,255,.22); border-radius: 6px; padding: 5px 10px; font-size: 12px; pointer-events: none; z-index: 5; }
+  .badge { position: absolute; bottom: 12px; left: 12px; background: rgba(12,14,18,.82); border: 1px solid rgba(255,255,255,.22); border-radius: 6px; padding: 5px 10px; font-size: 12px; pointer-events: none; z-index: 5; }
   .badge-right { left: auto; right: 12px; }
   .footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 14px; background: var(--panel); border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
   .frames { display: flex; gap: 6px; overflow-x: auto; max-width: 65vw; padding-bottom: 2px; }

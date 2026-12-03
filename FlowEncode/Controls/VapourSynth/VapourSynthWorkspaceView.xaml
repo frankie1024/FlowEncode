@@ -138,7 +138,7 @@
                     DefaultLabelPosition="Right"
                     IsDynamicOverflowEnabled="False"
                     OverflowButtonVisibility="Collapsed">
-                    <AppBarButton x:Name="EncodeButton" Click="EncodeButton_Click" IsEnabled="{Binding CanRunScriptAction}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Label="{Binding Texts.VapourSynthEncodeButton}">
+                    <AppBarButton x:Name="EncodeButton" Click="EncodeButton_Click" IsEnabled="{Binding CanRunScriptAction}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Label="{Binding Texts.VapourSynthEncodeButton}" ToolTipService.ToolTip="{Binding EncodeButtonToolTip}">
                         <AppBarButton.Icon>
                             <SymbolIcon Symbol="Video" />
                         </AppBarButton.Icon>
@@ -146,7 +146,7 @@
                             <KeyboardAccelerator Key="F9" />
                         </AppBarButton.KeyboardAccelerators>
                     </AppBarButton>
-                    <AppBarButton Click="PreviewButton_Click" IsEnabled="{Binding CanRunScriptAction}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Label="{Binding Texts.VapourSynthPreviewButton}">
+                    <AppBarButton x:Name="PreviewButton" Click="PreviewButton_Click" IsEnabled="{Binding CanRunScriptAction}" Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" Label="{Binding Texts.VapourSynthPreviewButton}" ToolTipService.ToolTip="{Binding PreviewButtonToolTip}">
                         <AppBarButton.Icon>
                             <SymbolIcon Symbol="Play" />
                         </AppBarButton.Icon>

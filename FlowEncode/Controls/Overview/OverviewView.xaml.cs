@@ -28,6 +28,7 @@ public sealed partial class OverviewView : UserControl
     private bool _lastStackedWorkspace;
     private bool _compactForms;
     private OverviewQueueViewModel? _subscribedQueueViewModel;
+    private VapourSynthWorkspaceViewModel? _subscribedWorkspaceViewModel;
 
     internal IOverviewViewHost? Host { get; set; }
 
@@ -131,6 +132,7 @@ public sealed partial class OverviewView : UserControl
 
         _isLoaded = true;
         AttachQueueViewModel(QueueViewModel);
+        AttachWorkspaceViewModel(App.GetService<VapourSynthWorkspaceViewModel>());
         UpdateSelectedJobProgressVisualState();
         if (_hasAppliedLayout)
         {
@@ -143,6 +145,48 @@ public sealed partial class OverviewView : UserControl
         _isLoaded = false;
         _lastProgressVisualState = null;
         AttachQueueViewModel(null);
+        AttachWorkspaceViewModel(null);
+    }
+
+    private void AttachWorkspaceViewModel(VapourSynthWorkspaceViewModel? workspaceViewModel)
+    {
+        if (ReferenceEquals(_subscribedWorkspaceViewModel, workspaceViewModel))
+        {
+            UpdatePreviewActionBanner();
+            return;
+        }
+
+        if (_subscribedWorkspaceViewModel is not null)
+        {
+            _subscribedWorkspaceViewModel.PropertyChanged -= WorkspaceViewModel_PropertyChanged;
+        }
+
+        _subscribedWorkspaceViewModel = workspaceViewModel;
+        if (_subscribedWorkspaceViewModel is not null)
+        {
+            _subscribedWorkspaceViewModel.PropertyChanged += WorkspaceViewModel_PropertyChanged;
+        }
+
+        UpdatePreviewActionBanner();
+    }
+
+    private void WorkspaceViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName)
+            || e.PropertyName is nameof(VapourSynthWorkspaceViewModel.IsScriptActionRunning)
+                or nameof(VapourSynthWorkspaceViewModel.ScriptActionStatusText))
+        {
+            DispatcherQueue.TryEnqueue(UpdatePreviewActionBanner);
+        }
+    }
+
+    private void UpdatePreviewActionBanner()
+    {
+        var workspace = _subscribedWorkspaceViewModel;
+        var isRunning = workspace is { IsScriptActionRunning: true };
+        PreviewActionStatusBanner.Visibility = isRunning ? Visibility.Visible : Visibility.Collapsed;
+        PreviewActionProgressRing.IsActive = isRunning;
+        PreviewActionStatusText.Text = isRunning ? workspace!.ScriptActionStatusText : string.Empty;
     }
 
     private void OverviewView_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
@@ -929,11 +973,25 @@ public sealed partial class OverviewView : UserControl
         flyout.Items.Add(new MenuFlyoutSeparator());
         var hasSourceForCompare = !string.IsNullOrWhiteSpace(job.SourcePath)
             && (!string.IsNullOrWhiteSpace(job.EncodedSourceScriptContent) || File.Exists(job.SourcePath));
-        var canCompareWithSource = job.State == EncodingJobState.Completed
+        var jobCanCompareWithSource = job.State == EncodingJobState.Completed
             && hasSourceForCompare
             && !string.IsNullOrWhiteSpace(job.OutputPath)
             && File.Exists(job.OutputPath);
-        flyout.Items.Add(CreateMenuItem(texts.JobMenuCompareWithSource, Symbol.View, CompareJobWithSourceMenuItem_Click, job, canCompareWithSource));
+        var isPreviewBusy = (_subscribedWorkspaceViewModel ?? App.GetService<VapourSynthWorkspaceViewModel>()).IsScriptActionRunning;
+        var compareLabel = jobCanCompareWithSource && isPreviewBusy
+            ? texts.JobMenuCompareWithSourceBusy
+            : texts.JobMenuCompareWithSource;
+        var compareMenuItem = CreateMenuItem(
+            compareLabel,
+            Symbol.View,
+            CompareJobWithSourceMenuItem_Click,
+            job,
+            jobCanCompareWithSource && !isPreviewBusy);
+        if (jobCanCompareWithSource && isPreviewBusy)
+        {
+            ToolTipService.SetToolTip(compareMenuItem, texts.JobMenuCompareWithSourceBusyToolTip);
+        }
+        flyout.Items.Add(compareMenuItem);
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(CreateMenuItem(texts.JobMenuRestart, Symbol.Refresh, RestartJobMenuItem_Click, job, job.CanRestart));
         flyout.Items.Add(CreateMenuItem(texts.JobMenuDelete, Symbol.Delete, DeleteJobMenuItem_Click, job, job.CanRemove));
@@ -959,13 +1017,25 @@ public sealed partial class OverviewView : UserControl
 
         var mainWindow = App.GetService<MainWindow>();
         var texts = ViewModel?.Texts ?? mainWindow.ViewModel.Texts;
+        var workspaceViewModel = _subscribedWorkspaceViewModel ?? App.GetService<VapourSynthWorkspaceViewModel>();
+        if (workspaceViewModel.IsScriptActionRunning)
+        {
+            await ShowMessageAsync(texts.JobMenuCompareWithSource, texts.JobMenuCompareWithSourceBusyToolTip);
+            return;
+        }
+
+        var sourceFileName = Path.GetFileName(job.SourcePath);
+        var isVapourSynthSource = !string.IsNullOrWhiteSpace(job.EncodedSourceScriptContent)
+            || Path.GetExtension(job.SourcePath).Equals(".vpy", StringComparison.OrdinalIgnoreCase)
+            || Path.GetExtension(job.SourcePath).Equals(".py", StringComparison.OrdinalIgnoreCase);
         await mainWindow.OpenQuickComparePreviewAsync(
             job.SourcePath,
             job.OutputPath,
-            texts.CompareSourceOutputLabel(Path.GetFileName(job.SourcePath)),
+            texts.CompareSourceOutputLabel(sourceFileName),
             texts.CompareEncodedOutputLabel(Path.GetFileName(job.OutputPath)),
             sourceAScriptContent: job.EncodedSourceScriptContent,
-            preferredOutputIndexA: 0);
+            preferredOutputIndexA: 0,
+            labelFiltered: isVapourSynthSource ? texts.CompareFilteredOutputLabel(sourceFileName) : null);
     }
 
     private static MenuFlyoutItem CreateMenuItem(string text, Symbol icon, RoutedEventHandler click, EncodingJobItemViewModel job, bool isEnabled = true)
