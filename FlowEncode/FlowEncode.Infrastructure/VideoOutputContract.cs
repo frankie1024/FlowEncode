@@ -10,7 +10,8 @@ internal sealed record VideoOutputContract(EncoderKind Kind, int BitDepth, strin
         var options = EncoderCliParameters.Read(profile.AdditionalArguments,
             profile.Kind == EncoderKind.X265 ? profile.UhdParameters : null);
         var name = options.GetValueOrDefault("--profile", profile.Profile).ToLowerInvariant();
-        var depth = EncoderCliParameters.ResolveOutputDepth(profile, source?.BitDepth is > 0 ? source.BitDepth : null) ?? 8;
+        var resolvedDepth = EncoderCliParameters.ResolveOutputDepth(profile, source?.BitDepth is > 0 ? source.BitDepth : null);
+        var depth = resolvedDepth ?? (profile.Kind == EncoderKind.SvtAv1 ? 10 : 8);
         var chroma = ChromaOf(source?.PixelFormat);
         if (chroma == "rgb")
             throw new ArgumentException("Convert RGB input to a supported YUV format before using the Y4M pipeline. / 请先将 RGB 输入转换为所需 YUV 格式。");
@@ -19,13 +20,18 @@ internal sealed record VideoOutputContract(EncoderKind Kind, int BitDepth, strin
 
         if (profile.Kind == EncoderKind.SvtAv1)
         {
-            if (depth is not (8 or 10) || chroma is not (null or "420"))
-                throw new ArgumentException("SVT-AV1 requires 8/10-bit YUV420 input. Convert the script/source first. / SVT-AV1 需要 8/10 位 YUV420 输入，请先转换脚本或源文件。");
+            var bitDepthParamError = SvtAv1ProfileConstraints.GetBitDepthParameterError(profile.AdditionalArguments);
+            if (bitDepthParamError is not null)
+                throw new ArgumentException(bitDepthParamError);
+            if (source is not null && source.BitDepth != 10)
+                throw new ArgumentException(FormatSvtAv1BitDepthError(source.BitDepth));
+            if (depth != 10)
+                throw new ArgumentException(FormatSvtAv1BitDepthError(depth));
+            if (chroma is not (null or "420"))
+                throw new ArgumentException("SVT-AV1 requires 10-bit YUV420 input. Convert the script or source first. / SVT-AV1 需要 10 位 YUV420 输入，请先转换脚本或片源。");
             var svtProfile = EncoderArgumentValueNormalizer.NormalizeProfileForCli(profile.Kind, name);
             if (svtProfile is "1" or "2")
                 throw new ArgumentException("This SVT-AV1 pipeline supports Main profile with YUV420 input. / 当前 SVT-AV1 管线支持 YUV420 Main profile，所选 high/professional 组合不可用。");
-            if (options.TryGetValue("--input-depth", out var inputDepth) && inputDepth != depth.ToString(CultureInfo.InvariantCulture))
-                throw new ArgumentException("SVT input depth does not match the probed source. / SVT 附加输入位深与源信息不一致。");
         }
 
         if (profile.Kind == EncoderKind.X264 && name is "baseline" or "main" or "high" or "high10"
@@ -41,6 +47,13 @@ internal sealed record VideoOutputContract(EncoderKind Kind, int BitDepth, strin
             if (long.TryParse(frameValue, out var limit) && limit > 0) frames = frames.HasValue ? Math.Min(frames.Value, limit) : limit;
         return new VideoOutputContract(profile.Kind, depth, chroma, frames);
     }
+
+    internal static string FormatSvtAv1BitDepthError(int? actualBitDepth, bool allowManualDepthHint = false) =>
+        actualBitDepth is > 0
+            ? $"SVT-AV1 requires 10-bit input (detected {actualBitDepth}-bit). Convert the script or source to 10-bit first. / SVT-AV1 压制要求输入位深为 10 位（当前为 {actualBitDepth} 位），请先将脚本或片源转换为 10 位。"
+            : allowManualDepthHint
+                ? "SVT-AV1 requires 10-bit input, but the input bit depth could not be confirmed. Use a 10-bit source or specify --input-depth 10. / SVT-AV1 压制要求输入位深为 10 位，当前无法确认输入位深，请使用 10 位片源或指定 --input-depth 10。"
+                : "SVT-AV1 requires 10-bit input, but the input bit depth could not be confirmed. Convert the script or source to 10-bit first. / SVT-AV1 压制要求输入位深为 10 位，当前无法确认输入位深，请先将脚本或片源转换为 10 位。";
 
     internal static string? ChromaOf(string? pixelFormat)
     {

@@ -39,6 +39,23 @@ internal sealed partial class SourceVideoInfoProbe
 
     internal int CacheCountForTesting => _cache.Count;
 
+    public SourceVideoInfo? TryGetCached(string sourcePath, InputPipelineKind pipelineKind)
+    {
+        if (string.IsNullOrWhiteSpace(sourcePath) || !File.Exists(sourcePath))
+        {
+            return null;
+        }
+
+        if (TryBuildCacheKey(sourcePath, pipelineKind) is { } cacheKey
+            && _cache.TryGetValue(cacheKey, out var entry)
+            && entry.IsValueCreated)
+        {
+            return entry.Value;
+        }
+
+        return null;
+    }
+
     public SourceVideoInfo? Probe(
         string sourcePath,
         InputPipelineKind pipelineKind,
@@ -567,6 +584,13 @@ internal sealed partial class SourceVideoInfoProbe
             int? fpsNumerator = fpsNum is > 0 && fpsDen is > 0 ? fpsNum : null;
             int? fpsDenominator = fpsNum is > 0 && fpsDen is > 0 ? fpsDen : null;
 
+            if (root.TryGetProperty("frame_props_timed_out", out var timedOutProp)
+                && timedOutProp.ValueKind == JsonValueKind.True)
+            {
+                Debug.WriteLine("VapourSynth unified probe timed out while reading frame 0 color properties; continuing with clip-level metadata.");
+            }
+
+            var (masteringDisplay, contentLightLevel) = ParseVapourSynthHdrMetadata(root);
             sourceInfo = new SourceVideoInfo(
                 width.Value,
                 height.Value,
@@ -579,7 +603,9 @@ internal sealed partial class SourceVideoInfoProbe
                 ColorPrimaries: MapH273ColorPrimaries(TryGetJsonInt(root, "_Primaries")),
                 ColorTransfer: MapH273ColorTransfer(TryGetJsonInt(root, "_Transfer")),
                 ColorMatrix: MapH273ColorMatrix(TryGetJsonInt(root, "_Matrix")),
-                ChromaLocation: MapVapourSynthChromaLocation(root));
+                ChromaLocation: MapVapourSynthChromaLocation(root),
+                MasteringDisplay: masteringDisplay,
+                ContentLightLevel: contentLightLevel);
             return true;
         }
         catch (JsonException)
@@ -614,13 +640,22 @@ internal sealed partial class SourceVideoInfoProbe
             using var document = JsonDocument.Parse(payload);
             var root = document.RootElement;
 
+            if (root.TryGetProperty("frame_props_timed_out", out var timedOutProp)
+                && timedOutProp.ValueKind == JsonValueKind.True)
+            {
+                Debug.WriteLine("VapourSynth unified probe timed out while reading frame 0 color properties; continuing with clip-level metadata.");
+            }
+
+            var (masteringDisplay, contentLightLevel) = ParseVapourSynthHdrMetadata(root);
             return sourceInfo with
             {
                 ColorRange = MapVapourSynthRange(root) ?? sourceInfo.ColorRange,
                 ColorPrimaries = MapH273ColorPrimaries(TryGetJsonInt(root, "_Primaries")) ?? sourceInfo.ColorPrimaries,
                 ColorTransfer = MapH273ColorTransfer(TryGetJsonInt(root, "_Transfer")) ?? sourceInfo.ColorTransfer,
                 ColorMatrix = MapH273ColorMatrix(TryGetJsonInt(root, "_Matrix")) ?? sourceInfo.ColorMatrix,
-                ChromaLocation = MapVapourSynthChromaLocation(root) ?? sourceInfo.ChromaLocation
+                ChromaLocation = MapVapourSynthChromaLocation(root) ?? sourceInfo.ChromaLocation,
+                MasteringDisplay = masteringDisplay ?? sourceInfo.MasteringDisplay,
+                ContentLightLevel = contentLightLevel ?? sourceInfo.ContentLightLevel
             };
         }
         catch (OperationCanceledException)
@@ -1225,12 +1260,118 @@ internal sealed partial class SourceVideoInfoProbe
         };
     }
 
+    private static (string? MasteringDisplay, string? ContentLightLevel) ParseVapourSynthHdrMetadata(JsonElement root)
+    {
+        return (
+            TryBuildVapourSynthMasteringDisplay(root),
+            TryBuildVapourSynthContentLightLevel(root));
+    }
+
+    private static string? TryBuildVapourSynthMasteringDisplay(JsonElement root)
+    {
+        if (!TryGetJsonDoubleArray(root, "MasteringDisplayPrimariesX", 3, out var primariesX)
+            || !TryGetJsonDoubleArray(root, "MasteringDisplayPrimariesY", 3, out var primariesY))
+        {
+            return null;
+        }
+
+        // VapourSynth/FFmpeg source filters store display primaries in [R, G, B] order.
+        var redX = ScaleMetadataNumber(primariesX[0], 50_000d, 1d);
+        var greenX = ScaleMetadataNumber(primariesX[1], 50_000d, 1d);
+        var blueX = ScaleMetadataNumber(primariesX[2], 50_000d, 1d);
+        var redY = ScaleMetadataNumber(primariesY[0], 50_000d, 1d);
+        var greenY = ScaleMetadataNumber(primariesY[1], 50_000d, 1d);
+        var blueY = ScaleMetadataNumber(primariesY[2], 50_000d, 1d);
+        var whiteX = ParseScaledMetadataValue(GetJsonString(root, "MasteringDisplayWhitePointX"), 50_000d, 1d);
+        var whiteY = ParseScaledMetadataValue(GetJsonString(root, "MasteringDisplayWhitePointY"), 50_000d, 1d);
+        var maxLuminance = ParseScaledMetadataValue(GetJsonString(root, "MasteringDisplayMaxLuminance"), 10_000d, 10_000d);
+        var minLuminance = ParseScaledMetadataValue(GetJsonString(root, "MasteringDisplayMinLuminance"), 10_000d, 10_000d);
+
+        if (whiteX is null || whiteY is null
+            || maxLuminance is null || minLuminance is null
+            || maxLuminance <= 0 || minLuminance < 0 || minLuminance > maxLuminance
+            || greenX < 0 || greenY < 0 || blueX < 0 || blueY < 0 || redX < 0 || redY < 0
+            || greenX > 50_000 || greenY > 50_000 || blueX > 50_000 || blueY > 50_000
+            || redX > 50_000 || redY > 50_000 || whiteX <= 0 || whiteY <= 0
+            || whiteX > 50_000 || whiteY > 50_000
+            || greenX + greenY + blueX + blueY + redX + redY <= 0)
+        {
+            return null;
+        }
+
+        return $"G({greenX},{greenY})B({blueX},{blueY})R({redX},{redY})WP({whiteX},{whiteY})L({maxLuminance},{minLuminance})";
+    }
+
+    private static string? TryBuildVapourSynthContentLightLevel(JsonElement root)
+    {
+        var maxContent = ParseIntegerMetadataValue(GetJsonString(root, "ContentLightLevelMax"));
+        var maxAverage = ParseIntegerMetadataValue(GetJsonString(root, "ContentLightLevelAverage"));
+        if (maxContent is null || maxAverage is null || maxContent < 0 || maxAverage < 0 || (maxContent == 0 && maxAverage == 0))
+        {
+            return null;
+        }
+
+        return $"{maxContent},{maxAverage}";
+    }
+
+    private static long ScaleMetadataNumber(double value, double scale, double alreadyScaledThreshold)
+    {
+        var scaled = Math.Abs(value) <= alreadyScaledThreshold
+            ? value * scale
+            : value;
+        return (long)Math.Round(scaled, MidpointRounding.AwayFromZero);
+    }
+
+    private static bool TryGetJsonDoubleArray(JsonElement root, string propertyName, int expectedLength, out double[] values)
+    {
+        values = [];
+        if (!root.TryGetProperty(propertyName, out var property)
+            || property.ValueKind != JsonValueKind.Array
+            || property.GetArrayLength() != expectedLength)
+        {
+            return false;
+        }
+
+        var parsedValues = new double[expectedLength];
+        var index = 0;
+        foreach (var element in property.EnumerateArray())
+        {
+            double? parsed = element.ValueKind switch
+            {
+                JsonValueKind.Number when element.TryGetDouble(out var number) && double.IsFinite(number) => number,
+                JsonValueKind.String => ParseRationalMetadataValue(element.GetString() ?? string.Empty),
+                _ => null
+            };
+            if (!parsed.HasValue || !double.IsFinite(parsed.Value))
+            {
+                return false;
+            }
+
+            parsedValues[index++] = parsed.Value;
+        }
+
+        values = parsedValues;
+        return true;
+    }
+
     private static string? MapVapourSynthRange(JsonElement root)
     {
-        return TryGetJsonInt(root, "_Range") switch
+        var apiRange = TryGetJsonInt(root, "_Range") switch
         {
             0 => "tv",
             1 => "pc",
+            _ => null
+        };
+        if (apiRange is not null)
+        {
+            return apiRange;
+        }
+
+        // Legacy VapourSynth plugins write _ColorRange with inverted semantics (0 = full, 1 = limited).
+        return TryGetJsonInt(root, "_ColorRange") switch
+        {
+            0 => "pc",
+            1 => "tv",
             _ => null
         };
     }
@@ -1385,7 +1526,7 @@ internal sealed partial class SourceVideoInfoProbe
     [GeneratedRegex(@"(?<num>\d+)\s*/\s*(?<den>\d+)", RegexOptions.Compiled)]
     private static partial Regex FractionRegex();
 
-    [GeneratedRegex(@"(?<bits>8|9|10|12|14|16)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:p|gray|mono|p[024])(?<bits>8|9|10|12|14|16)(?:le|be)?\b", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
     private static partial Regex BitDepthRegex();
 
     private sealed record SourceVideoInfoCacheKey(

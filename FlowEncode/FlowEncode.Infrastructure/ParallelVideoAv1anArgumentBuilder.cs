@@ -144,7 +144,19 @@ public static class ParallelVideoAv1anArgumentBuilder
             _ => throw new ArgumentOutOfRangeException(nameof(request.EncoderKind), request.EncoderKind, null)
         };
 
-        return CommandLineDisplay.JoinArguments(parts);
+        return JoinVideoParameters(parts);
+    }
+
+    private static string JoinVideoParameters(IEnumerable<string> arguments)
+    {
+        return string.Join(' ', arguments.Select(FormatVideoParameterToken));
+    }
+
+    private static string FormatVideoParameterToken(string value)
+    {
+        return value.Length == 0 || value.IndexOfAny([' ', '\t', '"']) >= 0
+            ? CommandLineDisplay.Quote(value)
+            : value;
     }
 
     public static string? FindForbiddenUserArgument(string? arguments)

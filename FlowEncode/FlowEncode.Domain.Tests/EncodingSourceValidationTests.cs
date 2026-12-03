@@ -101,6 +101,11 @@ public sealed class EncodingSourceValidationTests
     [DataRow(EncoderKind.SvtAv1)]
     public async Task RunAsync_WhenParallelPreviewWasCachedButMediaDisappeared_RejectsStaleMetadata(EncoderKind kind)
     {
+        if (kind == EncoderKind.SvtAv1)
+        {
+            File.WriteAllText(_script, JsonSerializer.Serialize(new { source = _media, bits = 10 }));
+        }
+
         var request = Request() with
         {
             Profile = Request().Profile with { Kind = kind },

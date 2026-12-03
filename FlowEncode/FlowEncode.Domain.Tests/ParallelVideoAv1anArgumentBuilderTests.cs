@@ -106,6 +106,49 @@ public sealed class ParallelVideoAv1anArgumentBuilderTests
     }
 
     [TestMethod]
+    public void BuildCommand_WithHdr10MasteringDisplay_DoesNotWrapParenthesesInInnerQuotes()
+    {
+        var sourceInfo = new SourceVideoInfo(
+            3840,
+            2160,
+            2400,
+            10,
+            24000,
+            1001,
+            "yuv420p10le",
+            "tv",
+            "bt2020",
+            "smpte2084",
+            "bt2020nc",
+            "topleft",
+            "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)",
+            "1000,400");
+
+        var svtCommand = ParallelVideoAv1anArgumentBuilder.BuildCommand(
+            CreateRequest(EncoderKind.SvtAv1, crf: 17.0, preset: "3"),
+            "av1an.exe",
+            "temp",
+            "out.mkv",
+            sourceInfo);
+        var x265Command = ParallelVideoAv1anArgumentBuilder.BuildCommand(
+            CreateRequest(EncoderKind.X265, crf: 18.0, preset: "slower"),
+            "av1an.exe",
+            "temp",
+            "out.mkv",
+            sourceInfo);
+
+        var svtVideoParams = GetArgumentValue(svtCommand.Arguments, "--video-params");
+        StringAssert.Contains(svtVideoParams, "--mastering-display G(0.265,0.69)B(0.15,0.06)R(0.68,0.32)WP(0.3127,0.329)L(1000,0.0001)");
+        Assert.IsFalse(svtVideoParams.Contains("\"G(", StringComparison.Ordinal));
+        StringAssert.Contains(svtVideoParams, "--content-light 1000,400");
+
+        var x265VideoParams = GetArgumentValue(x265Command.Arguments, "--video-params");
+        StringAssert.Contains(x265VideoParams, "--master-display G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)");
+        Assert.IsFalse(x265VideoParams.Contains("\"G(", StringComparison.Ordinal));
+        StringAssert.Contains(x265VideoParams, "--max-cll 1000,400");
+    }
+
+    [TestMethod]
     public void BuildCommand_WhenWorkersAreNull_DoesNotIncludeWorkers()
     {
         var request = CreateRequest(EncoderKind.X264, workers: null);

@@ -185,6 +185,55 @@ public sealed class SourceVideoInfoProbeTests
         Assert.IsNull(info.ColorMatrix);
     }
 
+    [TestMethod]
+    public void TryParseVapourSynthUnifiedProbeOutput_FallsBackToLegacyColorRangeWithInvertedSemantics()
+    {
+        var limitedOutput = "__FLOWENCODE_VS_PROBE__:{\"width\":1920,\"height\":1080,\"frames\":24,\"format_name\":\"YUV420P10\",\"bits\":10,\"fps_num\":24,\"fps_den\":1,\"_ColorRange\":1}\n";
+        var fullOutput = "__FLOWENCODE_VS_PROBE__:{\"width\":1920,\"height\":1080,\"frames\":24,\"format_name\":\"YUV420P10\",\"bits\":10,\"fps_num\":24,\"fps_den\":1,\"_ColorRange\":0}\n";
+        var apiPriorityOutput = "__FLOWENCODE_VS_PROBE__:{\"width\":1920,\"height\":1080,\"frames\":24,\"format_name\":\"YUV420P10\",\"bits\":10,\"fps_num\":24,\"fps_den\":1,\"_Range\":0,\"_ColorRange\":0}\n";
+
+        Assert.IsTrue(SourceVideoInfoProbe.TryParseVapourSynthUnifiedProbeOutput(limitedOutput, out var limitedInfo));
+        Assert.AreEqual("tv", limitedInfo.ColorRange);
+
+        Assert.IsTrue(SourceVideoInfoProbe.TryParseVapourSynthUnifiedProbeOutput(fullOutput, out var fullInfo));
+        Assert.AreEqual("pc", fullInfo.ColorRange);
+
+        Assert.IsTrue(SourceVideoInfoProbe.TryParseVapourSynthUnifiedProbeOutput(apiPriorityOutput, out var priorityInfo));
+        Assert.AreEqual("tv", priorityInfo.ColorRange);
+    }
+
+    [TestMethod]
+    public void TryParseVapourSynthUnifiedProbeOutput_ParsesHdr10MasteringDisplayAndContentLightLevel()
+    {
+        var output = "__FLOWENCODE_VS_PROBE__:{\"width\":3840,\"height\":2160,\"frames\":240,\"format_name\":\"YUV420P10\",\"bits\":10,\"fps_num\":24000,\"fps_den\":1001,\"_Range\":0,\"_Primaries\":9,\"_Transfer\":16,\"_Matrix\":9,\"_ChromaLocation\":2,\"MasteringDisplayPrimariesX\":[0.68,0.265,0.15],\"MasteringDisplayPrimariesY\":[0.32,0.69,0.06],\"MasteringDisplayWhitePointX\":0.3127,\"MasteringDisplayWhitePointY\":0.329,\"MasteringDisplayMaxLuminance\":1000.0,\"MasteringDisplayMinLuminance\":0.0001,\"ContentLightLevelMax\":1000,\"ContentLightLevelAverage\":400}\n";
+
+        Assert.IsTrue(SourceVideoInfoProbe.TryParseVapourSynthUnifiedProbeOutput(output, out var info));
+        Assert.AreEqual("tv", info.ColorRange);
+        Assert.AreEqual("bt2020", info.ColorPrimaries);
+        Assert.AreEqual("smpte2084", info.ColorTransfer);
+        Assert.AreEqual("bt2020nc", info.ColorMatrix);
+        Assert.AreEqual("topleft", info.ChromaLocation);
+        Assert.AreEqual("G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)", info.MasteringDisplay);
+        Assert.AreEqual("1000,400", info.ContentLightLevel);
+
+        var zeroHdrOutput = "__FLOWENCODE_VS_PROBE__:{\"width\":3840,\"height\":2160,\"frames\":240,\"format_name\":\"YUV420P10\",\"bits\":10,\"fps_num\":24000,\"fps_den\":1001,\"MasteringDisplayPrimariesX\":[0,0,0],\"MasteringDisplayPrimariesY\":[0,0,0],\"MasteringDisplayWhitePointX\":0,\"MasteringDisplayWhitePointY\":0,\"MasteringDisplayMaxLuminance\":0,\"MasteringDisplayMinLuminance\":0,\"ContentLightLevelMax\":0,\"ContentLightLevelAverage\":0}\n";
+        Assert.IsTrue(SourceVideoInfoProbe.TryParseVapourSynthUnifiedProbeOutput(zeroHdrOutput, out var zeroInfo));
+        Assert.IsNull(zeroInfo.MasteringDisplay);
+        Assert.IsNull(zeroInfo.ContentLightLevel);
+
+        var invertedLuminanceOutput = "__FLOWENCODE_VS_PROBE__:{\"width\":3840,\"height\":2160,\"frames\":240,\"format_name\":\"YUV420P10\",\"bits\":10,\"fps_num\":24000,\"fps_den\":1001,\"MasteringDisplayPrimariesX\":[0.68,0.265,0.15],\"MasteringDisplayPrimariesY\":[0.32,0.69,0.06],\"MasteringDisplayWhitePointX\":0.3127,\"MasteringDisplayWhitePointY\":0.329,\"MasteringDisplayMaxLuminance\":100.0,\"MasteringDisplayMinLuminance\":1000.0}\n";
+        Assert.IsTrue(SourceVideoInfoProbe.TryParseVapourSynthUnifiedProbeOutput(invertedLuminanceOutput, out var invertedInfo));
+        Assert.IsNull(invertedInfo.MasteringDisplay);
+
+        var yuv410Output = "__FLOWENCODE_VS_PROBE__:{\"width\":640,\"height\":480,\"frames\":24,\"format_name\":\"yuv410p\",\"bits\":0,\"fps_num\":24,\"fps_den\":1}\n";
+        Assert.IsTrue(SourceVideoInfoProbe.TryParseVapourSynthUnifiedProbeOutput(yuv410Output, out var yuv410Info));
+        Assert.AreEqual(8, yuv410Info.BitDepth);
+
+        var p210Output = "__FLOWENCODE_VS_PROBE__:{\"width\":640,\"height\":480,\"frames\":24,\"format_name\":\"p210le\",\"bits\":0,\"fps_num\":24,\"fps_den\":1}\n";
+        Assert.IsTrue(SourceVideoInfoProbe.TryParseVapourSynthUnifiedProbeOutput(p210Output, out var p210Info));
+        Assert.AreEqual(10, p210Info.BitDepth);
+    }
+
     private ExternalToolLocator CreateToolLocator()
     {
         var localStatePath = Path.Combine(_testRoot!, "local-state");

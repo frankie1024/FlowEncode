@@ -1,10 +1,22 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
 namespace FlowEncode.Domain;
 
-public static class SvtAv1ProfileConstraints
+public static partial class SvtAv1ProfileConstraints
 {
+    public const string NonTenBitParameterError =
+        "SVT-AV1 requires 10-bit input. Remove non-10-bit depth arguments or set bit depth to 10. / SVT-AV1 压制要求位深为 10 位，请移除非 10 位参数或将其改为 10。";
+
+    public const string UnsupportedOutputDepthError =
+        "SVT-AV1 does not support --output-depth and requires 10-bit input. Remove --output-depth and use a 10-bit source. / SVT-AV1 不支持 --output-depth，且要求输入位深为 10 位，请移除 --output-depth 并使用 10 位片源。";
+
     public static string? GetParameterError(EncodingProfile profile)
     {
         if (profile.Kind != EncoderKind.SvtAv1) return null;
+        var bitDepthError = GetBitDepthParameterError(profile.AdditionalArguments);
+        if (bitDepthError is not null) return bitDepthError;
+
         var options = EncoderCliParameters.Read(profile.AdditionalArguments);
         var tune = options.GetValueOrDefault("--tune", profile.Tune);
         if (EncoderArgumentValueNormalizer.NormalizeTuneForCli(EncoderKind.SvtAv1, tune) == "3"
@@ -24,7 +36,7 @@ public static class SvtAv1ProfileConstraints
                 return "QP conflicts with the manually specified rate control. / QP 与附加参数中的码率控制模式冲突。";
             foreach (var option in new[] { "--qp", "--cqp" })
                 if (options.TryGetValue(option, out var value)
-                    && (!double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var quality)
+                    && (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var quality)
                         || quality != profile.Quality
                         || option == "--qp" && (!int.TryParse(value, out _) || quality > 63)))
                     return "Manual QP must match the selected quality and the encoder's numeric format. / 附加 QP 必须与界面质量值一致，并符合编码器数值格式。";
@@ -34,11 +46,129 @@ public static class SvtAv1ProfileConstraints
         return null;
     }
 
+    public static string? GetBitDepthParameterError(string? arguments)
+    {
+        if (string.IsNullOrWhiteSpace(arguments)) return null;
+        var options = EncoderCliParameters.Read(arguments);
+        if (options.ContainsKey("--output-depth"))
+            return UnsupportedOutputDepthError;
+        if (options.TryGetValue("--input-depth", out var inputDepth) && !IsTenBitValue(inputDepth))
+            return NonTenBitParameterError;
+        return null;
+    }
+
+    public static string? GetBackendBitDepthParameterError(string? backendArguments)
+    {
+        if (string.IsNullOrWhiteSpace(backendArguments)) return null;
+        var tokens = CommandArgumentTokenizer.Tokenize(backendArguments);
+        string? pixFormat = null;
+        string? videoParams = null;
+        string? ffmpegArgs = null;
+
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            var token = tokens[index];
+            if (TryReadBackendOptionValue(tokens, ref index, "--pix-format", out var parsedPixFormat))
+            {
+                pixFormat = parsedPixFormat;
+                continue;
+            }
+
+            if (TryReadBackendOptionValue(tokens, ref index, "--video-params", out var parsedVideoParams)
+                || TryReadBackendOptionValue(tokens, ref index, "-v", out parsedVideoParams))
+            {
+                videoParams = parsedVideoParams;
+                continue;
+            }
+
+            if (TryReadBackendOptionValue(tokens, ref index, "--ffmpeg", out var parsedFfmpegArgs)
+                || TryReadBackendOptionValue(tokens, ref index, "-f", out parsedFfmpegArgs))
+            {
+                ffmpegArgs = parsedFfmpegArgs;
+            }
+        }
+
+        if (pixFormat is not null && !IsTenBitPixelFormat(pixFormat))
+            return NonTenBitParameterError;
+
+        if (!string.IsNullOrWhiteSpace(videoParams))
+        {
+            var videoParamError = GetBitDepthParameterError(videoParams);
+            if (videoParamError is not null)
+                return videoParamError;
+        }
+
+        if (!string.IsNullOrWhiteSpace(ffmpegArgs))
+        {
+            var ffmpegPixFormat = ReadLastOptionValue(CommandArgumentTokenizer.Tokenize(ffmpegArgs), "-pix_fmt", "--pix_fmt");
+            if (ffmpegPixFormat is not null && !IsTenBitPixelFormat(ffmpegPixFormat))
+                return NonTenBitParameterError;
+        }
+
+        return null;
+    }
+
+    private static bool TryReadBackendOptionValue(IReadOnlyList<string> tokens, ref int index, string optionName, out string value)
+    {
+        var token = tokens[index];
+        var prefix = optionName + "=";
+        if (token.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            value = token[prefix.Length..];
+            return true;
+        }
+
+        if (token.Equals(optionName, StringComparison.OrdinalIgnoreCase))
+        {
+            if (index + 1 < tokens.Count)
+            {
+                value = tokens[++index];
+                return true;
+            }
+
+            value = string.Empty;
+            return true;
+        }
+
+        value = string.Empty;
+        return false;
+    }
+
+    private static string? ReadLastOptionValue(IReadOnlyList<string> tokens, params string[] optionNames)
+    {
+        string? latest = null;
+        for (var index = 0; index < tokens.Count; index++)
+        {
+            foreach (var optionName in optionNames)
+            {
+                if (TryReadBackendOptionValue(tokens, ref index, optionName, out var value))
+                {
+                    latest = value;
+                    break;
+                }
+            }
+        }
+
+        return latest;
+    }
+
     public static bool HasTwoPassOverlayConflict(EncodingProfile profile)
     {
         return profile.Kind == EncoderKind.SvtAv1
             && profile.RateControl == RateControlMode.TwoPass
             && IsOverlayEnabled(profile.AdditionalArguments);
+    }
+
+    private static bool IsTenBitValue(string? value) =>
+        int.TryParse(value?.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) && parsed == 10;
+
+    private static bool IsTenBitPixelFormat(string? pixelFormat)
+    {
+        if (string.IsNullOrWhiteSpace(pixelFormat)) return false;
+        var match = PixelFormatBitDepthRegex().Match(pixelFormat.Trim());
+        return match.Success
+            && int.TryParse(match.Groups["bits"].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var bits)
+            && bits == 10;
     }
 
     private static bool IsOverlayEnabled(string? arguments)
@@ -122,4 +252,6 @@ public static class SvtAv1ProfileConstraints
         };
     }
 
+    [GeneratedRegex(@"(?:p|gray|p0)(?<bits>8|9|10|12|14|16)(?:le|be)?$", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex PixelFormatBitDepthRegex();
 }

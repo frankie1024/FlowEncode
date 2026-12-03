@@ -75,8 +75,10 @@ public sealed class BusinessExecutionSafetyTests
             [ManualToolPathKeys.ForEncoder(EncoderKind.SvtAv1)] = encoder
         };
         fixture.Settings.Save(settings with { ManualToolPaths = tools });
+        var source10Bit = Path.Combine(fixture.Root, "source-10bit.y4m");
+        File.WriteAllText(source10Bit, "YUV4MPEG2 W16 H16 F24:1 C420p10\n");
         var request = new EncodingJobRequest(Guid.NewGuid(), DefaultEncodingProfiles.GetDefault(EncoderKind.SvtAv1),
-            fixture.AutoRequest().SourcePath, Path.Combine(fixture.Root, "video.ivf"),
+            source10Bit, Path.Combine(fixture.Root, "video.ivf"),
             InputPipelineKind.Y4mFile, EncoderArchitecture.X64, UseAv1anParallelVideoEncoding: true);
         File.WriteAllText(request.OutputPath, "existing video");
         var completedEvents = new List<bool>();
@@ -95,6 +97,85 @@ public sealed class BusinessExecutionSafetyTests
         else
             Assert.IsEmpty(completedEvents);
         Assert.AreEqual(expectedState == EncodingJobState.Completed ? "encoded video" : "existing video", File.ReadAllText(request.OutputPath));
+    }
+
+    [TestMethod]
+    [DataRow("C420", "8")]
+    [DataRow("C420p12", "12")]
+    public async Task SerialSvtAv1_NonTenBitSource_IsRejectedBeforeEncoderLaunch(string y4mChroma, string expectedBitDepthText)
+    {
+        using var fixture = new Fixture("success");
+        var executable = Path.Combine(fixture.Root, "FlowEncode.ToolStub.exe");
+        var encoder = Path.Combine(fixture.Root, "SvtAv1EncApp.exe");
+        File.Copy(executable, encoder);
+        var settings = fixture.Settings.Load();
+        var tools = new Dictionary<string, string>(settings.EffectiveManualToolPaths)
+        {
+            [ManualToolPathKeys.ForEncoder(EncoderKind.SvtAv1)] = encoder
+        };
+        fixture.Settings.Save(settings with { ManualToolPaths = tools });
+        var source = Path.Combine(fixture.Root, $"source-{expectedBitDepthText}bit.y4m");
+        File.WriteAllText(source, $"YUV4MPEG2 W16 H16 F24:1 {y4mChroma}\n");
+        var request = new EncodingJobRequest(Guid.NewGuid(), DefaultEncodingProfiles.GetDefault(EncoderKind.SvtAv1),
+            source, Path.Combine(fixture.Root, "video.ivf"),
+            InputPipelineKind.Y4mFile, EncoderArchitecture.X64);
+        var runner = new LocalEncodingJobRunner(fixture.Paths, new LocalEncoderDiscoveryService(fixture.Paths, fixture.Settings), fixture.Settings);
+
+        var result = await runner.RunAsync(request);
+
+        Assert.AreEqual(EncodingJobState.Failed, result.State, result.Log);
+        StringAssert.Contains(result.Summary, "10-bit");
+        StringAssert.Contains(result.Summary, expectedBitDepthText);
+        var encoderCallsLog = Path.Combine(fixture.Root, "SvtAv1EncApp-calls.log");
+        Assert.IsFalse(File.Exists(encoderCallsLog) && File.ReadAllLines(encoderCallsLog).Any(line => line.Contains("--input", StringComparison.Ordinal) || line.Contains("-b ", StringComparison.Ordinal)));
+        Assert.IsFalse(File.Exists(request.OutputPath));
+    }
+
+    [TestMethod]
+    public async Task ParallelSvtAv1_NonTenBitSource_IsRejectedBeforeAv1anLaunch()
+    {
+        using var fixture = new Fixture("success");
+        var executable = Path.Combine(fixture.Root, "FlowEncode.ToolStub.exe");
+        var ffmpeg = Path.Combine(fixture.Root, "ffmpeg.exe");
+        var encoder = Path.Combine(fixture.Root, "SvtAv1EncApp.exe");
+        File.Copy(executable, ffmpeg);
+        File.Copy(executable, encoder);
+        var settings = fixture.Settings.Load();
+        var tools = new Dictionary<string, string>(settings.EffectiveManualToolPaths)
+        {
+            [ManualToolPathKeys.ForRegisteredTool(RegisteredToolKind.Ffmpeg)] = ffmpeg,
+            [ManualToolPathKeys.ForEncoder(EncoderKind.SvtAv1)] = encoder
+        };
+        fixture.Settings.Save(settings with { ManualToolPaths = tools });
+        var request = new EncodingJobRequest(Guid.NewGuid(), DefaultEncodingProfiles.GetDefault(EncoderKind.SvtAv1),
+            fixture.AutoRequest().SourcePath, Path.Combine(fixture.Root, "video.ivf"),
+            InputPipelineKind.Y4mFile, EncoderArchitecture.X64, UseAv1anParallelVideoEncoding: true);
+        var runner = new LocalEncodingJobRunner(fixture.Paths, new LocalEncoderDiscoveryService(fixture.Paths, fixture.Settings), fixture.Settings);
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => runner.RunAsync(request));
+
+        StringAssert.Contains(error.Message, "10-bit");
+        var av1anCallsLog = Path.Combine(fixture.Root, "av1an-calls.log");
+        Assert.IsFalse(File.Exists(av1anCallsLog) && File.ReadAllLines(av1anCallsLog).Any(line => line.Contains("--encoder", StringComparison.Ordinal)));
+        Assert.IsFalse(File.Exists(Path.Combine(fixture.Root, "SvtAv1EncApp-calls.log")));
+        Assert.IsFalse(Directory.Exists(ParallelVideoEncodingAv1anRunner.GetTempDirectory(request)));
+        Assert.IsFalse(File.Exists(request.OutputPath));
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task AutoEncodeSvtAv1_NonTenBitSource_IsRejectedBeforeAv1anLaunch(bool structured)
+    {
+        using var f = new Fixture("success", structured);
+        var request = f.AutoRequest() with { EncoderKind = EncoderKind.SvtAv1 };
+        var runner = f.AutoRunner(structured);
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => runner.RunAsync(request));
+
+        StringAssert.Contains(error.Message, "10-bit");
+        Assert.IsFalse(File.Exists(Path.Combine(f.Root, "av1an-calls.log")));
+        Assert.IsFalse(File.Exists(request.OutputPath));
     }
 
     [TestMethod]

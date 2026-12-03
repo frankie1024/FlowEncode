@@ -125,9 +125,69 @@ public sealed class ToolchainCompatibilityTests
     {
         Assert.IsNotNull(SvtAv1ProfileConstraints.GetParameterError(Profile() with { Tune = "3" }));
         Assert.IsNull(SvtAv1ProfileConstraints.GetParameterError(Profile() with { Tune = "3", AdditionalArguments = "--keyint 0" }));
-        var source = new SourceVideoInfo(64, 64, 24, 8, 24, 1, "yuv420p");
+        var source = new SourceVideoInfo(64, 64, 24, 10, 24, 1, "yuv420p10le");
         Assert.ThrowsExactly<ArgumentException>(() => VideoOutputContract.Resolve(Profile() with { Profile = "high" }, source));
-        Assert.ThrowsExactly<ArgumentException>(() => VideoOutputContract.Resolve(Profile(), source with { PixelFormat = "yuv422p" }));
+        Assert.ThrowsExactly<ArgumentException>(() => VideoOutputContract.Resolve(Profile(), source with { PixelFormat = "yuv422p10le" }));
+    }
+
+    [TestMethod]
+    [DataRow(8, "yuv420p")]
+    [DataRow(12, "yuv420p12le")]
+    [DataRow(16, "yuv420p16le")]
+    [DataRow(0, "yuv420p")]
+    public void SvtBitDepth_RejectsNonTenBitSourcesEvenWithDepthOverride(int bitDepth, string pixelFormat)
+    {
+        var source = new SourceVideoInfo(64, 64, 24, bitDepth, 24, 1, pixelFormat);
+        Assert.ThrowsExactly<ArgumentException>(() => VideoOutputContract.Resolve(Profile(), source));
+        Assert.ThrowsExactly<ArgumentException>(() => VideoOutputContract.Resolve(Profile() with { AdditionalArguments = "--input-depth 10" }, source));
+        Assert.ThrowsExactly<ArgumentException>(() => VideoOutputContract.Resolve(Profile() with { AdditionalArguments = "--output-depth 10" }, source));
+        Assert.ThrowsExactly<InvalidOperationException>(() => EncoderRuntimeValidation.EnsureSvtAv1TenBit(Profile(), source));
+        Assert.ThrowsExactly<InvalidOperationException>(() => EncoderRuntimeValidation.EnsureSvtAv1TenBit(Profile() with { AdditionalArguments = "--output-depth 10" }, source));
+    }
+
+    [TestMethod]
+    [DataRow("--input-depth 8")]
+    [DataRow("--input-depth 12")]
+    [DataRow("--svtav1-params input-depth=8")]
+    [DataRow("--output-depth 8")]
+    [DataRow("--output-depth 10")]
+    public void SvtBitDepth_RejectsNonTenBitParameters(string arguments)
+    {
+        Assert.IsNotNull(SvtAv1ProfileConstraints.GetParameterError(Profile() with { AdditionalArguments = arguments }));
+        Assert.ThrowsExactly<ArgumentException>(() => RequestValidation.ValidateEncodingProfile(Profile() with { AdditionalArguments = arguments }));
+        var autoRequest = new AutoCompressionRequest(Guid.NewGuid(), "in.y4m", "out.mkv", EncoderKind.SvtAv1, AutoCompressionMetric.Vmaf, 95, 4, arguments, "", 1);
+        Assert.ThrowsExactly<ArgumentException>(() => RequestValidation.ValidateAutoCompressionRequest(autoRequest));
+    }
+
+    [TestMethod]
+    [DataRow("--pix-format yuv420p")]
+    [DataRow("--pix-format yuv420p8")]
+    [DataRow("--pix-format yuv420p12le")]
+    [DataRow("-v \"--input-depth 8\"")]
+    [DataRow("--video-params \"--output-depth 10\"")]
+    [DataRow("-f \"-pix_fmt yuv420p\"")]
+    [DataRow("--ffmpeg \"-pix_fmt yuv420p12le\"")]
+    public void SvtBitDepth_RejectsNonTenBitAutoCompressionBackendPixelFormat(string backendArguments)
+    {
+        var autoRequest = new AutoCompressionRequest(Guid.NewGuid(), "in.y4m", "out.mkv", EncoderKind.SvtAv1, AutoCompressionMetric.Vmaf, 95, 4, "", backendArguments, 1);
+        Assert.ThrowsExactly<ArgumentException>(() => RequestValidation.ValidateAutoCompressionRequest(autoRequest));
+    }
+
+    [TestMethod]
+    [DataRow("--pix-format yuv420p10le")]
+    [DataRow("-f \"-pix_fmt yuv420p10le\"")]
+    [DataRow("-v \"--input-depth 10\"")]
+    public void SvtBitDepth_AllowsTenBitAutoCompressionBackendArguments(string backendArguments)
+    {
+        var autoRequest = new AutoCompressionRequest(Guid.NewGuid(), "in.y4m", "out.mkv", EncoderKind.SvtAv1, AutoCompressionMetric.Vmaf, 95, 4, "", backendArguments, 1);
+        RequestValidation.ValidateAutoCompressionRequest(autoRequest);
+    }
+
+    [TestMethod]
+    public void SvtBitDepth_RequiresExplicitTenBitWhenSourceIsUnknown()
+    {
+        Assert.ThrowsExactly<InvalidOperationException>(() => EncoderRuntimeValidation.EnsureSvtAv1TenBit(Profile(), null));
+        EncoderRuntimeValidation.EnsureSvtAv1TenBit(Profile() with { AdditionalArguments = "--input-depth 10" }, null);
     }
 
     [TestMethod]
@@ -146,7 +206,7 @@ public sealed class ToolchainCompatibilityTests
     [TestMethod]
     public void FrameContract_DoesNotTreatDurationEstimatesAsExactCounts()
     {
-        var source = new SourceVideoInfo(64, 64, 24, 8, 24, 1, "yuv420p");
+        var source = new SourceVideoInfo(64, 64, 24, 10, 24, 1, "yuv420p10le");
         Assert.AreEqual(24L, VideoOutputContract.Resolve(Profile(), source).Frames);
         Assert.IsNull(VideoOutputContract.Resolve(Profile(), source with { IsFrameCountEstimated = true }).Frames);
         Assert.AreEqual(10L, VideoOutputContract.Resolve(Profile() with { AdditionalArguments = "--frames 10" }, source).Frames);

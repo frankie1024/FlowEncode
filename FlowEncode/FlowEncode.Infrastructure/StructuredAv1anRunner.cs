@@ -42,7 +42,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
         }
 
         var language = GetLanguage();
-        _legacyRunner.ValidateSource(request, cancellationToken);
+        var sourceInfo = _legacyRunner.ValidateSource(request, cancellationToken);
         if (!File.Exists(request.SourcePath))
         {
             throw new FileNotFoundException(
@@ -68,10 +68,11 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
             executionRequest,
             tempDirectory,
             language,
-            useStructuredProgress: true);
+            useStructuredProgress: true,
+            sourceInfo: sourceInfo);
         var displayCommand =
             $"{LegacyAv1anCliFallbackRunner.Quote(av1anPath)} " +
-            $"{CommandLineDisplay.JoinArguments(LegacyAv1anCliFallbackRunner.BuildArgumentParts(request, tempDirectory, language, useStructuredProgress: true))}";
+            $"{CommandLineDisplay.JoinArguments(LegacyAv1anCliFallbackRunner.BuildArgumentParts(request, tempDirectory, language, useStructuredProgress: true, sourceInfo: sourceInfo))}";
         var backendCapabilities = CreateBackendCapabilities(probe.Av1anCapabilities);
         var logBuilder = new StringBuilder();
         var outputDirectory = Path.GetDirectoryName(request.OutputPath);
@@ -386,18 +387,21 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
         }
     }
 
-    public string BuildDisplayCommand(AutoCompressionRequest request)
+    public string BuildDisplayCommand(AutoCompressionRequest request) =>
+        BuildDisplayCommand(request, _legacyRunner.TryGetCachedSourceInfo(request));
+
+    private string BuildDisplayCommand(AutoCompressionRequest request, SourceVideoInfo? sourceInfo)
     {
         var av1anPath = _toolLocator.ResolveAv1an();
         return
             $"{LegacyAv1anCliFallbackRunner.Quote(av1anPath)} " +
-            $"{CommandLineDisplay.JoinArguments(LegacyAv1anCliFallbackRunner.BuildArgumentParts(request, LegacyAv1anCliFallbackRunner.GetTempDirectory(request), GetLanguage(), useStructuredProgress: true))}";
+            $"{CommandLineDisplay.JoinArguments(LegacyAv1anCliFallbackRunner.BuildArgumentParts(request, LegacyAv1anCliFallbackRunner.GetTempDirectory(request), GetLanguage(), useStructuredProgress: true, sourceInfo: sourceInfo))}";
     }
 
     internal string BuildValidatedDisplayCommand(AutoCompressionRequest request, CancellationToken token)
     {
-        _legacyRunner.ValidateSource(request, token);
-        return BuildDisplayCommand(request);
+        var sourceInfo = _legacyRunner.ValidateSource(request, token);
+        return BuildDisplayCommand(request, sourceInfo);
     }
 
     public void Abort(Guid jobId)

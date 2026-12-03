@@ -20,6 +20,7 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
     private const double SignificantProgressDelta = 0.0025;
 
     private readonly ExternalToolLocator _toolLocator;
+    private readonly SourceVideoInfoProbe _sourceInfoProbe;
     private readonly IAppSettingsService _settingsService;
     private readonly LocalAppPaths _appPaths;
     private readonly ConcurrentDictionary<Guid, ManagedProcessExecution> _activeExecutions = new();
@@ -29,12 +30,14 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         _appPaths = paths;
         _settingsService = settingsService;
         _toolLocator = new ExternalToolLocator(paths, settingsService);
+        _sourceInfoProbe = new SourceVideoInfoProbe(_toolLocator);
     }
 
     public string BuildDisplayCommand(AutoCompressionRequest request)
     {
         var av1anPath = _toolLocator.ResolveAv1an();
-        var arguments = BuildArgumentParts(request, GetTempDirectory(request), GetLanguage());
+        var sourceInfo = TryGetCachedSourceInfo(request);
+        var arguments = BuildArgumentParts(request, GetTempDirectory(request), GetLanguage(), sourceInfo: sourceInfo);
         return $"{Quote(av1anPath)} {CommandLineDisplay.JoinArguments(arguments)}";
     }
 
@@ -52,7 +55,7 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         CancellationToken cancellationToken = default)
     {
         var language = GetLanguage();
-        ValidateSource(request, cancellationToken);
+        var sourceInfo = ValidateSource(request, cancellationToken);
         if (!File.Exists(request.SourcePath))
         {
             throw new FileNotFoundException(T(language, "Auto encode source file was not found.", "未找到自动压制输入源文件。"), request.SourcePath);
@@ -64,8 +67,8 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         ExecutionOutputStaging.EnsureFreshDirectory(tempDirectory);
         var stagedOutputPath = CreateStagedOutputPath(request, tempDirectory);
         var executionRequest = request with { OutputPath = stagedOutputPath };
-        var arguments = BuildArgumentParts(executionRequest, tempDirectory, language);
-        var displayCommand = $"{Quote(av1anPath)} {CommandLineDisplay.JoinArguments(BuildArgumentParts(request, tempDirectory, language))}";
+        var arguments = BuildArgumentParts(executionRequest, tempDirectory, language, sourceInfo: sourceInfo);
+        var displayCommand = $"{Quote(av1anPath)} {CommandLineDisplay.JoinArguments(BuildArgumentParts(request, tempDirectory, language, sourceInfo: sourceInfo))}";
         var logBuilder = new StringBuilder();
         var outputDirectory = Path.GetDirectoryName(request.OutputPath);
         if (!string.IsNullOrWhiteSpace(outputDirectory))
@@ -293,7 +296,8 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         AutoCompressionRequest request,
         string tempDirectory,
         AppLanguage language,
-        bool useStructuredProgress = false)
+        bool useStructuredProgress = false,
+        SourceVideoInfo? sourceInfo = null)
     {
         if (request.Probes <= 0)
         {
@@ -369,15 +373,23 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
             args.Add("--probe-slow");
         }
 
-        if (!string.IsNullOrWhiteSpace(request.VideoParameters))
+        var backendTokens = string.IsNullOrWhiteSpace(request.BackendArguments)
+            ? []
+            : CommandArgumentTokenizer.Tokenize(request.BackendArguments, throwOnUnclosedQuote: true).ToList();
+        var mergedBackendVideoParams = TryMergeColorMetadataIntoBackendVideoParams(request, sourceInfo, backendTokens);
+        if (!mergedBackendVideoParams)
         {
-            args.Add("--video-params");
-            args.Add(request.VideoParameters.Trim());
+            var mergedVideoParameters = MergeVideoParametersWithColorMetadata(request, sourceInfo);
+            if (!string.IsNullOrWhiteSpace(mergedVideoParameters))
+            {
+                args.Add("--video-params");
+                args.Add(mergedVideoParameters);
+            }
         }
 
-        if (!string.IsNullOrWhiteSpace(request.BackendArguments))
+        if (backendTokens.Count > 0)
         {
-            args.AddRange(CommandArgumentTokenizer.Tokenize(request.BackendArguments, throwOnUnclosedQuote: true));
+            args.AddRange(backendTokens);
         }
 
         return args;
@@ -773,19 +785,108 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         throw new InvalidOperationException(message);
     }
 
-    internal void ValidateSource(AutoCompressionRequest request, CancellationToken token)
+    private static bool TryMergeColorMetadataIntoBackendVideoParams(
+        AutoCompressionRequest request,
+        SourceVideoInfo? sourceInfo,
+        List<string> backendTokens)
     {
-        RequestValidation.ValidateAutoCompressionRequest(request);
-        var pipeline = Path.GetExtension(request.SourcePath).ToLowerInvariant() switch
+        if (backendTokens.Count == 0 || !string.IsNullOrWhiteSpace(request.VideoParameters))
+        {
+            return false;
+        }
+
+        for (var index = 0; index < backendTokens.Count; index++)
+        {
+            var token = backendTokens[index];
+            if (token.Equals("--video-params", StringComparison.OrdinalIgnoreCase)
+                || token.Equals("-v", StringComparison.OrdinalIgnoreCase))
+            {
+                if (index + 1 < backendTokens.Count)
+                {
+                    backendTokens[index + 1] = MergeVideoParametersWithColorMetadata(
+                        request.EncoderKind,
+                        backendTokens[index + 1],
+                        sourceInfo);
+                }
+
+                return true;
+            }
+
+            if (token.StartsWith("--video-params=", StringComparison.OrdinalIgnoreCase))
+            {
+                var merged = MergeVideoParametersWithColorMetadata(
+                    request.EncoderKind,
+                    token["--video-params=".Length..],
+                    sourceInfo);
+                backendTokens[index] = $"--video-params={merged}";
+                return true;
+            }
+
+            if (token.StartsWith("-v=", StringComparison.OrdinalIgnoreCase))
+            {
+                var merged = MergeVideoParametersWithColorMetadata(
+                    request.EncoderKind,
+                    token["-v=".Length..],
+                    sourceInfo);
+                backendTokens[index] = $"-v={merged}";
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string MergeVideoParametersWithColorMetadata(AutoCompressionRequest request, SourceVideoInfo? sourceInfo) =>
+        MergeVideoParametersWithColorMetadata(request.EncoderKind, request.VideoParameters, sourceInfo);
+
+    private static string MergeVideoParametersWithColorMetadata(EncoderKind encoderKind, string? videoParameters, SourceVideoInfo? sourceInfo)
+    {
+        var userVideoParameters = videoParameters?.Trim() ?? string.Empty;
+        var colorMetadataArguments = EncodingCommandBuilder.BuildEncoderColorMetadataArguments(
+            encoderKind,
+            sourceInfo,
+            userVideoParameters,
+            string.Empty);
+
+        if (string.IsNullOrWhiteSpace(colorMetadataArguments))
+        {
+            return userVideoParameters;
+        }
+
+        return string.IsNullOrWhiteSpace(userVideoParameters)
+            ? colorMetadataArguments
+            : $"{colorMetadataArguments} {userVideoParameters}";
+    }
+
+    internal SourceVideoInfo? TryGetCachedSourceInfo(AutoCompressionRequest request)
+    {
+        return _sourceInfoProbe.TryGetCached(request.SourcePath, ResolveAutoCompressionPipeline(request.SourcePath));
+    }
+
+    private static InputPipelineKind ResolveAutoCompressionPipeline(string sourcePath) =>
+        Path.GetExtension(sourcePath).ToLowerInvariant() switch
         {
             ".vpy" => InputPipelineKind.VapourSynth,
             ".avs" => InputPipelineKind.AviSynth,
             ".y4m" => InputPipelineKind.Y4mFile,
             _ => InputPipelineKind.FfmpegPipe
         };
-        if (new SourceVideoInfoProbe(_toolLocator).Probe(request.SourcePath, pipeline,
-            cancellationToken: token, allowCached: false) is null)
+
+    internal SourceVideoInfo ValidateSource(AutoCompressionRequest request, CancellationToken token)
+    {
+        RequestValidation.ValidateAutoCompressionRequest(request);
+        var pipeline = ResolveAutoCompressionPipeline(request.SourcePath);
+        var source = _sourceInfoProbe.Probe(request.SourcePath, pipeline,
+            cancellationToken: token, allowCached: false);
+        if (source is null)
             throw new InvalidOperationException("The auto encode source could not be loaded. / 无法加载自动压制输入源。");
+
+        if (request.EncoderKind == EncoderKind.SvtAv1)
+        {
+            EncoderRuntimeValidation.EnsureSvtAv1TenBit(source, request.VideoParameters, request.BackendArguments);
+        }
+
+        return source;
     }
 
     internal static string BuildRuntimeFailureMessage(AppLanguage language, int exitCode, string output, string error)

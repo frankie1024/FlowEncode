@@ -89,6 +89,16 @@ public static class RequestValidation
         {
             throw new ArgumentOutOfRangeException(nameof(request.SearchProfile), request.SearchProfile, "Probing rate must be greater than 0 when specified.");
         }
+
+        if (request.EncoderKind == EncoderKind.SvtAv1)
+        {
+            var bitDepthError = SvtAv1ProfileConstraints.GetBitDepthParameterError(request.VideoParameters)
+                ?? SvtAv1ProfileConstraints.GetBackendBitDepthParameterError(request.BackendArguments);
+            if (bitDepthError is not null)
+            {
+                throw new ArgumentException(bitDepthError, nameof(request));
+            }
+        }
     }
 
     public static void ValidateAudioProcessingRequest(AudioProcessingRequest request)

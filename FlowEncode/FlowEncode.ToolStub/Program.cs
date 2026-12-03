@@ -45,7 +45,8 @@ if (tool == "vspipe" && args.Contains("--info"))
         Console.Error.WriteLine($"FileNotFoundError: Source file does not exist: {mediaPath}");
         return 1;
     }
-    Console.WriteLine("Width: 16\nHeight: 16\nFrames: 24\nFormat Name: YUV420P8\nBits: 8\nFPS: 24/1");
+    var bits = script.RootElement.TryGetProperty("bits", out var bitsElement) ? bitsElement.GetInt32() : 8;
+    Console.WriteLine($"Width: 16\nHeight: 16\nFrames: 24\nFormat Name: YUV420P{bits}\nBits: {bits}\nFPS: 24/1");
     return 0;
 }
 if (tool == "x264") return 0;
@@ -66,7 +67,7 @@ if (businessScenario is not null && tool == "ffprobe")
 
     if (Option("-show_entries") == "stream=codec_name,pix_fmt,nb_read_packets")
     {
-        Console.WriteLine("{\"streams\":[{\"codec_name\":\"av1\",\"pix_fmt\":\"yuv420p\",\"nb_read_packets\":\"1\"}]}");
+        Console.WriteLine("{\"streams\":[{\"codec_name\":\"av1\",\"pix_fmt\":\"yuv420p10le\",\"nb_read_packets\":\"1\"}]}");
         return 0;
     }
 

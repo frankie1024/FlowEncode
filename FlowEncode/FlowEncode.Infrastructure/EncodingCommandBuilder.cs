@@ -1,11 +1,12 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using FlowEncode.Domain;
 
 namespace FlowEncode.Infrastructure;
 
-internal sealed class EncodingCommandBuilder
+internal sealed partial class EncodingCommandBuilder
 {
     private readonly ExternalToolLocator _toolLocator;
 
@@ -458,10 +459,67 @@ internal sealed class EncodingCommandBuilder
         AddStringMetadataOption(parts, "--transfer-characteristics", MapSvtColorTransfer(sourceInfo.ColorTransfer), manualArgumentList);
         AddStringMetadataOption(parts, "--matrix-coefficients", MapSvtColorMatrix(sourceInfo.ColorMatrix), manualArgumentList);
         AddStringMetadataOption(parts, "--chroma-sample-position", MapSvtChromaLocation(sourceInfo.ChromaLocation), manualArgumentList);
-        AddStringMetadataOption(parts, "--mastering-display", sourceInfo.MasteringDisplay, manualArgumentList);
+        AddStringMetadataOption(parts, "--mastering-display", FormatSvtMasteringDisplay(sourceInfo.MasteringDisplay), manualArgumentList);
         AddStringMetadataOption(parts, "--content-light", sourceInfo.ContentLightLevel, manualArgumentList);
         return JoinArguments([.. parts]);
     }
+
+    internal static string? FormatSvtMasteringDisplay(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        var match = MasteringDisplayRegex().Match(trimmed);
+        if (!match.Success)
+        {
+            return trimmed;
+        }
+
+        if (!TryParseInvariantDouble(match.Groups["gx"].Value, out var gx)
+            || !TryParseInvariantDouble(match.Groups["gy"].Value, out var gy)
+            || !TryParseInvariantDouble(match.Groups["bx"].Value, out var bx)
+            || !TryParseInvariantDouble(match.Groups["by"].Value, out var by)
+            || !TryParseInvariantDouble(match.Groups["rx"].Value, out var rx)
+            || !TryParseInvariantDouble(match.Groups["ry"].Value, out var ry)
+            || !TryParseInvariantDouble(match.Groups["wpx"].Value, out var wpx)
+            || !TryParseInvariantDouble(match.Groups["wpy"].Value, out var wpy)
+            || !TryParseInvariantDouble(match.Groups["max"].Value, out var maxL)
+            || !TryParseInvariantDouble(match.Groups["min"].Value, out var minL))
+        {
+            return trimmed;
+        }
+
+        // SVT-AV1 expects CIE 1931 decimals (0.0-1.0) and luminance in nits, whereas x264/x265 use 50000x/10000x integers.
+        var isAlreadyDecimal = gx <= 1.0 && gy <= 1.0 && bx <= 1.0 && by <= 1.0
+            && rx <= 1.0 && ry <= 1.0 && wpx <= 1.0 && wpy <= 1.0;
+        if (!isAlreadyDecimal)
+        {
+            gx /= 50_000d;
+            gy /= 50_000d;
+            bx /= 50_000d;
+            by /= 50_000d;
+            rx /= 50_000d;
+            ry /= 50_000d;
+            wpx /= 50_000d;
+            wpy /= 50_000d;
+            maxL /= 10_000d;
+            minL /= 10_000d;
+        }
+
+        return $"G({FormatSvtDecimal(gx)},{FormatSvtDecimal(gy)})B({FormatSvtDecimal(bx)},{FormatSvtDecimal(by)})R({FormatSvtDecimal(rx)},{FormatSvtDecimal(ry)})WP({FormatSvtDecimal(wpx)},{FormatSvtDecimal(wpy)})L({FormatSvtDecimal(maxL)},{FormatSvtDecimal(minL)})";
+    }
+
+    private static bool TryParseInvariantDouble(string value, out double parsed) =>
+        double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed) && double.IsFinite(parsed);
+
+    private static string FormatSvtDecimal(double value) =>
+        value.ToString("0.#####", CultureInfo.InvariantCulture);
+
+    [GeneratedRegex(@"^G\((?<gx>[^,]+),(?<gy>[^)]+)\)B\((?<bx>[^,]+),(?<by>[^)]+)\)R\((?<rx>[^,]+),(?<ry>[^)]+)\)WP\((?<wpx>[^,]+),(?<wpy>[^)]+)\)L\((?<max>[^,]+),(?<min>[^)]+)\)$", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex MasteringDisplayRegex();
 
     private static void AddStringMetadataOption(ICollection<string> parts, string optionName, string? value, IReadOnlyList<string> manualArguments)
     {
@@ -673,7 +731,7 @@ internal sealed class EncodingCommandBuilder
             return "\"\"";
         }
 
-        return value.IndexOfAny([' ', '\t', '"']) >= 0
+        return value.IndexOfAny([' ', '\t', '"', '(', ')']) >= 0
             ? Quote(value.Replace("\"", "\\\""))
             : value;
     }
@@ -695,6 +753,15 @@ internal sealed class EncodingCommandBuilder
 
             var optionName = token.Split('=', 2)[0];
             if (options.Contains(optionName))
+            {
+                return true;
+            }
+        }
+
+        var parsed = EncoderCliParameters.Read(arguments);
+        foreach (var option in options)
+        {
+            if (parsed.ContainsKey(option))
             {
                 return true;
             }

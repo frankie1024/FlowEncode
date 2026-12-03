@@ -56,6 +56,10 @@ internal sealed class ParallelVideoEncodingAv1anRunner
         var source = ProbeSourceInfo(request, true, RequiresSourceMetadata(parallel), token, allowCached: false);
         var profile = new EncodingProfile(parallel.EncoderKind, "", "", parallel.Preset, parallel.Tune, parallel.Profile,
             RateControlMode.Crf, parallel.Crf, null, "mkv", parallel.VideoParameters, parallel.UhdParameters);
+        if (profile.Kind == EncoderKind.SvtAv1)
+        {
+            EncoderRuntimeValidation.EnsureSvtAv1TenBit(profile, source);
+        }
         var ffmpeg = _toolLocator.ResolveFfmpeg(); var ffprobe = _toolLocator.ResolveFfprobe();
         FfmpegCapabilityProbe.ValidatePair(ffmpeg, ffprobe, token);
         FfmpegCapabilityProbe.RequireVideo(ffmpeg, token);
@@ -89,13 +93,7 @@ internal sealed class ParallelVideoEncodingAv1anRunner
         await LegacyAv1anCliFallbackRunner.EnsureAv1anRuntimeReadyAsync(av1anPath, language, cancellationToken);
 
         var tempDirectory = GetTempDirectory(request);
-        Directory.CreateDirectory(tempDirectory);
         var stagedOutputPath = CreateStagedOutputPath(request, tempDirectory);
-        var outputDirectory = Path.GetDirectoryName(request.OutputPath);
-        if (!string.IsNullOrWhiteSpace(outputDirectory))
-        {
-            Directory.CreateDirectory(outputDirectory);
-        }
 
         var sourceInfo = ProbeSourceInfo(
             request,
@@ -103,6 +101,22 @@ internal sealed class ParallelVideoEncodingAv1anRunner
             required: RequiresSourceMetadata(parallelRequest),
             cancellationToken,
             allowCached: false);
+
+        var encoderProfile = new EncodingProfile(parallelRequest.EncoderKind, string.Empty, string.Empty,
+            parallelRequest.Preset, parallelRequest.Tune, parallelRequest.Profile, RateControlMode.Crf,
+            parallelRequest.Crf, null, "mkv", parallelRequest.VideoParameters, parallelRequest.UhdParameters);
+        if (encoderProfile.Kind == EncoderKind.SvtAv1)
+        {
+            EncoderRuntimeValidation.EnsureSvtAv1TenBit(encoderProfile, sourceInfo);
+        }
+
+        var encoderPath = ResolveEncoderForValidation(parallelRequest.EncoderKind);
+        var ffmpegPath = _toolLocator.ResolveFfmpeg();
+        var ffprobePath = _toolLocator.ResolveFfprobe();
+        FfmpegCapabilityProbe.ValidatePair(ffmpegPath, ffprobePath, cancellationToken);
+        FfmpegCapabilityProbe.RequireVideo(ffmpegPath, cancellationToken);
+        EncoderRuntimeValidation.Validate(encoderPath, ffprobePath, encoderProfile, sourceInfo, cancellationToken);
+        var outputContract = VideoOutputContract.Resolve(encoderProfile, sourceInfo);
         var displayCommand = ParallelVideoAv1anArgumentBuilder.BuildCommand(
             parallelRequest,
             av1anPath,
@@ -110,16 +124,12 @@ internal sealed class ParallelVideoEncodingAv1anRunner
             request.OutputPath,
             sourceInfo).DisplayCommand;
 
-        var encoderProfile = new EncodingProfile(parallelRequest.EncoderKind, string.Empty, string.Empty,
-            parallelRequest.Preset, parallelRequest.Tune, parallelRequest.Profile, RateControlMode.Crf,
-            parallelRequest.Crf, null, "mkv", parallelRequest.VideoParameters, parallelRequest.UhdParameters);
-        var encoderPath = ResolveEncoderForValidation(parallelRequest.EncoderKind);
-        var ffmpegPath = _toolLocator.ResolveFfmpeg();
-        var ffprobePath = _toolLocator.ResolveFfprobe();
-        FfmpegCapabilityProbe.ValidatePair(ffmpegPath, ffprobePath, cancellationToken);
-        FfmpegCapabilityProbe.RequireVideo(ffmpegPath, cancellationToken);
-        EncoderRuntimeValidation.Validate(encoderPath, _toolLocator.ResolveFfprobe(), encoderProfile, sourceInfo, cancellationToken);
-        var outputContract = VideoOutputContract.Resolve(encoderProfile, sourceInfo);
+        Directory.CreateDirectory(tempDirectory);
+        var outputDirectory = Path.GetDirectoryName(request.OutputPath);
+        if (!string.IsNullOrWhiteSpace(outputDirectory))
+        {
+            Directory.CreateDirectory(outputDirectory);
+        }
 
         var rawLogPath = CreateTemporaryRawLogPath(request, tempDirectory);
         var av1anLogPath = CreateAv1anLogPath(request, tempDirectory);

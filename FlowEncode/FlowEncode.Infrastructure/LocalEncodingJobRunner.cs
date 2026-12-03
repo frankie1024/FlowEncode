@@ -695,7 +695,14 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
             ? BuildMultipassStatsPath(request, profile.Kind)
             : null;
         if (validateRuntime)
+        {
+            if (profile.Kind == EncoderKind.SvtAv1)
+            {
+                EncoderRuntimeValidation.EnsureSvtAv1TenBit(profile, sourceInfo);
+            }
+
             EncoderRuntimeValidation.Validate(encoderPath, _toolLocator.ResolveFfprobe(), profile, sourceInfo, cancellationToken);
+        }
         return _commandBuilder.BuildPlan(request, encoderPath, pipelineKind, sourceInfo, statsPath, outputPathOverride);
     }
 

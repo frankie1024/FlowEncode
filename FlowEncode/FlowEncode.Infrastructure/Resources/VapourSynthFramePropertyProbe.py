@@ -1,11 +1,12 @@
 import concurrent.futures
 import contextlib
 import json
+import math
 import os
 import runpy
 import sys
 
-FRAME_PROPERTY_TIMEOUT_SECONDS = 3.0
+FRAME_PROPERTY_TIMEOUT_SECONDS = 10.0
 RESULT_PREFIX = "__FLOWENCODE_VS_PROBE__:"
 UNAVAILABLE_MARKER = "__FLOWENCODE_VS_UNAVAILABLE__"
 
@@ -19,9 +20,22 @@ except Exception as exc:
 def normalize(value):
     if isinstance(value, bytes):
         return value.decode("utf-8", "replace")
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, (list, tuple)):
+        return [normalize(item) for item in value]
 
     try:
         return int(value)
+    except Exception:
+        pass
+    try:
+        parsed = float(value)
+        return parsed if math.isfinite(parsed) else None
     except Exception:
         return str(value)
 
@@ -73,12 +87,24 @@ def main():
                 "_Primaries",
                 "_Transfer",
                 "_Range",
+                "_ColorRange",
                 "_ChromaLocation",
+                "MasteringDisplayPrimariesX",
+                "MasteringDisplayPrimariesY",
+                "MasteringDisplayWhitePointX",
+                "MasteringDisplayWhitePointY",
+                "MasteringDisplayMaxLuminance",
+                "MasteringDisplayMinLuminance",
+                "ContentLightLevelMax",
+                "ContentLightLevelAverage",
             ):
                 if key in props:
-                    result[key] = normalize(props[key])
+                    normalized = normalize(props[key])
+                    if normalized is not None:
+                        result[key] = normalized
         except (TimeoutError, concurrent.futures.TimeoutError):
             timed_out = True
+            result["frame_props_timed_out"] = True
         except Exception:
             pass
 

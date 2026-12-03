@@ -14,9 +14,15 @@ internal static class EncoderRuntimeValidation
         CancellationToken token)
     {
         RequestValidation.ValidateEncodingProfile(profile);
+        if (profile.Kind == EncoderKind.SvtAv1)
+        {
+            EnsureSvtAv1TenBit(profile, source);
+        }
         var contract = VideoOutputContract.Resolve(profile, source);
         if (profile.Kind == EncoderKind.SvtAv1)
         {
+            if (contract.BitDepth != 10)
+                throw new InvalidOperationException(VideoOutputContract.FormatSvtAv1BitDepthError(contract.BitDepth));
             var qpArguments = profile.RateControl is RateControlMode.Qp or RateControlMode.Cq
                 ? EncoderCliParameters.BuildSvtQpArguments(profile.Quality) : string.Empty;
             if (qpArguments.StartsWith("--cqp", StringComparison.Ordinal)
@@ -52,6 +58,35 @@ internal static class EncoderRuntimeValidation
         {
             BestEffortCleanup.DeleteDirectoryRecursively(root, "encoder capability probe");
         }
+    }
+
+    internal static void EnsureSvtAv1TenBit(EncodingProfile profile, SourceVideoInfo? source)
+    {
+        var parameterError = SvtAv1ProfileConstraints.GetBitDepthParameterError(profile.AdditionalArguments);
+        if (parameterError is not null)
+            throw new InvalidOperationException(parameterError);
+
+        if (source is not null)
+        {
+            if (source.BitDepth != 10)
+                throw new InvalidOperationException(VideoOutputContract.FormatSvtAv1BitDepthError(source.BitDepth));
+            return;
+        }
+
+        var resolvedDepth = EncoderCliParameters.ResolveOutputDepth(profile, null);
+        if (resolvedDepth != 10)
+            throw new InvalidOperationException(VideoOutputContract.FormatSvtAv1BitDepthError(resolvedDepth, allowManualDepthHint: true));
+    }
+
+    internal static void EnsureSvtAv1TenBit(SourceVideoInfo? source, string? videoParameters, string? backendArguments = null)
+    {
+        var parameterError = SvtAv1ProfileConstraints.GetBitDepthParameterError(videoParameters)
+            ?? SvtAv1ProfileConstraints.GetBackendBitDepthParameterError(backendArguments);
+        if (parameterError is not null)
+            throw new InvalidOperationException(parameterError);
+
+        if (source is null || source.BitDepth != 10)
+            throw new InvalidOperationException(VideoOutputContract.FormatSvtAv1BitDepthError(source?.BitDepth));
     }
 
     private static string Run(string path, IReadOnlyList<string> arguments, CancellationToken token)
