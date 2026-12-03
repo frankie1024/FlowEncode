@@ -243,7 +243,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
         AppLanguage language,
         AppThemePreference themePreference,
         PreviewCompareMode? initialCompareMode = null,
-        int? repairFrameNumber = null)
+        int? repairFrameNumber = null,
+        bool preferLastCompareOutput = false)
     {
         if (_previewLifetimeToken.IsCancellationRequested || _isLoadingSession)
         {
@@ -259,8 +260,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
             ViewModel.CanReturnToBoundScript = false;
         }
 
-        var shouldResetChapters = _currentRequest is not null
-            && !IsSamePreviewTarget(_currentRequest, request);
+        var isNewTarget = _currentRequest is null || !IsSamePreviewTarget(_currentRequest, request);
+        var shouldResetChapters = _currentRequest is not null && isNewTarget;
         _currentRequest = request;
         if (shouldResetChapters)
         {
@@ -285,7 +286,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         }
 
         ApplyPresentation(language, themePreference);
-        var loaded = await LoadSessionAsync(!shouldResetChapters, initialCompareMode, repairFrameNumber);
+        var loaded = await LoadSessionAsync(!isNewTarget, initialCompareMode, repairFrameNumber, preferLastCompareOutput);
         if (_previewLifetimeToken.IsCancellationRequested)
         {
             return false;
@@ -531,7 +532,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     compareRequest,
                     _lastLanguage,
                     _lastThemePreference,
-                    initialCompareMode: PreviewCompareMode.Wipe);
+                    initialCompareMode: PreviewCompareMode.Wipe,
+                    preferLastCompareOutput: true);
             }
             finally
             {
@@ -595,7 +597,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private async Task<bool> LoadSessionAsync(
         bool preserveCurrentFrame,
         PreviewCompareMode? initialCompareMode = null,
-        int? repairFrameNumber = null)
+        int? repairFrameNumber = null,
+        bool preferLastCompareOutput = false)
     {
         if (_currentRequest is null || _previewLifetimeToken.IsCancellationRequested || _isLoadingSession)
         {
@@ -634,6 +637,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
             var previousOutputIndex = _selectedOutputInfo?.Index ?? (preserveCurrentFrame ? _lastKnownOutputIndex : 0);
             var previousFrame = repairFrameNumber ?? (preserveCurrentFrame ? (_selectedOutputInfo is not null ? ViewModel.CurrentFrame : _lastKnownFrame) : 0);
             var effectiveCompareMode = initialCompareMode ?? (preserveCurrentFrame ? _lastKnownCompareMode : null);
+            var initializeQuickComparePair = preferLastCompareOutput && (!preserveCurrentFrame || _currentSession is null);
 
             ViewModel.ResetForSession(
                 _currentRequest.DisplayName,
@@ -663,11 +667,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     _lastKnownCompareMode = null;
                 }
 
-                var output = initialCompareMode.HasValue && !preserveCurrentFrame
+                var output = initializeQuickComparePair || (initialCompareMode.HasValue && !preserveCurrentFrame)
                     ? _currentSession.Outputs[0]
                     : (_currentSession.Outputs.FirstOrDefault(item => item.Index == previousOutputIndex)
                         ?? _currentSession.Outputs[0]);
-                if (initialCompareMode.HasValue && !preserveCurrentFrame && _currentSession.Outputs.Count >= 3)
+                if (initializeQuickComparePair && _currentSession.Outputs.Count >= 3)
                 {
                     // In 3-way Source / Filtered / Encode sessions, default compare B to Encode (last output)
                     // while keeping Filtered available in the dropdowns and included in comparison exports.
@@ -6680,6 +6684,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
     {
         var specs = BuildExportOutputSpecs();
         var frameInfoLabels = PreviewComparisonExportCoordinator.ResolveFrameInfoLabels(specs);
+        var includeFrameInfo = ViewModel.IncludeBasketExportFrameInfo;
         var baseDocumentName = PreviewComparisonExportCoordinator.ResolveComparisonExportBaseName(
             specs,
             _currentRequest?.SourceFilePath,
@@ -6721,7 +6726,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     fullPath,
                     spec.SubpixelOffsetX,
                     spec.SubpixelOffsetY,
-                    frameInfoLabels[s]));
+                    includeFrameInfo ? frameInfoLabels[s] : null));
 
                 groupImages.Add(new PreviewComparisonImageEntry(
                     spec.DisplayName,

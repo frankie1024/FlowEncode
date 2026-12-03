@@ -700,6 +700,9 @@
                             TextWrapping="Wrap" />
 
                         <StackPanel Grid.Row="3" Spacing="6">
+                            <CheckBox
+                                Content="{Binding Texts.VapourSynthPreviewBasketExportFrameInfo}"
+                                IsChecked="{Binding IncludeBasketExportFrameInfo, Mode=TwoWay}" />
                             <Button
                                 x:Name="ExportOfflineHtmlButton"
                                 Click="ExportOfflineHtmlButton_Click"

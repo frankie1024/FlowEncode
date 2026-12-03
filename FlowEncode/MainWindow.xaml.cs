@@ -511,7 +511,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         string sourceBPath,
         string? labelA = null,
         string? labelB = null,
-        string? sourceAScriptContent = null,
+        VapourSynthScriptSnapshot? sourceAScriptSnapshot = null,
         int? preferredOutputIndexA = null,
         string? labelFiltered = null)
     {
@@ -534,7 +534,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
                     sourceBPath,
                     labelA,
                     labelB,
-                    sourceAScriptContent,
+                    sourceAScriptSnapshot,
                     preferredOutputIndexA,
                     labelFiltered);
                 if (result.Busy)

@@ -13,6 +13,7 @@ let currentDocumentPath = "";
 let currentDocumentBinding = null;
 let hostTheme = "";
 let filterTemplates = [];
+let videoSourceLoader = "";
 let userSnippets = [];
 let editorLanguage = "zh";
 const filterTemplatesReady = fetch("./filter-templates.json")
@@ -21,6 +22,13 @@ const filterTemplatesReady = fetch("./filter-templates.json")
         return response.json();
     })
     .then((templates) => { filterTemplates = templates; })
+    .catch((error) => console.error(error));
+const videoSourceLoaderReady = fetch("./python/video_source_loader.py")
+    .then((response) => {
+        if (!response.ok) throw new Error("Video source loader could not be loaded.");
+        return response.text();
+    })
+    .then((source) => { videoSourceLoader = source.trimEnd(); })
     .catch((error) => console.error(error));
 let languageFeatures = createEmptyLanguageFeatures();
 let languageFeatureIndex = buildLanguageFeatureIndex(languageFeatures);
@@ -1467,9 +1475,9 @@ function createEncodingSnippets(model, position, range, clipInfo) {
     const needsBaseClip = clipInfo.vars.size === 0;
     const baseClipStub = `${v} = core.std.BlankClip(width=1920, height=1080, format=${vsAlias}.YUV420P8)\n`;
     const sourceTemplates = [
-        ["bestsource", "BestSource", "core.bs.VideoSource"],
         ["lsmas", "LSMAS", "core.lsmas.LWLibavSource"],
-        ["ffms2", "FFMS2", "core.ffms2.Source"]
+        ["ffms2", "FFMS2", "core.ffms2.Source"],
+        ["bestsource", "BestSource", "core.bs.VideoSource"]
     ];
     const sources = sourceTemplates.map(([label, symbol, backend]) => {
         const missing = [`vssource.${symbol}`, backend].filter((item) => !has(item));
@@ -1483,15 +1491,14 @@ function createEncodingSnippets(model, position, range, clipInfo) {
             body: `\${1:src} = ${importer}.${symbol}().source(r"\${2:source.mkv}", bits=None)`
         };
     });
-    const source = sources[0];
     const defs = [
-        {
+        ...(videoSourceLoader ? [{
             label: "vsinit",
             detail: editorLanguage === "zh" ? "VapourSynth 脚本骨架" : "VapourSynth Script",
-            ready: source.ready,
-            req: source.req,
-            body: `import vssource as vss\n\nsrc = vss.BestSource().source(r"\${1:source.mkv}", bits=None)\n\${0}\nsrc.set_output()`
-        },
+            ready: sourceTemplates.some(([, , backend]) => has(backend)),
+            req: sourceTemplates.map(([, , backend]) => backend).join(" / "),
+            body: `from vstools import core\n\n${videoSourceLoader}\n\nfile = r"\${1:source.mkv}"\nsrc = _flowencode_load_video(file)\n\${0}\nsrc.set_output()`
+        }] : []),
         ...sources,
         ...filterTemplates.map((template) => {
             const required = [...(template.requires || [])];
@@ -2404,7 +2411,7 @@ require.config({
 });
 
 require(["vs/editor/editor.main"], async () => {
-    await filterTemplatesReady;
+    await Promise.all([filterTemplatesReady, videoSourceLoaderReady]);
     defineThemes();
     createEditor();
 });

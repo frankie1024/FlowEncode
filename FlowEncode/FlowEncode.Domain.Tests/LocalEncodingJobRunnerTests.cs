@@ -70,7 +70,7 @@ public sealed class LocalEncodingJobRunnerTests
     }
 
     [TestMethod]
-    public void TryCaptureVapourSynthScriptSnapshot_CapturesCustomSampleScriptAndIgnoresOtherPipelines()
+    public void FrozenVapourSynthInput_PreservesScriptBytesAndCleansUpItsRunner()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "FlowEncodeSnapshotTests", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(tempRoot);
@@ -80,15 +80,22 @@ public sealed class LocalEncodingJobRunnerTests
             const string scriptBody = "import awsmfunc as awf\nsample = awf.SelectRangeEvery(src, every=2400, length=80, offset=[3000, 3000])\nsample.set_output()\n";
             File.WriteAllText(scriptPath, scriptBody, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
-            var captured = LocalEncodingJobRunner.TryCaptureVapourSynthScriptSnapshot(scriptPath, InputPipelineKind.VapourSynth);
-            Assert.AreEqual(scriptBody, captured);
+            var originalBytes = File.ReadAllBytes(scriptPath);
+            string frozenPath;
+            using (var input = VapourSynthEncodingInput.Capture(scriptPath, InputPipelineKind.VapourSynth, Assert.Fail))
+            {
+                Assert.IsNotNull(input);
+                frozenPath = input.ScriptPath;
+                Assert.AreNotEqual(scriptPath, frozenPath);
+                CollectionAssert.AreEqual(originalBytes, Convert.FromBase64String(input.Snapshot.Base64Content));
+                StringAssert.Contains(File.ReadAllText(frozenPath), input.Snapshot.Base64Content);
 
-            // Editing the script after capture must not affect the already-captured snapshot.
-            File.WriteAllText(scriptPath, "src.set_output()\n", System.Text.Encoding.UTF8);
-            Assert.AreEqual(scriptBody, captured);
+                File.WriteAllText(scriptPath, "src.set_output()\n", System.Text.Encoding.UTF8);
+                CollectionAssert.AreEqual(originalBytes, Convert.FromBase64String(input.Snapshot.Base64Content));
+            }
 
-            Assert.IsNull(LocalEncodingJobRunner.TryCaptureVapourSynthScriptSnapshot(scriptPath, InputPipelineKind.FfmpegPipe));
-            Assert.IsNull(LocalEncodingJobRunner.TryCaptureVapourSynthScriptSnapshot(Path.Combine(tempRoot, "missing.vpy"), InputPipelineKind.VapourSynth));
+            Assert.IsFalse(File.Exists(frozenPath));
+            Assert.IsNull(VapourSynthEncodingInput.Capture(scriptPath, InputPipelineKind.FfmpegPipe, Assert.Fail));
         }
         finally
         {

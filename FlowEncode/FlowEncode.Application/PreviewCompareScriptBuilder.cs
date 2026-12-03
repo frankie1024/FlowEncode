@@ -1,6 +1,5 @@
-using System;
-using System.IO;
 using System.Text;
+using FlowEncode.Domain;
 
 namespace FlowEncode.Application;
 
@@ -14,36 +13,19 @@ public static class PreviewCompareScriptBuilder
         int? preferredOutputIndexA = null,
         string? filteredLabel = null)
     {
-        if (string.IsNullOrWhiteSpace(sourceAPath))
-        {
-            throw new ArgumentException("Source A path is required.", nameof(sourceAPath));
-        }
-
-        if (string.IsNullOrWhiteSpace(sourceBPath))
-        {
-            throw new ArgumentException("Source B path is required.", nameof(sourceBPath));
-        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceAPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceBPath);
 
         var fullA = Path.GetFullPath(sourceAPath);
         var fullB = Path.GetFullPath(sourceBPath);
         var displayA = string.IsNullOrWhiteSpace(labelA) ? Path.GetFileName(fullA) : labelA.Trim();
         var displayB = string.IsNullOrWhiteSpace(labelB) ? Path.GetFileName(fullB) : labelB.Trim();
-
-        var sb = BeginCompareScript(displayA, displayB, filteredLabel);
-        var prefA = preferredOutputIndexA.HasValue ? preferredOutputIndexA.Value.ToString() : "None";
-        if (!string.IsNullOrWhiteSpace(filteredLabel))
-        {
-            sb.AppendLine("_flowencode_captured_raw_source = None");
-        }
-
-        sb.AppendLine($"clip_a = _flowencode_load_source({ToPythonStringLiteral(fullA)}, {prefA})");
-        if (!string.IsNullOrWhiteSpace(filteredLabel))
-        {
-            sb.AppendLine("clip_raw_source = _flowencode_captured_raw_source");
-        }
-
-        sb.AppendLine($"clip_b = _flowencode_load_source({ToPythonStringLiteral(fullB)})");
-        AppendOutputs(sb, displayA, displayB, filteredLabel);
+        var preferA = preferredOutputIndexA.HasValue ? preferredOutputIndexA.Value.ToString() : "None";
+        var inspectSource = string.IsNullOrWhiteSpace(filteredLabel) ? "False" : "True";
+        var sb = BeginCompareScript(displayA, displayB);
+        sb.AppendLine($"clip_a, clip_raw_source = _flowencode_load_source({ToPythonStringLiteral(fullA)}, {preferA}, inspect_source={inspectSource})");
+        sb.AppendLine($"clip_b, _ = _flowencode_load_source({ToPythonStringLiteral(fullB)})");
+        AppendOutputs(sb, displayA, displayB, filteredLabel, Path.GetFileName(fullA));
         return sb.ToString();
     }
 
@@ -56,12 +38,36 @@ public static class PreviewCompareScriptBuilder
         string? labelA = null,
         string? labelB = null,
         string? scriptARunName = null,
-        string? filteredLabel = null)
+        string? filteredLabel = null) =>
+        BuildScriptVsFileCompareScriptCore(
+            ToPythonStringLiteral((scriptAContent ?? string.Empty).TrimStart('\uFEFF')),
+            scriptAFilePath, scriptAWorkingDirectory, preferredOutputIndexA, sourceBPath,
+            labelA, labelB, scriptARunName, filteredLabel);
+
+    public static string BuildSnapshotVsFileCompareScript(
+        VapourSynthScriptSnapshot snapshot,
+        string scriptAFilePath,
+        int preferredOutputIndexA,
+        string sourceBPath,
+        string? labelA = null,
+        string? labelB = null,
+        string? filteredLabel = null) =>
+        BuildScriptVsFileCompareScriptCore(
+            $"base64.b64decode({ToPythonStringLiteral(snapshot.Base64Content)})",
+            scriptAFilePath, null, preferredOutputIndexA, sourceBPath, labelA, labelB, null, filteredLabel);
+
+    private static string BuildScriptVsFileCompareScriptCore(
+        string pythonCode,
+        string? scriptAFilePath,
+        string? scriptAWorkingDirectory,
+        int preferredOutputIndexA,
+        string sourceBPath,
+        string? labelA,
+        string? labelB,
+        string? scriptARunName,
+        string? filteredLabel)
     {
-        if (string.IsNullOrWhiteSpace(sourceBPath))
-        {
-            throw new ArgumentException("Source B path is required.", nameof(sourceBPath));
-        }
+        ArgumentException.ThrowIfNullOrWhiteSpace(sourceBPath);
 
         var fullB = Path.GetFullPath(sourceBPath);
         var displayA = string.IsNullOrWhiteSpace(labelA)
@@ -74,218 +80,125 @@ public static class PreviewCompareScriptBuilder
         var workDir = string.IsNullOrWhiteSpace(scriptAWorkingDirectory)
             ? (Path.GetDirectoryName(compilePath) ?? string.Empty)
             : Path.GetFullPath(scriptAWorkingDirectory);
-        var normalizedScriptA = (scriptAContent ?? string.Empty).TrimStart('\uFEFF');
-        var runNameArg = !string.IsNullOrWhiteSpace(scriptARunName)
-            && !string.Equals(scriptARunName.Trim(), "__vapoursynth__", StringComparison.Ordinal)
-            ? $", {ToPythonStringLiteral(scriptARunName.Trim())}"
-            : string.Empty;
+        var runName = string.IsNullOrWhiteSpace(scriptARunName) ? "__vapoursynth__" : scriptARunName.Trim();
+        var inspectSource = string.IsNullOrWhiteSpace(filteredLabel) ? "False" : "True";
 
-        var sb = BeginCompareScript(displayA, displayB, filteredLabel);
-        if (!string.IsNullOrWhiteSpace(filteredLabel))
-        {
-            sb.AppendLine("_flowencode_captured_raw_source = None");
-        }
-
-        sb.AppendLine($"clip_a = _flowencode_eval_script_code({ToPythonStringLiteral(normalizedScriptA)}, {ToPythonStringLiteral(compilePath)}, {ToPythonStringLiteral(workDir)}, {preferredOutputIndexA}{runNameArg})");
-        if (!string.IsNullOrWhiteSpace(filteredLabel))
-        {
-            sb.AppendLine("clip_raw_source = _flowencode_captured_raw_source");
-        }
-
-        sb.AppendLine($"clip_b = _flowencode_load_source({ToPythonStringLiteral(fullB)})");
-        AppendOutputs(sb, displayA, displayB, filteredLabel);
+        var sb = BeginCompareScript(displayA, displayB);
+        sb.AppendLine($"clip_a, clip_raw_source = _flowencode_eval_script_code({pythonCode}, {ToPythonStringLiteral(compilePath)}, {ToPythonStringLiteral(workDir)}, {preferredOutputIndexA}, {ToPythonStringLiteral(runName)}, inspect_source={inspectSource})");
+        sb.AppendLine($"clip_b, _ = _flowencode_load_source({ToPythonStringLiteral(fullB)})");
+        var displayScript = string.IsNullOrWhiteSpace(scriptAFilePath) ? displayA : Path.GetFileName(compilePath);
+        AppendOutputs(sb, displayA, displayB, filteredLabel, displayScript);
         return sb.ToString();
     }
 
-    private static StringBuilder BeginCompareScript(string displayA, string displayB, string? filteredLabel = null)
+    private static StringBuilder BeginCompareScript(string displayA, string displayB)
     {
         var sb = new StringBuilder();
         sb.AppendLine("# Auto-generated by FlowEncode Quick Compare");
-        sb.AppendLine($"# Output 0 (A): {SanitizeComment(displayA)}");
-        if (!string.IsNullOrWhiteSpace(filteredLabel))
-        {
-            sb.AppendLine($"# Optional Filtered Output: {SanitizeComment(filteredLabel.Trim())}");
-        }
-        sb.AppendLine($"# Output B: {SanitizeComment(displayB)}");
-        sb.AppendLine("import ast");
-        sb.AppendLine("import linecache");
-        sb.AppendLine("import os");
-        sb.AppendLine("import sys");
-        sb.AppendLine("import vapoursynth as vs");
-        sb.AppendLine();
-        sb.AppendLine("_flowencode_captured_raw_source = None");
-        sb.AppendLine("_FLOWENCODE_SOURCE_PLUGINS = {");
-        sb.AppendLine("    'lsmas': {'LWLibavSource', 'LibavSMASHSource'},");
-        sb.AppendLine("    'ffms2': {'Source'},");
-        sb.AppendLine("    'bs': {'VideoSource'},");
-        sb.AppendLine("    'dgdecodenv': {'DGSource'},");
-        sb.AppendLine("    'd2v': {'Source'},");
-        sb.AppendLine("    'raws': {'Source'},");
-        sb.AppendLine("}");
-        sb.AppendLine("_FLOWENCODE_AST_SOURCE_FUNCS = {'LWLibavSource', 'LibavSMASHSource', 'VideoSource', 'DGSource', 'Source', 'source', 'init_clip', 'initialize_clip'}");
-        sb.AppendLine();
-        sb.AppendLine("class _FlowEncodeSourcePluginProxy:");
-        sb.AppendLine("    def __init__(self, plugin, func_names, sink):");
-        sb.AppendLine("        self._plugin = plugin");
-        sb.AppendLine("        self._func_names = func_names");
-        sb.AppendLine("        self._sink = sink");
-        sb.AppendLine("    def __getattr__(self, name):");
-        sb.AppendLine("        attr = getattr(self._plugin, name)");
-        sb.AppendLine("        if name in self._func_names and callable(attr):");
-        sb.AppendLine("            def _wrapped(*args, **kwargs):");
-        sb.AppendLine("                res = attr(*args, **kwargs)");
-        sb.AppendLine("                if isinstance(res, vs.VideoNode):");
-        sb.AppendLine("                    self._sink.append(res)");
-        sb.AppendLine("                return res");
-        sb.AppendLine("            return _wrapped");
-        sb.AppendLine("        return attr");
-        sb.AppendLine();
-        sb.AppendLine("class _FlowEncodeCoreProxy:");
-        sb.AppendLine("    def __init__(self, real_core, sink):");
-        sb.AppendLine("        object.__setattr__(self, '_real', real_core)");
-        sb.AppendLine("        object.__setattr__(self, '_sink', sink)");
-        sb.AppendLine("    def __getattr__(self, name):");
-        sb.AppendLine("        real_core = object.__getattribute__(self, '_real')");
-        sb.AppendLine("        attr = getattr(real_core, name)");
-        sb.AppendLine("        func_names = _FLOWENCODE_SOURCE_PLUGINS.get(name)");
-        sb.AppendLine("        if func_names is not None:");
-        sb.AppendLine("            return _FlowEncodeSourcePluginProxy(attr, func_names, object.__getattribute__(self, '_sink'))");
-        sb.AppendLine("        return attr");
-        sb.AppendLine("    def __setattr__(self, name, value):");
-        sb.AppendLine("        setattr(object.__getattribute__(self, '_real'), name, value)");
-        sb.AppendLine();
-        sb.AppendLine("def _flowencode_pick_raw_source(captured, code, ns, picked):");
-        sb.AppendLine("    for node in captured:");
-        sb.AppendLine("        if isinstance(node, vs.VideoNode) and node != picked and node.num_frames == picked.num_frames:");
-        sb.AppendLine("            return node");
-        sb.AppendLine("    try:");
-        sb.AppendLine("        tree = ast.parse(code)");
-        sb.AppendLine("        assign_counts = {}");
-        sb.AppendLine("        source_candidates = []");
-        sb.AppendLine("        for stmt in tree.body:");
-        sb.AppendLine("            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):");
-        sb.AppendLine("                target_name = stmt.targets[0].id");
-        sb.AppendLine("                assign_counts[target_name] = assign_counts.get(target_name, 0) + 1");
-        sb.AppendLine("                if isinstance(stmt.value, ast.Call):");
-        sb.AppendLine("                    fn = stmt.value.func");
-        sb.AppendLine("                    fn_name = fn.attr if isinstance(fn, ast.Attribute) else (fn.id if isinstance(fn, ast.Name) else None)");
-        sb.AppendLine("                    if fn_name in _FLOWENCODE_AST_SOURCE_FUNCS:");
-        sb.AppendLine("                        source_candidates.append(target_name)");
-        sb.AppendLine("        for var_name in source_candidates:");
-        sb.AppendLine("            if assign_counts.get(var_name, 0) == 1:");
-        sb.AppendLine("                cand = ns.get(var_name)");
-        sb.AppendLine("                if isinstance(cand, vs.VideoNode) and cand != picked and cand.num_frames == picked.num_frames:");
-        sb.AppendLine("                    return cand");
-        sb.AppendLine("    except Exception:");
-        sb.AppendLine("        pass");
-        sb.AppendLine("    return None");
-        sb.AppendLine();
-        sb.AppendLine("def _flowencode_extract_video_clip(out):");
-        sb.AppendLine("    if isinstance(out, vs.VideoOutputTuple):");
-        sb.AppendLine("        return out.clip");
-        sb.AppendLine("    if isinstance(out, vs.VideoNode):");
-        sb.AppendLine("        return out");
-        sb.AppendLine("    return None");
-        sb.AppendLine();
-        sb.AppendLine("def _flowencode_pick_output(outs, preferred_index=None):");
-        sb.AppendLine("    if preferred_index is not None:");
-        sb.AppendLine("        for idx, out in outs:");
-        sb.AppendLine("            if idx == preferred_index:");
-        sb.AppendLine("                clip = _flowencode_extract_video_clip(out)");
-        sb.AppendLine("                if clip is not None:");
-        sb.AppendLine("                    return clip");
-        sb.AppendLine("    for _, out in outs:");
-        sb.AppendLine("        clip = _flowencode_extract_video_clip(out)");
-        sb.AppendLine("        if clip is not None:");
-        sb.AppendLine("            return clip");
-        sb.AppendLine("    return None");
-        sb.AppendLine();
-        sb.AppendLine("def _flowencode_eval_script_code(code, compile_path, work_dir, preferred_index=None, run_name='__vapoursynth__'):");
-        sb.AppendLine("    global _flowencode_captured_raw_source");
-        sb.AppendLine("    prev_cwd = os.getcwd()");
-        sb.AppendLine("    prev_sys_path = list(sys.path)");
-        sb.AppendLine("    prev_core = vs.core");
-        sb.AppendLine("    captured_sources = []");
-        sb.AppendLine("    script_dir = os.path.dirname(compile_path) if compile_path else ''");
-        sb.AppendLine("    vs.clear_outputs()");
-        sb.AppendLine("    try:");
-        sb.AppendLine("        if work_dir and os.path.isdir(work_dir):");
-        sb.AppendLine("            os.chdir(work_dir)");
-        sb.AppendLine("        elif script_dir and os.path.isdir(script_dir):");
-        sb.AppendLine("            os.chdir(script_dir)");
-        sb.AppendLine("        if script_dir and os.path.isdir(script_dir):");
-        sb.AppendLine("            sys.path.insert(0, script_dir)");
-        sb.AppendLine("        if compile_path:");
-        sb.AppendLine("            linecache.cache[compile_path] = (len(code), None, code.splitlines(keepends=True), compile_path)");
-        sb.AppendLine("        vs.core = _FlowEncodeCoreProxy(prev_core, captured_sources)");
-        sb.AppendLine("        ns = {'__name__': run_name or '__vapoursynth__', '__file__': compile_path, '__package__': None}");
-        sb.AppendLine("        exec(compile(code, compile_path, 'exec'), ns)");
-        sb.AppendLine("        outs = sorted(vs.get_outputs().items())");
-        sb.AppendLine("        picked = _flowencode_pick_output(outs, preferred_index)");
-        sb.AppendLine("        if picked is not None:");
-        sb.AppendLine("            _flowencode_captured_raw_source = _flowencode_pick_raw_source(captured_sources, code, ns, picked)");
-        sb.AppendLine("            return picked");
-        sb.AppendLine("        raise RuntimeError(f'Script did not expose a video output: {compile_path}')");
-        sb.AppendLine("    finally:");
-        sb.AppendLine("        vs.core = prev_core");
-        sb.AppendLine("        os.chdir(prev_cwd)");
-        sb.AppendLine("        sys.path[:] = prev_sys_path");
-        sb.AppendLine();
-        sb.AppendLine("def _flowencode_load_source(path, preferred_index=None):");
-        sb.AppendLine("    ext = os.path.splitext(path)[1].lower()");
-        sb.AppendLine("    if ext in ('.vpy', '.py'):");
-        sb.AppendLine("        with open(path, 'r', encoding='utf-8-sig') as f:");
-        sb.AppendLine("            code = f.read()");
-        sb.AppendLine("        return _flowencode_eval_script_code(code, path, os.path.dirname(path), preferred_index)");
-        sb.AppendLine("    errors = []");
-        sb.AppendLine("    core = vs.core");
-        sb.AppendLine("    # Prefer fast container-level indexers (lsmas / ffms2) before BestSource,");
-        sb.AppendLine("    # which decodes the entire stream to build an index and can take minutes on large outputs.");
-        sb.AppendLine("    if ext == '.vc1':");
-        sb.AppendLine("        primary_loaders = [");
-        sb.AppendLine("            ('ffms2.Source', lambda p: core.ffms2.Source(source=p)),");
-        sb.AppendLine("            ('lsmas.LWLibavSource', lambda p: core.lsmas.LWLibavSource(source=p)),");
-        sb.AppendLine("        ]");
-        sb.AppendLine("    else:");
-        sb.AppendLine("        primary_loaders = [");
-        sb.AppendLine("            ('lsmas.LWLibavSource', lambda p: core.lsmas.LWLibavSource(source=p)),");
-        sb.AppendLine("            ('ffms2.Source', lambda p: core.ffms2.Source(source=p)),");
-        sb.AppendLine("        ]");
-        sb.AppendLine("    for loader_name, loader in primary_loaders:");
-        sb.AppendLine("        try:");
-        sb.AppendLine("            return loader(path)");
-        sb.AppendLine("        except Exception as err:");
-        sb.AppendLine("            errors.append(f'{loader_name}: {err}')");
-        sb.AppendLine("    try:");
-        sb.AppendLine("        from vssource import LSMAS, FFMS2, BestSource");
-        sb.AppendLine("        vssource_indexers = (FFMS2, LSMAS, BestSource) if ext == '.vc1' else (LSMAS, FFMS2, BestSource)");
-        sb.AppendLine("        for indexer in vssource_indexers:");
-        sb.AppendLine("            try:");
-        sb.AppendLine("                return indexer().source(path, bits=None)");
-        sb.AppendLine("            except Exception as err:");
-        sb.AppendLine("                errors.append(f'{indexer.__name__}: {err}')");
-        sb.AppendLine("    except Exception as import_err:");
-        sb.AppendLine("        errors.append(f'vssource: {import_err}')");
-        sb.AppendLine("    try:");
-        sb.AppendLine("        return core.bs.VideoSource(source=path)");
-        sb.AppendLine("    except Exception as err:");
-        sb.AppendLine("        errors.append(f'bs.VideoSource: {err}')");
-        sb.AppendLine("    detail = '; '.join(errors)");
-        sb.AppendLine("    raise RuntimeError(f'Failed to open video source {path}: {detail}')");
+        sb.AppendLine($"# A: {SanitizeComment(displayA)}");
+        sb.AppendLine($"# B: {SanitizeComment(displayB)}");
+        sb.AppendLine(CompareSupportPython);
+        sb.AppendLine(VapourSynthVideoSourceLoader.Python);
         sb.AppendLine();
         return sb;
     }
 
-    private static void AppendOutputs(StringBuilder sb, string displayA, string displayB, string? filteredLabel = null)
+    private const string CompareSupportPython = """
+        import base64
+        import io
+        import linecache
+        import os
+        import sys
+        import tokenize
+        import vapoursynth as vs
+
+        def _flowencode_find_raw_source(picked):
+            source_names = {'LWLibavSource', 'LibavSMASHSource', 'Source', 'VideoSource', 'DGSource'}
+            unsafe_temporal_nodes = {
+                'AssumeFPS', 'DeleteFrames', 'DoubleWeave', 'DuplicateFrames', 'FrameEval', 'FreezeFrames',
+                'Interleave', 'Loop', 'ModifyFrame', 'Reverse', 'SelectEvery', 'SeparateFields', 'Splice', 'Trim',
+            }
+
+            # Only use a source that is upstream of this exact output.
+            # Older APIs and opaque or ambiguous graphs still support two-way comparison.
+            try:
+                pending = [picked]
+                source = None
+                for _ in range(256):
+                    if not pending:
+                        return source
+                    node = pending.pop()
+                    if not isinstance(node, vs.VideoNode):
+                        continue
+                    if (node.num_frames != picked.num_frames or node.fps != picked.fps
+                            or node.node_name in unsafe_temporal_nodes):
+                        return None
+                    dependencies = node.dependencies
+                    if dependencies:
+                        pending.extend(dependencies)
+                    elif node.node_name in source_names:
+                        if node is picked or source is not None:
+                            return None
+                        source = node
+                    else:
+                        return None
+            except Exception:
+                return None
+            return None
+
+        def _flowencode_pick_output(outs, preferred_index):
+            for index, out in sorted(outs.items(), key=lambda item: (item[0] != preferred_index, item[0])):
+                clip = out.clip if isinstance(out, vs.VideoOutputTuple) else out
+                if isinstance(clip, vs.VideoNode):
+                    return clip
+            return None
+
+        def _flowencode_eval_script_code(code, compile_path, work_dir, preferred_index=None,
+                                         run_name='__vapoursynth__', inspect_source=False):
+            prev_cwd = os.getcwd()
+            prev_sys_path = list(sys.path)
+            script_dir = os.path.dirname(compile_path)
+            vs.clear_outputs()
+            try:
+                if work_dir and os.path.isdir(work_dir):
+                    os.chdir(work_dir)
+                elif script_dir and os.path.isdir(script_dir):
+                    os.chdir(script_dir)
+                if script_dir and os.path.isdir(script_dir):
+                    sys.path.insert(0, script_dir)
+                compiled = compile(code, compile_path, 'exec')
+                text = code.decode(tokenize.detect_encoding(io.BytesIO(code).readline)[0]) if isinstance(code, bytes) else code
+                linecache.cache[compile_path] = (len(text), None, text.splitlines(keepends=True), compile_path)
+                ns = {'__name__': run_name, '__file__': compile_path, '__package__': None}
+                exec(compiled, ns)
+                picked = _flowencode_pick_output(vs.get_outputs(), preferred_index)
+                if picked is None:
+                    raise RuntimeError(f'Script did not expose a video output: {compile_path}')
+                raw_source = _flowencode_find_raw_source(picked) if inspect_source else None
+                return picked, raw_source
+            finally:
+                os.chdir(prev_cwd)
+                sys.path[:] = prev_sys_path
+
+        def _flowencode_load_source(path, preferred_index=None, inspect_source=False):
+            if os.path.splitext(path)[1].lower() in ('.vpy', '.py'):
+                with open(path, 'rb') as source:
+                    return _flowencode_eval_script_code(source.read(), path, os.path.dirname(path),
+                                                        preferred_index, inspect_source=inspect_source)
+            return _flowencode_load_video(path), None
+
+        """;
+
+    private static void AppendOutputs(
+        StringBuilder sb, string displayA, string displayB, string? filteredLabel, string displayScript)
     {
+        sb.AppendLine("vs.clear_outputs()");
         if (!string.IsNullOrWhiteSpace(filteredLabel))
         {
-            var displayFiltered = filteredLabel.Trim();
-            sb.AppendLine("vs.clear_outputs()");
-            sb.AppendLine("if clip_raw_source is not None and clip_raw_source != clip_a and clip_raw_source.num_frames == clip_a.num_frames:");
+            sb.AppendLine("if clip_raw_source is not None:");
             sb.AppendLine("    __flowencode_output_names__ = {");
             sb.AppendLine($"        0: {ToPythonStringLiteral(displayA)},");
-            sb.AppendLine($"        1: {ToPythonStringLiteral(displayFiltered)},");
+            sb.AppendLine($"        1: {ToPythonStringLiteral(filteredLabel.Trim())},");
             sb.AppendLine($"        2: {ToPythonStringLiteral(displayB)},");
             sb.AppendLine("    }");
             sb.AppendLine("    clip_raw_source.set_output(0)");
@@ -293,7 +206,7 @@ public static class PreviewCompareScriptBuilder
             sb.AppendLine("    clip_b.set_output(2)");
             sb.AppendLine("else:");
             sb.AppendLine("    __flowencode_output_names__ = {");
-            sb.AppendLine($"        0: {ToPythonStringLiteral(displayA)},");
+            sb.AppendLine($"        0: {ToPythonStringLiteral(displayScript)},");
             sb.AppendLine($"        1: {ToPythonStringLiteral(displayB)},");
             sb.AppendLine("    }");
             sb.AppendLine("    clip_a.set_output(0)");
@@ -305,7 +218,6 @@ public static class PreviewCompareScriptBuilder
         sb.AppendLine($"    0: {ToPythonStringLiteral(displayA)},");
         sb.AppendLine($"    1: {ToPythonStringLiteral(displayB)},");
         sb.AppendLine("}");
-        sb.AppendLine("vs.clear_outputs()");
         sb.AppendLine("clip_a.set_output(0)");
         sb.AppendLine("clip_b.set_output(1)");
     }

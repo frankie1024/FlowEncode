@@ -737,6 +737,7 @@ public sealed class AppText
             : $"{frameCount} frame(s) (> 10: folder mode with images/)");
     public string VapourSynthPreviewExportHtmlButton => Pick("导出离线 HTML", "Export Offline HTML");
     public string VapourSynthPreviewExportPngPackButton => Pick("导出 PNG 图包", "Export PNGs");
+    public string VapourSynthPreviewBasketExportFrameInfo => Pick("导出时叠加帧信息", "Overlay frame info on export");
     public string VapourSynthPreviewBookmarkedAddedStatus(int frame, int total) =>
         IsChinese ? $"已收藏第 {frame} 帧到对比篮（共 {total} 帧）。" : $"Bookmarked frame {frame} ({total} total).";
     public string VapourSynthPreviewBookmarkedRemovedStatus(int frame, int total) =>

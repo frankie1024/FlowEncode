@@ -36,7 +36,13 @@ if (args.Contains("--version") || args.Contains("-version") || args.Contains("--
 }
 if (tool == "vspipe" && args.Contains("--info"))
 {
-    using var script = JsonDocument.Parse(await File.ReadAllTextAsync(args[^1]));
+    var scriptText = await File.ReadAllTextAsync(args[^1]);
+    var frozenBytes = Regex.Match(scriptText, """source_bytes = base64\.b64decode\("([A-Za-z0-9+/=]*)"\)""");
+    if (frozenBytes.Success)
+    {
+        scriptText = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(frozenBytes.Groups[1].Value)).TrimStart('\uFEFF');
+    }
+    using var script = JsonDocument.Parse(scriptText);
     var mediaPath = script.RootElement.GetProperty("source").GetString()!;
     if (!File.Exists(mediaPath))
     {

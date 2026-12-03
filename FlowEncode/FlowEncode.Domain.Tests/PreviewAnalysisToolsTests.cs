@@ -69,7 +69,7 @@ public sealed class PreviewAnalysisToolsTests
             labelB: "Ref");
         StringAssert.Contains(inlineVsFile, "_flowencode_eval_script_code");
         StringAssert.Contains(inlineVsFile, "clip.set_output(1)");
-        StringAssert.Contains(inlineVsFile, ", 1)");
+        StringAssert.Contains(inlineVsFile, ", 1, \"__vapoursynth__\", inspect_source=False)");
     }
 
     [TestMethod]
@@ -77,20 +77,18 @@ public sealed class PreviewAnalysisToolsTests
     {
         const string customSampleScript = "\uFEFFimport awsmfunc as awf\nsample = awf.SelectRangeEvery(src, every=2400, length=80, offset=[3000, 3000])\nsample.set_output()\n";
 
-        var snapshotCompare = PreviewCompareScriptBuilder.BuildScriptVsFileCompareScript(
-            customSampleScript,
+        var encodedBytes = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(customSampleScript));
+        var snapshotCompare = PreviewCompareScriptBuilder.BuildSnapshotVsFileCompareScript(
+            new FlowEncode.Domain.VapourSynthScriptSnapshot(encodedBytes),
             @"C:\videos\mutiny.vpy",
-            @"C:\videos",
             preferredOutputIndexA: 0,
             sourceBPath: @"C:\videos\mutiny-svtav1-crf17.ivf",
             labelA: "源 · mutiny.vpy",
             labelB: "成片 · mutiny-svtav1-crf17.ivf");
 
-        StringAssert.Contains(snapshotCompare, "def _flowencode_eval_script_code(code, compile_path, work_dir, preferred_index=None, run_name='__vapoursynth__'):");
-        StringAssert.Contains(snapshotCompare, "ns = {'__name__': run_name or '__vapoursynth__', '__file__': compile_path, '__package__': None}");
-        StringAssert.Contains(snapshotCompare, "every=2400, length=80, offset=[3000, 3000]");
-        Assert.IsFalse(snapshotCompare.Contains('\uFEFF'), "Leading UTF-8 BOM should be stripped from inline script snapshots.");
-        StringAssert.Contains(snapshotCompare, ", 0)");
+        StringAssert.Contains(snapshotCompare, "ns = {'__name__': run_name, '__file__': compile_path, '__package__': None}");
+        StringAssert.Contains(snapshotCompare, $"base64.b64decode(\"{encodedBytes}\")");
+        StringAssert.Contains(snapshotCompare, ", 0, \"__vapoursynth__\", inspect_source=False)");
 
         var previewCompare = PreviewCompareScriptBuilder.BuildScriptVsFileCompareScript(
             "clip.set_output(0)",
@@ -100,7 +98,7 @@ public sealed class PreviewAnalysisToolsTests
             sourceBPath: @"C:\videos\mutiny-svtav1-crf17.ivf",
             scriptARunName: "__flowencode_vapoursynth_preview__");
 
-        StringAssert.Contains(previewCompare, ", 0, \"__flowencode_vapoursynth_preview__\")");
+        StringAssert.Contains(previewCompare, ", 0, \"__flowencode_vapoursynth_preview__\", inspect_source=False)");
 
         var threeWayCompare = PreviewCompareScriptBuilder.BuildScriptVsFileCompareScript(
             "import vapoursynth as vs\ncore = vs.core\nsrc = core.lsmas.LWLibavSource('a.mkv')\nclip = src.std.Crop(top=2, bottom=2)\nclip.set_output()\n",
@@ -115,5 +113,7 @@ public sealed class PreviewAnalysisToolsTests
         StringAssert.Contains(threeWayCompare, "clip_a.set_output(1)");
         StringAssert.Contains(threeWayCompare, "clip_b.set_output(2)");
         StringAssert.Contains(threeWayCompare, "1: \"滤镜 · ep01.vpy\"");
+        StringAssert.Contains(threeWayCompare, "inspect_source=True)");
+        Assert.IsFalse(threeWayCompare.Contains("vs.core =", StringComparison.Ordinal));
     }
 }

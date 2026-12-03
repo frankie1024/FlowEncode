@@ -239,24 +239,25 @@ public sealed class VapourSynthSmartScriptEditorTests
         var path = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "蓝光样片's track.AVC"));
         var draft = VapourSynthSmartScriptEditor.BuildVideoSourceScript(path);
 
-        Assert.AreEqual($"""
-            from vstools import core
-            file = R"{path}"
-            src = core.lsmas.LWLibavSource(file)
-            src.set_output()
-            """.ReplaceLineEndings("\n"), draft.UpdatedScript);
-        Assert.AreEqual(3, draft.TargetLineNumber);
+        StringAssert.Contains(draft.UpdatedScript, $"file = R\"{path}\"");
+        Assert.AreEqual("src = _flowencode_load_video(file)", draft.UpdatedScript.Split('\n')[draft.TargetLineNumber - 1]);
+        StringAssert.Contains(draft.UpdatedScript, "def _flowencode_load_video(path):");
         Assert.AreEqual(path, VapourSynthSmartScriptEditor.FindGeneratedVideoSourcePath(draft.UpdatedScript));
         Assert.AreEqual(path, VapourSynthSmartScriptEditor.FindGeneratedVideoSourcePath(draft.UpdatedScript.ReplaceLineEndings("\r\n")));
     }
 
     [TestMethod]
-    public void BuildVideoSourceScript_UsesFfms2ForElementaryVc1()
+    public void BuildVideoSourceScript_TriesLsmasBeforeFfms2AndBestSourceForElementaryVc1()
     {
         var path = Path.GetFullPath("track.VC1");
         var draft = VapourSynthSmartScriptEditor.BuildVideoSourceScript(path);
 
-        StringAssert.Contains(draft.UpdatedScript, "src = core.ffms2.Source(file)");
+        var script = draft.UpdatedScript;
+        var lsmas = script.IndexOf("('lsmas.LWLibavSource'", StringComparison.Ordinal);
+        var ffms2 = script.IndexOf("('ffms2.Source'", StringComparison.Ordinal);
+        var bestSource = script.IndexOf("('vssource.BestSource'", StringComparison.Ordinal);
+        Assert.IsTrue(lsmas >= 0 && lsmas < ffms2 && ffms2 < bestSource);
+        StringAssert.Contains(script, "clip.get_frame(0)");
         Assert.AreEqual(path, VapourSynthSmartScriptEditor.FindGeneratedVideoSourcePath(draft.UpdatedScript));
     }
 

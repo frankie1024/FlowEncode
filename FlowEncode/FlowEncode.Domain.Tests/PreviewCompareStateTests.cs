@@ -248,18 +248,8 @@ public sealed class PreviewCompareStateTests
         StringAssert.Contains(script, "__flowencode_output_names__");
         StringAssert.Contains(script, "0: \"source.mkv\"");
         StringAssert.Contains(script, "1: \"encode.mkv\"");
-        StringAssert.Contains(script, "('lsmas.LWLibavSource', lambda p: core.lsmas.LWLibavSource(source=p))");
-        StringAssert.Contains(script, "('ffms2.Source', lambda p: core.ffms2.Source(source=p))");
-        StringAssert.Contains(script, "from vssource import LSMAS, FFMS2, BestSource");
-        StringAssert.Contains(script, "vssource_indexers = (FFMS2, LSMAS, BestSource) if ext == '.vc1' else (LSMAS, FFMS2, BestSource)");
-        StringAssert.Contains(script, "return indexer().source(path, bits=None)");
-        StringAssert.Contains(script, "return core.bs.VideoSource(source=path)");
-        Assert.IsTrue(
-            script.IndexOf("('lsmas.LWLibavSource'", StringComparison.Ordinal) < script.IndexOf("from vssource import LSMAS, FFMS2, BestSource", StringComparison.Ordinal),
-            "Fast container-level lsmas indexer must be attempted before vssource/BestSource.");
-        Assert.IsTrue(
-            script.IndexOf("('ffms2.Source'", StringComparison.Ordinal) < script.IndexOf("core.bs.VideoSource(source=path)", StringComparison.Ordinal),
-            "Fast container-level ffms2 indexer must be attempted before bs.VideoSource.");
+        StringAssert.Contains(script, "def _flowencode_load_video(path):");
+        StringAssert.Contains(script, "inspect_source=False)");
         StringAssert.Contains(script, @"C:\\videos\\source.mkv");
         StringAssert.Contains(script, @"C:\\videos\\encode.mkv");
     }

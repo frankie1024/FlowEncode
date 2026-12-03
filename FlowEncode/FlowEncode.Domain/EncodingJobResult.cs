@@ -7,4 +7,4 @@ public sealed record EncodingJobResult(
     string Summary,
     string Log,
     string LogFilePath,
-    string? SourceScriptSnapshot = null);
+    VapourSynthScriptSnapshot? SourceScriptSnapshot = null);

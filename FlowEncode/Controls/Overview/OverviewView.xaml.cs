@@ -972,7 +972,7 @@ public sealed partial class OverviewView : UserControl
         flyout.Items.Add(CreateMenuItem(texts.JobMenuCancel, Symbol.Cancel, AbortJobMenuItem_Click, job, job.CanCancel));
         flyout.Items.Add(new MenuFlyoutSeparator());
         var hasSourceForCompare = !string.IsNullOrWhiteSpace(job.SourcePath)
-            && (!string.IsNullOrWhiteSpace(job.EncodedSourceScriptContent) || File.Exists(job.SourcePath));
+            && (job.EncodedSourceScriptSnapshot is not null || File.Exists(job.SourcePath));
         var jobCanCompareWithSource = job.State == EncodingJobState.Completed
             && hasSourceForCompare
             && !string.IsNullOrWhiteSpace(job.OutputPath)
@@ -1007,7 +1007,7 @@ public sealed partial class OverviewView : UserControl
         }
 
         var hasSourceForCompare = !string.IsNullOrWhiteSpace(job.SourcePath)
-            && (!string.IsNullOrWhiteSpace(job.EncodedSourceScriptContent) || File.Exists(job.SourcePath));
+            && (job.EncodedSourceScriptSnapshot is not null || File.Exists(job.SourcePath));
         if (!hasSourceForCompare
             || string.IsNullOrWhiteSpace(job.OutputPath)
             || !File.Exists(job.OutputPath))
@@ -1025,7 +1025,7 @@ public sealed partial class OverviewView : UserControl
         }
 
         var sourceFileName = Path.GetFileName(job.SourcePath);
-        var isVapourSynthSource = !string.IsNullOrWhiteSpace(job.EncodedSourceScriptContent)
+        var isVapourSynthSource = job.EncodedSourceScriptSnapshot is not null
             || Path.GetExtension(job.SourcePath).Equals(".vpy", StringComparison.OrdinalIgnoreCase)
             || Path.GetExtension(job.SourcePath).Equals(".py", StringComparison.OrdinalIgnoreCase);
         await mainWindow.OpenQuickComparePreviewAsync(
@@ -1033,7 +1033,7 @@ public sealed partial class OverviewView : UserControl
             job.OutputPath,
             texts.CompareSourceOutputLabel(sourceFileName),
             texts.CompareEncodedOutputLabel(Path.GetFileName(job.OutputPath)),
-            sourceAScriptContent: job.EncodedSourceScriptContent,
+            sourceAScriptSnapshot: job.EncodedSourceScriptSnapshot,
             preferredOutputIndexA: 0,
             labelFiltered: isVapourSynthSource ? texts.CompareFilteredOutputLabel(sourceFileName) : null);
     }

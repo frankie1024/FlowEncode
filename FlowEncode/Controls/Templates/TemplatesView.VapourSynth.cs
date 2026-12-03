@@ -595,7 +595,7 @@ public sealed partial class TemplatesView
                 VsDraftNameTextBox.Text = string.Empty;
                 VsDraftOutputVarTextBox.Text = string.Empty;
                 VsDraftImportLineTextBox.Text = string.Empty;
-                VsDraftCodeTextBox.Text = "from vstools import core\n\nfile = R\"source.mkv\"\nsrc = core.lsmas.LWLibavSource(file)\nsrc.set_output()";
+                VsDraftCodeTextBox.Text = VapourSynthSmartScriptEditor.BuildVideoSourceTemplate();
             }
         }
         finally

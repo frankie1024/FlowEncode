@@ -2,6 +2,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FlowEncode.Domain\FlowEncode.Domain.csproj" />
+    <EmbeddedResource Include="..\Assets\VapourSynthEditor\python\video_source_loader.py"
+                      LogicalName="FlowEncode.VideoSourceLoader" />
   </ItemGroup>
 
   <PropertyGroup>

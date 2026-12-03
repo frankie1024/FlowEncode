@@ -123,7 +123,7 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
         var displayCommand = string.Empty;
         string? lastTransientLine = null;
         string? lastSourceProgressLine = null;
-        string? sourceScriptSnapshot = null;
+        VapourSynthEncodingInput? frozenInput = null;
 
         if (!string.IsNullOrWhiteSpace(outputDirectory))
         {
@@ -211,7 +211,8 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
             if (!File.Exists(request.SourcePath))
                 throw new FileNotFoundException(T(language, "Encoding source file was not found.", "未找到压制输入源文件。"), request.SourcePath);
 
-            sourceScriptSnapshot = TryCaptureVapourSynthScriptSnapshot(request.SourcePath, pipelineKind);
+            frozenInput = VapourSynthEncodingInput.Capture(request.SourcePath, pipelineKind, WriteDiagnostic);
+            var executionRequest = frozenInput is null ? request : request with { SourcePath = frozenInput.ScriptPath };
 
             if (pipelineKind == InputPipelineKind.VapourSynth)
             {
@@ -227,14 +228,14 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
             }
 
             plan = BuildPlan(
-                request,
+                executionRequest,
                 encoderPath,
                 includeSourceMetadata: true,
                 pipelineKind,
                 pipelineKind == InputPipelineKind.VapourSynth ? ReportSourceProbeProgress : null,
                 cancellationToken,
                 outputPathOverride: stagedOutputPath);
-            displayCommand = ResolveDisplayCommand(plan.DisplayCommand, stagedOutputPath, request.OutputPath);
+            displayCommand = ResolveDisplayCommand(plan.DisplayCommand, stagedOutputPath, request, frozenInput);
 
             progress?.Report(new EncodingJobProgress(
                 request.JobId,
@@ -251,7 +252,7 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
                 lastSourceProgressLine = null;
 
                 EncodingJobLogWriter.AppendStageHeader(
-                    step with { DisplayCommand = ResolveDisplayCommand(step.DisplayCommand, stagedOutputPath, request.OutputPath) },
+                    step with { DisplayCommand = ResolveDisplayCommand(step.DisplayCommand, stagedOutputPath, request, frozenInput) },
                     rawLogWriter,
                     visibleLogBuilder);
                 progress?.Report(new EncodingJobProgress(
@@ -569,7 +570,7 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
                 summary,
                 visibleLog,
                 sidecarLogPath,
-                sourceScriptSnapshot);
+                frozenInput?.Snapshot);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -636,6 +637,7 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
             _activeExecutions.TryRemove(request.JobId, out _);
             activeExecution?.Dispose();
             activeSourceProcess?.Dispose();
+            frozenInput?.Dispose();
             CleanupPlanArtifacts(plan);
             if (!preserveStagedOutput) CleanupStagedOutput(stagedOutputPath, request.OutputPath, request.JobId);
 
@@ -1158,40 +1160,26 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
         BestEffortCleanup.DeleteDirectoryIfEmpty(rootDirectory, WriteDiagnostic);
     }
 
-    private static string ResolveDisplayCommand(string command, string stagedOutputPath, string finalOutputPath)
+    private static string ResolveDisplayCommand(
+        string command,
+        string stagedOutputPath,
+        EncodingJobRequest request,
+        VapourSynthEncodingInput? frozenInput)
     {
-        return string.IsNullOrWhiteSpace(command)
-            ? string.Empty
-            : command.Replace(stagedOutputPath, finalOutputPath, StringComparison.Ordinal);
+        var display = command.Replace(stagedOutputPath, request.OutputPath, StringComparison.Ordinal);
+        if (frozenInput is null)
+        {
+            return display;
+        }
+
+        var quotedPath = CommandLineDisplay.Quote(frozenInput.ScriptPath);
+        var token = display.Contains(quotedPath, StringComparison.Ordinal) ? quotedPath : frozenInput.ScriptPath;
+        return display.Replace(token, CommandLineDisplay.FormatArgument(request.SourcePath), StringComparison.Ordinal);
     }
 
     private void WriteDiagnostic(string message)
     {
         AppDiagnosticsLog.Write(_appPaths, nameof(LocalEncodingJobRunner), message);
-    }
-
-    internal static string? TryCaptureVapourSynthScriptSnapshot(string sourcePath, InputPipelineKind pipelineKind)
-    {
-        if (pipelineKind != InputPipelineKind.VapourSynth || string.IsNullOrWhiteSpace(sourcePath))
-        {
-            return null;
-        }
-
-        try
-        {
-            var fileInfo = new FileInfo(sourcePath);
-            if (!fileInfo.Exists || fileInfo.Length > 2 * 1024 * 1024)
-            {
-                return null;
-            }
-
-            var content = File.ReadAllText(sourcePath, Encoding.UTF8).TrimStart('\uFEFF');
-            return string.IsNullOrWhiteSpace(content) ? null : content;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     private static InputPipelineKind ResolvePipelineKind(EncodingJobRequest request)

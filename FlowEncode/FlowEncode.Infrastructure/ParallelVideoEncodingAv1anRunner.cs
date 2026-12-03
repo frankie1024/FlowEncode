@@ -92,7 +92,10 @@ internal sealed class ParallelVideoEncodingAv1anRunner
         var pipelineKind = request.PipelineKind == InputPipelineKind.Auto
             ? InputSourceSupport.ResolvePipelineKind(request.SourcePath)
             : request.PipelineKind;
-        var sourceScriptSnapshot = LocalEncodingJobRunner.TryCaptureVapourSynthScriptSnapshot(request.SourcePath, pipelineKind);
+        using var frozenInput = VapourSynthEncodingInput.Capture(request.SourcePath, pipelineKind, WriteDiagnostic);
+        var executionRequest = frozenInput is null
+            ? request
+            : request with { SourcePath = frozenInput.ScriptPath, PipelineKind = pipelineKind };
 
         var av1anPath = _toolLocator.ResolveAv1an();
         await LegacyAv1anCliFallbackRunner.EnsureAv1anRuntimeReadyAsync(av1anPath, language, cancellationToken);
@@ -101,7 +104,7 @@ internal sealed class ParallelVideoEncodingAv1anRunner
         var stagedOutputPath = CreateStagedOutputPath(request, tempDirectory);
 
         var sourceInfo = ProbeSourceInfo(
-            request,
+            executionRequest,
             includeSourceMetadata: true,
             required: RequiresSourceMetadata(parallelRequest),
             cancellationToken,
@@ -139,7 +142,7 @@ internal sealed class ParallelVideoEncodingAv1anRunner
         var rawLogPath = CreateTemporaryRawLogPath(request, tempDirectory);
         var av1anLogPath = CreateAv1anLogPath(request, tempDirectory);
         var executionCommand = ParallelVideoAv1anArgumentBuilder.BuildCommand(
-            parallelRequest,
+            frozenInput is null ? parallelRequest : parallelRequest with { SourcePath = frozenInput.ScriptPath },
             av1anPath,
             tempDirectory,
             stagedOutputPath,
@@ -360,7 +363,7 @@ internal sealed class ParallelVideoEncodingAv1anRunner
                 try
                 {
                     EncodedMediaVerifier.VerifyVideo(_toolLocator.ResolveFfprobe(), stagedOutputPath, outputContract, cancellationToken);
-                    var completionSnapshot = BuildCompletionSnapshot(request, stagedOutputPath, startedAt, sourceInfo, cancellationToken);
+                    var completionSnapshot = BuildCompletionSnapshot(executionRequest, stagedOutputPath, startedAt, sourceInfo, cancellationToken);
                     var reportLine = BuildPostEncodeReportLine(language, completionSnapshot);
                     AppendLine(reportLine);
                     AppendAv1anFileLog(av1anLogPath, parallelRequest.EncoderKind, rawLogWriter, visibleLogBuilder);
@@ -425,7 +428,7 @@ internal sealed class ParallelVideoEncodingAv1anRunner
                     summary,
                     visibleLog,
                     sidecarLogPath,
-                    sourceScriptSnapshot);
+                    frozenInput?.Snapshot);
             }
 
             currentState = reportedCancellation && !reportedFailure ? EncodingJobState.Cancelled : EncodingJobState.Failed;

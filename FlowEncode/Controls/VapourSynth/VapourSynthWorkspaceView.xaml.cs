@@ -1580,7 +1580,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         string sourceBPath,
         string? labelA = null,
         string? labelB = null,
-        string? sourceAScriptContent = null,
+        VapourSynthScriptSnapshot? sourceAScriptSnapshot = null,
         int? preferredOutputIndexA = null,
         string? labelFiltered = null)
     {
@@ -1602,11 +1602,10 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             var fullB = Path.GetFullPath(sourceBPath);
             var nameA = string.IsNullOrWhiteSpace(labelA) ? Path.GetFileName(fullA) : labelA.Trim();
             var nameB = string.IsNullOrWhiteSpace(labelB) ? Path.GetFileName(fullB) : labelB.Trim();
-            var scriptContent = sourceAScriptContent is not null
-                ? PreviewCompareScriptBuilder.BuildScriptVsFileCompareScript(
-                    sourceAScriptContent,
+            var scriptContent = sourceAScriptSnapshot is not null
+                ? PreviewCompareScriptBuilder.BuildSnapshotVsFileCompareScript(
+                    sourceAScriptSnapshot,
                     fullA,
-                    Path.GetDirectoryName(fullA),
                     preferredOutputIndexA ?? 0,
                     fullB,
                     nameA,
@@ -1637,7 +1636,8 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
                 request,
                 mainWindow.ViewModel.SettingsModule.CurrentLanguagePreference,
                 mainWindow.ViewModel.SettingsModule.CurrentThemePreference,
-                initialCompareMode: PreviewCompareMode.Wipe);
+                initialCompareMode: PreviewCompareMode.Wipe,
+                preferLastCompareOutput: true);
             return new QuickComparePreviewResult(
                 Opened: opened,
                 Busy: false,

@@ -49,7 +49,7 @@ public static partial class VapourSynthSmartScriptEditor
         ^
         (?:
             file [ \t]* = [ \t]* (?<literal>[rR]"[^"\r\n]+"|"(?:[^"\\\r\n]|\\.)+") [ \t]* \r?\n
-            \w+ [ \t]* = [ \t]* core\.(?:lsmas\.LWLibavSource|ffms2\.Source)\( [ \t]* file [ \t]* \)
+            \w+ [ \t]* = [ \t]* (?:_flowencode_load_video|core\.(?:lsmas\.LWLibavSource|ffms2\.Source))\( [ \t]* file [ \t]* \)
             |
             \w+ [ \t]* = [ \t]* core\.(?:lsmas\.LWLibavSource|ffms2\.Source)\( [ \t]* (?<literal>[rR]"[^"\r\n]+"|"(?:[^"\\\r\n]|\\.)+") [ \t]* (?:,[^)\r\n]*)? \)
             |
@@ -531,22 +531,25 @@ public static partial class VapourSynthSmartScriptEditor
 
     public static bool IsSupportedVideoSourcePath(string filePath) => VideoSourceExtensions.Contains(Path.GetExtension(filePath));
 
-    public static SmartScriptEditResult BuildVideoSourceScript(string videoFilePath)
+    public static SmartScriptEditResult BuildVideoSourceScript(string videoFilePath) =>
+        BuildVideoSourceScriptForPath(Path.GetFullPath(videoFilePath));
+
+    public static string BuildVideoSourceTemplate() => BuildVideoSourceScriptForPath("source.mkv").UpdatedScript;
+
+    private static SmartScriptEditResult BuildVideoSourceScriptForPath(string path)
     {
-        var path = Path.GetFullPath(videoFilePath);
         var literal = path.Any(static character => character is '"' or '\r' or '\n') || path.EndsWith('\\')
             ? JsonSerializer.Serialize(path)
             : $"R\"{path}\"";
-        // L-SMASH Works can return no clip for elementary VC-1 streams.
-        var loader = string.Equals(Path.GetExtension(path), ".vc1", StringComparison.OrdinalIgnoreCase)
-            ? "core.ffms2.Source"
-            : "core.lsmas.LWLibavSource";
         var script = string.Join('\n',
             "from vstools import core",
+            "",
+            VapourSynthVideoSourceLoader.Python,
+            "",
             $"file = {literal}",
-            $"src = {loader}(file)",
+            "src = _flowencode_load_video(file)",
             "src.set_output()");
-        return new SmartScriptEditResult(script, 3, "src", UpdatedInPlace: false, AddedImport: true);
+        return new SmartScriptEditResult(script, script.Count(static c => c == '\n'), "src", UpdatedInPlace: false, AddedImport: true);
     }
 
     public static string? FindGeneratedVideoSourcePath(string script)

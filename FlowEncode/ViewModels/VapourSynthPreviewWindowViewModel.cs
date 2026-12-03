@@ -102,6 +102,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     private string _compareOutputABadgeText = string.Empty;
     private string _compareOutputBBadgeText = string.Empty;
     private bool _showFrameInfoHud = true;
+    private bool _includeBasketExportFrameInfo = true;
     private string? _lastPrimaryFrameType;
     private string? _lastSecondaryFrameType;
     private int? _lastPrimaryFrameNumber;
@@ -905,6 +906,12 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     public Visibility BasketExportCancelVisibility => _isExportBusy ? Visibility.Visible : Visibility.Collapsed;
 
     public bool CanExportBasket => !_isExportBusy && BookmarkedFrames.Count > 0 && Outputs.Count > 0;
+
+    public bool IncludeBasketExportFrameInfo
+    {
+        get => _includeBasketExportFrameInfo;
+        set => SetProperty(ref _includeBasketExportFrameInfo, value);
+    }
 
     public Visibility BasketEmptyVisibility => BookmarkedFrames.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
 
