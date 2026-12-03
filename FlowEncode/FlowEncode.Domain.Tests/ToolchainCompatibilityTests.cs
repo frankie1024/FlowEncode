@@ -39,8 +39,8 @@ public sealed class ToolchainCompatibilityTests
     [TestMethod]
     [DataRow("latest", false, false)]
     [DataRow("master", false, false)]
-    [DataRow("9.0.2", true, false)]
-    [DataRow("9.0.2", false, true)]
+    [DataRow("9.1", true, false)]
+    [DataRow("9.1", false, true)]
     public void StablePackage_RejectsFloatingOrUnstableRelease(string tag, bool draft, bool prerelease)
     {
         var release = Release(); release["tag_name"] = tag; release["draft"] = draft; release["prerelease"] = prerelease;
@@ -50,7 +50,7 @@ public sealed class ToolchainCompatibilityTests
     [TestMethod]
     public void StablePackage_RejectsDailyBranchArchiveEvenInStableRelease()
     {
-        var release = Release(); release["assets"]![0]!["name"] = "ffmpeg-n9.0-latest-win64-gpl-shared.zip";
+        var release = Release(); release["assets"]![0]!["name"] = "ffmpeg-n9.1-latest-win64-gpl-shared.zip";
         Assert.IsNull(FfmpegReleasePolicy.SelectPackage(release.ToJsonString()));
     }
 
@@ -77,9 +77,10 @@ public sealed class ToolchainCompatibilityTests
 
     [TestMethod]
     [DataRow("ffmpeg version N-126175-g0056dd32fd-20260816", true, false)]
-    [DataRow("ffmpeg version n9.0-14-g123-20261111", true, false)]
-    [DataRow("ffmpeg version 9.0.2-full_build-www.gyan.dev", false, true)]
-    [DataRow("9.0.3", true, false)]
+    [DataRow("ffmpeg version n9.1-14-g123-20261125", true, false)]
+    [DataRow("ffmpeg version 9.1-full_build-www.gyan.dev", false, true)]
+    [DataRow("ffmpeg version 9.0.2-full_build-www.gyan.dev", true, false)]
+    [DataRow("9.1.1", true, false)]
     public void StableVersion_RequiresExactApprovedPointRelease(string installed, bool update, bool verified)
     {
         Assert.AreEqual(update, SetupBootstrapService.HasSetupDependencyVersionUpdate(SetupDependencyKind.FfmpegBundle, installed, FfmpegReleasePolicy.Version));

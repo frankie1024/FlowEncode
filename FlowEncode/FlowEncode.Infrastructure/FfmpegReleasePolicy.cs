@@ -8,11 +8,11 @@ internal static class FfmpegReleasePolicy
 {
     // Advance deliberately after testing a tagged release. Even BtbN's release-branch
     // archives are rebuilt daily, so they do not satisfy the stable package policy.
-    internal const string Version = "9.0.2";
+    internal const string Version = "9.1";
     internal const string ReleaseUrl = "https://github.com/GyanD/codexffmpeg/releases/tag/" + Version;
     internal const string ApiUrl = "https://api.github.com/repos/GyanD/codexffmpeg/releases/tags/" + Version;
     internal const string AssetName = "ffmpeg-" + Version + "-full_build-shared.zip";
-    internal const string Sha256 = "8d31e162f1616e37aab3fa2db991b97e1b8dbeb1c8465fd81a81be16ff91b328";
+    internal const string Sha256 = "d010a19b78d5eae62dca8d4c7f195acd56dae8ed6fb85f72821edd9437da2898";
 
     internal static string? ReadStableVersion(string text)
     {

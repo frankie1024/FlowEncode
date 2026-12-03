@@ -9,7 +9,7 @@ public static class ToolchainBaseline
         SetupDependencyKind.Python312 => "3.14.10",
         SetupDependencyKind.VapourSynth => "R82",
         SetupDependencyKind.Awsmfunc => "1.3.5",
-        SetupDependencyKind.FfmpegBundle => "9.0.2",
+        SetupDependencyKind.FfmpegBundle => "9.1",
         SetupDependencyKind.X264 => "0.165.3222 (stable b35605a)",
         SetupDependencyKind.X265 => "4.3 (8+10-bit multilib)",
         SetupDependencyKind.SvtAv1 => "4.3.0",
