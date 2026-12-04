@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
   <img src="./docs/assets/flowencode-hammer.png" alt="FlowEncode" width="96" height="96">
 
   <h1>FlowEncode</h1>
@@ -14,7 +14,7 @@
 
   <p>
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4">
-    <img alt="Version" src="https://img.shields.io/badge/version-3.4.0-167a7f">
+    <img alt="Version" src="https://img.shields.io/badge/version-3.4.1-167a7f">
     <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--only-blue">
   </p>
 </div>
