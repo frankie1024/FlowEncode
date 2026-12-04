@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
   <img src="./docs/assets/flowencode-hammer.png" alt="FlowEncode" width="96" height="96">
 
   <h1>FlowEncode</h1>
