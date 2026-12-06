@@ -730,8 +730,8 @@ public sealed class AppText
     public string VapourSynthPreviewBasketSampleButton => Pick("片中抽 8 帧", "Sample 8");
     public string VapourSynthPreviewBasketClearButton => Pick("清空", "Clear");
     public string VapourSynthPreviewBasketEmptyHint => Pick(
-        "按 B 收藏当前帧，或点“片中抽 8 帧”快速填充。随后可导出离线 HTML 对比页或 PNG 图包。",
-        "Press B to bookmark frames or click Sample 8, then export an offline HTML comparison or a PNG folder.");
+        "按 B 收藏当前帧，或点击“片中抽 8 帧”。可将收藏的帧导出为离线 HTML 对比页或 PNG 图片。",
+        "Press B to bookmark the current frame or click Sample 8, then export the bookmarked frames as an offline HTML comparison or PNG images.");
     public string VapourSynthPreviewBasketModeHint(int frameCount) => IsChinese
         ? (frameCount <= PreviewComparisonExportCoordinator.AutoSingleFileFrameThreshold
             ? $"当前 {frameCount} 帧（≤ 10 帧默认导出单文件便携 HTML）"
@@ -740,7 +740,8 @@ public sealed class AppText
             ? $"{frameCount} frame(s) (<= 10: single self-contained HTML)"
             : $"{frameCount} frame(s) (> 10: folder mode with images/)");
     public string VapourSynthPreviewExportHtmlButton => Pick("导出离线 HTML", "Export Offline HTML");
-    public string VapourSynthPreviewExportPngPackButton => Pick("导出 PNG 图包", "Export PNGs");
+    public string VapourSynthPreviewExportPngPackButton => Pick("导出 PNG 图片", "Export PNG Images");
+    public string VapourSynthPreviewBasketExportFolderTitle => Pick("选择对比图导出目录", "Choose Comparison Export Folder");
     public string VapourSynthPreviewBasketExportFrameInfo => Pick("导出时叠加帧信息", "Overlay frame info on export");
     public string VapourSynthPreviewBookmarkedAddedStatus(int frame, int total) =>
         IsChinese ? $"已收藏第 {frame} 帧到对比篮（共 {total} 帧）。" : $"Bookmarked frame {frame} ({total} total).";
@@ -748,12 +749,16 @@ public sealed class AppText
         IsChinese ? $"已从对比篮移除第 {frame} 帧（剩余 {total} 帧）。" : $"Removed frame {frame} from basket ({total} left).";
     public string VapourSynthPreviewBasketExportingStatus(int totalImages) =>
         IsChinese ? $"正在导出 {totalImages} 张无损 PNG…" : $"Exporting {totalImages} lossless PNG frames...";
+    public string VapourSynthPreviewBasketExportFailedStatus(string detail) =>
+        Pick($"导出失败：{detail}", $"Export failed: {detail}");
+    public string VapourSynthPreviewBasketOpenFailedStatus(string detail) =>
+        Pick($"未能自动打开，请前往保存位置查看。{detail}", $"Couldn't open the export automatically. Open it from the saved location. {detail}");
     public string VapourSynthPreviewHtmlExportedStatus(string path, int count, double elapsedMs) =>
         IsChinese ? $"离线对比页已导出（{count} 张图，{elapsedMs / 1000.0:0.0}s）：{path}" : $"Offline HTML exported ({count} images, {elapsedMs / 1000.0:0.0}s): {path}";
     public string VapourSynthPreviewPngPackExportedStatus(string folderPath, int count, double elapsedMs) =>
         IsChinese
-            ? $"已导出 PNG 图包（{count} 张，{elapsedMs / 1000.0:0.0}s），已打开目录：{folderPath}"
-            : $"Exported {count} PNGs ({elapsedMs / 1000.0:0.0}s); opened folder: {folderPath}";
+            ? $"已导出 {count} 张 PNG 图片（{elapsedMs / 1000.0:0.0}s），保存位置：{folderPath}"
+            : $"Exported {count} PNG images ({elapsedMs / 1000.0:0.0}s) to {folderPath}";
     public string VapourSynthPreviewCancelButton => Pick("取消", "Cancel");
     public string VapourSynthPreviewCancelledStatus => Pick("已取消当前操作。", "Operation cancelled.");
     public string VapourSynthPreviewInspectorTabWorst => Pick("检错", "QC");

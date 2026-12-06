@@ -6739,20 +6739,50 @@ public sealed partial class VapourSynthPreviewWindow : Window
         return (items, groups);
     }
 
-    private string ResolveComparisonExportRootDirectory()
+    private string? PickComparisonExportDirectory()
     {
-        var baseDir = !string.IsNullOrWhiteSpace(_currentRequest?.WorkingDirectory) && Directory.Exists(_currentRequest.WorkingDirectory)
-            ? _currentRequest.WorkingDirectory
-            : _appPaths.DataRootPath;
-        var root = Path.Combine(baseDir, "Comparisons");
-        Directory.CreateDirectory(root);
-        return root;
+        var initialDirectory = ResolvePreviewDialogCurrentPath();
+        if (string.IsNullOrWhiteSpace(initialDirectory) ||
+            string.Equals(Path.TrimEndingDirectorySeparator(initialDirectory),
+                Path.TrimEndingDirectorySeparator(_appPaths.InstallRootPath), StringComparison.OrdinalIgnoreCase))
+        {
+            initialDirectory = _appPaths.WorkspaceRootPath;
+        }
+
+        return NativeFileDialogHelper.ShowFolderDialog(
+            GetWindowHandle(),
+            ViewModel.Texts.VapourSynthPreviewBasketExportFolderTitle,
+            initialDirectory);
+    }
+
+    private void SetBasketExportStatus(string status)
+    {
+        ViewModel.BasketStatusText = status;
+        SetStatusText(status);
+    }
+
+    private void OpenBasketExportResult(string path, string exportedStatus)
+    {
+        SetBasketExportStatus(exportedStatus);
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            LogWindowOperationFailure(nameof(OpenBasketExportResult), ex);
+            var openFailure = ViewModel.Texts.VapourSynthPreviewBasketOpenFailedStatus(GetWindowOperationErrorDetail(ex));
+            SetBasketExportStatus($"{exportedStatus}\n{openFailure}");
+        }
     }
 
     private void CancelBasketExportButton_Click(object sender, RoutedEventArgs e)
     {
         _basketExportCts?.Cancel();
     }
+
+    private static string CreateComparisonExportStamp() =>
+        $"{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..8]}";
 
     private PreviewRenderOptions CreateCleanExportRenderOptions() =>
         new(
@@ -6781,18 +6811,22 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 var exportToken = _basketExportCts.Token;
                 try
                 {
+                    var exportRoot = PickComparisonExportDirectory();
+                    if (string.IsNullOrWhiteSpace(exportRoot))
+                    {
+                        SetBasketExportStatus(ViewModel.Texts.VapourSynthPreviewCancelledStatus);
+                        return;
+                    }
+
                     var mode = PreviewComparisonExportCoordinator.ResolveHtmlPackageMode(ViewModel.BookmarkedFrames.Count);
                     var safeTitle = PreviewComparisonExportCoordinator.SanitizeFileNameSegment(ViewModel.WindowTitleDocumentName, "comparison");
-                    var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-                    var exportRoot = ResolveComparisonExportRootDirectory();
+                    var stamp = CreateComparisonExportStamp();
                     var bundleDir = Path.Combine(exportRoot, $"{safeTitle}-{stamp}");
                     var imagesDir = Path.Combine(bundleDir, "images");
                     Directory.CreateDirectory(imagesDir);
 
                     var (items, groups) = BuildComparisonExportPlan(imagesDir, useRelativePathsForHtml: mode == PreviewHtmlPackageMode.FolderLinked);
-                    var status = ViewModel.Texts.VapourSynthPreviewBasketExportingStatus(items.Count);
-                    ViewModel.BasketStatusText = status;
-                    SetStatusText(status);
+                    SetBasketExportStatus(ViewModel.Texts.VapourSynthPreviewBasketExportingStatus(items.Count));
 
                     var exportResult = await _previewService.ExportFramesAsync(items, CreateCleanExportRenderOptions(), exportToken);
 
@@ -6831,15 +6865,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     }
 
                     var doneMsg = ViewModel.Texts.VapourSynthPreviewHtmlExportedStatus(htmlPath, exportResult.ExportedCount, exportResult.ElapsedMs);
-                    ViewModel.BasketStatusText = doneMsg;
-                    SetStatusText(doneMsg);
-                    try
-                    {
-                        Process.Start(new ProcessStartInfo(htmlPath) { UseShellExecute = true });
-                    }
-                    catch
-                    {
-                    }
+                    OpenBasketExportResult(htmlPath, doneMsg);
                 }
                 catch (OperationCanceledException) when (!_previewLifetimeToken.IsCancellationRequested)
                 {
@@ -6847,8 +6873,12 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     {
                         await LoadSessionAsync(preserveCurrentFrame: true);
                     }
-                    ViewModel.BasketStatusText = ViewModel.Texts.VapourSynthPreviewCancelledStatus;
-                    SetStatusText(ViewModel.Texts.VapourSynthPreviewCancelledStatus);
+                    SetBasketExportStatus(ViewModel.Texts.VapourSynthPreviewCancelledStatus);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    LogWindowOperationFailure(nameof(ExportOfflineHtmlButton_Click), ex);
+                    SetBasketExportStatus(ViewModel.Texts.VapourSynthPreviewBasketExportFailedStatus(GetWindowOperationErrorDetail(ex)));
                 }
                 finally
                 {
@@ -6876,28 +6906,25 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 var exportToken = _basketExportCts.Token;
                 try
                 {
+                    var exportRoot = PickComparisonExportDirectory();
+                    if (string.IsNullOrWhiteSpace(exportRoot))
+                    {
+                        SetBasketExportStatus(ViewModel.Texts.VapourSynthPreviewCancelledStatus);
+                        return;
+                    }
+
                     var safeTitle = PreviewComparisonExportCoordinator.SanitizeFileNameSegment(ViewModel.WindowTitleDocumentName, "comparison");
-                    var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-                    var localDir = Path.Combine(ResolveComparisonExportRootDirectory(), $"png-{safeTitle}-{stamp}");
+                    var stamp = CreateComparisonExportStamp();
+                    var localDir = Path.Combine(exportRoot, $"png-{safeTitle}-{stamp}");
                     Directory.CreateDirectory(localDir);
 
                     var (items, _) = BuildComparisonExportPlan(localDir, useRelativePathsForHtml: false);
-                    var exportMsg = ViewModel.Texts.VapourSynthPreviewBasketExportingStatus(items.Count);
-                    ViewModel.BasketStatusText = exportMsg;
-                    SetStatusText(exportMsg);
+                    SetBasketExportStatus(ViewModel.Texts.VapourSynthPreviewBasketExportingStatus(items.Count));
 
                     var exportResult = await _previewService.ExportFramesAsync(items, CreateCleanExportRenderOptions(), exportToken);
 
                     var doneMsg = ViewModel.Texts.VapourSynthPreviewPngPackExportedStatus(localDir, exportResult.ExportedCount, exportResult.ElapsedMs);
-                    ViewModel.BasketStatusText = doneMsg;
-                    SetStatusText(doneMsg);
-                    try
-                    {
-                        Process.Start(new ProcessStartInfo(localDir) { UseShellExecute = true });
-                    }
-                    catch
-                    {
-                    }
+                    OpenBasketExportResult(localDir, doneMsg);
                 }
                 catch (OperationCanceledException) when (!_previewLifetimeToken.IsCancellationRequested)
                 {
@@ -6905,8 +6932,12 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     {
                         await LoadSessionAsync(preserveCurrentFrame: true);
                     }
-                    ViewModel.BasketStatusText = ViewModel.Texts.VapourSynthPreviewCancelledStatus;
-                    SetStatusText(ViewModel.Texts.VapourSynthPreviewCancelledStatus);
+                    SetBasketExportStatus(ViewModel.Texts.VapourSynthPreviewCancelledStatus);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    LogWindowOperationFailure(nameof(ExportPngPackButton_Click), ex);
+                    SetBasketExportStatus(ViewModel.Texts.VapourSynthPreviewBasketExportFailedStatus(GetWindowOperationErrorDetail(ex)));
                 }
                 finally
                 {
