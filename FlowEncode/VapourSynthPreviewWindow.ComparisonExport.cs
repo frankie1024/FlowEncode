@@ -18,12 +18,12 @@ public sealed partial class VapourSynthPreviewWindow
     {
         await RunWindowEventHandlerAsync(nameof(BasketSampleFramesButton_Click), async () =>
         {
-            if (_selectedOutputInfo is not { TotalFrames: > 0 } output || _isLoadingSession)
+            if (_selectedOutputInfo is not { TotalFrames: > 0 } output || _isLoadingSession || _basketTargetKey is null)
             {
                 return;
             }
 
-            var request = _currentRequest;
+            var targetKey = _basketTargetKey;
             var texts = ViewModel.Texts;
             var countBox = new NumberBox
             {
@@ -55,7 +55,7 @@ public sealed partial class VapourSynthPreviewWindow
 
             var result = await dialog.ShowAsync();
             if (result != ContentDialogResult.Primary || !double.IsInteger(countBox.Value) || _isLoadingSession
-                || !ReferenceEquals(_currentRequest, request) || _selectedOutputInfo != output)
+                || _basketTargetKey != targetKey || _selectedOutputInfo != output)
             {
                 return;
             }
@@ -81,7 +81,7 @@ public sealed partial class VapourSynthPreviewWindow
                 addedCount++;
             }
 
-            ViewModel.NotifyBasketChanged();
+            SaveBasket();
             SetStatusText(texts.VapourSynthPreviewBasketSampleStatus(samples.Count, addedCount));
         });
     }
@@ -90,7 +90,7 @@ public sealed partial class VapourSynthPreviewWindow
     {
         await RunWindowEventHandlerAsync(nameof(BasketNamingRuleButton_Click), async () =>
         {
-            if (!ViewModel.CanExportBasket || _selectedOutputInfo is null)
+            if (!ViewModel.CanExportBasket || _selectedOutputInfo is null || _isLoadingSession)
             {
                 return;
             }

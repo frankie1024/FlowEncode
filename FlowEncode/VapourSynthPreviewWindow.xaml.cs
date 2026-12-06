@@ -53,6 +53,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private static readonly PreviewCompareMode[] PreviewCompareModeCycle = Enum.GetValues<PreviewCompareMode>();
 
     private readonly LocalAppPaths _appPaths;
+    private readonly PreviewBasketStore _basketStore;
     private readonly Dictionary<int, PreviewOutputState> _outputStates = [];
     private readonly LatestRequestScheduler<PreviewFrameRequest> _frameRequestScheduler;
     private readonly PreviewFrameComposer _frameComposer = new();
@@ -156,6 +157,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private int _secondarySourceFrameHeight;
     private int _secondarySourceFrameWidth;
     private VapourSynthPreviewOpenRequest? _currentRequest;
+    private string? _basketTargetKey;
     private VapourSynthPreviewSessionInfo? _currentSession;
     private VapourSynthPreviewOutputInfo? _selectedOutputInfo;
     private VapourSynthPreviewOutputInfo? _secondaryOutputInfo;
@@ -180,11 +182,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     public VapourSynthPreviewWindow(
         VapourSynthPreviewWindowViewModel viewModel,
-        IVapourSynthPreviewService previewService)
+        IVapourSynthPreviewService previewService,
+        PreviewBasketStore basketStore)
     {
         ViewModel = viewModel;
         _appPaths = App.GetService<LocalAppPaths>();
         _previewService = previewService;
+        _basketStore = basketStore;
         _previewLifetimeToken = _previewLifetime.Token;
         _frameRequestScheduler = new LatestRequestScheduler<PreviewFrameRequest>(ExecuteScheduledFrameRequestAsync);
         _renderDiagnostics = new PreviewRenderDiagnostics(_appPaths);
@@ -273,9 +277,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
             ViewModel.SubpixelOffsetX = 0;
             ViewModel.SubpixelOffsetY = 0;
             ViewModel.AlignStatusText = string.Empty;
-            ViewModel.BookmarkedFrames.Clear();
-            ViewModel.BasketStatusText = string.Empty;
-            ViewModel.NotifyBasketChanged();
             ViewModel.WorstFrameResults.Clear();
             ViewModel.WorstScanStatusText = string.Empty;
             ViewModel.NotifyWorstScanResultsChanged();
@@ -315,26 +316,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
         VapourSynthPreviewOpenRequest right)
     {
         return string.Equals(
-            BuildPreviewTargetKey(left),
-            BuildPreviewTargetKey(right),
+            PreviewBasketStore.GetTargetKey(left),
+            PreviewBasketStore.GetTargetKey(right),
             StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string BuildPreviewTargetKey(VapourSynthPreviewOpenRequest request)
-    {
-        if (!string.IsNullOrWhiteSpace(request.SourceFilePath))
-        {
-            try
-            {
-                return $"file:{Path.GetFullPath(request.SourceFilePath)}";
-            }
-            catch
-            {
-                return $"file:{request.SourceFilePath.Trim()}";
-            }
-        }
-
-        return $"buffer:{request.WorkingDirectory}|{request.DisplayName}";
     }
 
     public async Task CloseForOwnerShutdownAsync()
@@ -410,6 +394,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 string workingDir;
                 string labelA;
                 string labelB;
+                string targetKey;
                 string? sourceAPath;
                 var sourceBPath = Path.GetFullPath(files[files.Count >= 2 ? 1 : 0].Path);
 
@@ -426,6 +411,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                         labelB,
                         filteredLabel: isScriptA ? ViewModel.Texts.CompareFilteredOutputLabel(labelA) : null);
                     workingDir = Path.GetDirectoryName(sourceBPath) ?? Path.GetDirectoryName(sourceAPath) ?? AppContext.BaseDirectory;
+                    targetKey = PreviewBasketStore.GetFilePairKey(sourceAPath, sourceBPath);
                 }
                 else
                 {
@@ -436,9 +422,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
                         SetStatusText(ViewModel.Texts.VapourSynthPreviewDropCompareUnsupportedStatus);
                         return;
                     }
+                    targetKey = PreviewBasketStore.GetCurrentVsFileKey(_currentRequest!, _selectedOutputInfo?.Index ?? 0, sourceBPath);
                 }
 
-                await EnterQuickCompareSessionAsync(compareScript, labelA, labelB, workingDir,
+                await EnterQuickCompareSessionAsync(compareScript, labelA, labelB, workingDir, targetKey,
                     new PreviewComparisonMedia(sourceAPath, sourceBPath));
             });
     }
@@ -498,7 +485,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
     }
 
     private async Task EnterQuickCompareSessionAsync(
-        string compareScript, string labelA, string labelB, string workingDir, PreviewComparisonMedia comparisonMedia)
+        string compareScript, string labelA, string labelB, string workingDir, string targetKey, PreviewComparisonMedia comparisonMedia)
     {
         var workspaceViewModel = App.GetService<VapourSynthWorkspaceViewModel>();
         if (!workspaceViewModel.TryBeginScriptAction(
@@ -526,6 +513,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
             var displayName = ViewModel.Texts.VapourSynthPreviewQuickCompareTitle(labelA, labelB);
             var compareRequest = new VapourSynthPreviewOpenRequest(null, displayName, compareScript, workingDir)
             {
+                PreviewTargetKey = targetKey,
                 ComparisonMedia = comparisonMedia
             };
             SmartEditScriptAsync = null;
@@ -615,6 +603,14 @@ public sealed partial class VapourSynthPreviewWindow : Window
         LastLoadErrorMessage = null;
         try
         {
+            var targetKey = PreviewBasketStore.GetTargetKey(_currentRequest);
+            if (!string.Equals(_basketTargetKey, targetKey, StringComparison.OrdinalIgnoreCase))
+            {
+                _basketTargetKey = null;
+                ViewModel.BookmarkedFrames.Clear();
+                ViewModel.BasketStatusText = string.Empty;
+            }
+
             _previewSessionRevision++;
             StopPlayback();
             _frameRequestScheduler.ClearPending();
@@ -686,7 +682,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 }
                 EnsureSecondaryOutputSelection(output);
                 UpdateCompareModeSelection();
+                _basketTargetKey = targetKey;
                 await SelectOutputAsync(output, previousFrame, useExplicitFrame: true);
+                _previewLifetimeToken.ThrowIfCancellationRequested();
                 if (ViewModel.Chapters.Count == 0)
                 {
                     _ = TryAutoLoadEmbeddedChaptersAsync(_currentRequest, _previewSessionRevision);
@@ -736,6 +734,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         }
 
         _selectedOutputInfo = outputInfo;
+        RestoreBasketForOutput(outputInfo);
         if (_isPlaying)
         {
             _playbackTimer.Interval = TimeSpan.FromSeconds(1.0 / Math.Max(1.0, GetOutputFps(outputInfo)));
@@ -6570,7 +6569,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private void ToggleBookmarkCurrentFrame()
     {
-        if (_selectedOutputInfo is null)
+        if (_selectedOutputInfo is null || _isLoadingSession || _basketTargetKey is null)
         {
             return;
         }
@@ -6580,7 +6579,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         if (existing is not null)
         {
             ViewModel.BookmarkedFrames.Remove(existing);
-            ViewModel.NotifyBasketChanged();
+            SaveBasket();
             SetStatusText(ViewModel.Texts.VapourSynthPreviewBookmarkedRemovedStatus(frame, ViewModel.BookmarkedFrames.Count));
             return;
         }
@@ -6591,7 +6590,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private void AddBookmarkedFrame(int frame)
     {
-        if (_selectedOutputInfo is null)
+        if (_selectedOutputInfo is null || _isLoadingSession || _basketTargetKey is null)
         {
             return;
         }
@@ -6601,15 +6600,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return;
         }
 
-        var entry = CreateBasketFrameItem(frame, _selectedOutputInfo);
-
         var insertIndex = 0;
         while (insertIndex < ViewModel.BookmarkedFrames.Count && ViewModel.BookmarkedFrames[insertIndex].FrameNumber < frame)
         {
             insertIndex++;
         }
-        ViewModel.BookmarkedFrames.Insert(insertIndex, entry);
-        ViewModel.NotifyBasketChanged();
+        ViewModel.BookmarkedFrames.Insert(insertIndex, CreateBasketFrameItem(frame, _selectedOutputInfo));
+        SaveBasket();
     }
 
     private static PreviewBasketFrameItem CreateBasketFrameItem(int frame, VapourSynthPreviewOutputInfo output)
@@ -6622,6 +6619,30 @@ public sealed partial class VapourSynthPreviewWindow : Window
         return new PreviewBasketFrameItem(frame, tcText, $"#{frame}");
     }
 
+    private void RestoreBasketForOutput(VapourSynthPreviewOutputInfo output)
+    {
+        ViewModel.BookmarkedFrames.Clear();
+        if (_basketTargetKey is not null)
+        {
+            foreach (var frame in _basketStore.Load(_basketTargetKey).Where(frame => frame >= 0 && frame < output.TotalFrames))
+            {
+                ViewModel.BookmarkedFrames.Add(CreateBasketFrameItem(frame, output));
+            }
+        }
+
+        ViewModel.NotifyBasketChanged();
+    }
+
+    private void SaveBasket()
+    {
+        if (_basketTargetKey is not null && _selectedOutputInfo is { } output)
+        {
+            _basketStore.SaveVisibleFrames(_basketTargetKey, output.TotalFrames, ViewModel.BookmarkedFrames.Select(item => item.FrameNumber));
+        }
+
+        ViewModel.NotifyBasketChanged();
+    }
+
     private void BasketAddCurrentButton_Click(object sender, RoutedEventArgs e)
     {
         ToggleBookmarkCurrentFrame();
@@ -6630,8 +6651,14 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private void BasketClearButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_isLoadingSession || _basketTargetKey is null)
+        {
+            return;
+        }
+
         ViewModel.BookmarkedFrames.Clear();
         ViewModel.BasketStatusText = string.Empty;
+        _basketStore.Save(_basketTargetKey, []);
         ViewModel.NotifyBasketChanged();
     }
 
@@ -6649,13 +6676,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private void BasketRemoveItemButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button { Tag: int frame })
+        if (!_isLoadingSession && _basketTargetKey is not null && sender is Button { Tag: int frame })
         {
             var existing = ViewModel.BookmarkedFrames.FirstOrDefault(item => item.FrameNumber == frame);
             if (existing is not null)
             {
                 ViewModel.BookmarkedFrames.Remove(existing);
-                ViewModel.NotifyBasketChanged();
+                SaveBasket();
             }
         }
     }
@@ -6798,7 +6825,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
             nameof(ExportOfflineHtmlButton_Click),
             async () =>
             {
-                if (!ViewModel.CanExportBasket || _selectedOutputInfo is null)
+                if (!ViewModel.CanExportBasket || _selectedOutputInfo is null || _isLoadingSession)
                 {
                     return;
                 }
@@ -6893,7 +6920,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
             nameof(ExportPngPackButton_Click),
             async () =>
             {
-                if (!ViewModel.CanExportBasket || _selectedOutputInfo is null)
+                if (!ViewModel.CanExportBasket || _selectedOutputInfo is null || _isLoadingSession)
                 {
                     return;
                 }
@@ -6999,7 +7026,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return;
         }
 
-        await EnterQuickCompareSessionAsync(compareScript, labelA, labelB, workingDir,
+        var targetKey = PreviewBasketStore.GetCurrentVsFileKey(_currentRequest!, _selectedOutputInfo?.Index ?? 0, fullB);
+        await EnterQuickCompareSessionAsync(compareScript, labelA, labelB, workingDir, targetKey,
             new PreviewComparisonMedia(_currentRequest?.SourceFilePath, fullB));
     }
 

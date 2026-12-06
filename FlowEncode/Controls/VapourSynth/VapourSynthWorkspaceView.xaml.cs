@@ -1628,6 +1628,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
                 scriptContent,
                 workingDirectory)
             {
+                PreviewTargetKey = PreviewBasketStore.GetFilePairKey(fullA, fullB),
                 ComparisonMedia = new PreviewComparisonMedia(fullA, fullB, encodingProfile)
             };
 
@@ -1746,7 +1747,10 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             sourceFilePath,
             displayName,
             tab.CurrentContent,
-            normalizedWorkingDirectory);
+            normalizedWorkingDirectory)
+        {
+            PreviewTargetKey = string.IsNullOrWhiteSpace(sourceFilePath) ? $"tab:{tab.Id}" : null
+        };
     }
 
     private void DetachPreviewWindow(VapourSynthPreviewWindow previewWindow)

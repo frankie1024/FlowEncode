@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
-    <FlowEncodeVersion>3.4.1</FlowEncodeVersion>
-    <FlowEncodeVersionInfo>3.4.1.0</FlowEncodeVersionInfo>
+    <FlowEncodeVersion>3.4.2</FlowEncodeVersion>
+    <FlowEncodeVersionInfo>3.4.2.0</FlowEncodeVersionInfo>
   </PropertyGroup>
 
   <PropertyGroup>

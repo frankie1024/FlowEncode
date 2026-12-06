@@ -111,6 +111,7 @@ public sealed record VapourSynthPreviewOpenRequest(
     string Content,
     string WorkingDirectory)
 {
+    public string? PreviewTargetKey { get; init; }
     public PreviewComparisonMedia? ComparisonMedia { get; init; }
 }
 

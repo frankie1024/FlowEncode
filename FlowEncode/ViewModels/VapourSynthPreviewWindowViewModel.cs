@@ -1457,6 +1457,8 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
                 Texts.VapourSynthPreviewOutputLabel(output.Index, output.Name)));
         }
 
+        NotifyBasketChanged();
+
         SelectedOutput = Outputs.FirstOrDefault();
         var resolvedSecondaryIndex = SelectedOutput is null
             ? null
