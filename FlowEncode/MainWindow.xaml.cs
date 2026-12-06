@@ -513,7 +513,8 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         string? labelB = null,
         VapourSynthScriptSnapshot? sourceAScriptSnapshot = null,
         int? preferredOutputIndexA = null,
-        string? labelFiltered = null)
+        string? labelFiltered = null,
+        EncodingProfile? encodingProfile = null)
     {
         try
         {
@@ -536,7 +537,8 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
                     labelB,
                     sourceAScriptSnapshot,
                     preferredOutputIndexA,
-                    labelFiltered);
+                    labelFiltered,
+                    encodingProfile);
                 if (result.Busy)
                 {
                     await ShowMessageAsync(

@@ -704,6 +704,11 @@
                                 Content="{Binding Texts.VapourSynthPreviewBasketExportFrameInfo}"
                                 IsChecked="{Binding IncludeBasketExportFrameInfo, Mode=TwoWay}" />
                             <Button
+                                Click="BasketNamingRuleButton_Click"
+                                Content="{Binding Texts.VapourSynthPreviewBasketNamingRuleButton}"
+                                HorizontalAlignment="Stretch"
+                                IsEnabled="{Binding CanExportBasket}" />
+                            <Button
                                 x:Name="ExportOfflineHtmlButton"
                                 Click="ExportOfflineHtmlButton_Click"
                                 Content="{Binding Texts.VapourSynthPreviewExportHtmlButton}"

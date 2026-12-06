@@ -91,24 +91,18 @@ public static class PreviewComparisonExportCoordinator
         var clampedRatio = Math.Clamp(skipEdgeRatio, 0.0, 0.35);
         var start = (int)Math.Round((totalFrames - 1) * clampedRatio);
         var end = (int)Math.Round((totalFrames - 1) * (1.0 - clampedRatio));
-        if (end <= start)
+        var actualCount = Math.Min(count, totalFrames);
+        if (end - start + 1 < actualCount)
         {
-            start = 0;
-            end = totalFrames - 1;
+            start = (totalFrames - actualCount) / 2;
+            end = start + actualCount - 1;
         }
 
-        var actualCount = Math.Min(count, end - start + 1);
         var frames = new List<int>(actualCount);
-        var seen = new HashSet<int>();
         for (var i = 0; i < actualCount; i++)
         {
-            var t = actualCount == 1 ? 0.5 : i / (double)(actualCount - 1);
-            var f = (int)Math.Round(start + (end - start) * t);
-            f = Math.Clamp(f, 0, totalFrames - 1);
-            if (seen.Add(f))
-            {
-                frames.Add(f);
-            }
+            var t = i / (double)(actualCount - 1);
+            frames.Add((int)Math.Round(start + (end - start) * t));
         }
 
         return frames;
@@ -291,7 +285,7 @@ public static class PreviewComparisonExportCoordinator
         return null;
     }
 
-    private static string StripCompareRolePrefix(string? displayName)
+    public static string StripCompareRolePrefix(string? displayName)
     {
         if (string.IsNullOrWhiteSpace(displayName))
         {

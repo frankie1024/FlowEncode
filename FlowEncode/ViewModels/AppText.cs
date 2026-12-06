@@ -727,11 +727,20 @@ public sealed class AppText
     public string VapourSynthPreviewBookmarkFrameMenu => Pick("收藏当前帧", "Bookmark Frame");
     public string VapourSynthPreviewOpenBasketMenu => Pick("对比篮 / 导出 HTML / PNG", "Compare Basket / HTML / PNG");
     public string VapourSynthPreviewBasketAddCurrentButton => Pick("收藏当前帧", "Add Current");
-    public string VapourSynthPreviewBasketSampleButton => Pick("片中抽 8 帧", "Sample 8");
+    public string VapourSynthPreviewBasketSampleButton => Pick("均匀抽帧…", "Sample Frames…");
+    public string VapourSynthPreviewBasketSampleTitle => Pick("均匀抽帧", "Sample Frames");
+    public string VapourSynthPreviewBasketSampleCount => Pick("抽帧数量", "Number of frames");
+    public string VapourSynthPreviewBasketSampleCountHint(int totalFrames) => Pick(
+        $"输入 1 到 {totalFrames} 之间的整数。已收藏的帧只保留一份。",
+        $"Enter a whole number from 1 to {totalFrames}. Already bookmarked frames are kept once.");
+    public string VapourSynthPreviewBasketSampleConfirm => Pick("抽帧", "Sample");
+    public string VapourSynthPreviewBasketSampleStatus(int sampleCount, int addedCount) => Pick(
+        $"已抽取 {sampleCount} 帧，新增 {addedCount} 帧到对比篮。",
+        $"Sampled {sampleCount} frames and added {addedCount} to the basket.");
     public string VapourSynthPreviewBasketClearButton => Pick("清空", "Clear");
     public string VapourSynthPreviewBasketEmptyHint => Pick(
-        "按 B 收藏当前帧，或点击“片中抽 8 帧”。可将收藏的帧导出为离线 HTML 对比页或 PNG 图片。",
-        "Press B to bookmark the current frame or click Sample 8, then export the bookmarked frames as an offline HTML comparison or PNG images.");
+        "按 B 收藏当前帧，或选择“均匀抽帧”。收藏的帧可以导出为离线 HTML 或 PNG。",
+        "Press B to bookmark the current frame or choose Sample Frames. Export bookmarked frames as offline HTML or PNG images.");
     public string VapourSynthPreviewBasketModeHint(int frameCount) => IsChinese
         ? (frameCount <= PreviewComparisonExportCoordinator.AutoSingleFileFrameThreshold
             ? $"当前 {frameCount} 帧（≤ 10 帧默认导出单文件便携 HTML）"
@@ -743,6 +752,33 @@ public sealed class AppText
     public string VapourSynthPreviewExportPngPackButton => Pick("导出 PNG 图片", "Export PNG Images");
     public string VapourSynthPreviewBasketExportFolderTitle => Pick("选择对比图导出目录", "Choose Comparison Export Folder");
     public string VapourSynthPreviewBasketExportFrameInfo => Pick("导出时叠加帧信息", "Overlay frame info on export");
+    public string VapourSynthPreviewBasketNamingRuleButton => Pick("命名规则…", "File Naming…");
+    public string VapourSynthPreviewBasketNamingRuleTitle => Pick("图片命名规则", "Image File Naming");
+    public string VapourSynthPreviewBasketNamingTemplate => Pick("文件名模板", "File name template");
+    public string VapourSynthPreviewBasketNamingTemplateHint => Pick(
+        "留空沿用默认命名。{document} 是默认命名用的文件名，包含原扩展名。{source} 源名，{encode} 成片名，{params} 压制参数，{frame} 收藏帧号，{targetFrame} 实际导出帧号，{output} 输出编号，{role} 输出角色，{file} 输出名称。用 {frame:000000} 补零。重名会自动编号。",
+        "Leave blank for default names. {document} is the file name used in default names, including its original extension. {source} source name, {encode} encoded file name, {params} encoding parameters, {frame} bookmarked frame, {targetFrame} exported frame, {output} output index, {role} output role, {file} output name. Use {frame:000000} for zero padding. Duplicate names are numbered automatically.");
+    public string VapourSynthPreviewBasketNamingEncodingFields => Pick(
+        "从压制任务打开对比时，还可用 {codec}、{preset}、{tune}、{args}。",
+        "When comparing from an encoding job, {codec}, {preset}, {tune}, and {args} are also available.");
+    public string VapourSynthPreviewBasketNamingPattern => Pick("从成片文件名提取（正则，可选）", "Extract from encoded file name (optional regex)");
+    public string VapourSynthPreviewBasketNamingPatternHint => Pick(
+        "正则匹配不含扩展名的成片名。用 (?<params>crf\\d+) 提取 CRF，再在模板中写 {params}。其他命名捕获组也可用同名字段，未匹配的组留空。",
+        "The regex matches the encoded file name without its extension. Use (?<params>crf\\d+) to extract CRF, then add {params} to the template. Other named groups can be used as {groupName}. Unmatched groups are empty.");
+    public string VapourSynthPreviewBasketNamingParameters => Pick("手动填写压制参数（可选）", "Encoding parameters override (optional)");
+    public string VapourSynthPreviewBasketNamingParametersHint => Pick(
+        "{params} 依次使用手动填写的值、正则提取的值或压制任务的参数。都没有时留空。",
+        "{params} uses the manual value, the regex capture, or the encoding job settings, in that order. It is empty if none are available.");
+    public string VapourSynthPreviewBasketNamingPreview => Pick("文件名预览", "File name preview");
+    public string VapourSynthPreviewBasketNamingEmptyResult => Pick(
+        "模板生成的文件名为空，请填写文字或添加有值的字段。",
+        "The template produced an empty file name. Add text or a field with a value.");
+    public string VapourSynthPreviewBasketNamingInvalidTemplate(string field) => Pick(
+        $"请检查模板中的 {field}，确认字段名、花括号和数字格式。", $"Check the field name, braces, and number format in {field}.");
+    public string VapourSynthPreviewBasketNamingInvalidRegex(int offset) => Pick(
+        $"正则表达式无效，请检查第 {offset + 1} 个字符附近。", $"Invalid regular expression. Check near character {offset + 1}.");
+    public string VapourSynthPreviewBasketNamingRegexTimeout => Pick(
+        "正则匹配超时，请简化表达式。", "The regular expression timed out. Try a simpler expression.");
     public string VapourSynthPreviewBookmarkedAddedStatus(int frame, int total) =>
         IsChinese ? $"已收藏第 {frame} 帧到对比篮（共 {total} 帧）。" : $"Bookmarked frame {frame} ({total} total).";
     public string VapourSynthPreviewBookmarkedRemovedStatus(int frame, int total) =>

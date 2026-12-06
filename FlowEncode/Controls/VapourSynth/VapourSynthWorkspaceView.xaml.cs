@@ -1582,7 +1582,8 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         string? labelB = null,
         VapourSynthScriptSnapshot? sourceAScriptSnapshot = null,
         int? preferredOutputIndexA = null,
-        string? labelFiltered = null)
+        string? labelFiltered = null,
+        EncodingProfile? encodingProfile = null)
     {
         if (_isDisposed || string.IsNullOrWhiteSpace(sourceAPath) || string.IsNullOrWhiteSpace(sourceBPath))
         {
@@ -1625,7 +1626,10 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
                 null,
                 displayName,
                 scriptContent,
-                workingDirectory);
+                workingDirectory)
+            {
+                ComparisonMedia = new PreviewComparisonMedia(fullA, fullB, encodingProfile)
+            };
 
             var previewWindow = GetOrCreatePreviewWindow();
             previewWindow.SmartEditScriptAsync = null;

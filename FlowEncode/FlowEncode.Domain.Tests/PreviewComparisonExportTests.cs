@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using FlowEncode.Application;
+using FlowEncode.Domain;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FlowEncode.Domain.Tests;
@@ -29,6 +30,17 @@ public sealed class PreviewComparisonExportTests
         {
             Assert.IsTrue(frames[i] > frames[i - 1]);
         }
+    }
+
+    [TestMethod]
+    public void BuildUniformSampleFrames_ExpandsPreferredRangeToFitRequestedCount()
+    {
+        CollectionAssert.AreEqual(new[] { 1, 2, 3, 4, 5, 6, 7, 8 },
+            PreviewComparisonExportCoordinator.BuildUniformSampleFrames(10, 8, skipEdgeRatio: 0.35).ToArray());
+        CollectionAssert.AreEqual(new[] { 0, 1, 2 },
+            PreviewComparisonExportCoordinator.BuildUniformSampleFrames(3, 8).ToArray());
+        CollectionAssert.AreEqual(new[] { 5 },
+            PreviewComparisonExportCoordinator.BuildUniformSampleFrames(10, 1).ToArray());
     }
 
     [TestMethod]
@@ -145,5 +157,74 @@ public sealed class PreviewComparisonExportTests
         Assert.AreEqual(
             "f000042_00_Source.png",
             PreviewComparisonExportCoordinator.BuildComparisonExportFileName(42, 0, "Source", null));
+    }
+
+    [TestMethod]
+    public void FileNameRule_CombinesSourceRegexGroupsAndFormattedNumbers()
+    {
+        var rule = new PreviewComparisonFileNameRule(
+            new("{source}_{params}_{编码器}_{role}_f{frame:000000}_o{output:D2}_{targetFrame}.PNG",
+                @"(?<编码器>x264|x265)-(?<params>crf\d{2})"),
+            "对比 #01.vpy", "episode01-x265-crf18.mkv");
+
+        Assert.AreEqual(
+            "对比 #01_crf18_x265_Source_f000042_o00_42.png",
+            rule.BuildFileName(42, 0, 42, "Source", "对比 #01.vpy"));
+        Assert.AreEqual(
+            "对比 #01_crf18_x265_Encode_f000042_o01_45.png",
+            rule.BuildFileName(42, 1, 45, "Encode", "episode01-x265-crf18.mkv"));
+    }
+
+    [TestMethod]
+    public void FileNameRule_DefaultTemplateMatchesDefaultExportName()
+    {
+        const string documentName = "ColorBars.vpy";
+        var template = PreviewComparisonFileNameRule.DefaultTemplate;
+        var rule = new PreviewComparisonFileNameRule(new(template), "RawSource.mkv", "ColorBars_encode.mkv", baseDocumentName: documentName);
+
+        Assert.IsTrue(PreviewComparisonFileNameRule.IsDefaultTemplate(template));
+        Assert.IsFalse(PreviewComparisonFileNameRule.IsDefaultTemplate(template.Replace("{document}", "{source}")));
+        Assert.AreEqual(
+            PreviewComparisonExportCoordinator.BuildComparisonExportFileName(10, 0, "Source", documentName),
+            rule.BuildFileName(10, 0, 10, "Source", "RawSource.mkv"));
+        Assert.AreEqual(
+            PreviewComparisonExportCoordinator.BuildComparisonExportFileName(10, 1, "Encode", documentName),
+            rule.BuildFileName(10, 1, 10, "Encode", "ColorBars_encode.mkv"));
+    }
+
+    [TestMethod]
+    public void FileNameRule_UsesManualParametersThenCaptureThenProfile()
+    {
+        var profile = new EncodingProfile(EncoderKind.X265, "Test", "", "slow", "grain", "", RateControlMode.Crf,
+            18.5, null, "mkv", "--rd 4", "");
+        var profileRule = new PreviewComparisonFileNameRule(new("{params}_{tune}_{args}"), "src.vpy", "out.mkv", profile);
+        Assert.AreEqual("x265-crf18.5-slow_grain_--rd 4.png", profileRule.BuildFileName(1, 0, 1, "Source", "src.vpy"));
+
+        var captureRule = new PreviewComparisonFileNameRule(new("{params}", @"(?<params>crf\d+)"), "src.vpy", "out-crf22.mkv", profile);
+        Assert.AreEqual("crf22.png", captureRule.BuildFileName(1, 0, 1, "Source", "src.vpy"));
+
+        var manualRule = new PreviewComparisonFileNameRule(new("{params}", @"(?<params>crf\d+)", "qp20"), "src.vpy", "out-crf22.mkv", profile);
+        Assert.AreEqual("qp20.png", manualRule.BuildFileName(1, 0, 1, "Source", "src.vpy"));
+    }
+
+    [TestMethod]
+    public void FileNameRule_DoesNotOverwriteAfterSanitizingOrIgnoringCase()
+    {
+        var rule = new PreviewComparisonFileNameRule(new("{file}.png"), null, null);
+
+        Assert.AreEqual("clip_name.png", rule.BuildFileName(1, 0, 1, "Source", "clip/name"));
+        Assert.AreEqual("CLIP_NAME_2.png", rule.BuildFileName(1, 1, 1, "Encode", "CLIP_NAME"));
+        Assert.AreEqual("clip_name_2_2.png", rule.BuildFileName(1, 2, 1, "Filtered", "clip_name_2"));
+        Assert.AreEqual("_CON.png", rule.BuildFileName(1, 3, 1, "Output 3", "CON"));
+    }
+
+    [TestMethod]
+    [DataRow("{unknown}")]
+    [DataRow("{source:000}")]
+    [DataRow("{frame:D100000}")]
+    [DataRow("{frame")]
+    public void FileNameRule_RejectsUnknownOrInvalidFields(string template)
+    {
+        Assert.ThrowsExactly<FormatException>(() => new PreviewComparisonFileNameRule(new(template), "src", "out"));
     }
 }

@@ -410,11 +410,12 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 string workingDir;
                 string labelA;
                 string labelB;
+                string? sourceAPath;
+                var sourceBPath = Path.GetFullPath(files[files.Count >= 2 ? 1 : 0].Path);
 
                 if (files.Count >= 2)
                 {
-                    var sourceAPath = Path.GetFullPath(files[0].Path);
-                    var sourceBPath = Path.GetFullPath(files[1].Path);
+                    sourceAPath = Path.GetFullPath(files[0].Path);
                     labelA = Path.GetFileName(sourceAPath);
                     labelB = Path.GetFileName(sourceBPath);
                     var isScriptA = AppLaunchActivation.ClassifyFilePath(sourceAPath) == DragDropPayloadType.Script;
@@ -428,7 +429,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 }
                 else
                 {
-                    var sourceBPath = Path.GetFullPath(files[0].Path);
+                    sourceAPath = _currentRequest?.SourceFilePath;
                     labelB = Path.GetFileName(sourceBPath);
                     if (!TryBuildCurrentVsFileCompareScript(sourceBPath, out compareScript, out labelA, out workingDir))
                     {
@@ -437,7 +438,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     }
                 }
 
-                await EnterQuickCompareSessionAsync(compareScript, labelA, labelB, workingDir);
+                await EnterQuickCompareSessionAsync(compareScript, labelA, labelB, workingDir,
+                    new PreviewComparisonMedia(sourceAPath, sourceBPath));
             });
     }
 
@@ -495,7 +497,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
         return false;
     }
 
-    private async Task EnterQuickCompareSessionAsync(string compareScript, string labelA, string labelB, string workingDir)
+    private async Task EnterQuickCompareSessionAsync(
+        string compareScript, string labelA, string labelB, string workingDir, PreviewComparisonMedia comparisonMedia)
     {
         var workspaceViewModel = App.GetService<VapourSynthWorkspaceViewModel>();
         if (!workspaceViewModel.TryBeginScriptAction(
@@ -521,7 +524,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
             SetStatusText(ViewModel.Texts.VapourSynthPreviewDropCompareLoadingStatus(labelA, labelB));
             var displayName = ViewModel.Texts.VapourSynthPreviewQuickCompareTitle(labelA, labelB);
-            var compareRequest = new VapourSynthPreviewOpenRequest(null, displayName, compareScript, workingDir);
+            var compareRequest = new VapourSynthPreviewOpenRequest(null, displayName, compareScript, workingDir)
+            {
+                ComparisonMedia = comparisonMedia
+            };
             SmartEditScriptAsync = null;
             RefreshRequestAsync = null;
             InsertTextAtCursorAsync = null;
@@ -6595,12 +6601,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return;
         }
 
-        var fps = _selectedOutputInfo.FpsNumerator > 0 && _selectedOutputInfo.FpsDenominator > 0
-            ? _selectedOutputInfo.FpsNumerator / (double)_selectedOutputInfo.FpsDenominator
-            : 24.0;
-        var tc = TimeSpan.FromSeconds(frame / fps);
-        var tcText = tc.TotalHours >= 1 ? tc.ToString(@"h\:mm\:ss\.fff") : tc.ToString(@"mm\:ss\.fff");
-        var entry = new PreviewBasketFrameItem(frame, tcText, $"#{frame}");
+        var entry = CreateBasketFrameItem(frame, _selectedOutputInfo);
 
         var insertIndex = 0;
         while (insertIndex < ViewModel.BookmarkedFrames.Count && ViewModel.BookmarkedFrames[insertIndex].FrameNumber < frame)
@@ -6611,26 +6612,20 @@ public sealed partial class VapourSynthPreviewWindow : Window
         ViewModel.NotifyBasketChanged();
     }
 
+    private static PreviewBasketFrameItem CreateBasketFrameItem(int frame, VapourSynthPreviewOutputInfo output)
+    {
+        var fps = output.FpsNumerator > 0 && output.FpsDenominator > 0
+            ? output.FpsNumerator / (double)output.FpsDenominator
+            : 24.0;
+        var tc = TimeSpan.FromSeconds(frame / fps);
+        var tcText = tc.TotalHours >= 1 ? tc.ToString(@"h\:mm\:ss\.fff") : tc.ToString(@"mm\:ss\.fff");
+        return new PreviewBasketFrameItem(frame, tcText, $"#{frame}");
+    }
+
     private void BasketAddCurrentButton_Click(object sender, RoutedEventArgs e)
     {
         ToggleBookmarkCurrentFrame();
         RequestPreviewFocus();
-    }
-
-    private void BasketSampleFramesButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (_selectedOutputInfo is null || _selectedOutputInfo.TotalFrames <= 0)
-        {
-            return;
-        }
-
-        var samples = PreviewComparisonExportCoordinator.BuildUniformSampleFrames(_selectedOutputInfo.TotalFrames, 8);
-        foreach (var frame in samples)
-        {
-            AddBookmarkedFrame(frame);
-        }
-
-        SetStatusText(ViewModel.Texts.VapourSynthPreviewBasketModeHint(ViewModel.BookmarkedFrames.Count));
     }
 
     private void BasketClearButton_Click(object sender, RoutedEventArgs e)
@@ -6680,7 +6675,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private (List<PreviewExportFrameRequestItem> Items, List<PreviewComparisonGroup> Groups) BuildComparisonExportPlan(
         string imagesDirectory,
-        bool useRelativePathsForHtml)
+        bool useRelativePathsForHtml,
+        PreviewComparisonNamingOptions naming,
+        bool previewOnly = false)
     {
         var specs = BuildExportOutputSpecs();
         var frameInfoLabels = PreviewComparisonExportCoordinator.ResolveFrameInfoLabels(specs);
@@ -6689,11 +6686,15 @@ public sealed partial class VapourSynthPreviewWindow : Window
             specs,
             _currentRequest?.SourceFilePath,
             ViewModel.WindowTitleDocumentName);
+        var fileNameRule = PreviewComparisonFileNameRule.IsDefaultTemplate(naming.Template)
+            ? null
+            : CreateComparisonFileNameRule(naming, specs, frameInfoLabels, baseDocumentName);
         var items = new List<PreviewExportFrameRequestItem>();
         var groups = new List<PreviewComparisonGroup>();
         var primaryOutput = _selectedOutputInfo ?? ViewModel.Outputs.First().Info;
 
-        foreach (var bookmark in ViewModel.BookmarkedFrames)
+        var bookmarks = previewOnly ? ViewModel.BookmarkedFrames.Take(1) : ViewModel.BookmarkedFrames;
+        foreach (var bookmark in bookmarks)
         {
             var groupImages = new List<PreviewComparisonImageEntry>();
             for (var s = 0; s < specs.Count; s++)
@@ -6710,11 +6711,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
                         ViewModel.IsTimelineTimeMode,
                         spec.FrameOffset);
 
-                var fileName = PreviewComparisonExportCoordinator.BuildComparisonExportFileName(
-                    bookmark.FrameNumber,
-                    spec.OutputIndex,
-                    frameInfoLabels[s],
-                    baseDocumentName);
+                var fileName = fileNameRule?.BuildFileName(
+                    bookmark.FrameNumber, spec.OutputIndex, targetFrame, frameInfoLabels[s], spec.DisplayName)
+                    ?? PreviewComparisonExportCoordinator.BuildComparisonExportFileName(
+                        bookmark.FrameNumber, spec.OutputIndex, frameInfoLabels[s], baseDocumentName);
                 var fullPath = Path.Combine(imagesDirectory, fileName);
 
                 items.Add(new PreviewExportFrameRequestItem(
@@ -6730,7 +6730,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
                 groupImages.Add(new PreviewComparisonImageEntry(
                     spec.DisplayName,
-                    useRelativePathsForHtml ? $"images/{fileName}" : fullPath));
+                    useRelativePathsForHtml ? $"images/{Uri.EscapeDataString(fileName)}" : fullPath));
             }
 
             groups.Add(new PreviewComparisonGroup(bookmark.Label, bookmark.FrameNumber, groupImages));
@@ -6823,9 +6823,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     var stamp = CreateComparisonExportStamp();
                     var bundleDir = Path.Combine(exportRoot, $"{safeTitle}-{stamp}");
                     var imagesDir = Path.Combine(bundleDir, "images");
+                    var (items, groups) = BuildComparisonExportPlan(
+                        imagesDir, useRelativePathsForHtml: mode == PreviewHtmlPackageMode.FolderLinked, _comparisonNaming);
                     Directory.CreateDirectory(imagesDir);
-
-                    var (items, groups) = BuildComparisonExportPlan(imagesDir, useRelativePathsForHtml: mode == PreviewHtmlPackageMode.FolderLinked);
                     SetBasketExportStatus(ViewModel.Texts.VapourSynthPreviewBasketExportingStatus(items.Count));
 
                     var exportResult = await _previewService.ExportFramesAsync(items, CreateCleanExportRenderOptions(), exportToken);
@@ -6916,9 +6916,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     var safeTitle = PreviewComparisonExportCoordinator.SanitizeFileNameSegment(ViewModel.WindowTitleDocumentName, "comparison");
                     var stamp = CreateComparisonExportStamp();
                     var localDir = Path.Combine(exportRoot, $"png-{safeTitle}-{stamp}");
+                    var (items, _) = BuildComparisonExportPlan(localDir, useRelativePathsForHtml: false, _comparisonNaming);
                     Directory.CreateDirectory(localDir);
-
-                    var (items, _) = BuildComparisonExportPlan(localDir, useRelativePathsForHtml: false);
                     SetBasketExportStatus(ViewModel.Texts.VapourSynthPreviewBasketExportingStatus(items.Count));
 
                     var exportResult = await _previewService.ExportFramesAsync(items, CreateCleanExportRenderOptions(), exportToken);
@@ -7000,7 +6999,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return;
         }
 
-        await EnterQuickCompareSessionAsync(compareScript, labelA, labelB, workingDir);
+        await EnterQuickCompareSessionAsync(compareScript, labelA, labelB, workingDir,
+            new PreviewComparisonMedia(_currentRequest?.SourceFilePath, fullB));
     }
 
     private void ScopeCanvas_SizeChanged(object sender, SizeChangedEventArgs e)

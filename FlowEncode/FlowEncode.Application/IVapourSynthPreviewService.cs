@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using FlowEncode.Domain;
 
 namespace FlowEncode.Application;
 
@@ -108,7 +109,12 @@ public sealed record VapourSynthPreviewOpenRequest(
     string? SourceFilePath,
     string DisplayName,
     string Content,
-    string WorkingDirectory);
+    string WorkingDirectory)
+{
+    public PreviewComparisonMedia? ComparisonMedia { get; init; }
+}
+
+public sealed record PreviewComparisonMedia(string? SourcePath, string EncodedPath, EncodingProfile? EncodingProfile = null);
 
 public sealed record VapourSynthPreviewSessionInfo(
     IReadOnlyList<VapourSynthPreviewOutputInfo> Outputs,

@@ -1035,7 +1035,8 @@ public sealed partial class OverviewView : UserControl
             texts.CompareEncodedOutputLabel(Path.GetFileName(job.OutputPath)),
             sourceAScriptSnapshot: job.EncodedSourceScriptSnapshot,
             preferredOutputIndexA: 0,
-            labelFiltered: isVapourSynthSource ? texts.CompareFilteredOutputLabel(sourceFileName) : null);
+            labelFiltered: isVapourSynthSource ? texts.CompareFilteredOutputLabel(sourceFileName) : null,
+            encodingProfile: job.Request.Profile);
     }
 
     private static MenuFlyoutItem CreateMenuItem(string text, Symbol icon, RoutedEventHandler click, EncodingJobItemViewModel job, bool isEnabled = true)
