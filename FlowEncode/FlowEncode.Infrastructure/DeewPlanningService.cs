@@ -27,13 +27,14 @@ public sealed class DeewPlanningService(IToolProbeService probes) : IDeewPlannin
         DeewConfigEditor? snapshot = null;
         using (OpenPreviewLock(Path.GetDirectoryName(config)!))
         {
-            if (File.Exists(config + ".flowencode-backup.json"))
-                throw new InvalidOperationException("A deew config recovery backup is pending. Complete recovery before previewing a new plan: " + config);
-            if (File.Exists(config))
+            cancellationToken.ThrowIfCancellationRequested();
+            var configBytes = DeewConfigLease.ReadConfigForPreview(config, out var recoveryPending);
+            if (recoveryPending) logs.Add("The original deew configuration will be restored before execution.");
+            if (configBytes is not null)
             {
                 var version = await DeewToolchain.ProbeAsync(DeewToolchain.StartInfo(deew, ffmpeg, ffprobe), "--version", cancellationToken);
                 var usesVersion2Config = DeewToolchain.UsesVersion2Config(DeewToolchain.ReadReportedVersion(version));
-                snapshot = new DeewConfigEditor(await File.ReadAllBytesAsync(config, cancellationToken), previewLegacyMigration: usesVersion2Config);
+                snapshot = new DeewConfigEditor(configBytes, previewLegacyMigration: usesVersion2Config);
                 if (snapshot.IsVersion2 && !usesVersion2Config)
                     throw new InvalidDataException("deew config_version = 2 requires deew 5.8.0 or newer.");
                 if (usesVersion2Config && !snapshot.IsVersion2)

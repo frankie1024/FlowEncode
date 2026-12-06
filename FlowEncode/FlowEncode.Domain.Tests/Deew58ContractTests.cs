@@ -175,6 +175,57 @@ public sealed class Deew58ContractTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task InterruptedLegacyConfig_IsRecoveredBeforeVersion2Migration(bool alreadyRestored)
+    {
+        using var fixture = new Deew5ExecutionTests.Fixture(version2Config: Config);
+        var original = Encoding.UTF8.GetBytes(Deew5ContractTests.Config);
+        var temporary = new DeewConfigEditor(original).Edit(Path.Combine(Path.GetDirectoryName(fixture.ConfigPath)!, "interrupted-temp"));
+        var current = alreadyRestored ? original : temporary;
+        var backupPath = fixture.ConfigPath + ".flowencode-backup.json";
+        await File.WriteAllBytesAsync(fixture.ConfigPath, current);
+        await File.WriteAllTextAsync(backupPath, JsonSerializer.Serialize(new
+        {
+            Original = Convert.ToBase64String(original), Temporary = Convert.ToBase64String(temporary)
+        }));
+        var request = fixture.Request();
+        var plan = await new DeewPlanningService(fixture.Probes).InspectAsync(request.SourcePath, new());
+        Assert.AreEqual("standard", plan.DefaultDdpMode);
+        Assert.IsTrue(plan.Diagnostics.Any(line => line.Contains("restored before execution")));
+        CollectionAssert.AreEqual(current, await File.ReadAllBytesAsync(fixture.ConfigPath));
+        Assert.IsTrue(File.Exists(backupPath));
+
+        var result = await fixture.Runner.RunAsync(request);
+        Assert.AreEqual(EncodingJobState.Completed, result.State, result.Log);
+        CollectionAssert.AreEqual(original, await File.ReadAllBytesAsync(Path.Combine(Path.GetDirectoryName(fixture.ConfigPath)!, "config_v1.toml")));
+        Assert.AreEqual(Config, await File.ReadAllTextAsync(fixture.ConfigPath));
+        Assert.IsFalse(File.Exists(backupPath));
+    }
+
+    [TestMethod]
+    public async Task InterruptedConfig_WithExternalChangesRemainsBlockedWithoutLosingEitherFile()
+    {
+        using var fixture = new Deew5ExecutionTests.Fixture(version2Config: Config);
+        var original = Encoding.UTF8.GetBytes(Config);
+        var temporary = new DeewConfigEditor(original).Edit(null);
+        var edited = Config + "\n# external change\n";
+        var backupPath = fixture.ConfigPath + ".flowencode-backup.json";
+        var backup = JsonSerializer.Serialize(new
+        {
+            Original = Convert.ToBase64String(original), Temporary = Convert.ToBase64String(temporary)
+        });
+        await File.WriteAllTextAsync(fixture.ConfigPath, edited);
+        await File.WriteAllTextAsync(backupPath, backup);
+        var request = fixture.Request();
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            new DeewPlanningService(fixture.Probes).InspectAsync(request.SourcePath, new()));
+        StringAssert.Contains(error.Message, "edited externally");
+        Assert.AreEqual(edited, await File.ReadAllTextAsync(fixture.ConfigPath));
+        Assert.AreEqual(backup, await File.ReadAllTextAsync(backupPath));
+    }
+
+    [TestMethod]
     [DataRow("0.7.0", false)]
     [DataRow("0.7.1", true)]
     public async Task Version2TrueHdAtmos_RequiresUpdatedTrueHdd(string trueHddVersion, bool supported)

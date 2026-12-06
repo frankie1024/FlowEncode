@@ -82,13 +82,30 @@ internal sealed class DeewConfigLease : IDisposable
     internal static void Recover(string config, string backupPath)
     {
         if (!File.Exists(backupPath)) return;
+        var (original, needsRestore) = ReadRecovery(config, backupPath);
+        if (needsRestore) WriteAtomic(config, original);
+        File.Delete(backupPath);
+    }
+
+    // A read-only preview can use the original settings of an interrupted job.
+    // Execution restores them under the exclusive lock before migration or encoding.
+    internal static byte[]? ReadConfigForPreview(string config, out bool recoveryPending)
+    {
+        var backupPath = config + ".flowencode-backup.json";
+        recoveryPending = File.Exists(backupPath);
+        if (recoveryPending) return ReadRecovery(config, backupPath).Original;
+        return File.Exists(config) ? File.ReadAllBytes(config) : null;
+    }
+
+    private static (byte[] Original, bool NeedsRestore) ReadRecovery(string config, string backupPath)
+    {
         var backup = JsonSerializer.Deserialize<Backup>(File.ReadAllBytes(backupPath)) ?? throw new InvalidDataException("Invalid deew recovery backup: " + backupPath);
         var current = File.Exists(config) ? File.ReadAllBytes(config) : [];
         var original = Convert.FromBase64String(backup.Original);
-        if (current.AsSpan().SequenceEqual(Convert.FromBase64String(backup.Temporary))) WriteAtomic(config, original);
-        else if (!current.AsSpan().SequenceEqual(original))
-            throw new InvalidOperationException($"deew config was edited externally. Current config and recovery backup preserved: {backupPath}. Resolve the conflict before retrying.");
-        File.Delete(backupPath);
+        var temporary = Convert.FromBase64String(backup.Temporary);
+        if (current.AsSpan().SequenceEqual(original)) return (original, false);
+        if (current.AsSpan().SequenceEqual(temporary)) return (original, true);
+        throw new InvalidOperationException($"deew config was edited externally. Current config and recovery backup preserved: {backupPath}. Resolve the conflict before retrying.");
     }
 
     public void Dispose()
