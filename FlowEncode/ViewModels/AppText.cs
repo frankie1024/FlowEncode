@@ -65,6 +65,10 @@ public sealed class AppText
     public string DragDropDemuxMkvOverlayTitle => Pick("拖放 MKV 文件以解复用", "Drop an MKV file to demux");
     public string DragDropDemuxMkvOverlayHint => Pick("使用当前 eac3to 后端读取轨道", "Uses the active eac3to backend to read tracks");
     public string OutputDirectoryHeader => Pick("输出目录", "Output Directory");
+    public string OpenOutputFolderButton => Pick("打开产物文件夹", "Open Output Folder");
+    public string OpenOutputFolderErrorTitle => Pick("无法打开产物文件夹", "Can't Open Output Folder");
+    public string OutputFolderUnavailable(string path) =>
+        Pick($"文件夹不存在或无法访问。\n{path}", $"The folder doesn't exist or can't be accessed.\n{path}");
     public string SaveAsButton => Pick("另存为", "Save as");
     public string ChooseFolderButton => Pick("选择目录", "Choose Folder");
     public string OutputPreviewPlaceholder => Pick("最终输出：等待输入源和输出目录。", "Final Output: waiting for source and output directory.");

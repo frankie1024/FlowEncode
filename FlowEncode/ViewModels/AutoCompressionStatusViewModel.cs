@@ -16,6 +16,8 @@ public sealed class AutoCompressionStatusViewModel : ModuleViewModelBase
 
     public TaskPresentationState AutoCompressionPresentationState => Owner.AutoCompressionPresentationState;
 
+    public string? AutoCompressionCompletedOutputDirectory => Owner.AutoCompressionCompletedOutputDirectory;
+
     public double AutoCompressionProgressPercent => Owner.AutoCompressionProgressPercent;
 
     public double AutoCompressionProgressValue => Owner.AutoCompressionProgressValue;

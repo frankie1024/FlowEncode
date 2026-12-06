@@ -42,14 +42,20 @@
         <StackPanel Spacing="{StaticResource AppSpacingS}">
             <Grid ColumnSpacing="{StaticResource AppSpacingS}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppBodyLargeFontSize}" FontWeight="SemiBold" Text="{Binding Title, ElementName=Root}" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" VerticalAlignment="Center">
-                    <SymbolIcon x:Name="CompletedIcon" Foreground="{ThemeResource AppSuccessBrush}" Symbol="Accept" Visibility="Collapsed" shared:UiMotion.AnimateOnVisible="True" />
-                    <TextBlock MaxLines="1" MaxWidth="420" AutomationProperties.LiveSetting="Polite" FontFamily="{StaticResource AppMonoFont}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding StatusText, ElementName=Root}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTipService.ToolTip="{Binding StatusText, ElementName=Root}" />
-                </StackPanel>
+                <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppBodyLargeFontSize}" FontWeight="SemiBold" Text="{Binding Title, ElementName=Root}" VerticalAlignment="Center" />
+                <Grid Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <SymbolIcon x:Name="CompletedIcon" Margin="0,0,8,0" Foreground="{ThemeResource AppSuccessBrush}" Symbol="Accept" Visibility="Collapsed" shared:UiMotion.AnimateOnVisible="True" />
+                    <TextBlock Grid.Column="1" MaxLines="1" MaxWidth="420" AutomationProperties.LiveSetting="Polite" FontFamily="{StaticResource AppMonoFont}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding StatusText, ElementName=Root}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTipService.ToolTip="{Binding StatusText, ElementName=Root}" VerticalAlignment="Center" />
+                    <shared:OpenOutputFolderButton Grid.Column="2" FolderPath="{Binding CompletedOutputDirectory, ElementName=Root}" Texts="{Binding Texts}" />
+                </Grid>
             </Grid>
             <Border x:Name="ProgressTrack" Padding="0" Background="{ThemeResource QueueProgressSoftBrush}" BorderBrush="{ThemeResource QueueProgressFillBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
                 <Grid Height="{Binding ProgressHeight, ElementName=Root}">

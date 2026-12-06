@@ -29,6 +29,7 @@ public partial class MainWindowViewModel
 
     private string _audioProcessingSourcePath = string.Empty;
     private string _audioProcessingOutputPath = string.Empty;
+    private string? _audioProcessingCompletedOutputDirectory;
     private AudioWorkflowOption? _selectedAudioWorkflow;
     private AudioEac3ToOutputFormatOption? _selectedAudioEac3ToOutputFormat;
     private AudioOpusBitrateOption? _selectedAudioOpusBitrate;
@@ -444,6 +445,12 @@ public partial class MainWindowViewModel
 
     internal TaskPresentationState AudioProcessingPresentationState => _audioProcessingPresentationState;
 
+    internal string? AudioProcessingCompletedOutputDirectory
+    {
+        get => _audioProcessingCompletedOutputDirectory;
+        private set => SetProperty(ref _audioProcessingCompletedOutputDirectory, value);
+    }
+
     internal string AudioProcessingSuggestedOutputExtension => GetAudioProcessingSuggestedExtension();
 
     internal string AudioProcessingSuggestedOutputFileName
@@ -565,12 +572,13 @@ public partial class MainWindowViewModel
             return Texts.AudioProcessingAlreadyRunningError;
         }
 
+        AudioProcessingRequest request;
         AudioProcessingResult result;
         var workflowLabel = Texts.AudioWorkflowLabel(SelectedAudioWorkflow?.Value ?? AudioProcessingMode.Ddp);
 
         try
         {
-            var request = CreateAudioProcessingRequest(requireSourceExists: true);
+            request = CreateAudioProcessingRequest(requireSourceExists: true);
             _activeAudioProcessingMode = request.Mode;
             workflowLabel = Texts.AudioWorkflowLabel(request.Mode);
 
@@ -641,6 +649,12 @@ public partial class MainWindowViewModel
         {
             case EncodingJobState.Completed:
                 SetAudioProcessingDisplayState(EncodingJobState.Completed);
+                AudioProcessingCompletedOutputDirectory = request.Mode switch
+                {
+                    AudioProcessingMode.Ddp when result.OutputFiles is { Count: > 0 } => request.OutputPath,
+                    AudioProcessingMode.Ddp => null,
+                    _ => Path.GetDirectoryName(request.OutputPath)
+                };
                 ClampAudioProcessingProgressForTerminalState(EncodingJobState.Completed);
                 SetAudioProcessingPhaseLabel(string.Empty);
                 ApplyFinalAudioProcessingLogLine(
@@ -1785,6 +1799,11 @@ public partial class MainWindowViewModel
         }
 
         _audioProcessingDisplayState = state;
+        if (state != EncodingJobState.Completed)
+        {
+            AudioProcessingCompletedOutputDirectory = null;
+        }
+
         SetAudioProcessingPresentationState(state switch
         {
             EncodingJobState.Running => TaskPresentationState.Running,

@@ -297,6 +297,7 @@
                         <shared:TaskStatusPanel
                             x:Name="AutoTaskStatusPanel"
                             Grid.Row="0"
+                            CompletedOutputDirectory="{Binding AutoCompressionCompletedOutputDirectory}"
                             DataContext="{Binding Status}"
                             PresentationState="{Binding AutoCompressionPresentationState}"
                             ProgressHeight="64"

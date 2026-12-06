@@ -541,6 +541,10 @@
                                         ToolTipService.ToolTip="{Binding SelectedJobSourcePreparationText, FallbackValue=''}"
                                         VerticalAlignment="Center"
                                         Visibility="{Binding SelectedJobSourcePreparationVisibility}" />
+                                    <shared:OpenOutputFolderButton
+                                        Grid.Column="1"
+                                        FolderPath="{Binding SelectedJobOutputDirectory}"
+                                        Texts="{Binding Texts}" />
                                 </Grid>
 
                                 <Border

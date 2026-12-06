@@ -13,6 +13,7 @@ public sealed partial class TaskStatusPanel : UserControl
     public static readonly DependencyProperty ProgressTextProperty = RegisterStringProperty(nameof(ProgressText));
     public static readonly DependencyProperty SecondaryTextProperty = RegisterStringProperty(nameof(SecondaryText));
     public static readonly DependencyProperty SecondaryVisibilityProperty = DependencyProperty.Register(nameof(SecondaryVisibility), typeof(Visibility), typeof(TaskStatusPanel), new PropertyMetadata(Visibility.Collapsed));
+    public static readonly DependencyProperty CompletedOutputDirectoryProperty = DependencyProperty.Register(nameof(CompletedOutputDirectory), typeof(string), typeof(TaskStatusPanel), new PropertyMetadata(null));
     public static readonly DependencyProperty FailureDetailsContentProperty = DependencyProperty.Register(nameof(FailureDetailsContent), typeof(object), typeof(TaskStatusPanel), new PropertyMetadata(null, OnFailureDetailsContentChanged));
 
     public TaskStatusPanel()
@@ -30,6 +31,7 @@ public sealed partial class TaskStatusPanel : UserControl
     public string ProgressText { get => (string)GetValue(ProgressTextProperty); set => SetValue(ProgressTextProperty, value); }
     public string SecondaryText { get => (string)GetValue(SecondaryTextProperty); set => SetValue(SecondaryTextProperty, value); }
     public Visibility SecondaryVisibility { get => (Visibility)GetValue(SecondaryVisibilityProperty); set => SetValue(SecondaryVisibilityProperty, value); }
+    public string? CompletedOutputDirectory { get => (string?)GetValue(CompletedOutputDirectoryProperty); set => SetValue(CompletedOutputDirectoryProperty, value); }
     public object? FailureDetailsContent { get => GetValue(FailureDetailsContentProperty); set => SetValue(FailureDetailsContentProperty, value); }
 
     private static DependencyProperty RegisterStringProperty(string name) => DependencyProperty.Register(name, typeof(string), typeof(TaskStatusPanel), new PropertyMetadata(string.Empty));

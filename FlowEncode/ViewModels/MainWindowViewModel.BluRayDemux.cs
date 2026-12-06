@@ -23,6 +23,7 @@ public partial class MainWindowViewModel
 
     private string _bluRayDemuxSourcePath = string.Empty;
     private string _bluRayDemuxOutputPath = string.Empty;
+    private string? _bluRayDemuxCompletedOutputDirectory;
     private BluRayDemuxBackendOption? _selectedBluRayDemuxBackend;
     private BluRayPlaylistItem? _selectedBluRayPlaylist;
     private string _bluRayDemuxStatusText = string.Empty;
@@ -212,6 +213,13 @@ public partial class MainWindowViewModel
     internal bool CanCancelBluRayDemux => _isBluRayDemuxRunning && !_isBluRayDemuxCancellationRequested;
 
     internal TaskPresentationState BluRayDemuxPresentationState => _bluRayDemuxPresentationState;
+
+    internal string? BluRayDemuxCompletedOutputDirectory
+    {
+        get => _bluRayDemuxCompletedOutputDirectory;
+        private set => SetProperty(ref _bluRayDemuxCompletedOutputDirectory, value);
+    }
+
     internal bool CanClearBluRayDemuxTask => !_isBluRayDemuxRunning && (!string.IsNullOrWhiteSpace(BluRayDemuxSourcePath) || !string.IsNullOrWhiteSpace(BluRayDemuxOutputPath) || !string.IsNullOrWhiteSpace(BluRayDemuxCommandLine) || !string.IsNullOrWhiteSpace(BluRayDemuxLog) || BluRayPlaylists.Count > 0 || BluRayTracks.Count > 0 || !string.Equals(BluRayDemuxStatusText, Texts.BluRayDemuxIdleStatus, StringComparison.Ordinal));
     internal bool CanSelectAllBluRayTracks => BluRayTracks.Count > 0;
     internal bool CanInvertBluRayTrackSelection => BluRayTracks.Count > 0;
@@ -458,6 +466,7 @@ public partial class MainWindowViewModel
         {
             case EncodingJobState.Completed:
                 SetBluRayDemuxDisplayState(EncodingJobState.Completed);
+                BluRayDemuxCompletedOutputDirectory = result.OutputPaths.Count > 0 ? request.OutputDirectory : null;
                 ClampBluRayDemuxProgressForTerminalState(EncodingJobState.Completed);
                 BluRayDemuxStatusText = Texts.BluRayDemuxCompletedStatus(backendLabel);
                 StatusText = BluRayDemuxStatusText;
@@ -539,7 +548,7 @@ public partial class MainWindowViewModel
         ResetBluRayDemuxLogState();
         _bluRayDemuxProgressPercent = 0;
         _bluRayDemuxProgressIsIndeterminate = false;
-        _bluRayDemuxDisplayState = null;
+        SetBluRayDemuxDisplayState(null);
         SetBluRayDemuxRunningState(false, null);
 
         OnPropertyChanged(nameof(SelectedBluRayPlaylist));
@@ -1373,6 +1382,11 @@ public partial class MainWindowViewModel
         }
 
         _bluRayDemuxDisplayState = state;
+        if (state != EncodingJobState.Completed)
+        {
+            BluRayDemuxCompletedOutputDirectory = null;
+        }
+
         SetBluRayDemuxPresentationState(state switch
         {
             EncodingJobState.Running => TaskPresentationState.Running,

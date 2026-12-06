@@ -64,6 +64,8 @@ public sealed class OverviewQueueViewModel : ModuleViewModelBase
 
     public TaskPresentationState SelectedJobPresentationState => Owner.SelectedJobPresentationState;
 
+    public string? SelectedJobOutputDirectory => Owner.SelectedJobOutputDirectory;
+
     public double SelectedJobParticleProgress => Owner.SelectedJobParticleProgress;
 
     public string SelectedJobProgressPercentText => Owner.SelectedJobProgressPercentText;

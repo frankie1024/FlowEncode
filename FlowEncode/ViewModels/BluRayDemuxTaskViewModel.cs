@@ -33,6 +33,8 @@ public sealed class BluRayDemuxTaskViewModel : ModuleViewModelBase
 
     public TaskPresentationState BluRayDemuxPresentationState => Owner.BluRayDemuxPresentationState;
 
+    public string? BluRayDemuxCompletedOutputDirectory => Owner.BluRayDemuxCompletedOutputDirectory;
+
     public string BluRayDemuxStatusText => Owner.BluRayDemuxStatusText;
 
     public double BluRayDemuxProgressValue => Owner.BluRayDemuxProgressValue;

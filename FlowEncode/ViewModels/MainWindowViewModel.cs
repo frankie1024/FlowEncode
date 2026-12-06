@@ -1044,6 +1044,11 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         ? TaskPresentationState.Idle
         : ResolveTaskPresentationState(SelectedJob?.State);
 
+    internal string? SelectedJobOutputDirectory => !IsQueueBatchSelectionActive
+        && SelectedJob is { State: EncodingJobState.Completed } job
+        ? Path.GetDirectoryName(job.OutputPath)
+        : null;
+
     internal double SelectedJobParticleProgress => !IsQueueBatchSelectionActive
         && SelectedJob is { State: EncodingJobState.Running, IsProgressIndeterminate: false } job
             ? job.ProgressValue
@@ -3767,6 +3772,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
             case nameof(EncodingJobItemViewModel.State):
                 OnPropertyChanged(nameof(SelectedJobPresentationState));
+                OnPropertyChanged(nameof(SelectedJobOutputDirectory));
                 OnPropertyChanged(nameof(SelectedJobParticleProgress));
                 break;
 
@@ -3875,6 +3881,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     private void RaiseSelectedJobPropertyChanges()
     {
         OnPropertyChanged(nameof(SelectedJobSummary));
+        OnPropertyChanged(nameof(SelectedJobOutputDirectory));
         RaiseSelectedJobProgressMetricPropertyChanges();
         OnPropertyChanged(nameof(SelectedJobCommandText));
         OnPropertyChanged(nameof(CanCopySelectedJobCommand));

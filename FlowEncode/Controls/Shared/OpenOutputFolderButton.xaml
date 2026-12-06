@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<UserControl
+    x:Class="FlowEncode.Controls.Shared.OpenOutputFolderButton"
+    x:Name="Root"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Visibility="Collapsed">
+    <HyperlinkButton
+        AutomationProperties.Name="{Binding Texts.OpenOutputFolderButton, ElementName=Root}"
+        Click="OpenButton_Click"
+        Content="{Binding Texts.OpenOutputFolderButton, ElementName=Root}"
+        FontSize="{StaticResource AppSmallFontSize}"
+        MinHeight="24"
+        Padding="8,4,0,4"
+        ToolTipService.ToolTip="{Binding FolderPath, ElementName=Root}" />
+</UserControl>

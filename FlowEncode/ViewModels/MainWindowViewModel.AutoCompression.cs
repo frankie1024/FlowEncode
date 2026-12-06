@@ -17,6 +17,7 @@ public partial class MainWindowViewModel
 {
     private string _autoCompressionSourcePath = string.Empty;
     private string _autoCompressionOutputPath = string.Empty;
+    private string? _autoCompressionCompletedOutputDirectory;
     private string _autoCompressionVideoParameters = string.Empty;
     private string _autoCompressionBackendArguments = string.Empty;
     private double _autoCompressionTargetVmaf = 95.0;
@@ -375,6 +376,12 @@ public partial class MainWindowViewModel
 
     internal TaskPresentationState AutoCompressionPresentationState => _autoCompressionPresentationState;
 
+    internal string? AutoCompressionCompletedOutputDirectory
+    {
+        get => _autoCompressionCompletedOutputDirectory;
+        private set => SetProperty(ref _autoCompressionCompletedOutputDirectory, value);
+    }
+
     internal string AutoCompressionProgressLabel =>
         AutoCompressionProgressIsIndeterminate && _isAutoCompressionRunning
             ? Texts.AutoCompressionProgressActiveLabel
@@ -452,12 +459,13 @@ public partial class MainWindowViewModel
             return Texts.AutoCompressionAlreadyRunningError;
         }
 
+        AutoCompressionRequest request;
         AutoCompressionResult result;
         string sourceFileName;
 
         try
         {
-            var request = CreateAutoCompressionRequest(requireSourceExists: true);
+            request = CreateAutoCompressionRequest(requireSourceExists: true);
             sourceFileName = Path.GetFileName(request.SourcePath);
 
             ResetAutoCompressionLogState();
@@ -512,6 +520,7 @@ public partial class MainWindowViewModel
         {
             case EncodingJobState.Completed:
                 SetAutoCompressionDisplayState(EncodingJobState.Completed);
+                AutoCompressionCompletedOutputDirectory = Path.GetDirectoryName(request.OutputPath);
                 ClampAutoCompressionProgressForTerminalState(EncodingJobState.Completed);
                 AutoCompressionStatusText = Texts.AutoCompressionCompletedStatus;
                 StatusText = Texts.AutoCompressionCompletedStatus;
@@ -979,6 +988,11 @@ public partial class MainWindowViewModel
         }
 
         _autoCompressionDisplayState = state;
+        if (state != EncodingJobState.Completed)
+        {
+            AutoCompressionCompletedOutputDirectory = null;
+        }
+
         SetAutoCompressionPresentationState(state switch
         {
             EncodingJobState.Running => TaskPresentationState.Running,

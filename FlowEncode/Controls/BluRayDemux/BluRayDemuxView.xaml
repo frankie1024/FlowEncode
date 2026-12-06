@@ -208,6 +208,7 @@
                         </shared:TaskActionBar>
 
                         <shared:TaskStatusPanel
+                            CompletedOutputDirectory="{Binding BluRayDemuxCompletedOutputDirectory}"
                             PresentationState="{Binding BluRayDemuxPresentationState}"
                             ProgressText="{Binding BluRayDemuxProgressPercentText}"
                             ProgressValue="{Binding BluRayDemuxProgressValue}"

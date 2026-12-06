@@ -16,6 +16,8 @@ public sealed class AudioProcessingStatusViewModel : ModuleViewModelBase
 
     public TaskPresentationState AudioProcessingPresentationState => Owner.AudioProcessingPresentationState;
 
+    public string? AudioProcessingCompletedOutputDirectory => Owner.AudioProcessingCompletedOutputDirectory;
+
     public double AudioProcessingProgressValue => Owner.AudioProcessingProgressValue;
 
     public string AudioProcessingProgressPercentText => Owner.AudioProcessingProgressPercentText;

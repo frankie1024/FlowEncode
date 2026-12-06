@@ -348,6 +348,7 @@
                         <shared:TaskStatusPanel
                             x:Name="AudioTaskStatusPanel"
                             Grid.Row="0"
+                            CompletedOutputDirectory="{Binding AudioProcessingCompletedOutputDirectory}"
                             DataContext="{Binding Status}"
                             PresentationState="{Binding AudioProcessingPresentationState}"
                             ProgressHeight="64"
