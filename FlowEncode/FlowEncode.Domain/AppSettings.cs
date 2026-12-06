@@ -2,6 +2,18 @@ using System.Text.Json.Serialization;
 
 namespace FlowEncode.Domain;
 
+public sealed record SlowPicsPreferences(
+    bool PublicByDefault = false,
+    bool NsfwByDefault = false,
+    bool AppendPictureTypeToImageName = true,
+    int RemoveAfterDays = 0,
+    string DefaultTmdbType = "TV",
+    string DefaultTags = "",
+    string BrowserId = "")
+{
+    public static SlowPicsPreferences Default { get; } = new();
+}
+
 public sealed record AppSettings(
     bool PreferSystemEncoders,
     bool AutoCheckUpdatesOnStartup,
@@ -17,7 +29,8 @@ public sealed record AppSettings(
     string LastFileDialogDirectory = "",
     DeewOptions? DeewOptions = null,
     bool EnableMcpAutomation = false,
-    bool VapourSynthAutoReloadPreviewOnSave = true)
+    bool VapourSynthAutoReloadPreviewOnSave = true,
+    SlowPicsPreferences? SlowPicsPreferences = null)
 {
     public static AppSettings Default { get; } = new(
         PreferSystemEncoders: true,
@@ -36,4 +49,8 @@ public sealed record AppSettings(
     [JsonIgnore]
     public IReadOnlyDictionary<string, string> EffectiveManualToolPaths =>
         ManualToolPaths ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public SlowPicsPreferences EffectiveSlowPicsPreferences =>
+        SlowPicsPreferences ?? SlowPicsPreferences.Default;
 }

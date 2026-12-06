@@ -67,6 +67,11 @@ public interface IVapourSynthPreviewService : IDisposable
         CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Batch frame export is not supported by this preview service.");
 
+    Task<PreviewComparisonFrameSelectionResult> SelectComparisonFramesAsync(
+        PreviewComparisonFrameSelectionRequest request,
+        CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("Comparison frame selection is not supported by this preview service.");
+
     Task<PreviewWorstFrameScanResult> ScanWorstFramesAsync(
         int outputIndexA,
         int outputIndexB,

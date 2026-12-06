@@ -140,6 +140,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IVapourSynthWorkspaceService, VapourSynthWorkspaceService>();
         services.AddSingleton<IVapourSynthWorkspaceLanguageService, VapourSynthWorkspaceLanguageService>();
         services.AddSingleton<IVapourSynthPreviewService, VapourSynthPreviewService>();
+        services.AddSingleton<ISlowPicsUploadService, SlowPicsUploadService>();
         services.AddSingleton<PreviewBasketStore>();
         services.AddSingleton<MainWindowViewModel>();
         services.AddSingleton<VapourSynthWorkspaceViewModel>();

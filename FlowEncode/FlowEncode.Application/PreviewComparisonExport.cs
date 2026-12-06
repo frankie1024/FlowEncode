@@ -46,7 +46,44 @@ public sealed record PreviewExportFrameRequestItem(
 public sealed record PreviewExportFramesResult(
     int ExportedCount,
     double ElapsedMs,
-    string EncoderUsed);
+    string EncoderUsed,
+    IReadOnlyList<string?>? FrameTypes = null);
+
+public sealed record PreviewComparisonFrameTarget(
+    int OutputIndex,
+    int FrameOffset = 0);
+
+public sealed record PreviewComparisonFrameSelectionRequest(
+    int PrimaryOutputIndex,
+    IReadOnlyList<PreviewComparisonFrameTarget> Targets,
+    int StartFrame,
+    int EndFrame,
+    int NormalCount = 10,
+    int DarkCount = 0,
+    int LightCount = 0,
+    IReadOnlyList<string>? PictureTypes = null,
+    bool RequireSamePictureType = true,
+    bool SkipCombed = false,
+    string SyncMode = "time",
+    string? Seed = null,
+    IReadOnlyList<int>? ExcludeFrames = null,
+    int MaxAttemptsPerFrame = 50);
+
+public sealed record PreviewSelectedComparisonFrame(
+    int FrameNumber,
+    string Category,
+    string? PrimaryPictureType,
+    IReadOnlyDictionary<int, string> OutputPictureTypes,
+    double? LumaAverage);
+
+public sealed record PreviewComparisonFrameSelectionResult(
+    IReadOnlyList<PreviewSelectedComparisonFrame> Frames,
+    int RequestedCount,
+    int SelectedCount,
+    int ProbedCount,
+    double ElapsedMs,
+    IReadOnlyList<int> OutputsMissingPictureType,
+    bool NoPictureTypeMetadata);
 
 public sealed record PreviewComparisonImageEntry(
     string OutputName,
@@ -74,6 +111,34 @@ public static class PreviewComparisonExportCoordinator
                 ? PreviewHtmlPackageMode.SingleFileEmbedded
                 : PreviewHtmlPackageMode.FolderLinked
         };
+    }
+
+    public static (int StartFrame, int EndFrame) ResolveDefaultSampleFrameRange(
+        int totalFrames,
+        int preferredSkipEdgeFrames = 5000,
+        double fallbackSkipRatio = 0.08)
+    {
+        if (totalFrames <= 1)
+        {
+            return (0, 0);
+        }
+
+        var lastFrame = totalFrames - 1;
+        var safeSkip = Math.Max(0, preferredSkipEdgeFrames);
+        if (safeSkip > 0 && totalFrames > safeSkip * 2 + 100)
+        {
+            return (safeSkip, lastFrame - safeSkip);
+        }
+
+        var clampedRatio = Math.Clamp(fallbackSkipRatio, 0.0, 0.35);
+        var start = (int)Math.Round(lastFrame * clampedRatio);
+        var end = (int)Math.Round(lastFrame * (1.0 - clampedRatio));
+        if (start > end)
+        {
+            return (0, lastFrame);
+        }
+
+        return (start, end);
     }
 
     public static IReadOnlyList<int> BuildUniformSampleFrames(int totalFrames, int count, double skipEdgeRatio = 0.08)

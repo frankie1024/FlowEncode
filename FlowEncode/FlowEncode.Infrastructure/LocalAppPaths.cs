@@ -37,6 +37,7 @@ public sealed class LocalAppPaths
         SetupGuideCachePath = Path.Combine(SettingsRootPath, "setup-guide-cache.json");
         EnvironmentOwnershipPath = Path.Combine(SettingsRootPath, "environment-ownership.json");
         VapourSynthUserLibraryPath = Path.Combine(SettingsRootPath, "vapoursynth-user-library.json");
+        SlowPicsAuthPath = Path.Combine(SettingsRootPath, "slowpics-auth.dat");
 
         var configuredWorkspaceRootPath = ReadConfiguredWorkspaceRootPath(localApplicationDataPath);
         var workspaceRootPath = ResolveStartupWorkspaceRootPath(
@@ -93,6 +94,8 @@ public sealed class LocalAppPaths
     public string EnvironmentOwnershipPath { get; }
 
     public string VapourSynthUserLibraryPath { get; }
+
+    public string SlowPicsAuthPath { get; }
 
     public string GetManagedExternalToolDirectory(ExternalToolKind kind)
     {

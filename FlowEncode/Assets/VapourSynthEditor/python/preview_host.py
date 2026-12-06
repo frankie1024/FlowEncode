@@ -14,6 +14,7 @@ from contextlib import contextmanager
 import numpy as np
 import vapoursynth as vs
 
+from comparison_sampling import normalize_picture_type, select_comparison_frames as run_select_comparison_frames
 from repair_analysis import analyze_banding, analyze_repairs, attach_evidence, crop_samples, make_luma_clip, verify_crop_repair
 from repair_scan import deep_scan, read_chapters, read_playlist_seams
 
@@ -1134,6 +1135,7 @@ class PreviewSession:
         encoder_used = "fpng" if has_fpng else "zlib-png"
         exported = 0
         frame_info_cache = {}
+        frame_types = []
 
         for item in items:
             out_idx = int(item["outputIndex"])
@@ -1186,6 +1188,12 @@ class PreviewSession:
             if used != "fpng":
                 encoder_used = used
 
+            try:
+                with render_clip.get_frame(clamped) as exported_frame:
+                    frame_types.append(normalize_picture_type(exported_frame.props.get("_PictType")))
+            except Exception:
+                frame_types.append(None)
+
             exported += 1
             progress()
 
@@ -1195,7 +1203,47 @@ class PreviewSession:
             "exportedCount": exported,
             "elapsedMs": elapsed_ms,
             "encoderUsed": encoder_used,
+            "frameTypes": frame_types,
         }
+
+    def select_comparison_frames(
+        self,
+        primary_output_index,
+        targets,
+        start_frame,
+        end_frame,
+        normal_count=10,
+        dark_count=0,
+        light_count=0,
+        picture_types=("B",),
+        require_same_picture_type=True,
+        skip_combed=False,
+        sync_mode="time",
+        seed=None,
+        exclude_frames=None,
+        max_attempts_per_frame=50,
+        progress=lambda: None,
+    ):
+        with redirect_script_stdout():
+            return run_select_comparison_frames(
+                self.video_outputs,
+                primary_output_index=primary_output_index,
+                target_specs=targets,
+                start_frame=start_frame,
+                end_frame=end_frame,
+                normal_count=normal_count,
+                dark_count=dark_count,
+                light_count=light_count,
+                picture_types=picture_types,
+                require_same_picture_type=require_same_picture_type,
+                skip_combed=skip_combed,
+                sync_mode=sync_mode,
+                seed=seed,
+                exclude_frames=exclude_frames,
+                max_attempts_per_frame=max_attempts_per_frame,
+                progress=progress,
+                vs_module=vs,
+            )
 
     def scan_worst_frames(
         self,
@@ -1587,6 +1635,29 @@ def main():
                     bool(command.get("toneMapHdr", False)),
                     float(command.get("toneMapTargetNits") or 203.0),
                     bool(command.get("separateFields", False)),
+                    progress=repair_progress(request_id),
+                )
+                response["requestId"] = request_id
+                emit(response)
+                continue
+
+            if command_name == "selectComparisonFrames":
+                request_id = int(command.get("requestId", 0))
+                response = session.select_comparison_frames(
+                    int(command["primaryOutputIndex"]),
+                    command.get("targets") or [],
+                    int(command.get("startFrame", 0)),
+                    int(command.get("endFrame", 0)),
+                    int(command.get("normalCount", 10)),
+                    int(command.get("darkCount", 0)),
+                    int(command.get("lightCount", 0)),
+                    command.get("pictureTypes") or ["B"],
+                    bool(command.get("requireSamePictureType", True)),
+                    bool(command.get("skipCombed", False)),
+                    command.get("syncMode") or "time",
+                    command.get("seed"),
+                    command.get("excludeFrames") or [],
+                    int(command.get("maxAttemptsPerFrame", 50)),
                     progress=repair_progress(request_id),
                 )
                 response["requestId"] = request_id

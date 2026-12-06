@@ -66,6 +66,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     private bool _scopeUseSecondary;
     private bool _isExportBusy;
     private string _basketStatusText = string.Empty;
+    private string _lastSlowPicsUrl = string.Empty;
     private bool _isWorstScanBusy;
     private string _worstScanStatusText = string.Empty;
     private double _worstSkipMinutes = 10.0;
@@ -898,6 +899,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             if (SetProperty(ref _isExportBusy, value))
             {
                 OnPropertyChanged(nameof(CanExportBasket));
+                OnPropertyChanged(nameof(CanSampleBasket));
                 OnPropertyChanged(nameof(BasketExportCancelVisibility));
             }
         }
@@ -906,6 +908,22 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     public Visibility BasketExportCancelVisibility => _isExportBusy ? Visibility.Visible : Visibility.Collapsed;
 
     public bool CanExportBasket => !_isExportBusy && BookmarkedFrames.Count > 0 && Outputs.Count > 0;
+
+    public bool CanSampleBasket => !_isExportBusy && Outputs.Count > 0;
+
+    public string LastSlowPicsUrl
+    {
+        get => _lastSlowPicsUrl;
+        set
+        {
+            if (SetProperty(ref _lastSlowPicsUrl, value ?? string.Empty))
+            {
+                OnPropertyChanged(nameof(SlowPicsResultVisibility));
+            }
+        }
+    }
+
+    public Visibility SlowPicsResultVisibility => string.IsNullOrWhiteSpace(_lastSlowPicsUrl) ? Visibility.Collapsed : Visibility.Visible;
 
     public bool IncludeBasketExportFrameInfo
     {
@@ -936,6 +954,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     public void NotifyBasketChanged()
     {
         OnPropertyChanged(nameof(CanExportBasket));
+        OnPropertyChanged(nameof(CanSampleBasket));
         OnPropertyChanged(nameof(BasketEmptyVisibility));
         OnPropertyChanged(nameof(BasketModeHintText));
     }
@@ -2233,7 +2252,13 @@ public sealed record VapourSynthPreviewChapterOption(
 public sealed record PreviewBasketFrameItem(
     int FrameNumber,
     string Timecode,
-    string Label);
+    string Label,
+    string BadgeText = "",
+    string? PictureType = null,
+    string? Category = null)
+{
+    public Visibility BadgeVisibility => string.IsNullOrWhiteSpace(BadgeText) ? Visibility.Collapsed : Visibility.Visible;
+}
 
 public sealed record PreviewWorstFrameRowItem(
     int FrameNumber,

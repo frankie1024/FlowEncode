@@ -634,6 +634,7 @@
                                 Click="BasketAddCurrentButton_Click"
                                 Content="{Binding Texts.VapourSynthPreviewBasketAddCurrentButton}"
                                 HorizontalAlignment="Stretch"
+                                IsEnabled="{Binding CanSampleBasket}"
                                 Padding="6,4" />
                             <Button
                                 x:Name="BasketSampleFramesButton"
@@ -641,6 +642,7 @@
                                 Click="BasketSampleFramesButton_Click"
                                 Content="{Binding Texts.VapourSynthPreviewBasketSampleButton}"
                                 HorizontalAlignment="Stretch"
+                                IsEnabled="{Binding CanSampleBasket}"
                                 Padding="6,4" />
                             <Button
                                 x:Name="BasketClearButton"
@@ -665,8 +667,27 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <StackPanel VerticalAlignment="Center">
-                                                <TextBlock FontFamily="{StaticResource AppMonoFont}" FontSize="12" Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+                                            <StackPanel VerticalAlignment="Center" Spacing="2">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock
+                                                        FontFamily="{StaticResource AppMonoFont}"
+                                                        FontSize="12"
+                                                        Text="{Binding Label}"
+                                                        TextTrimming="CharacterEllipsis"
+                                                        VerticalAlignment="Center" />
+                                                    <Border
+                                                        Background="{ThemeResource AccentChipBrush}"
+                                                        CornerRadius="4"
+                                                        Padding="5,1"
+                                                        VerticalAlignment="Center"
+                                                        Visibility="{Binding BadgeVisibility}">
+                                                        <TextBlock
+                                                            FontSize="10.5"
+                                                            FontWeight="SemiBold"
+                                                            Foreground="{ThemeResource AppAccentBrush}"
+                                                            Text="{Binding BadgeText}" />
+                                                    </Border>
+                                                </StackPanel>
                                                 <TextBlock FontSize="11" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding Timecode}" />
                                             </StackPanel>
                                             <Button
@@ -700,32 +721,92 @@
                             TextWrapping="Wrap" />
 
                         <StackPanel Grid.Row="3" Spacing="6">
-                            <CheckBox
-                                Content="{Binding Texts.VapourSynthPreviewBasketExportFrameInfo}"
-                                IsChecked="{Binding IncludeBasketExportFrameInfo, Mode=TwoWay}" />
+                            <Grid ColumnSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <CheckBox
+                                    Content="{Binding Texts.VapourSynthPreviewBasketExportFrameInfo}"
+                                    IsChecked="{Binding IncludeBasketExportFrameInfo, Mode=TwoWay}"
+                                    MinWidth="0"
+                                    VerticalAlignment="Center" />
+                                <Button
+                                    Grid.Column="1"
+                                    Click="BasketNamingRuleButton_Click"
+                                    Content="{Binding Texts.VapourSynthPreviewBasketNamingRuleButton}"
+                                    IsEnabled="{Binding CanExportBasket}"
+                                    Padding="8,4"
+                                    VerticalAlignment="Center" />
+                            </Grid>
+                            <Grid ColumnSpacing="6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button
+                                    x:Name="ExportOfflineHtmlButton"
+                                    Click="ExportOfflineHtmlButton_Click"
+                                    Content="{Binding Texts.VapourSynthPreviewExportHtmlButton}"
+                                    HorizontalAlignment="Stretch"
+                                    IsEnabled="{Binding CanExportBasket}"
+                                    Padding="8,5" />
+                                <Button
+                                    x:Name="ExportPngPackButton"
+                                    Grid.Column="1"
+                                    Click="ExportPngPackButton_Click"
+                                    Content="{Binding Texts.VapourSynthPreviewExportPngPackButton}"
+                                    HorizontalAlignment="Stretch"
+                                    IsEnabled="{Binding CanExportBasket}"
+                                    Padding="8,5" />
+                            </Grid>
                             <Button
-                                Click="BasketNamingRuleButton_Click"
-                                Content="{Binding Texts.VapourSynthPreviewBasketNamingRuleButton}"
+                                x:Name="UploadSlowPicsButton"
+                                Click="UploadSlowPicsButton_Click"
+                                Content="{Binding Texts.VapourSynthPreviewUploadSlowPicsButton}"
                                 HorizontalAlignment="Stretch"
-                                IsEnabled="{Binding CanExportBasket}" />
-                            <Button
-                                x:Name="ExportOfflineHtmlButton"
-                                Click="ExportOfflineHtmlButton_Click"
-                                Content="{Binding Texts.VapourSynthPreviewExportHtmlButton}"
-                                HorizontalAlignment="Stretch"
-                                IsEnabled="{Binding CanExportBasket}" />
-                            <Button
-                                x:Name="ExportPngPackButton"
-                                Click="ExportPngPackButton_Click"
-                                Content="{Binding Texts.VapourSynthPreviewExportPngPackButton}"
-                                HorizontalAlignment="Stretch"
-                                IsEnabled="{Binding CanExportBasket}" />
+                                IsEnabled="{Binding CanExportBasket}"
+                                Style="{StaticResource AccentButtonStyle}" />
                             <Button
                                 x:Name="CancelBasketExportButton"
                                 Click="CancelBasketExportButton_Click"
                                 Content="{Binding Texts.VapourSynthPreviewCancelButton}"
                                 HorizontalAlignment="Stretch"
                                 Visibility="{Binding BasketExportCancelVisibility}" />
+                            <Border
+                                Background="{ThemeResource CardAltBrush}"
+                                BorderBrush="{ThemeResource CardBorderBrush}"
+                                BorderThickness="{StaticResource AppCardBorderThickness}"
+                                CornerRadius="6"
+                                Padding="8"
+                                Visibility="{Binding SlowPicsResultVisibility}">
+                                <StackPanel Spacing="6">
+                                    <TextBlock
+                                        FontFamily="{StaticResource AppMonoFont}"
+                                        FontSize="11.5"
+                                        Foreground="{ThemeResource AppAccentBrush}"
+                                        IsTextSelectionEnabled="True"
+                                        Text="{Binding LastSlowPicsUrl}"
+                                        TextWrapping="Wrap" />
+                                    <Grid ColumnSpacing="6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button
+                                            Click="CopySlowPicsUrlButton_Click"
+                                            Content="{Binding Texts.VapourSynthPreviewSlowPicsCopyUrl}"
+                                            HorizontalAlignment="Stretch"
+                                            Padding="6,3" />
+                                        <Button
+                                            Grid.Column="1"
+                                            Click="OpenSlowPicsUrlButton_Click"
+                                            Content="{Binding Texts.VapourSynthPreviewSlowPicsOpenUrl}"
+                                            HorizontalAlignment="Stretch"
+                                            Padding="6,3" />
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
 
                         <TextBlock

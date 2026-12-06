@@ -489,7 +489,92 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
             return new PreviewExportFramesResult(
                 response.ExportedCount,
                 response.ElapsedMs,
-                string.IsNullOrWhiteSpace(response.EncoderUsed) ? "png" : response.EncoderUsed);
+                string.IsNullOrWhiteSpace(response.EncoderUsed) ? "png" : response.EncoderUsed,
+                response.FrameTypes?.ToArray());
+        }
+        finally
+        {
+            _stateLock.Release();
+        }
+    }
+
+    public async Task<PreviewComparisonFrameSelectionResult> SelectComparisonFramesAsync(
+        PreviewComparisonFrameSelectionRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ThrowIfDisposed();
+            EnsureActiveHost();
+            var requestId = Interlocked.Increment(ref _commandCounter);
+            var targets = (request.Targets ?? [])
+                .Select(static t => new ComparisonFrameTargetDto(t.OutputIndex, t.FrameOffset))
+                .ToArray();
+            var pictureTypes = (request.PictureTypes ?? ["B"])
+                .Where(static pt => !string.IsNullOrWhiteSpace(pt))
+                .Select(static pt => pt.Trim().ToUpperInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            var command = new SelectComparisonFramesCommandDto(
+                "selectComparisonFrames",
+                requestId,
+                request.PrimaryOutputIndex,
+                targets,
+                Math.Max(0, request.StartFrame),
+                Math.Max(0, request.EndFrame),
+                Math.Max(0, request.NormalCount),
+                Math.Max(0, request.DarkCount),
+                Math.Max(0, request.LightCount),
+                pictureTypes.Length == 0 ? ["I", "P", "B"] : pictureTypes,
+                request.RequireSamePictureType,
+                request.SkipCombed,
+                string.IsNullOrWhiteSpace(request.SyncMode) ? "time" : request.SyncMode,
+                string.IsNullOrWhiteSpace(request.Seed) ? null : request.Seed.Trim(),
+                request.ExcludeFrames?.ToArray() ?? [],
+                Math.Clamp(request.MaxAttemptsPerFrame, 5, 500));
+
+            var response = await SendCommandAndReadResponseAsync(command, requestId, cancellationToken).ConfigureAwait(false);
+            if (!string.Equals(response.Type, "comparisonFrameSelection", StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException(GetResponseErrorMessage(response)
+                    ?? "Preview helper failed to select comparison frames.");
+            }
+
+            var selected = response.Frames?
+                .Select(static item =>
+                {
+                    var outputTypes = new Dictionary<int, string>();
+                    if (item.OutputPictureTypes is not null)
+                    {
+                        foreach (var (key, value) in item.OutputPictureTypes)
+                        {
+                            if (int.TryParse(key, out var outputIdx) && !string.IsNullOrWhiteSpace(value))
+                            {
+                                outputTypes[outputIdx] = value.Trim().ToUpperInvariant();
+                            }
+                        }
+                    }
+
+                    return new PreviewSelectedComparisonFrame(
+                        item.FrameNumber,
+                        string.IsNullOrWhiteSpace(item.Category) ? "random" : item.Category,
+                        string.IsNullOrWhiteSpace(item.PrimaryPictureType) ? null : item.PrimaryPictureType.Trim().ToUpperInvariant(),
+                        outputTypes,
+                        item.LumaAverage);
+                })
+                .ToArray()
+                ?? [];
+
+            return new PreviewComparisonFrameSelectionResult(
+                selected,
+                response.RequestedCount,
+                response.SelectedCount,
+                response.ProbedCount,
+                response.ElapsedMs,
+                response.OutputsMissingPictureType?.ToArray() ?? [],
+                response.NoPictureTypeMetadata);
         }
         finally
         {
@@ -1245,6 +1330,28 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         double ToneMapTargetNits,
         bool SeparateFields);
 
+    private sealed record ComparisonFrameTargetDto(
+        int OutputIndex,
+        int FrameOffset);
+
+    private sealed record SelectComparisonFramesCommandDto(
+        string Command,
+        int RequestId,
+        int PrimaryOutputIndex,
+        ComparisonFrameTargetDto[] Targets,
+        int StartFrame,
+        int EndFrame,
+        int NormalCount,
+        int DarkCount,
+        int LightCount,
+        string[] PictureTypes,
+        bool RequireSamePictureType,
+        bool SkipCombed,
+        string SyncMode,
+        string? Seed,
+        int[] ExcludeFrames,
+        int MaxAttemptsPerFrame);
+
     private sealed record ScanWorstFramesCommandDto(
         string Command,
         int RequestId,
@@ -1344,6 +1451,20 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
 
         public string? EncoderUsed { get; set; }
 
+        public List<string?>? FrameTypes { get; set; }
+
+        public List<HostSelectedComparisonFrameDto>? Frames { get; set; }
+
+        public int RequestedCount { get; set; }
+
+        public int SelectedCount { get; set; }
+
+        public int ProbedCount { get; set; }
+
+        public List<int>? OutputsMissingPictureType { get; set; }
+
+        public bool NoPictureTypeMetadata { get; set; }
+
         public string? MetricUsed { get; set; }
 
         public string? BackendUsed { get; set; }
@@ -1385,6 +1506,19 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         public bool Truncated { get; set; }
         public int PlaylistSeamCount { get; set; }
         public bool PlaylistMismatch { get; set; }
+    }
+
+    private sealed class HostSelectedComparisonFrameDto
+    {
+        public int FrameNumber { get; set; }
+
+        public string? Category { get; set; }
+
+        public string? PrimaryPictureType { get; set; }
+
+        public Dictionary<string, string?>? OutputPictureTypes { get; set; }
+
+        public double? LumaAverage { get; set; }
     }
 
     private sealed class HostWorstFrameDto

@@ -69,4 +69,19 @@ public sealed class PreviewBasketStoreTests
         CollectionAssert.AreEqual(new[] { 17 }, store.Load(PreviewBasketStore.GetTargetKey(request)).ToArray());
         CollectionAssert.AreEqual(new[] { 90 }, store.Load(PreviewBasketStore.GetTargetKey(other)).ToArray());
     }
+
+    [TestMethod]
+    public void SaveMetadata_RetainsActiveFramesAndPrunesRemovedOnes()
+    {
+        var store = new PreviewBasketStore();
+        const string key = "tab:meta";
+        store.Save(key, [100, 200]);
+        store.SaveMetadata(key, 100, new PreviewBasketFrameMetadata("B", "dark"));
+        store.SaveMetadata(key, 200, new PreviewBasketFrameMetadata("P", "light"));
+
+        Assert.AreEqual(new PreviewBasketFrameMetadata("B", "dark"), store.GetMetadata(key, 100));
+        store.Save(key, [100]);
+        Assert.AreEqual(new PreviewBasketFrameMetadata("B", "dark"), store.GetMetadata(key, 100));
+        Assert.IsNull(store.GetMetadata(key, 200));
+    }
 }

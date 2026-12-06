@@ -725,22 +725,70 @@ public sealed class AppText
     public string VapourSynthPreviewPropsDiffsHeader => Pick("── A / B 差异属性 ──", "── A / B Differences ──");
     public string VapourSynthPreviewInspectorTabBasket => Pick("对比篮", "Basket");
     public string VapourSynthPreviewBookmarkFrameMenu => Pick("收藏当前帧", "Bookmark Frame");
-    public string VapourSynthPreviewOpenBasketMenu => Pick("对比篮 / 导出 HTML / PNG", "Compare Basket / HTML / PNG");
+    public string VapourSynthPreviewOpenBasketMenu => Pick("对比篮 / 导出与上传", "Compare Basket / Export & Upload");
     public string VapourSynthPreviewBasketAddCurrentButton => Pick("收藏当前帧", "Add Current");
-    public string VapourSynthPreviewBasketSampleButton => Pick("均匀抽帧…", "Sample Frames…");
-    public string VapourSynthPreviewBasketSampleTitle => Pick("均匀抽帧", "Sample Frames");
+    public string VapourSynthPreviewBasketSampleButton => Pick("抽帧…", "Sample…");
+    public string VapourSynthPreviewBasketSampleTitle => Pick("批量抽帧", "Sample Frames");
+    public string VapourSynthPreviewBasketSampleModeHeader => Pick("抽帧方式", "Sampling mode");
+    public string VapourSynthPreviewBasketSampleModeSmart => Pick("同类型随机抽帧（I/P/B 与暗/亮场）", "Picture-type & brightness sampling");
+    public string VapourSynthPreviewBasketSampleModeUniform => Pick("等距均匀抽帧", "Uniform interval");
     public string VapourSynthPreviewBasketSampleCount => Pick("抽帧数量", "Number of frames");
+    public string VapourSynthPreviewBasketSampleCountsSection => Pick("抽帧数量", "Frame counts");
+    public string VapourSynthPreviewBasketSampleNormalCount => Pick("常规帧", "Random");
+    public string VapourSynthPreviewBasketSampleDarkCount => Pick("暗场帧", "Dark");
+    public string VapourSynthPreviewBasketSampleLightCount => Pick("亮场帧", "Light");
+    public string VapourSynthPreviewBasketSampleSeed => Pick("随机种子（可选）", "Seed (optional)");
+    public string VapourSynthPreviewBasketSampleSeedPlaceholder => Pick("留空则每次随机", "Leave blank for random");
+    public string VapourSynthPreviewBasketSamplePictureTypesSection => Pick("帧类型筛选", "Picture types");
+    public string VapourSynthPreviewBasketSampleTypeI => Pick("I 帧", "I-Frame");
+    public string VapourSynthPreviewBasketSampleTypeP => Pick("P 帧", "P-Frame");
+    public string VapourSynthPreviewBasketSampleTypeB => Pick("B 帧", "B-Frame");
+    public string VapourSynthPreviewBasketSampleRequireSameType => Pick(
+        "多源同类型对齐（如 B 对 B、P 对 P）",
+        "Require matching picture type across outputs");
+    public string VapourSynthPreviewBasketSampleSkipCombed => Pick(
+        "跳过拉丝帧（_Combed）",
+        "Skip combed frames (_Combed)");
+    public string VapourSynthPreviewBasketSamplePictureTypesHint => Pick(
+        "压制对比一般只勾 B 帧。同时勾多项时，开启同类型对齐可避免不同帧类型混比。",
+        "B-frames are usually easiest to match in encode comparisons. Keeping matching types enabled prevents mixing different frame types across sources.");
+    public string VapourSynthPreviewBasketSampleRangeSection => Pick("抽帧范围", "Frame range");
+    public string VapourSynthPreviewBasketSampleStartFrame => Pick("起始帧", "Start frame");
+    public string VapourSynthPreviewBasketSampleEndFrame => Pick("结束帧", "End frame");
+    public string VapourSynthPreviewBasketSamplePresetSkip5000 => Pick("跳头尾 5000 帧", "Skip 5000");
+    public string VapourSynthPreviewBasketSamplePresetSkip8Pct => Pick("跳头尾 8%", "Skip 8%");
+    public string VapourSynthPreviewBasketSamplePresetFull => Pick("全片", "Full");
+    public string VapourSynthPreviewBasketSampleRangeHint(int totalFrames) => Pick(
+        $"共 {totalFrames} 帧。长片默认跳过头尾 5000 帧，避开片头片尾。",
+        $"{totalFrames} frames total. Long videos skip the first and last 5000 frames by default.");
+    public string VapourSynthPreviewBasketSampleOutputsSection => Pick("参与帧类型校验的输出", "Outputs checked for picture type");
+    public string VapourSynthPreviewBasketSampleReplaceBasket => Pick("替换当前对比篮中的帧", "Replace existing basket frames");
     public string VapourSynthPreviewBasketSampleCountHint(int totalFrames) => Pick(
         $"输入 1 到 {totalFrames} 之间的整数。已收藏的帧只保留一份。",
         $"Enter a whole number from 1 to {totalFrames}. Already bookmarked frames are kept once.");
-    public string VapourSynthPreviewBasketSampleConfirm => Pick("抽帧", "Sample");
+    public string VapourSynthPreviewBasketSampleConfirm => Pick("开始抽帧", "Sample");
+    public string VapourSynthPreviewBasketSamplingStatus => Pick("正在筛选匹配帧…", "Selecting matching frames...");
     public string VapourSynthPreviewBasketSampleStatus(int sampleCount, int addedCount) => Pick(
         $"已抽取 {sampleCount} 帧，新增 {addedCount} 帧到对比篮。",
         $"Sampled {sampleCount} frames and added {addedCount} to the basket.");
+    public string VapourSynthPreviewBasketSmartSampleStatus(int selectedCount, int probedCount, double elapsedMs, int addedCount) => Pick(
+        $"已选出 {selectedCount} 帧（检测 {probedCount} 帧，{elapsedMs / 1000.0:0.0}s），新增 {addedCount} 帧到对比篮。",
+        $"Selected {selectedCount} frames ({probedCount} probed, {elapsedMs / 1000.0:0.0}s) and added {addedCount} to the basket.");
+    public string VapourSynthPreviewBasketSmartSamplePartialStatus(int selectedCount, int requestedCount, int probedCount, int addedCount) => Pick(
+        $"找到 {selectedCount}/{requestedCount} 个满足条件的帧（检测 {probedCount} 帧），新增 {addedCount} 帧。可放宽帧类型或扩大范围重试。",
+        $"Found {selectedCount}/{requestedCount} matching frames ({probedCount} probed) and added {addedCount}. Try broadening picture types or frame range.");
+    public string VapourSynthPreviewBasketSmartSampleNoPictTypeStatus => Pick(
+        "当前输出缺少 _PictType 帧属性，无法按帧类型筛选。请改用等距均匀抽帧，或同时勾选 I/P/B。",
+        "The selected outputs do not expose _PictType metadata. Use uniform sampling or select all picture types.");
+    public string VapourSynthPreviewBasketSampleFailedStatus(string detail) => Pick(
+        $"抽帧失败：{detail}",
+        $"Frame sampling failed: {detail}");
+    public string VapourSynthPreviewBasketCategoryDark => Pick("暗", "Dark");
+    public string VapourSynthPreviewBasketCategoryLight => Pick("亮", "Light");
     public string VapourSynthPreviewBasketClearButton => Pick("清空", "Clear");
     public string VapourSynthPreviewBasketEmptyHint => Pick(
-        "按 B 收藏当前帧，或选择“均匀抽帧”。收藏的帧可以导出为离线 HTML 或 PNG。",
-        "Press B to bookmark the current frame or choose Sample Frames. Export bookmarked frames as offline HTML or PNG images.");
+        "按 B 收藏当前帧，或点击“抽帧…”按帧类型与亮度选帧。收藏后可导出离线 HTML、PNG 或上传 slow.pics。",
+        "Press B to bookmark the current frame, or click Sample… to pick frames by picture type and brightness. Export as offline HTML, PNG, or upload to slow.pics.");
     public string VapourSynthPreviewBasketModeHint(int frameCount) => IsChinese
         ? (frameCount <= PreviewComparisonExportCoordinator.AutoSingleFileFrameThreshold
             ? $"当前 {frameCount} 帧（≤ 10 帧默认导出单文件便携 HTML）"
@@ -748,8 +796,67 @@ public sealed class AppText
         : (frameCount <= PreviewComparisonExportCoordinator.AutoSingleFileFrameThreshold
             ? $"{frameCount} frame(s) (<= 10: single self-contained HTML)"
             : $"{frameCount} frame(s) (> 10: folder mode with images/)");
-    public string VapourSynthPreviewExportHtmlButton => Pick("导出离线 HTML", "Export Offline HTML");
-    public string VapourSynthPreviewExportPngPackButton => Pick("导出 PNG 图片", "Export PNG Images");
+    public string VapourSynthPreviewExportHtmlButton => Pick("导出离线 HTML", "Export HTML");
+    public string VapourSynthPreviewExportPngPackButton => Pick("导出 PNG 图片", "Export PNG");
+    public string VapourSynthPreviewUploadSlowPicsButton => Pick("上传到 slow.pics…", "Upload to slow.pics…");
+    public string VapourSynthPreviewSlowPicsDialogTitle => Pick("上传到 slow.pics", "Upload to slow.pics");
+    public string VapourSynthPreviewSlowPicsConfirm => Pick("开始上传", "Upload");
+    public string VapourSynthPreviewSlowPicsCollectionName => Pick("对比集名称", "Collection name");
+    public string VapourSynthPreviewSlowPicsCollectionPlaceholder => Pick("例如：片名 S01E01 Source vs Encode", "e.g. Title S01E01 Source vs Encode");
+    public string VapourSynthPreviewSlowPicsOutputsSection => Pick("上传输出与显示名", "Outputs & display names");
+    public string VapourSynthPreviewSlowPicsOptionsSection => Pick("公开与元数据", "Visibility & metadata");
+    public string VapourSynthPreviewSlowPicsPublic => Pick("公开到 slow.pics 列表", "Public");
+    public string VapourSynthPreviewSlowPicsNsfw => Pick("包含 NSFW / 成人内容", "NSFW");
+    public string VapourSynthPreviewSlowPicsAppendPictType => Pick("图片标题附加帧类型（如 Source (B)）", "Append picture type to labels (e.g. Source (B))");
+    public string VapourSynthPreviewSlowPicsRemoveAfter => Pick("自动过期（天，0 为永久）", "Delete after (days, 0 = never)");
+    public string VapourSynthPreviewSlowPicsTmdbId => Pick("TMDB ID（可选）", "TMDB ID (optional)");
+    public string VapourSynthPreviewSlowPicsTmdbPlaceholder => Pick("数字 ID，例如 1399", "Numeric ID, e.g. 1399");
+    public string VapourSynthPreviewSlowPicsTmdbType => Pick("类型", "Type");
+    public string VapourSynthPreviewSlowPicsTags => Pick("标签（公开时生效，逗号分隔）", "Tags (comma-separated, public only)");
+    public string VapourSynthPreviewSlowPicsLoadTags => Pick("读取官方标签", "Load tags");
+    public string VapourSynthPreviewSlowPicsTagsLoaded(int count) => Pick($"已读取 {count} 个官方标签。", $"Loaded {count} slow.pics tags.");
+    public string VapourSynthPreviewSlowPicsTagsFailed(string detail) => Pick($"读取标签失败：{detail}", $"Failed to load tags: {detail}");
+    public string VapourSynthPreviewSlowPicsMaxFramesWarning => Pick(
+        "slow.pics 单次最多上传 100 帧，请先删减对比篮。",
+        "slow.pics supports at most 100 frames per upload. Remove some frames from the basket first.");
+    public string VapourSynthPreviewSlowPicsPreparingStatus => Pick("正在连接 slow.pics…", "Connecting to slow.pics...");
+    public string VapourSynthPreviewSlowPicsHashingStatus => Pick("正在计算图片校验和…", "Hashing exported PNGs...");
+    public string VapourSynthPreviewSlowPicsCreatingStatus => Pick("正在创建 slow.pics 对比集…", "Creating slow.pics comparison...");
+    public string VapourSynthPreviewSlowPicsUploadingStatus(int completed, int total) => Pick(
+        $"正在上传图片到 slow.pics（{completed}/{total}）…",
+        $"Uploading images to slow.pics ({completed}/{total})...");
+    public string VapourSynthPreviewSlowPicsUploadedStatus(int total, string url) => Pick(
+        $"已匿名上传到 slow.pics（{total} 张图）：{url}",
+        $"Uploaded {total} images anonymously to slow.pics: {url}");
+    public string VapourSynthPreviewSlowPicsUploadedSignedInStatus(string username, int total, string url) => Pick(
+        $"已以账号 {username} 上传到 slow.pics（{total} 张图）：{url}",
+        $"Uploaded {total} images to slow.pics as {username}: {url}");
+    public string VapourSynthPreviewSlowPicsAccountSection => Pick("slow.pics 账号", "slow.pics Account");
+    public string VapourSynthPreviewSlowPicsAccountAnonymous => Pick(
+        "当前未登录（匿名上传）",
+        "Not signed in (anonymous upload)");
+    public string VapourSynthPreviewSlowPicsAccountSignedIn(string username, bool hasSavedCredentials) => Pick(
+        hasSavedCredentials ? $"已登录：{username}（DPAPI 加密保存，过期自动续登）" : $"已登录：{username}（仅保存本次会话）",
+        hasSavedCredentials ? $"Signed in: {username} (DPAPI encrypted, auto-renew)" : $"Signed in: {username} (session cookies only)");
+    public string VapourSynthPreviewSlowPicsSignInToggle => Pick("登录账号", "Sign In");
+    public string VapourSynthPreviewSlowPicsHideLogin => Pick("收起", "Hide");
+    public string VapourSynthPreviewSlowPicsSignOutButton => Pick("退出登录", "Sign Out");
+    public string VapourSynthPreviewSlowPicsUsername => Pick("用户名", "Username");
+    public string VapourSynthPreviewSlowPicsPassword => Pick("密码", "Password");
+    public string VapourSynthPreviewSlowPicsRememberCredentials => Pick(
+        "记住凭据（Windows DPAPI 本机加密，会话过期自动续登）",
+        "Remember credentials (encrypted with Windows DPAPI for auto re-login)");
+    public string VapourSynthPreviewSlowPicsSignInConfirm => Pick("登录", "Sign In");
+    public string VapourSynthPreviewSlowPicsSigningInStatus => Pick("正在登录 slow.pics…", "Signing in to slow.pics...");
+    public string VapourSynthPreviewSlowPicsSignedInStatus(string username) => Pick($"已登录账号：{username}", $"Signed in as {username}.");
+    public string VapourSynthPreviewSlowPicsSignInFailedStatus(string detail) => Pick($"登录失败：{detail}", $"Sign-in failed: {detail}");
+    public string VapourSynthPreviewSlowPicsSignedOutStatus => Pick("已退出 slow.pics 账号。", "Signed out of slow.pics.");
+    public string VapourSynthPreviewSlowPicsFailedStatus(string detail) => Pick(
+        $"上传到 slow.pics 失败：{detail}",
+        $"slow.pics upload failed: {detail}");
+    public string VapourSynthPreviewSlowPicsCopyUrl => Pick("复制链接", "Copy URL");
+    public string VapourSynthPreviewSlowPicsOpenUrl => Pick("打开", "Open");
+    public string VapourSynthPreviewSlowPicsCopiedStatus => Pick("已复制 slow.pics 链接。", "Copied slow.pics URL.");
     public string VapourSynthPreviewBasketExportFolderTitle => Pick("选择对比图导出目录", "Choose Comparison Export Folder");
     public string VapourSynthPreviewBasketExportFrameInfo => Pick("导出时叠加帧信息", "Overlay frame info on export");
     public string VapourSynthPreviewBasketNamingRuleButton => Pick("命名规则…", "File Naming…");

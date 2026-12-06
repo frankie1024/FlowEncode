@@ -56,6 +56,88 @@ public sealed class VapourSynthPreviewServiceTests
     }
 
     [TestMethod]
+    public async Task SelectComparisonFramesAsync_SendsSelectionCommandAndParsesResponse()
+    {
+        using var context = CreateContext();
+        context.Session.EnqueueResponse(CreateReadyResponseJson(
+            (0, "Source", 1920, 1080, 30000),
+            (1, "Encode", 1920, 1080, 30000)));
+        context.Session.EnqueueResponse("""{"type":"repairProgress","requestId":1}""");
+        context.Session.EnqueueResponse("""
+            {
+              "type": "comparisonFrameSelection",
+              "requestId": 1,
+              "frames": [
+                {"frameNumber": 6200, "category": "random", "primaryPictureType": "B", "outputPictureTypes": {"0": "B", "1": "B"}, "lumaAverage": null},
+                {"frameNumber": 14800, "category": "dark", "primaryPictureType": "B", "outputPictureTypes": {"0": "B", "1": "B"}, "lumaAverage": 0.0812}
+              ],
+              "requestedCount": 2,
+              "selectedCount": 2,
+              "probedCount": 14,
+              "elapsedMs": 125.4,
+              "outputsMissingPictureType": [],
+              "noPictureTypeMetadata": false
+            }
+            """);
+        await context.Service.OpenSessionAsync(CreateOpenRequest());
+
+        var result = await context.Service.SelectComparisonFramesAsync(new PreviewComparisonFrameSelectionRequest(
+            PrimaryOutputIndex: 0,
+            Targets: [new PreviewComparisonFrameTarget(0, 0), new PreviewComparisonFrameTarget(1, 2)],
+            StartFrame: 5000,
+            EndFrame: 25000,
+            NormalCount: 1,
+            DarkCount: 1,
+            LightCount: 0,
+            PictureTypes: ["B"],
+            RequireSamePictureType: true,
+            SkipCombed: true,
+            SyncMode: "time",
+            Seed: "42",
+            ExcludeFrames: [6000]));
+
+        Assert.AreEqual(2, result.SelectedCount);
+        Assert.AreEqual(14, result.ProbedCount);
+        Assert.IsFalse(result.NoPictureTypeMetadata);
+        Assert.AreEqual(6200, result.Frames[0].FrameNumber);
+        Assert.AreEqual("B", result.Frames[0].PrimaryPictureType);
+        Assert.AreEqual("dark", result.Frames[1].Category);
+        Assert.AreEqual("B", result.Frames[1].OutputPictureTypes[1]);
+        StringAssert.Contains(context.Session.WrittenLines[0], "\"command\":\"selectComparisonFrames\"");
+        StringAssert.Contains(context.Session.WrittenLines[0], "\"requireSamePictureType\":true");
+        StringAssert.Contains(context.Session.WrittenLines[0], "\"skipCombed\":true");
+        StringAssert.Contains(context.Session.WrittenLines[0], "\"seed\":\"42\"");
+    }
+
+    [TestMethod]
+    public async Task ExportFramesAsync_ParsesReturnedFrameTypes()
+    {
+        using var context = CreateContext();
+        context.Session.EnqueueResponse(CreateReadyResponseJson((0, "Source", 1920, 1080, 100)));
+        context.Session.EnqueueResponse("""
+            {
+              "type": "exportFrames",
+              "requestId": 1,
+              "exportedCount": 2,
+              "elapsedMs": 42.5,
+              "encoderUsed": "fpng",
+              "frameTypes": ["B", "P"]
+            }
+            """);
+        await context.Service.OpenSessionAsync(CreateOpenRequest());
+
+        var result = await context.Service.ExportFramesAsync(
+        [
+            new PreviewExportFrameRequestItem(10, "#10", 0, "Source", 10, "a.png"),
+            new PreviewExportFrameRequestItem(20, "#20", 0, "Source", 20, "b.png")
+        ]);
+
+        Assert.AreEqual(2, result.ExportedCount);
+        Assert.IsNotNull(result.FrameTypes);
+        CollectionAssert.AreEqual(new[] { "B", "P" }, result.FrameTypes.ToArray());
+    }
+
+    [TestMethod]
     public async Task UnresponsiveHost_TimesOutAndClosesSession()
     {
         using var context = CreateContext(TimeSpan.FromMilliseconds(100));

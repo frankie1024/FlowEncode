@@ -53,7 +53,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private static readonly PreviewCompareMode[] PreviewCompareModeCycle = Enum.GetValues<PreviewCompareMode>();
 
     private readonly LocalAppPaths _appPaths;
+    private readonly IAppSettingsService _settingsService;
     private readonly PreviewBasketStore _basketStore;
+    private readonly ISlowPicsUploadService _slowPicsUploadService;
     private readonly Dictionary<int, PreviewOutputState> _outputStates = [];
     private readonly LatestRequestScheduler<PreviewFrameRequest> _frameRequestScheduler;
     private readonly PreviewFrameComposer _frameComposer = new();
@@ -183,12 +185,16 @@ public sealed partial class VapourSynthPreviewWindow : Window
     public VapourSynthPreviewWindow(
         VapourSynthPreviewWindowViewModel viewModel,
         IVapourSynthPreviewService previewService,
-        PreviewBasketStore basketStore)
+        PreviewBasketStore basketStore,
+        ISlowPicsUploadService slowPicsUploadService,
+        IAppSettingsService settingsService)
     {
         ViewModel = viewModel;
         _appPaths = App.GetService<LocalAppPaths>();
+        _settingsService = settingsService;
         _previewService = previewService;
         _basketStore = basketStore;
+        _slowPicsUploadService = slowPicsUploadService;
         _previewLifetimeToken = _previewLifetime.Token;
         _frameRequestScheduler = new LatestRequestScheduler<PreviewFrameRequest>(ExecuteScheduledFrameRequestAsync);
         _renderDiagnostics = new PreviewRenderDiagnostics(_appPaths);
@@ -609,6 +615,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 _basketTargetKey = null;
                 ViewModel.BookmarkedFrames.Clear();
                 ViewModel.BasketStatusText = string.Empty;
+                ViewModel.LastSlowPicsUrl = string.Empty;
             }
 
             _previewSessionRevision++;
@@ -6584,11 +6591,12 @@ public sealed partial class VapourSynthPreviewWindow : Window
             return;
         }
 
-        AddBookmarkedFrame(frame);
+        var currentType = NormalizeBasketPictureType(ViewModel.FrameTypeText);
+        AddBookmarkedFrame(frame, currentType is null ? null : new PreviewBasketFrameMetadata(currentType));
         SetStatusText(ViewModel.Texts.VapourSynthPreviewBookmarkedAddedStatus(frame, ViewModel.BookmarkedFrames.Count));
     }
 
-    private void AddBookmarkedFrame(int frame)
+    private void AddBookmarkedFrame(int frame, PreviewBasketFrameMetadata? metadata = null)
     {
         if (_selectedOutputInfo is null || _isLoadingSession || _basketTargetKey is null)
         {
@@ -6605,18 +6613,57 @@ public sealed partial class VapourSynthPreviewWindow : Window
         {
             insertIndex++;
         }
-        ViewModel.BookmarkedFrames.Insert(insertIndex, CreateBasketFrameItem(frame, _selectedOutputInfo));
+        ViewModel.BookmarkedFrames.Insert(insertIndex, CreateBasketFrameItem(frame, _selectedOutputInfo, metadata));
         SaveBasket();
     }
 
-    private static PreviewBasketFrameItem CreateBasketFrameItem(int frame, VapourSynthPreviewOutputInfo output)
+    private PreviewBasketFrameItem CreateBasketFrameItem(
+        int frame,
+        VapourSynthPreviewOutputInfo output,
+        PreviewBasketFrameMetadata? metadata = null)
     {
         var fps = output.FpsNumerator > 0 && output.FpsDenominator > 0
             ? output.FpsNumerator / (double)output.FpsDenominator
             : 24.0;
         var tc = TimeSpan.FromSeconds(frame / fps);
         var tcText = tc.TotalHours >= 1 ? tc.ToString(@"h\:mm\:ss\.fff") : tc.ToString(@"mm\:ss\.fff");
-        return new PreviewBasketFrameItem(frame, tcText, $"#{frame}");
+        var pictType = NormalizeBasketPictureType(metadata?.PictureType);
+        var category = metadata?.Category?.Trim().ToLowerInvariant();
+        var badge = FormatBasketBadgeText(pictType, category);
+        return new PreviewBasketFrameItem(frame, tcText, $"#{frame}", badge, pictType, category);
+    }
+
+    private string FormatBasketBadgeText(string? pictureType, string? category)
+    {
+        var categoryLabel = category switch
+        {
+            "dark" => ViewModel.Texts.VapourSynthPreviewBasketCategoryDark,
+            "light" => ViewModel.Texts.VapourSynthPreviewBasketCategoryLight,
+            _ => null
+        };
+
+        if (!string.IsNullOrWhiteSpace(pictureType) && !string.IsNullOrWhiteSpace(categoryLabel))
+        {
+            return $"{pictureType} · {categoryLabel}";
+        }
+
+        if (!string.IsNullOrWhiteSpace(pictureType))
+        {
+            return pictureType;
+        }
+
+        return categoryLabel ?? string.Empty;
+    }
+
+    private static string? NormalizeBasketPictureType(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var trimmed = raw.Trim().ToUpperInvariant();
+        return trimmed is "I" or "P" or "B" ? trimmed : null;
     }
 
     private void RestoreBasketForOutput(VapourSynthPreviewOutputInfo output)
@@ -6626,7 +6673,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
         {
             foreach (var frame in _basketStore.Load(_basketTargetKey).Where(frame => frame >= 0 && frame < output.TotalFrames))
             {
-                ViewModel.BookmarkedFrames.Add(CreateBasketFrameItem(frame, output));
+                var metadata = _basketStore.GetMetadata(_basketTargetKey, frame);
+                ViewModel.BookmarkedFrames.Add(CreateBasketFrameItem(frame, output, metadata));
             }
         }
 
@@ -6638,6 +6686,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
         if (_basketTargetKey is not null && _selectedOutputInfo is { } output)
         {
             _basketStore.SaveVisibleFrames(_basketTargetKey, output.TotalFrames, ViewModel.BookmarkedFrames.Select(item => item.FrameNumber));
+            foreach (var item in ViewModel.BookmarkedFrames)
+            {
+                if (!string.IsNullOrWhiteSpace(item.PictureType) || !string.IsNullOrWhiteSpace(item.Category))
+                {
+                    _basketStore.SaveMetadata(_basketTargetKey, item.FrameNumber, new PreviewBasketFrameMetadata(item.PictureType, item.Category));
+                }
+            }
         }
 
         ViewModel.NotifyBasketChanged();
@@ -6658,6 +6713,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         ViewModel.BookmarkedFrames.Clear();
         ViewModel.BasketStatusText = string.Empty;
+        ViewModel.LastSlowPicsUrl = string.Empty;
         _basketStore.Save(_basketTargetKey, []);
         ViewModel.NotifyBasketChanged();
     }

@@ -118,9 +118,21 @@ public static class RequestValidation
     public static AppSettings NormalizeAppSettings(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
+        var slowPics = settings.SlowPicsPreferences is null
+            ? null
+            : settings.SlowPicsPreferences with
+            {
+                RemoveAfterDays = Math.Clamp(settings.SlowPicsPreferences.RemoveAfterDays, 0, 365),
+                DefaultTmdbType = string.Equals(settings.SlowPicsPreferences.DefaultTmdbType, "Movie", StringComparison.OrdinalIgnoreCase)
+                    ? "Movie"
+                    : "TV",
+                DefaultTags = settings.SlowPicsPreferences.DefaultTags?.Trim() ?? string.Empty,
+                BrowserId = settings.SlowPicsPreferences.BrowserId?.Trim() ?? string.Empty
+            };
         return settings with
         {
-            MaxConcurrentEncodingJobs = NormalizeConcurrentEncodingJobs(settings.MaxConcurrentEncodingJobs)
+            MaxConcurrentEncodingJobs = NormalizeConcurrentEncodingJobs(settings.MaxConcurrentEncodingJobs),
+            SlowPicsPreferences = slowPics
         };
     }
 

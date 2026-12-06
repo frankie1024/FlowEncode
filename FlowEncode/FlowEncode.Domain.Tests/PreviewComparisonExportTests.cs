@@ -227,4 +227,13 @@ public sealed class PreviewComparisonExportTests
     {
         Assert.ThrowsExactly<FormatException>(() => new PreviewComparisonFileNameRule(new(template), "src", "out"));
     }
+
+    [TestMethod]
+    public void ResolveDefaultSampleFrameRange_Skips5000ForLongVideosAndFallsBackForShortVideos()
+    {
+        Assert.AreEqual((5000, 114671 - 5000), PreviewComparisonExportCoordinator.ResolveDefaultSampleFrameRange(114672));
+        Assert.AreEqual((80, 919), PreviewComparisonExportCoordinator.ResolveDefaultSampleFrameRange(1000));
+        Assert.AreEqual((0, 0), PreviewComparisonExportCoordinator.ResolveDefaultSampleFrameRange(1));
+        Assert.AreEqual((0, 0), PreviewComparisonExportCoordinator.ResolveDefaultSampleFrameRange(0));
+    }
 }
