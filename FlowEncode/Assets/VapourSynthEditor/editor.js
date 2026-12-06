@@ -2255,6 +2255,9 @@ function createEditor() {
         indentSize: 4,
         insertSpaces: true,
         detectIndentation: false,
+        // Use the textarea clipboard path and skip synchronous HTML generation on copy.
+        editContext: false,
+        copyWithSyntaxHighlighting: false,
         fontFamily: "Cascadia Code, Consolas, SFMono-Regular, monospace",
         fontSize: 14,
         lineHeight: editorLineHeight,
