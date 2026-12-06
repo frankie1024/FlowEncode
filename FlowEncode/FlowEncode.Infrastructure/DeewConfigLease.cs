@@ -16,7 +16,8 @@ internal sealed class DeewConfigLease : IDisposable
     { _lock = fileLock; _config = config; _backup = config + ".flowencode-backup.json"; Snapshot = snapshot; }
 
     public static async Task<DeewConfigLease> AcquireAsync(string executable, string? managedTemp,
-        Func<CancellationToken, Task> initialize, CancellationToken token)
+        Func<CancellationToken, Task> initialize, CancellationToken token,
+        Func<CancellationToken, Task>? migrate = null)
     {
         var config = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(executable))!, "config.toml");
         var fileLock = await LockToolchainAsync(Path.GetDirectoryName(config)!, token);
@@ -30,12 +31,22 @@ internal sealed class DeewConfigLease : IDisposable
                 await initialize(token);
                 if (!File.Exists(config)) throw new InvalidDataException("deew -gc did not generate config.toml.");
             }
-            var original = await File.ReadAllBytesAsync(config, token);
-            var snapshot = new DeewConfigEditor(original);
-            lease = new(fileLock, config, snapshot);
-            var temporary = snapshot.Edit(managedTemp);
             if ((File.GetAttributes(config) & FileAttributes.ReadOnly) != 0)
                 throw new UnauthorizedAccessException("deew config.toml is read-only. Move deew to a writable portable directory.");
+            var original = await File.ReadAllBytesAsync(config, token);
+            var snapshot = new DeewConfigEditor(original, previewLegacyMigration: migrate is not null);
+            // Let deew migrate before recording the temporary override. Otherwise
+            // its automatic migration would conflict with the restoration backup.
+            if (migrate is not null && !snapshot.IsVersion2)
+            {
+                await migrate(token);
+                original = await File.ReadAllBytesAsync(config, token);
+                snapshot = new DeewConfigEditor(original);
+            }
+            if (snapshot.IsVersion2 != (migrate is not null))
+                throw new InvalidDataException("deew 5.8+ requires config_version = 2; older deew requires the v1 config. Check the selected deew executable and config.toml.");
+            lease = new(fileLock, config, snapshot);
+            var temporary = snapshot.Edit(snapshot.IsVersion2 ? null : managedTemp);
             // Verify replacement permissions before recording a pending change.
             var probe = config + "." + Guid.NewGuid().ToString("N") + ".probe";
             try { File.WriteAllBytes(probe, original); File.Move(probe, probe + ".replace"); }
@@ -54,16 +65,19 @@ internal sealed class DeewConfigLease : IDisposable
 
     internal static async Task<FileStream> LockToolchainAsync(string directory, CancellationToken token)
     {
-        var lockPath = Path.Combine(directory, "config.toml.flowencode.lock");
         var deadline = DateTime.UtcNow.AddMinutes(30);
         while (true)
         {
             token.ThrowIfCancellationRequested();
-            try { return new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            try { return OpenToolchainLock(directory); }
             catch (IOException) when (DateTime.UtcNow < deadline) { await Task.Delay(150, token); }
             catch (UnauthorizedAccessException ex) { throw new InvalidOperationException("deew must be in a writable portable directory. Move or reimport the complete directory.", ex); }
         }
     }
+
+    internal static FileStream OpenToolchainLock(string directory, bool readOnly = false) =>
+        new(Path.Combine(directory, "config.toml.flowencode.lock"), FileMode.OpenOrCreate,
+            readOnly ? FileAccess.Read : FileAccess.ReadWrite, readOnly ? FileShare.Read : FileShare.None);
 
     internal static void Recover(string config, string backupPath)
     {

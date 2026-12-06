@@ -4,7 +4,7 @@ using FlowEncode.Domain;
 namespace FlowEncode.Infrastructure;
 
 // Preview and MCP use the same rules and actual child-tool resolution as the runner.
-// Config initialization and leases remain exclusively on the execution path.
+// Preview reads a stable config under the toolchain lock; only execution can initialize or migrate it.
 public sealed class DeewPlanningService(IToolProbeService probes) : IDeewPlanningService
 {
     public async Task<DeewReadinessSnapshot> InspectAsync(string sourcePath, DeewOptions options, CancellationToken cancellationToken = default)
@@ -24,9 +24,22 @@ public sealed class DeewPlanningService(IToolProbeService probes) : IDeewPlannin
         var info = DeewToolchain.StartInfo(deew, ffmpeg, ffprobe);
         var source = await DeewToolchain.ProbeSourceAsync(info, sourcePath, o, cancellationToken);
         var config = Path.Combine(Path.GetDirectoryName(deew)!, "config.toml");
-        if (File.Exists(config + ".flowencode-backup.json"))
-            throw new InvalidOperationException("A deew config recovery backup is pending. Complete recovery before previewing a new plan: " + config);
-        var snapshot = File.Exists(config) ? new DeewConfigEditor(await File.ReadAllBytesAsync(config, cancellationToken)) : null;
+        DeewConfigEditor? snapshot = null;
+        using (OpenPreviewLock(Path.GetDirectoryName(config)!))
+        {
+            if (File.Exists(config + ".flowencode-backup.json"))
+                throw new InvalidOperationException("A deew config recovery backup is pending. Complete recovery before previewing a new plan: " + config);
+            if (File.Exists(config))
+            {
+                var version = await DeewToolchain.ProbeAsync(DeewToolchain.StartInfo(deew, ffmpeg, ffprobe), "--version", cancellationToken);
+                var usesVersion2Config = DeewToolchain.UsesVersion2Config(DeewToolchain.ReadReportedVersion(version));
+                snapshot = new DeewConfigEditor(await File.ReadAllBytesAsync(config, cancellationToken), previewLegacyMigration: usesVersion2Config);
+                if (snapshot.IsVersion2 && !usesVersion2Config)
+                    throw new InvalidDataException("deew config_version = 2 requires deew 5.8.0 or newer.");
+                if (usesVersion2Config && !snapshot.IsVersion2)
+                    logs.Add("deew will migrate and back up the v1 config before execution.");
+            }
+        }
         if (DeewArguments.IsAtmosFormat(o.Format) && !o.MeasureOnly) logs.Add("Atmos output is experimental.");
         var profile = DeewBitrates.Apply(DeewArguments.Resolve(o, source,
             snapshot?.DdpMode ?? "standard", snapshot?.AtmosMode ?? "streaming", logs, snapshot?.Ac4ImsMode ?? "general"), snapshot?.Bitrates);
@@ -51,5 +64,14 @@ public sealed class DeewPlanningService(IToolProbeService probes) : IDeewPlannin
         return new(source, profile, snapshot?.DdpMode ?? "standard", snapshot?.AtmosMode ?? "streaming",
             snapshot?.Bitrates ?? DeewBitrates.Defaults, logs, surroundAttenuation,
             snapshot?.Ac4ImsMode ?? "general", outputTemplate, expectedOutputFileName);
+    }
+
+    private static FileStream OpenPreviewLock(string directory)
+    {
+        try { return DeewConfigLease.OpenToolchainLock(directory, readOnly: true); }
+        catch (IOException ex)
+        { throw new InvalidOperationException("Cannot obtain the deew configuration lock. Wait for other deew operations to finish and retry. " + ex.Message, ex); }
+        catch (UnauthorizedAccessException ex)
+        { throw new InvalidOperationException("Move deew and its complete toolchain to a writable portable directory. " + ex.Message, ex); }
     }
 }

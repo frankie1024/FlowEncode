@@ -27,11 +27,14 @@ if (tool == "python" && args.Contains("-c"))
     return 0;
 }
 if (args.Contains("--hold-child")) { await Task.Delay(TimeSpan.FromMinutes(1)); return 0; }
-const string deewVersion = "5.7.3";
+var deewVersionFile = Path.Combine(AppContext.BaseDirectory, "deew-version.txt");
+var deewVersion = File.Exists(deewVersionFile) ? File.ReadAllText(deewVersionFile).Trim() : "5.7.3";
 if (args.Contains("--version") || args.Contains("-version") || args.Contains("--help"))
 {
     var deeVersion = businessScenario == "legacy-dee" ? "6.6.0" : "6.7.0+test";
-    Console.WriteLine(tool.StartsWith("deew") ? $"deew {deewVersion}" : tool.StartsWith("dee_") && tool != "dee_shim" ? $"Dolby Encoding Engine version {deeVersion}" : tool + " version 1.0.0");
+    var toolVersionFile = Path.Combine(AppContext.BaseDirectory, tool + "-version.txt");
+    var toolVersion = File.Exists(toolVersionFile) ? File.ReadAllText(toolVersionFile).Trim() : "1.0.0";
+    Console.WriteLine(tool.StartsWith("deew") ? $"deew {deewVersion}" : tool.StartsWith("dee_") && tool != "dee_shim" ? $"Dolby Encoding Engine version {deeVersion}" : tool + " version " + toolVersion);
     return 0;
 }
 if (tool == "vspipe" && args.Contains("--info"))
@@ -216,6 +219,21 @@ if (businessScenario is not null && tool is "dgdemux" or "eac3to")
     Console.WriteLine(tool == "dgdemux" ? "Done!" : "Done.");
     return 0;
 }
+if (tool == "deew" && deewVersion == "5.8.0" && (args.Contains("--migrate-config") || args.Contains("-gc")))
+{
+    var configFile = Path.Combine(AppContext.BaseDirectory, "config.toml");
+    var templateFile = Path.Combine(AppContext.BaseDirectory, "deew-v2-template.toml");
+    if (!File.Exists(configFile))
+    {
+        if (args.Contains("-gc")) File.Copy(templateFile, configFile);
+    }
+    else if (args.Contains("--migrate-config") && !File.ReadAllText(configFile).Contains("config_version"))
+    {
+        File.Copy(configFile, Path.Combine(AppContext.BaseDirectory, "config_v1.toml"));
+        File.Copy(templateFile, configFile, true);
+    }
+    return 0;
+}
 if (args.Contains("-gc"))
 {
     var keys = "dd_1_0 dd_2_0 dd_5_1 ddp_1_0 ddp_2_0 ddp_5_1 ddp_7_1_standard ddp_7_1_bluray ddp_atmos_streaming ddp_atmos_standard ddp_atmos_bluray ac4_2_0 ac4_5_1 ac4_atmos ac4_ims aac_2_0".Split(' ');
@@ -258,7 +276,11 @@ if (args.Contains("-nps") || args.Contains("--no-phase-shift"))
 }
 var configPath = Path.Combine(AppContext.BaseDirectory, "config.toml");
 var config = await File.ReadAllTextAsync(configPath);
-var temp = JsonSerializer.Deserialize<string>(Regex.Match(config, "(?m)^temp_path\\s*=\\s*(\".*\")").Groups[1].Value)!;
+var configuredTemp = Regex.Match(config, "(?m)^\\s*temp_path\\s*=\\s*(\"[^\r\n]*\"|'[^'\r\n]*')").Groups[1].Value;
+var temp = Option("--temp-path") ?? Option("-tp") ??
+    (configuredTemp.StartsWith('"') ? JsonSerializer.Deserialize<string>(configuredTemp) : configuredTemp.Trim('\'')) ?? "";
+if (temp.Length == 0) temp = Path.Combine(AppContext.BaseDirectory, "temp");
+else temp = Path.GetFullPath(temp, AppContext.BaseDirectory);
 Directory.CreateDirectory(temp);
 await File.WriteAllTextAsync(Path.Combine(temp, "intermediate.pcm"), "PCM");
 var events = Environment.GetEnvironmentVariable("DEEW_EVENTS_FILE")!;
@@ -295,7 +317,7 @@ if (scenario == "stage-eta")
 }
 var output = Option("-o")!;
 // Deliberately honor the upstream to_input priority to catch a missing lease override.
-if (Regex.IsMatch(config, @"(?m)^\s*to_input\s*=\s*true")) output = Path.GetDirectoryName(sourcePath)!;
+if (Regex.IsMatch(config, @"(?m)^\s*(?:output_)?to_input\s*=\s*true")) output = Path.GetDirectoryName(sourcePath)!;
 Directory.CreateDirectory(output);
 if (args.Contains("-kl"))
 {
@@ -334,7 +356,7 @@ if (!measured && scenario != "empty" && scenario != "error-tail")
     var outputTemplateArg = Option("-ot") ?? Option("--output-template") ?? args.FirstOrDefault(a => a.StartsWith("--output-template=", StringComparison.Ordinal))?["--output-template=".Length..];
     if (outputTemplateArg is null)
     {
-        var templateMatch = Regex.Match(config, @"(?m)^\s*template\s*=\s*['""]([^'""]+)['""]");
+        var templateMatch = Regex.Match(config, @"(?m)^\s*(?:output_)?template\s*=\s*['""]([^'""]+)['""]");
         if (templateMatch.Success) outputTemplateArg = templateMatch.Groups[1].Value;
     }
     var stem = Regex.Replace(Path.GetFileNameWithoutExtension(sourcePath), @" ?DELAY [-|+]?[0-9]+m?s", "");

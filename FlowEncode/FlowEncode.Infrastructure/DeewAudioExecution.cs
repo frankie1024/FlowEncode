@@ -87,6 +87,7 @@ public sealed partial class CliAudioProcessingRunner
         var version = await DeewToolchain.ProbeAsync(DeewToolchain.StartInfo(deew, ffmpeg, ffprobe), "--version", token);
         var deewLine = version.Split('\n').FirstOrDefault(l => l.TrimStart().StartsWith("deew ", StringComparison.OrdinalIgnoreCase)) ?? "";
         if (!DeewToolchain.IsSupportedVersion(deewLine)) throw new InvalidOperationException($"FlowEncode requires deew >={DeewArguments.MinimumVersion}. Upgrade the portable deew executable. " + deewLine);
+        var usesVersion2Config = DeewToolchain.UsesVersion2Config(deewLine);
         var environment = DeewToolchain.StartInfo(deew, ffmpeg, ffprobe);
         ReportPreparation("Inspecting source audio track...", "正在探测源音频轨道...");
         var source = await DeewToolchain.ProbeSourceAsync(environment, request.SourcePath, options, token);
@@ -117,7 +118,12 @@ public sealed partial class CliAudioProcessingRunner
             using (new FileStream(eventsPath, FileMode.CreateNew, FileAccess.Write, FileShare.ReadWrite)) { }
             Directory.CreateDirectory(temp);
             lease = await DeewConfigLease.AcquireAsync(deew, options.TempMode == DeewTempMode.DeewSettings ? null : temp,
-                async ct => { await DeewToolchain.ProbeAsync(DeewToolchain.StartInfo(deew, ffmpeg, ffprobe), "-gc", ct); }, token);
+                async ct => { await DeewToolchain.ProbeAsync(DeewToolchain.StartInfo(deew, ffmpeg, ffprobe), "-gc", ct); }, token,
+                usesVersion2Config ? async ct =>
+                {
+                    var migration = await DeewToolchain.ProbeAsync(DeewToolchain.StartInfo(deew, ffmpeg, ffprobe), "--migrate-config", ct);
+                    Log(migration.Trim());
+                } : null);
             var profile = DeewBitrates.Apply(DeewArguments.Resolve(options, source, lease.Snapshot.DdpMode, lease.Snapshot.AtmosMode, warnings, lease.Snapshot.Ac4ImsMode), lease.Snapshot.Bitrates);
             _ = DeewOutputNaming.ResolveFileName(request.SourcePath, source, profile, lease.Snapshot.OutputTemplate);
             if (options.TempMode == DeewTempMode.DeewSettings)
@@ -145,7 +151,9 @@ public sealed partial class CliAudioProcessingRunner
                 warnings.Add(DeewConfigEditor.TrueHdSurroundAttenuationWarning);
             foreach (var warning in warnings) Log("warning: " + warning);
             await DeewToolchain.ValidateAsync(deew, ffmpeg, ffprobe, profile, Log, token);
-            command = $"{Quote(deew)} {string.Join(" ", DeewArguments.Build(request.SourcePath, request.OutputPath, options).Select(Quote))}";
+            var tempOverride = usesVersion2Config && options.TempMode != DeewTempMode.DeewSettings
+                ? new[] { "--temp-path", temp } : Array.Empty<string>();
+            command = $"{Quote(deew)} {string.Join(" ", DeewArguments.Build(request.SourcePath, request.OutputPath, options).Concat(tempOverride).Select(Quote))}";
             Log("Execution profile: " + profile);
             if (Directory.Exists(staging) && Directory.EnumerateFileSystemEntries(staging).Any())
                 throw new InvalidOperationException("This job's staging directory is not empty: " + staging);
@@ -164,7 +172,7 @@ public sealed partial class CliAudioProcessingRunner
                 }
             }, piped: isPiped);
             var info = DeewToolchain.StartInfo(deew, ffmpeg, ffprobe);
-            foreach (var arg in DeewArguments.Build(request.SourcePath, staging, options)) info.ArgumentList.Add(arg);
+            foreach (var arg in DeewArguments.Build(request.SourcePath, staging, options).Concat(tempOverride)) info.ArgumentList.Add(arg);
             info.Environment["DEEW_EVENTS_FILE"] = eventsPath;
             lock (gate)
             {

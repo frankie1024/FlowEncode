@@ -81,7 +81,7 @@ VS 编辑器内置的滤镜模板使用 CPU 后端，无需另下载模型。安
 - **便携包** `FlowEncode_Portable_v<version>.zip`，解压后打开 `FlowEncode.exe`。
 - **校验文件** `FlowEncode_Setup_v<version>.exe.sha256` 和 `SHA256SUMS.txt`，用来核对下载文件的 SHA256。
 
-使用 deew 转码需要 [deew 5.7.3](https://github.com/pcrlnd/deew/releases/tag/5.7.3) 或更新版本，以及用户自备的授权 `DEE ≥6.7.0`。在设置的 deew 卡片中点击 **下载其他组件**，即可安装 `truehdd`、`harletty` 和 `dee_shim`（需 `dee_shim ≥0.5.0`，DTS:X 和 Auro-3D 转码需 `harletty ≥0.9.0`）。升级 deew 时可保留现有 `config.toml` 和 DEE 目录。
+使用 deew 转码需要 `deew ≥5.7.3`（推荐 [deew 5.8.0](https://github.com/pcrlnd/deew/releases/tag/5.8.0)）和用户自备的授权 `DEE ≥6.7.0`。在设置的 deew 卡片中点击 **下载其他组件**，可以安装或更新 `truehdd`、`harletty` 和 `dee_shim`。使用 deew 5.8.0 解码 TrueHD Atmos 需要 `truehdd ≥0.7.1`，DTS:X 和 Auro-3D 转码需要 `harletty ≥0.9.0`，使用 `dee_shim` 的任务需要 0.5.0 或更新版本。升级 deew 时保留与 `deew.exe` 同目录的 `config.toml` 和 DEE 目录即可。旧版配置会在首次转码时由 deew 自动迁移并备份。
 
 如需继续使用 `deew 3.x` / `DEE 5.2.1`，请选择 [2.0.3 兼容维护版](https://github.com/frankie1024/FlowEncode/releases/tag/v2.0.3)。
 

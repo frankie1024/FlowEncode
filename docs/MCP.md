@@ -50,13 +50,13 @@ FlowEncode 3.x 内置 stdio MCP 桥接程序 `mcp/FlowEncode.Mcp.exe`。任务�
 
 `deew` 参数与依赖要点：
 
-- **依赖版本**：需要 `deew ≥5.7.3` 与用户自备授权 `DEE ≥6.7.0`；按任务类型需要 `truehdd ≥0.6.3`、`harletty ≥0.9.0` 或 `dee_shim ≥0.5.0`。
+- **依赖版本**：需要 `deew ≥5.7.3`（推荐 5.8.0）和用户自备的授权 `DEE ≥6.7.0`。解码 TrueHD Atmos 需要 `truehdd ≥0.6.3`，deew 5.8.0 则需要 0.7.1 或更新版本。按任务类型还需要 `harletty ≥0.9.0` 或 `dee_shim ≥0.5.0`。
 - **轨道与默认值**：`trackIndex` 从 0 开始计音频轨；省略的选项沿用便携 `config.toml` 配置。
 - **仅测响度（`measureOnly`）**：直接测量原音频，不输出媒体文件；忽略编码格式、下混、码率、DRC、dialnorm、相位偏移、低通滤波、环绕 3 dB 衰减和 LFE 设置，同时保留 `warpMode`、`bedConform` 和 `pipeMode`。TrueHD Atmos 测量使用 `truehdd` 和 `dee_measure_loudness`；7.0/7.1 声道源测量还会用到 `dee_shim`。
 - **滤波与管线开关**：`noPhaseShift: true` 或 `surroundPhaseShift: false` 对 DD / DDP / DDP Atmos 传递 `-sps off`，`surroundPhaseShift: true` 传递 `-sps on`；`lowPassFilter`（`-lpf`，DD/DDP）、`surround3dbAttenuation`（`-s3a`，DD/DDP/TrueHD）和 `pipeMode`（`-p`：`auto`/`always`/`never`）覆盖对应配置项。当生效配置或 `-s3a on` 会对 5.1/7.1 TrueHD 输出应用 3 dB 环绕衰减时，计划会发出警告（`-s3a off` 可关闭）。
 - **空间音频与 AC4 IMS**：`warpMode`（`-wm`：`normal`/`warping`/`prologiciix`/`loro`）与 `bedConform`（`-bc`）适用于 Atmos 格式、`ac4-ims` 与 `measureOnly`。`ddp-atmos`、`thd-atmos`、`ac4-atmos`、`ac4-ims` 对 TrueHD Atmos 源使用 `truehdd`，对 DTS:X 或 Auro-3D 源使用 `harletty`。`ac4-ims` 使用 `dee_ac4ims_encoder`，接受 5.0/5.1/7.0/7.1 声道源或空间音频源，支持 `--ac4-ims-mode`（`general`/`music`，`music` 需搭配 DRC `music_light`），不支持下混、关闭 LFE 和 dialnorm。AC4 Atmos 默认 DRC 为 `none`；普通 AC4 默认 `music_light` 且不接受 `none`。
 - **高采样率 TrueHD**：以 96 kHz（含重采样到该采样率）编码 TrueHD 时，无论 DRC 设置如何都需要 `dee_shim`。
-- **输出命名与保留文件**：`outputName`（`-on`）和 `outputTemplate`（`-ot`，对应 `[output].template`）用于自定义输出文件名，两者互斥且不可与 `measureOnly` 同用，计划阶段会预先解析最终文件名。`keepTemp` 保留中间文件，`keepLog` 保存诊断日志。
+- **输出命名与保留文件**：`outputName`（`-on`）和 `outputTemplate`（`-ot`）用于自定义输出文件名，两者互斥且不可与 `measureOnly` 同用。省略时使用配置文件中的模板（5.8.0 为 `[defaults].output_template`，旧版为 `[output].template`），计划阶段会预先解析最终文件名。`keepTemp` 保留中间文件，`keepLog` 保存诊断日志。
 - **响度遥测**：音频任务快照的 `audioTelemetry.loudnessMetrics` 在可用时提供 `gating`（`dialogue` / `level`）、`speechPercent`、`programLoudnessLkfs`（LKFS）、`loudnessRangeLu`（LU）和 `truePeakDbtp`（dBTP），与取整后的 `deewDb` 独立保存并在重启后保留；缺失字段为 `null`。仅测响度结果可低于 `-31 dB`，不受编码器 dialnorm 范围限制。
 
 ## Tool list

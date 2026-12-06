@@ -81,7 +81,7 @@ The built-in VS editor templates run on the CPU and require no separate model do
 - **Portable ZIP** `FlowEncode_Portable_v<version>.zip`. Extract it and open `FlowEncode.exe`.
 - **Checksums** `FlowEncode_Setup_v<version>.exe.sha256` and `SHA256SUMS.txt`. Use them to check the SHA256 of your download.
 
-Transcoding with deew requires [deew 5.7.3](https://github.com/pcrlnd/deew/releases/tag/5.7.3) or newer and a user-supplied licensed copy of `DEE ≥6.7.0`. Select **Download other components** in the deew card in Settings to install `truehdd`, `harletty`, and `dee_shim` (`dee_shim ≥0.5.0`; DTS:X and Auro-3D transcoding requires `harletty ≥0.9.0`). You can keep your existing `config.toml` and DEE folder when upgrading deew.
+Transcoding with deew requires `deew ≥5.7.3` ([deew 5.8.0](https://github.com/pcrlnd/deew/releases/tag/5.8.0) recommended) and a user-supplied licensed copy of `DEE ≥6.7.0`. Select **Download other components** in the deew card in Settings to install or update `truehdd`, `harletty`, and `dee_shim`. TrueHD Atmos decoding with deew 5.8.0 requires `truehdd ≥0.7.1`; DTS:X and Auro-3D transcoding requires `harletty ≥0.9.0`; tasks using `dee_shim` require version 0.5.0 or newer. When upgrading deew, keep the existing `config.toml` and DEE folder next to `deew.exe`. On the first transcode, deew automatically migrates and backs up the old config.
 
 For `deew 3.x` / `DEE 5.2.1`, use the [2.0.3 compatibility release](https://github.com/frankie1024/FlowEncode/releases/tag/v2.0.3).
 

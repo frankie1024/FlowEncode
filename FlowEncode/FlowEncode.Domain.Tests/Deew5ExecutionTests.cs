@@ -238,7 +238,7 @@ public sealed class Deew5ExecutionTests
         public string ConfigPath => Path.Combine(_root, "config.toml");
         public CliAudioProcessingRunner Runner { get; }
         public IToolProbeService Probes { get; }
-        public Fixture(string[]? tools = null)
+        public Fixture(string[]? tools = null, string? version2Config = null)
         {
             foreach (var file in Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, "ToolStub"))) File.Copy(file, Path.Combine(_root, Path.GetFileName(file)));
             var extension = OperatingSystem.IsWindows() ? ".exe" : "";
@@ -255,6 +255,11 @@ public sealed class Deew5ExecutionTests
             }
             Directory.CreateDirectory(InputDirectory);
             File.WriteAllText(ConfigPath, Deew5ContractTests.Config, new UTF8Encoding(false));
+            if (version2Config is not null)
+            {
+                File.WriteAllText(Path.Combine(_root, "deew-version.txt"), "5.8.0");
+                File.WriteAllText(Path.Combine(_root, "deew-v2-template.toml"), version2Config);
+            }
             Probes = new Probe(_root, extension);
             Runner = new CliAudioProcessingRunner(Probes, new Settings());
         }
