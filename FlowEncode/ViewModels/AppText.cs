@@ -333,6 +333,9 @@ public sealed class AppText
     public string VapourSynthSmartFrameInfoEnabledStatus => Pick(
         "已开启 FrameInfo 帧信息叠加，再点一次可关闭。",
         "Enabled FrameInfo overlay. Select again to turn it off.");
+    public string VapourSynthSmartFrameInfoEnabledWithManualOverlayStatus => Pick(
+        "已开启 FrameInfo 帧信息叠加。脚本里已有手动帧信息或字幕叠加，预览时注意避免重影。",
+        "Enabled FrameInfo overlay. The script already contains a manual frame info or subtitle overlay; check the preview to avoid duplicate text.");
     public string VapourSynthSmartFrameInfoDisabledStatus => Pick(
         "已关闭 FrameInfo 帧信息叠加。",
         "Disabled FrameInfo overlay.");
@@ -902,6 +905,9 @@ public sealed class AppText
         IsChinese
             ? $"已导出 {count} 张 PNG 图片（{elapsedMs / 1000.0:0.0}s），保存位置：{folderPath}"
             : $"Exported {count} PNG images ({elapsedMs / 1000.0:0.0}s) to {folderPath}";
+    public string VapourSynthPreviewBasketSkippedFrameInfoNote => Pick(
+        "部分输出已自带帧信息，已跳过重复叠加。",
+        "Skipped duplicate frame info overlay on outputs that already had one.");
     public string VapourSynthPreviewCancelButton => Pick("取消", "Cancel");
     public string VapourSynthPreviewCancelledStatus => Pick("已取消当前操作。", "Operation cancelled.");
     public string VapourSynthPreviewInspectorTabWorst => Pick("检错", "QC");

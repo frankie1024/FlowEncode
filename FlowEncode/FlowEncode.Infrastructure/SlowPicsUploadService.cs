@@ -358,6 +358,11 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
             return cleanName;
         }
 
+        if (cleanName.EndsWith($"({pt})", StringComparison.OrdinalIgnoreCase))
+        {
+            return cleanName;
+        }
+
         return $"{cleanName} ({pt})";
     }
 

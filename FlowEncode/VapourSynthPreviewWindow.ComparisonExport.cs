@@ -1088,6 +1088,10 @@ public sealed partial class VapourSynthPreviewWindow
                 var doneStatus = uploadResult.UploadedAsSignedInUser && !string.IsNullOrWhiteSpace(uploadResult.SignedInUsername)
                     ? texts.VapourSynthPreviewSlowPicsUploadedSignedInStatus(uploadResult.SignedInUsername, totalUploaded, uploadResult.CollectionUrl)
                     : texts.VapourSynthPreviewSlowPicsUploadedStatus(totalUploaded, uploadResult.CollectionUrl);
+                if (exportResult.SkippedFrameInfoCount > 0)
+                {
+                    doneStatus = $"{doneStatus}\n{texts.VapourSynthPreviewBasketSkippedFrameInfoNote}";
+                }
                 SetBasketExportStatus(doneStatus);
             }
             catch (OperationCanceledException) when (!_previewLifetimeToken.IsCancellationRequested)

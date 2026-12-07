@@ -47,7 +47,8 @@ public sealed record PreviewExportFramesResult(
     int ExportedCount,
     double ElapsedMs,
     string EncoderUsed,
-    IReadOnlyList<string?>? FrameTypes = null);
+    IReadOnlyList<string?>? FrameTypes = null,
+    int SkippedFrameInfoCount = 0);
 
 public sealed record PreviewComparisonFrameTarget(
     int OutputIndex,

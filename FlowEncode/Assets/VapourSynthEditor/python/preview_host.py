@@ -399,6 +399,7 @@ class PreviewSession:
                     "hdrTransferName": hdr_transfer_name,
                     "subsamplingW": int(getattr(fmt, "subsampling_w", 0) or 0) if fmt is not None else 0,
                     "subsamplingH": int(getattr(fmt, "subsampling_h", 0) or 0) if fmt is not None else 0,
+                    "hasEmbeddedFrameInfo": self._clip_has_embedded_frame_info(clip),
                 }
             )
 
@@ -1033,6 +1034,43 @@ class PreviewSession:
         "sans-serif,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
         "0,0,0,0,100,100,0,0,1,2,0,7,10,10,10,1"
     )
+    _EMBEDDED_FRAME_INFO_NODE_NAMES = frozenset({
+        "Subtitle",
+        "Text",
+        "FrameNum",
+        "ClipInfo",
+        "FrameProps",
+    })
+
+    @classmethod
+    def _clip_has_embedded_frame_info(cls, clip, max_nodes=512):
+        if clip is None:
+            return False
+        try:
+            seen_ids = set()
+            retained = []
+            stack = [clip]
+            visited = 0
+            while stack and visited < max_nodes:
+                node = stack.pop()
+                if not isinstance(node, vs.VideoNode):
+                    continue
+                node_id = id(node)
+                if node_id in seen_ids:
+                    continue
+                seen_ids.add(node_id)
+                retained.append(node)
+                visited += 1
+                if getattr(node, "node_name", None) in cls._EMBEDDED_FRAME_INFO_NODE_NAMES:
+                    return True
+                deps = getattr(node, "dependencies", None)
+                if deps:
+                    for dep in deps:
+                        if isinstance(dep, vs.VideoNode) and id(dep) not in seen_ids:
+                            stack.append(dep)
+        except Exception:
+            return False
+        return False
 
     @classmethod
     def _build_sub_frame_info_clip(cls, clip, title):
@@ -1135,6 +1173,8 @@ class PreviewSession:
         encoder_used = "fpng" if has_fpng else "zlib-png"
         exported = 0
         frame_info_cache = {}
+        embedded_frame_info_cache = {}
+        skipped_frame_info_count = 0
         frame_types = []
 
         for item in items:
@@ -1164,12 +1204,20 @@ class PreviewSession:
             overlay_backend = "none"
             overlay_key = (out_idx, round(dx, 4), round(dy, 4), frame_info_title) if frame_info_title else None
             if frame_info_title:
-                cached_overlay = frame_info_cache.get(overlay_key)
-                if cached_overlay is None:
-                    with redirect_script_stdout():
-                        cached_overlay = self._prepare_frame_info_clip(render_clip, frame_info_title)
-                    frame_info_cache[overlay_key] = cached_overlay
-                export_clip, overlay_backend = cached_overlay
+                has_embedded_overlay = embedded_frame_info_cache.get(out_idx)
+                if has_embedded_overlay is None:
+                    has_embedded_overlay = self._clip_has_embedded_frame_info(self.video_outputs[out_idx].clip)
+                    embedded_frame_info_cache[out_idx] = has_embedded_overlay
+
+                if has_embedded_overlay:
+                    skipped_frame_info_count += 1
+                else:
+                    cached_overlay = frame_info_cache.get(overlay_key)
+                    if cached_overlay is None:
+                        with redirect_script_stdout():
+                            cached_overlay = self._prepare_frame_info_clip(render_clip, frame_info_title)
+                        frame_info_cache[overlay_key] = cached_overlay
+                    export_clip, overlay_backend = cached_overlay
 
             clamped = max(0, min(frame_num, export_clip.num_frames - 1))
             try:
@@ -1204,6 +1252,7 @@ class PreviewSession:
             "elapsedMs": elapsed_ms,
             "encoderUsed": encoder_used,
             "frameTypes": frame_types,
+            "skippedFrameInfoCount": skipped_frame_info_count,
         }
 
     def select_comparison_frames(

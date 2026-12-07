@@ -42,7 +42,7 @@ public static partial class VapourSynthSmartScriptEditor
         RegexOptions.Compiled | RegexOptions.Multiline);
 
     private static readonly Regex ManualDebugOverlayRegex = new(
-        @"(?:\.FrameInfo\s*\(|\.(?:sub\.Subtitle|text\.(?:Text|ClipInfo|FrameNum|FrameProps))\s*\()",
+        @"(?:(?<!\bdef[ \t]+)\b(?:FrameInfo|frame_info)\s*\(|\.(?:sub\.Subtitle|text\.(?:Text|ClipInfo|FrameNum|FrameProps))\s*\()",
         RegexOptions.Compiled);
 
     private static readonly Regex Promote16BitRegex = new(

@@ -139,7 +139,8 @@ public sealed record VapourSynthPreviewOutputInfo(
     bool IsHdr = false,
     string? HdrTransferName = null,
     int SubsamplingW = 0,
-    int SubsamplingH = 0);
+    int SubsamplingH = 0,
+    bool HasEmbeddedFrameInfo = false);
 
 public sealed record VapourSynthPreviewFrameData(
     int OutputIndex,

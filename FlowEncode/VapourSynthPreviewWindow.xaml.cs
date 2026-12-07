@@ -6948,6 +6948,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     }
 
                     var doneMsg = ViewModel.Texts.VapourSynthPreviewHtmlExportedStatus(htmlPath, exportResult.ExportedCount, exportResult.ElapsedMs);
+                    if (exportResult.SkippedFrameInfoCount > 0)
+                    {
+                        doneMsg = $"{doneMsg}\n{ViewModel.Texts.VapourSynthPreviewBasketSkippedFrameInfoNote}";
+                    }
                     OpenBasketExportResult(htmlPath, doneMsg);
                 }
                 catch (OperationCanceledException) when (!_previewLifetimeToken.IsCancellationRequested)
@@ -7006,6 +7010,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     var exportResult = await _previewService.ExportFramesAsync(items, CreateCleanExportRenderOptions(), exportToken);
 
                     var doneMsg = ViewModel.Texts.VapourSynthPreviewPngPackExportedStatus(localDir, exportResult.ExportedCount, exportResult.ElapsedMs);
+                    if (exportResult.SkippedFrameInfoCount > 0)
+                    {
+                        doneMsg = $"{doneMsg}\n{ViewModel.Texts.VapourSynthPreviewBasketSkippedFrameInfoNote}";
+                    }
                     OpenBasketExportResult(localDir, doneMsg);
                 }
                 catch (OperationCanceledException) when (!_previewLifetimeToken.IsCancellationRequested)

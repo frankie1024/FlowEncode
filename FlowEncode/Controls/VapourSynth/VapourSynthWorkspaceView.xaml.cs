@@ -1094,7 +1094,10 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             if (result is not null && ViewModel.Tabs.Contains(tab))
             {
                 var enabled = VapourSynthSmartScriptEditor.IsFrameInfoEnabled(result.UpdatedScript);
-                ViewModel.SetWorkspaceStatus(tab, t => enabled ? t.VapourSynthSmartFrameInfoEnabledStatus : t.VapourSynthSmartFrameInfoDisabledStatus);
+                var hasManualOverlay = enabled && VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(result.UpdatedScript).HasManualDebugOverlay;
+                ViewModel.SetWorkspaceStatus(tab, t => enabled
+                    ? (hasManualOverlay ? t.VapourSynthSmartFrameInfoEnabledWithManualOverlayStatus : t.VapourSynthSmartFrameInfoEnabledStatus)
+                    : t.VapourSynthSmartFrameInfoDisabledStatus);
             }
         });
         ScriptToolsMenuFlyout.Items.Add(frameInfoItem);

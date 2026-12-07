@@ -110,10 +110,28 @@ public sealed class VapourSynthPreviewServiceTests
     }
 
     [TestMethod]
-    public async Task ExportFramesAsync_ParsesReturnedFrameTypes()
+    public async Task ExportFramesAsync_ParsesReturnedFrameTypesAndSkippedFrameInfoCount()
     {
         using var context = CreateContext();
-        context.Session.EnqueueResponse(CreateReadyResponseJson((0, "Source", 1920, 1080, 100)));
+        context.Session.EnqueueResponse("""
+            {
+              "type": "ready",
+              "outputs": [
+                {
+                  "index": 0,
+                  "name": "Source",
+                  "width": 1920,
+                  "height": 1080,
+                  "totalFrames": 100,
+                  "fpsNumerator": 24000,
+                  "fpsDenominator": 1001,
+                  "formatName": "YUV420P8",
+                  "bitsPerSample": 8,
+                  "hasEmbeddedFrameInfo": true
+                }
+              ]
+            }
+            """);
         context.Session.EnqueueResponse("""
             {
               "type": "exportFrames",
@@ -121,18 +139,21 @@ public sealed class VapourSynthPreviewServiceTests
               "exportedCount": 2,
               "elapsedMs": 42.5,
               "encoderUsed": "fpng",
-              "frameTypes": ["B", "P"]
+              "frameTypes": ["B", "P"],
+              "skippedFrameInfoCount": 2
             }
             """);
-        await context.Service.OpenSessionAsync(CreateOpenRequest());
+        var session = await context.Service.OpenSessionAsync(CreateOpenRequest());
+        Assert.IsTrue(session.Outputs[0].HasEmbeddedFrameInfo);
 
         var result = await context.Service.ExportFramesAsync(
         [
-            new PreviewExportFrameRequestItem(10, "#10", 0, "Source", 10, "a.png"),
-            new PreviewExportFrameRequestItem(20, "#20", 0, "Source", 20, "b.png")
+            new PreviewExportFrameRequestItem(10, "#10", 0, "Source", 10, "a.png", FrameInfoTitle: "Source"),
+            new PreviewExportFrameRequestItem(20, "#20", 0, "Source", 20, "b.png", FrameInfoTitle: "Source")
         ]);
 
         Assert.AreEqual(2, result.ExportedCount);
+        Assert.AreEqual(2, result.SkippedFrameInfoCount);
         Assert.IsNotNull(result.FrameTypes);
         CollectionAssert.AreEqual(new[] { "B", "P" }, result.FrameTypes.ToArray());
     }

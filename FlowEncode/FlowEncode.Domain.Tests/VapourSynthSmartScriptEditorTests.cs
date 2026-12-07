@@ -892,6 +892,33 @@ public sealed class VapourSynthSmartScriptEditorTests
             "out10 = depth(annotated, 10, dither_type=\"error_diffusion\")\nout10.set_output(0)",
             StringComparison.Ordinal);
         Assert.IsFalse(VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(ditheredScript).HasLikely16BitOutput);
+
+        // Bare FrameInfo(...) / frame_info(...) imports should also be detected, while function definitions should not.
+        const string bareFrameInfoScript = """
+            from vstools import core
+            from awsmfunc import FrameInfo
+            src = core.lsmas.LWLibavSource("a.mkv")
+            out = FrameInfo(src, "Source")
+            out.set_output(0)
+            """;
+        Assert.IsTrue(VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(bareFrameInfoScript).HasManualDebugOverlay);
+
+        const string snakeFrameInfoScript = """
+            from vstools import core
+            src = core.lsmas.LWLibavSource("a.mkv")
+            out = frame_info(src, "Source")
+            out.set_output(0)
+            """;
+        Assert.IsTrue(VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(snakeFrameInfoScript).HasManualDebugOverlay);
+
+        const string defOnlyScript = """
+            from vstools import core
+            def FrameInfo(clip):
+                return clip
+            src = core.lsmas.LWLibavSource("a.mkv")
+            src.set_output(0)
+            """;
+        Assert.IsFalse(VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(defOnlyScript).HasManualDebugOverlay);
     }
 
     [TestMethod]

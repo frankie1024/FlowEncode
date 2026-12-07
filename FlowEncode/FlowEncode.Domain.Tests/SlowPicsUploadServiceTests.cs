@@ -127,6 +127,71 @@ public sealed class SlowPicsUploadServiceTests
     }
 
     [TestMethod]
+    public async Task UploadAsync_DoesNotDuplicatePictureTypeSuffixWhenAlreadyPresent()
+    {
+        var tempDir = CreateTempDirectory();
+        try
+        {
+            var imgA = WriteFile(tempDir, "a.png", [1, 2, 3]);
+            var imgB = WriteFile(tempDir, "b.png", [4, 5, 6]);
+            Dictionary<string, string>? capturedCreateForm = null;
+
+            var service = new SlowPicsUploadService(
+                cookies => new FakeHttpMessageHandler(async (req, ct) =>
+                {
+                    if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/comparison")
+                    {
+                        cookies.Add(new Uri(SlowPicsUploadService.BaseUrl), new Cookie("XSRF-TOKEN", "xsrf-dup", "/"));
+                        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html></html>") };
+                    }
+
+                    if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/upload/comparison")
+                    {
+                        capturedCreateForm = ParseFormUrlEncoded(await req.Content!.ReadAsStringAsync(ct));
+                        return new HttpResponseMessage(HttpStatusCode.OK)
+                        {
+                            Content = new StringContent("""
+                                {
+                                  "collectionUuid": "col-dup",
+                                  "key": "Dup123",
+                                  "images": [["u-0", "u-1"]],
+                                  "completeImageUuids": ["u-0", "u-1"]
+                                }
+                                """, Encoding.UTF8, "application/json")
+                        };
+                    }
+
+                    throw new AssertFailedException($"Unexpected request: {req.Method} {req.RequestUri}");
+                }),
+                delayAsync: static (_, _) => Task.CompletedTask);
+
+            var request = new SlowPicsUploadRequest(
+                CollectionName: "No Duplicate Suffix",
+                Sources:
+                [
+                    new SlowPicsComparisonSource("Source (B)", [new SlowPicsComparisonImage(imgA, 100, "00:04.170", "B", "00:04.170 / 100")]),
+                    new SlowPicsComparisonSource("Encode", [new SlowPicsComparisonImage(imgB, 100, "00:04.170", "B", "00:04.170 / 100")])
+                ],
+                IsPublic: false,
+                IsNsfw: false,
+                RemoveAfterDays: 0,
+                TmdbId: null,
+                Tags: null,
+                AppendPictureTypeToImageName: true);
+
+            await service.UploadAsync(request);
+
+            Assert.IsNotNull(capturedCreateForm);
+            Assert.AreEqual("Source (B)", capturedCreateForm["comparisons[0].images[0].name"]);
+            Assert.AreEqual("Encode (B)", capturedCreateForm["comparisons[0].images[1].name"]);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [TestMethod]
     public async Task UploadAsync_HandlesSingleSourceRateLimitAndImageAlreadyComplete()
     {
         var tempDir = CreateTempDirectory();

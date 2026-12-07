@@ -148,7 +148,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                     output.IsHdr,
                     string.IsNullOrWhiteSpace(output.HdrTransferName) ? null : output.HdrTransferName,
                     output.SubsamplingW,
-                    output.SubsamplingH))
+                    output.SubsamplingH,
+                    output.HasEmbeddedFrameInfo))
                 .OrderBy(static output => output.Index)
                 .ToArray()
                 ?? [];
@@ -490,7 +491,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                 response.ExportedCount,
                 response.ElapsedMs,
                 string.IsNullOrWhiteSpace(response.EncoderUsed) ? "png" : response.EncoderUsed,
-                response.FrameTypes?.ToArray());
+                response.FrameTypes?.ToArray(),
+                response.SkippedFrameInfoCount);
         }
         finally
         {
@@ -1453,6 +1455,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
 
         public List<string?>? FrameTypes { get; set; }
 
+        public int SkippedFrameInfoCount { get; set; }
+
         public List<HostSelectedComparisonFrameDto>? Frames { get; set; }
 
         public int RequestedCount { get; set; }
@@ -1559,6 +1563,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         public int SubsamplingW { get; set; }
 
         public int SubsamplingH { get; set; }
+
+        public bool HasEmbeddedFrameInfo { get; set; }
     }
 
     private sealed class HostPropertyDto
