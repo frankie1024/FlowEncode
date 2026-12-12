@@ -252,7 +252,10 @@ public static class VapourSynthUserLibraryStore
         return updated;
     }
 
-    public static SmartScriptEditResult ApplyUserSnippet(string script, VapourSynthUserSnippet snippet)
+    public static SmartScriptEditResult ApplyUserSnippet(
+        string script,
+        VapourSynthUserSnippet snippet,
+        int? insertAtLineNumber = null)
     {
         ArgumentNullException.ThrowIfNull(snippet);
 
@@ -320,7 +323,8 @@ public static class VapourSynthUserLibraryStore
             fromModule: fromModule,
             fromSymbol: fromSymbol,
             derivedVariableName: outputVariable,
-            rawImportLine: rawImportLine);
+            rawImportLine: rawImportLine,
+            insertAtLineNumber: insertAtLineNumber);
     }
 
     private static int FindLastStatementStartIndex(List<string> lines)

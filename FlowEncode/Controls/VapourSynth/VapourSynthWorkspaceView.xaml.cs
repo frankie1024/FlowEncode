@@ -995,7 +995,8 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
                         : label + texts.VapourSynthSmartMissingDepSuffix(string.Join(", ", missing))
                 };
                 item.Click += async (_, _) => await RunUiActionAsync(() =>
-                    ApplySmartEditorRewriteAsync(script => ApplySmartFilterTemplate(script, template, texts.IsChinese)));
+                    ApplySmartEditorRewriteAsync((script, cursorLine) =>
+                        ApplySmartFilterTemplate(script, template, texts.IsChinese, cursorLine)));
                 menu.Items.Add(item);
             }
             SmartInsertMenuFlyout.Items.Add(menu);
@@ -1058,8 +1059,11 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
                 return;
             }
 
-            var result = await ApplySmartEditorRewriteAsync(script =>
-                VapourSynthSmartScriptEditor.ToggleSmartSampling(script, [texts.VapourSynthSmartSamplingComment]));
+            var result = await ApplySmartEditorRewriteAsync((script, cursorLine) =>
+                VapourSynthSmartScriptEditor.ToggleSmartSampling(
+                    script,
+                    [texts.VapourSynthSmartSamplingComment],
+                    cursorLine));
             if (result is not null && ViewModel.Tabs.Contains(tab))
             {
                 var enabled = VapourSynthSmartScriptEditor.IsSmartSamplingEnabled(result.UpdatedScript);
@@ -1245,7 +1249,11 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         await RefreshWorkspaceTabsAsync();
     }
 
-    private static SmartScriptEditResult ApplySmartFilterTemplate(string script, SmartFilterTemplate template, bool isChinese)
+    private static SmartScriptEditResult ApplySmartFilterTemplate(
+        string script,
+        SmartFilterTemplate template,
+        bool isChinese,
+        int? insertAtLineNumber = null)
     {
         static string ExpandDefaults(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\{\d+:([^{}]*)\}", "$1")
             .Replace("{clip}", "{var}", StringComparison.Ordinal);
@@ -1257,7 +1265,8 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             fromSymbol: template.Symbol,
             derivedVariableName: template.Output,
             setup: template.Setup?.Select(ExpandDefaults).ToArray(),
-            comments: isChinese ? template.Comments?.Zh : template.Comments?.En);
+            comments: isChinese ? template.Comments?.Zh : template.Comments?.En,
+            insertAtLineNumber: insertAtLineNumber);
     }
 
     private sealed record SmartFilterTemplate(string Id, string Group, string Zh, string En, string Expression,
@@ -1337,7 +1346,10 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         });
     }
 
-    private async Task<SmartScriptEditResult?> ApplySmartEditorRewriteAsync(Func<string, SmartScriptEditResult> rewriter)
+    private Task<SmartScriptEditResult?> ApplySmartEditorRewriteAsync(Func<string, SmartScriptEditResult> rewriter) =>
+        ApplySmartEditorRewriteAsync((script, _) => rewriter(script));
+
+    private async Task<SmartScriptEditResult?> ApplySmartEditorRewriteAsync(Func<string, int, SmartScriptEditResult> rewriter)
     {
         if (!TryGetActiveEditorContext(out var pane, out var tab) || !IsPaneBoundToTab(pane, tab))
         {
@@ -1346,7 +1358,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
 
         await CaptureEditorStateAsync(pane);
         var currentText = tab.CurrentContent ?? string.Empty;
-        var editResult = rewriter(currentText);
+        var editResult = rewriter(currentText, tab.CaretLine);
         if (string.Equals(editResult.UpdatedScript, currentText, StringComparison.Ordinal))
         {
             return editResult;

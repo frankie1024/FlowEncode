@@ -807,12 +807,13 @@ public sealed partial class VapourSynthWorkspaceView
         if (takesClip)
         {
             var derivedName = DeriveVariableNameFromFunction(entry.Function.Name);
-            await ApplySmartEditorRewriteAsync(script =>
+            await ApplySmartEditorRewriteAsync((script, cursorLine) =>
                 VapourSynthSmartScriptEditor.ApplyFilterTemplate(
                     script,
                     outputIndex: 0,
                     expressionTemplateWithPlaceholder: $"{entry.QualifiedName}({{var}})",
-                    derivedVariableName: derivedName));
+                    derivedVariableName: derivedName,
+                    insertAtLineNumber: cursorLine));
             return;
         }
 
@@ -850,7 +851,7 @@ public sealed partial class VapourSynthWorkspaceView
             await EnsureWorkspaceInitializedAsync();
             if (TryGetActiveEditorContext(out var pane, out var tab) && !IsPaneBoundToTab(pane, tab))
             {
-                var edited = VapourSynthUserLibraryStore.ApplyUserSnippet(tab.CurrentContent ?? string.Empty, snippet);
+                var edited = VapourSynthUserLibraryStore.ApplyUserSnippet(tab.CurrentContent ?? string.Empty, snippet, tab.CaretLine);
                 var normalized = VapourSynthUserLibraryStore.NormalizeLineEndings(edited.UpdatedScript);
                 var lineCount = Math.Max(1, normalized.Count(static ch => ch == '\n') + 1);
                 tab.ApplyEditorBuffer(normalized, Math.Clamp(edited.TargetLineNumber, 1, lineCount), 1, lineCount, normalized.Length);
@@ -859,7 +860,8 @@ public sealed partial class VapourSynthWorkspaceView
                 return;
             }
 
-            await ApplySmartEditorRewriteAsync(script => VapourSynthUserLibraryStore.ApplyUserSnippet(script, snippet));
+            await ApplySmartEditorRewriteAsync((script, cursorLine) =>
+                VapourSynthUserLibraryStore.ApplyUserSnippet(script, snippet, cursorLine));
         });
     }
 
@@ -917,7 +919,8 @@ public sealed partial class VapourSynthWorkspaceView
                     Icon = snippet.IsPinned ? new SymbolIcon(Symbol.Pin) : null
                 };
                 item.Click += async (_, _) => await RunUiActionAsync(() =>
-                    ApplySmartEditorRewriteAsync(script => VapourSynthUserLibraryStore.ApplyUserSnippet(script, snippet)));
+                    ApplySmartEditorRewriteAsync((script, cursorLine) =>
+                        VapourSynthUserLibraryStore.ApplyUserSnippet(script, snippet, cursorLine)));
                 myMenu.Items.Add(item);
             }
         }

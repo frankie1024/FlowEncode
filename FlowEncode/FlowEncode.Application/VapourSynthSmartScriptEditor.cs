@@ -354,17 +354,22 @@ public static partial class VapourSynthSmartScriptEditor
         string? fromSymbol = null,
         string? derivedVariableName = null,
         IReadOnlyList<string>? setup = null,
-        IReadOnlyList<string>? comments = null)
+        IReadOnlyList<string>? comments = null,
+        int? insertAtLineNumber = null)
     {
         return ApplyMultiLineFilterTemplate(
             script, outputIndex, [.. setup ?? [], "{target} = " + expressionTemplateWithPlaceholder],
-            importModule, importAlias, fromModule, fromSymbol, derivedVariableName, comments);
+            importModule, importAlias, fromModule, fromSymbol, derivedVariableName, comments,
+            insertAtLineNumber: insertAtLineNumber);
     }
 
     public static bool IsSmartSamplingEnabled(string script) =>
         SmartSamplingSwitchRegex.Match(script).Groups["enabled"].Value == "True";
 
-    public static SmartScriptEditResult ToggleSmartSampling(string script, IReadOnlyList<string>? comments = null)
+    public static SmartScriptEditResult ToggleSmartSampling(
+        string script,
+        IReadOnlyList<string>? comments = null,
+        int? insertAtLineNumber = null)
     {
         var existing = SmartSamplingSwitchRegex.Match(script);
         if (existing.Success)
@@ -390,6 +395,7 @@ public static partial class VapourSynthSmartScriptEditor
             alias = $"awf{suffix}";
         }
 
+        var adjustedInsertAtLineNumber = insertAtLineNumber;
         var target = ResolveOutputTarget(script);
         if (!target.FoundSetOutput || target.OutputIndex != 0)
         {
@@ -397,6 +403,10 @@ public static partial class VapourSynthSmartScriptEditor
             var insertAt = target.FoundSetOutput ? target.SetOutputLineIndex + 1 : lines.Count;
             var indent = target.FoundSetOutput ? SetOutputMethodRegex.Match(lines[target.SetOutputLineIndex]).Groups["indent"].Value : string.Empty;
             lines.Insert(insertAt, $"{indent}{target.VariableName}.set_output()");
+            if (adjustedInsertAtLineNumber is { } lineNum && insertAt < lineNum - 1)
+            {
+                adjustedInsertAtLineNumber = lineNum + 1;
+            }
             script = string.Join(newline, lines);
         }
 
@@ -409,7 +419,8 @@ public static partial class VapourSynthSmartScriptEditor
                 $"    if {{var}}.num_frames > _{sample}_offset * 2 + 100:",
                 $"        {{target}} = {{alias}}.SelectRangeEvery({{var}}, every=3000, length=100, offset=[_{sample}_offset, _{sample}_offset])"
             ],
-            importModule: "awsmfunc", importAlias: alias, derivedVariableName: sample, comments: comments);
+            importModule: "awsmfunc", importAlias: alias, derivedVariableName: sample, comments: comments,
+            insertAtLineNumber: adjustedInsertAtLineNumber);
     }
 
     public static SmartScriptEditResult ApplyMultiLineFilterTemplate(
@@ -422,9 +433,20 @@ public static partial class VapourSynthSmartScriptEditor
         string? fromSymbol = null,
         string? derivedVariableName = null,
         IReadOnlyList<string>? comments = null,
-        string? rawImportLine = null)
+        string? rawImportLine = null,
+        int? insertAtLineNumber = null)
     {
-        var lines = SplitLines(script ?? string.Empty, out var newline);
+        var originalScript = script ?? string.Empty;
+        var lines = SplitLines(originalScript, out var newline);
+        var hasMidPipelineAnchor = TryResolveMidPipelineAnchor(
+            originalScript,
+            lines,
+            outputIndex,
+            insertAtLineNumber,
+            out var midAnchor);
+        var lastImportIdxBefore = FindAfterLastImportIndex(lines);
+        var lineCountBeforeImports = lines.Count;
+
         var addedImport = false;
         var resolvedAlias = importAlias ?? importModule ?? string.Empty;
         var resolvedSymbol = fromSymbol ?? string.Empty;
@@ -465,9 +487,29 @@ public static partial class VapourSynthSmartScriptEditor
             }
         }
 
-        var target = ResolveOutputTarget(string.Join(newline, lines), outputIndex);
-        addedImport |= EnsureBaseClipIfMissing(lines, ref target, out var appendOutputAfterInsert);
-        var oldVar = target.VariableName;
+        var addedImportLines = lines.Count - lineCountBeforeImports;
+        if (hasMidPipelineAnchor && addedImportLines > 0 && lastImportIdxBefore <= midAnchor.InsertAtLineIndex)
+        {
+            midAnchor = midAnchor with { InsertAtLineIndex = midAnchor.InsertAtLineIndex + addedImportLines };
+        }
+
+        SmartScriptOutputTarget target = default!;
+        var appendOutputAfterInsert = false;
+        string oldVar;
+        int filteredLookupLimit;
+        if (hasMidPipelineAnchor)
+        {
+            oldVar = midAnchor.UpstreamVariable;
+            filteredLookupLimit = midAnchor.InsertAtLineIndex;
+        }
+        else
+        {
+            target = ResolveOutputTarget(string.Join(newline, lines), outputIndex);
+            addedImport |= EnsureBaseClipIfMissing(lines, ref target, out appendOutputAfterInsert);
+            oldVar = target.VariableName;
+            filteredLookupLimit = target.SetOutputLineIndex;
+        }
+
         const string filteredVariable = "flt";
         var usesFilteredClip = statementTemplatesWithPlaceholders.Any(static statement => statement.Contains("{filtered}", StringComparison.Ordinal));
         var boundNames = CollectBoundIdentifiers(lines, oldVar, vsAlias, resolvedAlias, resolvedSymbol, usesFilteredClip ? filteredVariable : null);
@@ -482,7 +524,7 @@ public static partial class VapourSynthSmartScriptEditor
 
         var statements = new List<string>(statementTemplatesWithPlaceholders.Count + 1);
         if (usesFilteredClip
-            && !IsVariableDefinedBefore(lines, filteredVariable, target.SetOutputLineIndex))
+            && !IsVariableDefinedBefore(lines, filteredVariable, filteredLookupLimit))
         {
             statements.Add($"{filteredVariable} = {oldVar}  # Replace with the filtered clip");
         }
@@ -518,8 +560,25 @@ public static partial class VapourSynthSmartScriptEditor
             statements.Add(expanded);
         }
 
-        var insertAt = InsertBeforeOutput(lines, target.SetOutputLineIndex, statements);
-        FinalizeOutputLine(lines, target, insertAt, statements.Count, oldVar, targetVar, appendOutputAfterInsert);
+        int insertAt;
+        if (hasMidPipelineAnchor)
+        {
+            insertAt = Math.Clamp(midAnchor.InsertAtLineIndex, 0, lines.Count);
+            for (var i = 0; i < statements.Count; i++)
+            {
+                lines.Insert(insertAt + i, statements[i]);
+            }
+
+            if (!string.Equals(targetVar, oldVar, StringComparison.Ordinal))
+            {
+                RewriteDownstreamReferences(lines, insertAt + statements.Count, oldVar, targetVar);
+            }
+        }
+        else
+        {
+            insertAt = InsertBeforeOutput(lines, target.SetOutputLineIndex, statements);
+            FinalizeOutputLine(lines, target, insertAt, statements.Count, oldVar, targetVar, appendOutputAfterInsert);
+        }
 
         return new SmartScriptEditResult(
             string.Join(newline, lines),
@@ -1497,6 +1556,492 @@ public static partial class VapourSynthSmartScriptEditor
         return int.TryParse(firstArg, NumberStyles.Integer, CultureInfo.InvariantCulture, out var index)
             ? index
             : 0;
+    }
+
+    private readonly record struct MidPipelineInsertAnchor(
+        string UpstreamVariable,
+        int InsertAtLineIndex);
+
+    private static bool TryResolveMidPipelineAnchor(
+        string script,
+        List<string> lines,
+        int outputIndex,
+        int? insertAtLineNumber,
+        out MidPipelineInsertAnchor anchor)
+    {
+        anchor = default;
+        if (insertAtLineNumber is not { } cursorLine || cursorLine < 1 || lines.Count == 0)
+        {
+            return false;
+        }
+
+        var outputTarget = ResolveOutputTarget(script, outputIndex);
+        var cursorIdx = Math.Clamp(cursorLine - 1, 0, lines.Count - 1);
+        if (outputTarget.FoundSetOutput && cursorIdx >= outputTarget.SetOutputLineIndex)
+        {
+            return false;
+        }
+
+        var nodes = ExtractPipelineNodes(script);
+        if (nodes.Count == 0)
+        {
+            return false;
+        }
+
+        var eligibleNodes = outputTarget.FoundSetOutput
+            ? nodes.Where(n => n.LineNumber - 1 < outputTarget.SetOutputLineIndex).ToList()
+            : nodes.ToList();
+        if (eligibleNodes.Count == 0)
+        {
+            return false;
+        }
+
+        var upstreamIdx = -1;
+        for (var i = eligibleNodes.Count - 1; i >= 0; i--)
+        {
+            if (eligibleNodes[i].LineNumber - 1 <= cursorIdx)
+            {
+                upstreamIdx = i;
+                break;
+            }
+        }
+
+        if (upstreamIdx < 0)
+        {
+            return false;
+        }
+
+        var upstreamNode = eligibleNodes[upstreamIdx];
+        var hasDownstreamNode = upstreamIdx < eligibleNodes.Count - 1;
+        var differsFromOutputVar = outputTarget.FoundSetOutput
+            && !string.Equals(upstreamNode.VariableName, outputTarget.VariableName, StringComparison.Ordinal);
+        if (!hasDownstreamNode && !differsFromOutputVar)
+        {
+            return false;
+        }
+
+        var nodeStartIdx = Math.Clamp(upstreamNode.LineNumber - 1, 0, lines.Count - 1);
+        var nodeEndIdx = ExtendNodeEndForManagedGuard(
+            lines,
+            FindStatementEndLineIndex(lines, nodeStartIdx),
+            upstreamNode.VariableName);
+        var insertAt = Math.Min(nodeEndIdx + 1, lines.Count);
+        if (outputTarget.FoundSetOutput
+            && insertAt >= outputTarget.SetOutputLineIndex
+            && string.Equals(upstreamNode.VariableName, outputTarget.VariableName, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        anchor = new MidPipelineInsertAnchor(upstreamNode.VariableName, insertAt);
+        return true;
+    }
+
+    private static void RewriteDownstreamReferences(
+        List<string> lines,
+        int startLineIndex,
+        string oldVar,
+        string newVar)
+    {
+        if (string.IsNullOrWhiteSpace(oldVar)
+            || string.IsNullOrWhiteSpace(newVar)
+            || string.Equals(oldVar, newVar, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        string? openTripleQuote = null;
+        int? skipDefOrClassIndent = null;
+        var parenDepth = 0;
+        var stopAfterCurrentStatement = false;
+
+        for (var i = Math.Max(0, startLineIndex); i < lines.Count; i++)
+        {
+            var line = lines[i];
+
+            if (openTripleQuote is null && skipDefOrClassIndent.HasValue)
+            {
+                if (string.IsNullOrWhiteSpace(line))
+                {
+                    continue;
+                }
+
+                var currentIndent = line.Length - line.TrimStart().Length;
+                if (currentIndent > skipDefOrClassIndent.Value)
+                {
+                    continue;
+                }
+
+                skipDefOrClassIndent = null;
+            }
+
+            if (openTripleQuote is null && parenDepth == 0)
+            {
+                if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith('#'))
+                {
+                    continue;
+                }
+
+                if (IsTopLevelImportStart(line))
+                {
+                    i = FindStatementEndLineIndex(lines, i);
+                    continue;
+                }
+
+                if (DefOrClassRegex.IsMatch(line))
+                {
+                    skipDefOrClassIndent = line.Length - line.TrimStart().Length;
+                    continue;
+                }
+            }
+
+            var isTopLevel = line.Length > 0 && line[0] is not (' ' or '\t');
+            var rewriteStartOffset = 0;
+
+            if (openTripleQuote is null
+                && parenDepth == 0
+                && TryFindTopLevelAssignment(line, out var lhsText, out var rhsStartIndex, out _))
+            {
+                var rebindsOldVar = AssignmentLhsContainsIdentifier(lhsText, oldVar);
+                if (isTopLevel && rebindsOldVar)
+                {
+                    stopAfterCurrentStatement = true;
+                }
+
+                // Never rewrite assignment targets on the LHS (including augmented assignments).
+                rewriteStartOffset = rhsStartIndex;
+            }
+
+            lines[i] = RewriteIdentifierInLine(
+                line,
+                rewriteStartOffset,
+                oldVar,
+                newVar,
+                ref openTripleQuote,
+                ref parenDepth);
+
+            if (stopAfterCurrentStatement
+                && openTripleQuote is null
+                && parenDepth == 0
+                && !line.TrimEnd().EndsWith('\\'))
+            {
+                return;
+            }
+        }
+    }
+
+    private static bool TryFindTopLevelAssignment(
+        string line,
+        out string lhsText,
+        out int rhsStartIndex,
+        out bool isAugmented)
+    {
+        lhsText = string.Empty;
+        rhsStartIndex = 0;
+        isAugmented = false;
+
+        var depth = 0;
+        char? quote = null;
+        string? tripleQuote = null;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var ch = line[i];
+            if (tripleQuote is not null)
+            {
+                if (ch == '\\')
+                {
+                    i++;
+                    continue;
+                }
+                if (i + 2 < line.Length
+                    && line[i] == tripleQuote[0]
+                    && line[i + 1] == tripleQuote[1]
+                    && line[i + 2] == tripleQuote[2])
+                {
+                    tripleQuote = null;
+                    i += 2;
+                }
+                continue;
+            }
+            if (quote.HasValue)
+            {
+                if (ch == '\\')
+                {
+                    i++;
+                    continue;
+                }
+                if (ch == quote.Value)
+                {
+                    quote = null;
+                }
+                continue;
+            }
+
+            if (ch == '#')
+            {
+                break;
+            }
+
+            if (ch is '"' or '\'')
+            {
+                if (i + 2 < line.Length && line[i + 1] == ch && line[i + 2] == ch)
+                {
+                    tripleQuote = ch == '"' ? "\"\"\"" : "'''";
+                    i += 2;
+                }
+                else
+                {
+                    quote = ch;
+                }
+            }
+            else if (ch is '(' or '[' or '{')
+            {
+                depth++;
+            }
+            else if (ch is ')' or ']' or '}')
+            {
+                depth = Math.Max(0, depth - 1);
+            }
+            else if (ch == '=' && depth == 0)
+            {
+                var nextIsEq = i + 1 < line.Length && line[i + 1] == '=';
+                var prevChar = i > 0 ? line[i - 1] : '\0';
+                if (nextIsEq || prevChar is '!' or '<' or '>' or '=' or ':')
+                {
+                    continue;
+                }
+
+                isAugmented = prevChar is '+' or '-' or '*' or '/' or '%' or '&' or '|' or '^' or '@';
+                var lhsEnd = isAugmented ? i - 1 : i;
+                if (isAugmented && lhsEnd > 0 && line[lhsEnd - 1] == prevChar && prevChar is '*' or '/')
+                {
+                    lhsEnd--;
+                }
+
+                lhsText = line[..lhsEnd];
+                rhsStartIndex = i + 1;
+                return !string.IsNullOrWhiteSpace(lhsText);
+            }
+        }
+
+        return false;
+    }
+
+    private static bool AssignmentLhsContainsIdentifier(string lhsText, string identifier)
+    {
+        // Strip top-level type annotation if present (e.g., "out10: vs.VideoNode"), ignoring subscripts/attributes.
+        var bracketDepth = 0;
+        for (var i = 0; i < lhsText.Length; i++)
+        {
+            var ch = lhsText[i];
+            if (ch == ':' && bracketDepth == 0)
+            {
+                break;
+            }
+            if (ch == '[')
+            {
+                bracketDepth++;
+                continue;
+            }
+            if (ch == ']')
+            {
+                bracketDepth = Math.Max(0, bracketDepth - 1);
+                continue;
+            }
+            if (bracketDepth > 0)
+            {
+                continue;
+            }
+            if (char.IsLetter(ch) || ch == '_')
+            {
+                var start = i;
+                i++;
+                while (i < lhsText.Length && (char.IsLetterOrDigit(lhsText[i]) || lhsText[i] == '_'))
+                {
+                    i++;
+                }
+
+                var prev = start - 1;
+                while (prev >= 0 && lhsText[prev] is ' ' or '\t')
+                {
+                    prev--;
+                }
+
+                if ((prev < 0 || lhsText[prev] != '.')
+                    && i - start == identifier.Length
+                    && string.CompareOrdinal(lhsText, start, identifier, 0, identifier.Length) == 0)
+                {
+                    return true;
+                }
+
+                i--;
+            }
+        }
+
+        return false;
+    }
+
+    private static string RewriteIdentifierInLine(
+        string line,
+        int startOffset,
+        string oldVar,
+        string newVar,
+        ref string? openTripleQuote,
+        ref int parenDepth)
+    {
+        var sb = new System.Text.StringBuilder(line.Length + 16);
+        if (startOffset > 0)
+        {
+            sb.Append(line, 0, startOffset);
+        }
+
+        var i = startOffset;
+        while (i < line.Length)
+        {
+            if (openTripleQuote is not null)
+            {
+                if (line[i] == '\\' && i + 1 < line.Length)
+                {
+                    sb.Append(line, i, 2);
+                    i += 2;
+                    continue;
+                }
+
+                if (i + 2 < line.Length
+                    && line[i] == openTripleQuote[0]
+                    && line[i + 1] == openTripleQuote[1]
+                    && line[i + 2] == openTripleQuote[2])
+                {
+                    sb.Append(openTripleQuote);
+                    i += 3;
+                    openTripleQuote = null;
+                    continue;
+                }
+
+                sb.Append(line[i]);
+                i++;
+                continue;
+            }
+
+            var ch = line[i];
+            if (ch == '#')
+            {
+                sb.Append(line, i, line.Length - i);
+                break;
+            }
+
+            if (ch is '"' or '\'')
+            {
+                if (i + 2 < line.Length && line[i + 1] == ch && line[i + 2] == ch)
+                {
+                    openTripleQuote = ch == '"' ? "\"\"\"" : "'''";
+                    sb.Append(openTripleQuote);
+                    i += 3;
+                    continue;
+                }
+
+                sb.Append(ch);
+                i++;
+                while (i < line.Length)
+                {
+                    var sCh = line[i];
+                    sb.Append(sCh);
+                    i++;
+                    if (sCh == '\\' && i < line.Length)
+                    {
+                        sb.Append(line[i]);
+                        i++;
+                        continue;
+                    }
+
+                    if (sCh == ch)
+                    {
+                        break;
+                    }
+                }
+                continue;
+            }
+
+            if (ch is '(' or '[' or '{')
+            {
+                parenDepth++;
+                sb.Append(ch);
+                i++;
+                continue;
+            }
+
+            if (ch is ')' or ']' or '}')
+            {
+                parenDepth = Math.Max(0, parenDepth - 1);
+                sb.Append(ch);
+                i++;
+                continue;
+            }
+
+            if (char.IsLetter(ch) || ch == '_')
+            {
+                var tokStart = i;
+                i++;
+                while (i < line.Length && (char.IsLetterOrDigit(line[i]) || line[i] == '_'))
+                {
+                    i++;
+                }
+
+                var tokLen = i - tokStart;
+                var isMatch = tokLen == oldVar.Length
+                    && string.CompareOrdinal(line, tokStart, oldVar, 0, tokLen) == 0;
+
+                if (isMatch)
+                {
+                    // Skip string prefixes like r"...", f"...", b"..."
+                    if (i < line.Length && line[i] is '"' or '\'')
+                    {
+                        isMatch = false;
+                    }
+                }
+
+                if (isMatch)
+                {
+                    // Skip attribute access like obj.oldVar
+                    var prev = tokStart - 1;
+                    while (prev >= 0 && line[prev] is ' ' or '\t')
+                    {
+                        prev--;
+                    }
+                    if (prev >= 0 && line[prev] == '.')
+                    {
+                        isMatch = false;
+                    }
+                }
+
+                if (isMatch)
+                {
+                    // Skip keyword argument names like foo(oldVar=1) or walrus targets like (oldVar := 1)
+                    var next = i;
+                    while (next < line.Length && line[next] is ' ' or '\t')
+                    {
+                        next++;
+                    }
+                    if (next < line.Length)
+                    {
+                        var nextIsSingleEq = line[next] == '=' && (next + 1 >= line.Length || line[next + 1] != '=');
+                        var nextIsWalrus = line[next] == ':' && next + 1 < line.Length && line[next + 1] == '=';
+                        if (nextIsSingleEq || nextIsWalrus)
+                        {
+                            isMatch = false;
+                        }
+                    }
+                }
+
+                sb.Append(isMatch ? newVar : line.AsSpan(tokStart, tokLen));
+                continue;
+            }
+
+            sb.Append(ch);
+            i++;
+        }
+
+        return sb.ToString();
     }
 
     private static List<string> SplitLines(string text, out string newline)

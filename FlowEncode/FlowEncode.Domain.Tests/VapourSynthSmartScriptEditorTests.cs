@@ -1206,4 +1206,193 @@ public sealed class VapourSynthSmartScriptEditorTests
         Assert.AreEqual("clip", inPlaceCompare.AfterVariableName);
         StringAssert.Contains(inPlaceCompare.Script, "__flowencode_output_names__ = {0: \"Before\", 1: \"After\"}");
     }
+
+    [TestMethod]
+    public void ToggleSmartSampling_MidPipeline_InsertsBetweenNodesAndRewiresDownstream()
+    {
+        var script = string.Join('\n',
+            "from vstools import core",
+            "from vstools import depth",
+            "",
+            "src = core.std.BlankClip()",
+            "out10 = depth(src, 10, dither_type=\"error_diffusion\")",
+            "",
+            "# crop comment",
+            "cropped = out10.std.CropRel(left=0, top=2, right=0, bottom=2)",
+            "fix = core.edgefixer.Continuity(cropped, left=0, right=0, top=1, bottom=1)",
+            "fix.set_output()");
+
+        // Cursor on the blank line (line 6) between out10 and cropped.
+        var inserted = VapourSynthSmartScriptEditor.ToggleSmartSampling(
+            script,
+            ["Smart sampling"],
+            insertAtLineNumber: 6);
+
+        Assert.AreEqual("sample", inserted.ResolvedVariableName);
+        Assert.IsTrue(inserted.AddedImport);
+        StringAssert.Contains(inserted.UpdatedScript, "import awsmfunc as awf");
+        StringAssert.Contains(inserted.UpdatedScript, "sample = out10");
+        StringAssert.Contains(inserted.UpdatedScript, "awf.SelectRangeEvery(out10,");
+        StringAssert.Contains(inserted.UpdatedScript, "cropped = sample.std.CropRel(left=0, top=2, right=0, bottom=2)");
+        StringAssert.Contains(inserted.UpdatedScript, "fix = core.edgefixer.Continuity(cropped, left=0, right=0, top=1, bottom=1)");
+        StringAssert.Contains(inserted.UpdatedScript, "fix.set_output()");
+
+        // Verify pipeline order is src -> out10 -> sample -> cropped -> fix and crop comment stays attached to cropped.
+        var nodes = VapourSynthSmartScriptEditor.ExtractPipelineNodes(inserted.UpdatedScript);
+        CollectionAssert.AreEqual(
+            new[] { "src", "out10", "sample", "cropped", "fix" },
+            nodes.Select(static n => n.VariableName).ToArray());
+        Assert.IsTrue(inserted.UpdatedScript.IndexOf("sample = awf.SelectRangeEvery", StringComparison.Ordinal)
+            < inserted.UpdatedScript.IndexOf("# crop comment", StringComparison.Ordinal));
+        Assert.IsTrue(inserted.UpdatedScript.IndexOf("# crop comment", StringComparison.Ordinal)
+            < inserted.UpdatedScript.IndexOf("cropped = sample.std.CropRel", StringComparison.Ordinal));
+
+        // Toggling smart sampling again turns it off in place.
+        var disabled = VapourSynthSmartScriptEditor.ToggleSmartSampling(inserted.UpdatedScript, insertAtLineNumber: 6);
+        Assert.IsTrue(disabled.UpdatedInPlace);
+        Assert.IsFalse(VapourSynthSmartScriptEditor.IsSmartSamplingEnabled(disabled.UpdatedScript));
+        StringAssert.Contains(disabled.UpdatedScript, "sample_enabled = False");
+    }
+
+    [TestMethod]
+    public void ApplyFilterTemplate_MidPipeline_RewiresOnlyCodeReferencesAndHandlesImports()
+    {
+        var script = string.Join('\n',
+            "from vstools import core",
+            "from vstools import depth",
+            "",
+            "src = core.std.BlankClip()",
+            "out10 = depth(src, 10, dither_type=\"error_diffusion\")",
+            "# keep out10 in comment",
+            "out10_work = out10.resize.Point(format=out10.format.id)",
+            "deband = core.std.MaskedMerge(out10, out10_work, out10.std.Prewitt())",
+            "tagged = deband.sub.Subtitle(\"out10\")",
+            "def helper(out10):",
+            "    return out10",
+            "tagged.set_output()");
+
+        // Cursor on out10's line (line 5) inserts edgefixer right after out10 and adds vsdeband/awf import if needed.
+        var inserted = VapourSynthSmartScriptEditor.ApplyFilterTemplate(
+            script,
+            outputIndex: 0,
+            expressionTemplateWithPlaceholder: "awf.bbmod({var}, top=2, bottom=2)",
+            importModule: "awsmfunc",
+            importAlias: "awf",
+            derivedVariableName: "bbmod",
+            insertAtLineNumber: 5);
+
+        Assert.AreEqual("bbmod", inserted.ResolvedVariableName);
+        Assert.IsTrue(inserted.AddedImport);
+        StringAssert.Contains(inserted.UpdatedScript, "bbmod = awf.bbmod(out10, top=2, bottom=2)");
+        // Comment, string literal, out10_work identifier, and def helper(out10) must remain intact.
+        StringAssert.Contains(inserted.UpdatedScript, "# keep out10 in comment");
+        StringAssert.Contains(inserted.UpdatedScript, "out10_work = bbmod.resize.Point(format=bbmod.format.id)");
+        StringAssert.Contains(inserted.UpdatedScript, "deband = core.std.MaskedMerge(bbmod, out10_work, bbmod.std.Prewitt())");
+        StringAssert.Contains(inserted.UpdatedScript, "tagged = deband.sub.Subtitle(\"out10\")");
+        StringAssert.Contains(inserted.UpdatedScript, "def helper(out10):\n    return out10");
+        StringAssert.Contains(inserted.UpdatedScript, "tagged.set_output()");
+    }
+
+    [TestMethod]
+    public void ApplyFilterTemplate_MidPipeline_StopsRewiringAfterTopLevelRebindingAndRespectsGuardBlocks()
+    {
+        // In-place reassignment script: clip -> clip (depth) -> clip (crop) -> clip.set_output()
+        var inPlaceScript = string.Join('\n',
+            "from vstools import core",
+            "from vstools import depth",
+            "clip = core.std.BlankClip()",
+            "clip = depth(clip, 16)",
+            "clip = clip.std.CropRel(left=0, top=2, right=0, bottom=2)",
+            "clip.set_output()");
+
+        var spliced = VapourSynthSmartScriptEditor.ApplyFilterTemplate(
+            inPlaceScript,
+            outputIndex: 0,
+            expressionTemplateWithPlaceholder: "core.edgefixer.Continuity({var}, top=1, bottom=1)",
+            derivedVariableName: "fix",
+            insertAtLineNumber: 4);
+
+        StringAssert.Contains(spliced.UpdatedScript, "fix = core.edgefixer.Continuity(clip, top=1, bottom=1)");
+        StringAssert.Contains(spliced.UpdatedScript, "clip = fix.std.CropRel(left=0, top=2, right=0, bottom=2)");
+        StringAssert.Contains(spliced.UpdatedScript, "clip.set_output()");
+
+        // Guarded block: cursor inside `if sample_enabled:` must insert AFTER the guard block, not split it.
+        var guardedScript = string.Join('\n',
+            "from vstools import core",
+            "import awsmfunc as awf",
+            "src = core.std.BlankClip()",
+            "sample_enabled = True  # [FlowEncode Smart Sampling]",
+            "sample = src",
+            "if sample_enabled:",
+            "    sample = awf.SelectRangeEvery(src, every=3000, length=100)",
+            "cropped = sample.std.CropRel(top=2)",
+            "cropped.set_output()");
+
+        var afterGuard = VapourSynthSmartScriptEditor.ApplyFilterTemplate(
+            guardedScript,
+            outputIndex: 0,
+            expressionTemplateWithPlaceholder: "core.edgefixer.Continuity({var}, top=1)",
+            derivedVariableName: "fix",
+            insertAtLineNumber: 6);
+
+        Assert.IsTrue(afterGuard.UpdatedScript.IndexOf("sample = awf.SelectRangeEvery", StringComparison.Ordinal)
+            < afterGuard.UpdatedScript.IndexOf("fix = core.edgefixer.Continuity(sample, top=1)", StringComparison.Ordinal));
+        StringAssert.Contains(afterGuard.UpdatedScript, "cropped = fix.std.CropRel(top=2)");
+        StringAssert.Contains(afterGuard.UpdatedScript, "cropped.set_output()");
+    }
+
+    [TestMethod]
+    public void ApplyFilterTemplate_CursorAtHeaderOrTail_FallsBackToTailInsertion()
+    {
+        var script = string.Join('\n',
+            "from vstools import core",
+            "src = core.std.BlankClip()",
+            "cropped = src.std.CropRel(top=2)",
+            "cropped.set_output()");
+
+        // Cursor on line 1 (imports, before any pipeline node) appends at the tail before set_output().
+        var fromHeader = VapourSynthSmartScriptEditor.ApplyFilterTemplate(
+            script,
+            outputIndex: 0,
+            expressionTemplateWithPlaceholder: "core.edgefixer.Continuity({var}, top=1)",
+            derivedVariableName: "fix",
+            insertAtLineNumber: 1);
+
+        StringAssert.Contains(fromHeader.UpdatedScript, "fix = core.edgefixer.Continuity(cropped, top=1)");
+        StringAssert.Contains(fromHeader.UpdatedScript, "fix.set_output()");
+
+        // Cursor on the last pipeline node (line 3) also appends at the tail before set_output().
+        var fromTailNode = VapourSynthSmartScriptEditor.ApplyFilterTemplate(
+            script,
+            outputIndex: 0,
+            expressionTemplateWithPlaceholder: "core.edgefixer.Continuity({var}, top=1)",
+            derivedVariableName: "fix",
+            insertAtLineNumber: 3);
+
+        StringAssert.Contains(fromTailNode.UpdatedScript, "fix = core.edgefixer.Continuity(cropped, top=1)");
+        StringAssert.Contains(fromTailNode.UpdatedScript, "fix.set_output()");
+    }
+
+    [TestMethod]
+    public void ApplyUserSnippet_MidPipeline_RewiresDownstreamReferences()
+    {
+        var script = string.Join('\n',
+            "from vstools import core",
+            "src = core.std.BlankClip()",
+            "cropped = src.std.CropRel(top=2)",
+            "cropped.set_output()");
+
+        var snippet = new VapourSynthUserSnippet(
+            Id: "s1",
+            Name: "CustomFix",
+            Code: "core.edgefixer.Continuity({clip}, top=1, bottom=1)",
+            OutputVariable: "fix");
+
+        var edited = VapourSynthUserLibraryStore.ApplyUserSnippet(script, snippet, insertAtLineNumber: 2);
+
+        Assert.AreEqual("fix", edited.ResolvedVariableName);
+        StringAssert.Contains(edited.UpdatedScript, "fix = core.edgefixer.Continuity(src, top=1, bottom=1)");
+        StringAssert.Contains(edited.UpdatedScript, "cropped = fix.std.CropRel(top=2)");
+        StringAssert.Contains(edited.UpdatedScript, "cropped.set_output()");
+    }
 }

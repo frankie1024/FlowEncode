@@ -994,7 +994,254 @@ function resolveUniqueVariableName(baseName, boundNames) {
     }
 }
 
-function collectModelClipVariables(model) {
+const PURE_LITERAL_RHS_REGEX = /^(?:[rRbBuUfF]{0,2}(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|-?\d+(?:\.\d+)?|True|False|None|\[.*\]|\{.*\})$/;
+
+function isLikelyPipelineVarAssignment(varName, rhs) {
+    if (!varName
+        || NON_CLIP_VARIABLES.has(varName)
+        || varName.startsWith("_")
+        || varName.endsWith("_enabled")) {
+        return false;
+    }
+    const trimmedRhs = (rhs || "").replace(/#.*$/, "").trim();
+    if (!trimmedRhs || PURE_LITERAL_RHS_REGEX.test(trimmedRhs)) {
+        return false;
+    }
+    return true;
+}
+
+function findTopLevelAssignmentInLine(line) {
+    let depth = 0;
+    let quote = null;
+    let tripleQuote = null;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (tripleQuote) {
+            if (ch === "\\") { i++; continue; }
+            if (line.slice(i, i + 3) === tripleQuote) {
+                tripleQuote = null;
+                i += 2;
+            }
+            continue;
+        }
+        if (quote) {
+            if (ch === "\\") { i++; continue; }
+            if (ch === quote) quote = null;
+            continue;
+        }
+        if (ch === "#") break;
+        if (ch === "\"" || ch === "'") {
+            if (line.slice(i, i + 3) === ch.repeat(3)) {
+                tripleQuote = ch.repeat(3);
+                i += 2;
+            } else {
+                quote = ch;
+            }
+        } else if (ch === "(" || ch === "[" || ch === "{") {
+            depth++;
+        } else if (ch === ")" || ch === "]" || ch === "}") {
+            depth = Math.max(0, depth - 1);
+        } else if (ch === "=" && depth === 0) {
+            const nextIsEq = i + 1 < line.length && line[i + 1] === "=";
+            const prevChar = i > 0 ? line[i - 1] : "";
+            if (nextIsEq || prevChar === "!" || prevChar === "<" || prevChar === ">" || prevChar === "=" || prevChar === ":") {
+                continue;
+            }
+            const isAugmented = "+-*/%&|^@".includes(prevChar);
+            let lhsEnd = isAugmented ? i - 1 : i;
+            if (isAugmented && lhsEnd > 0 && line[lhsEnd - 1] === prevChar && (prevChar === "*" || prevChar === "/")) {
+                lhsEnd--;
+            }
+            const lhsText = line.slice(0, lhsEnd);
+            if (!lhsText.trim()) return null;
+            return { lhsText, rhsStartIndex: i + 1, isAugmented };
+        }
+    }
+    return null;
+}
+
+function assignmentLhsContainsIdentifier(lhsText, identifier) {
+    let bracketDepth = 0;
+    for (let i = 0; i < lhsText.length; i++) {
+        const ch = lhsText[i];
+        if (ch === ":" && bracketDepth === 0) break;
+        if (ch === "[") { bracketDepth++; continue; }
+        if (ch === "]") { bracketDepth = Math.max(0, bracketDepth - 1); continue; }
+        if (bracketDepth > 0) continue;
+        if (/[A-Za-z_]/.test(ch)) {
+            const start = i;
+            i++;
+            while (i < lhsText.length && /[A-Za-z0-9_]/.test(lhsText[i])) i++;
+            let prev = start - 1;
+            while (prev >= 0 && (lhsText[prev] === " " || lhsText[prev] === "\t")) prev--;
+            if ((prev < 0 || lhsText[prev] !== ".") && lhsText.slice(start, i) === identifier) {
+                return true;
+            }
+            i--;
+        }
+    }
+    return false;
+}
+
+function advanceBracketDepthForSkippedLine(line, currentDepth) {
+    let depth = currentDepth;
+    let quote = null;
+    for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (quote) {
+            if (ch === "\\") { i++; continue; }
+            if (ch === quote) quote = null;
+            continue;
+        }
+        if (ch === "#") break;
+        if (ch === "\"" || ch === "'") quote = ch;
+        else if (ch === "(" || ch === "[" || ch === "{") depth++;
+        else if (ch === ")" || ch === "]" || ch === "}") depth = Math.max(0, depth - 1);
+    }
+    return depth;
+}
+
+function buildDownstreamRewriteEdits(model, startLineNumber, oldVar, newVar) {
+    if (!oldVar || !newVar || oldVar === newVar) {
+        return [];
+    }
+
+    const edits = [];
+    const lineCount = model.getLineCount();
+    let openTripleQuote = null;
+    let skipDefOrClassIndent = null;
+    let skippingImportDepth = 0;
+    let skippingImportLineContinuation = false;
+    let parenDepth = 0;
+    let stopAfterCurrentStatement = false;
+
+    for (let lineNum = startLineNumber; lineNum <= lineCount; lineNum++) {
+        const line = model.getLineContent(lineNum);
+
+        if (skippingImportDepth > 0 || skippingImportLineContinuation) {
+            skippingImportDepth = advanceBracketDepthForSkippedLine(line, skippingImportDepth);
+            skippingImportLineContinuation = line.trimEnd().endsWith("\\");
+            continue;
+        }
+
+        if (!openTripleQuote && skipDefOrClassIndent !== null) {
+            if (!line.trim()) continue;
+            const indent = line.length - line.trimStart().length;
+            if (indent > skipDefOrClassIndent) continue;
+            skipDefOrClassIndent = null;
+        }
+
+        if (!openTripleQuote && parenDepth === 0) {
+            const trimmed = line.trim();
+            if (!trimmed || trimmed.startsWith("#")) continue;
+            if (line.length > 0 && line[0] !== " " && line[0] !== "\t"
+                && (line.startsWith("import ") || line.startsWith("from "))) {
+                skippingImportDepth = advanceBracketDepthForSkippedLine(line, 0);
+                skippingImportLineContinuation = line.trimEnd().endsWith("\\");
+                continue;
+            }
+            if (/^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+[A-Za-z_][A-Za-z0-9_]*\b/.test(line)) {
+                skipDefOrClassIndent = line.length - line.trimStart().length;
+                continue;
+            }
+        }
+
+        const isTopLevel = line.length > 0 && line[0] !== " " && line[0] !== "\t";
+        let startOffset = 0;
+        if (!openTripleQuote && parenDepth === 0) {
+            const assign = findTopLevelAssignmentInLine(line);
+            if (assign) {
+                const rebindsOldVar = assignmentLhsContainsIdentifier(assign.lhsText, oldVar);
+                if (isTopLevel && rebindsOldVar) {
+                    stopAfterCurrentStatement = true;
+                }
+                startOffset = assign.rhsStartIndex;
+            }
+        }
+
+        let i = startOffset;
+        while (i < line.length) {
+            if (openTripleQuote) {
+                if (line[i] === "\\" && i + 1 < line.length) { i += 2; continue; }
+                if (line.slice(i, i + 3) === openTripleQuote) {
+                    openTripleQuote = null;
+                    i += 3;
+                    continue;
+                }
+                i++;
+                continue;
+            }
+
+            const ch = line[i];
+            if (ch === "#") break;
+            if (ch === "\"" || ch === "'") {
+                if (line.slice(i, i + 3) === ch.repeat(3)) {
+                    openTripleQuote = ch.repeat(3);
+                    i += 3;
+                    continue;
+                }
+                i++;
+                while (i < line.length) {
+                    if (line[i] === "\\" && i + 1 < line.length) { i += 2; continue; }
+                    if (line[i] === ch) { i++; break; }
+                    i++;
+                }
+                continue;
+            }
+
+            if (ch === "(" || ch === "[" || ch === "{") {
+                parenDepth++;
+                i++;
+                continue;
+            }
+            if (ch === ")" || ch === "]" || ch === "}") {
+                parenDepth = Math.max(0, parenDepth - 1);
+                i++;
+                continue;
+            }
+
+            if (/[A-Za-z_]/.test(ch)) {
+                const tokStart = i;
+                i++;
+                while (i < line.length && /[A-Za-z0-9_]/.test(line[i])) i++;
+                const tok = line.slice(tokStart, i);
+                if (tok === oldVar) {
+                    let isMatch = !(i < line.length && (line[i] === "\"" || line[i] === "'"));
+                    if (isMatch) {
+                        let prev = tokStart - 1;
+                        while (prev >= 0 && (line[prev] === " " || line[prev] === "\t")) prev--;
+                        if (prev >= 0 && line[prev] === ".") isMatch = false;
+                    }
+                    if (isMatch) {
+                        let next = i;
+                        while (next < line.length && (line[next] === " " || line[next] === "\t")) next++;
+                        if (next < line.length) {
+                            const nextIsSingleEq = line[next] === "=" && line[next + 1] !== "=";
+                            const nextIsWalrus = line[next] === ":" && line[next + 1] === "=";
+                            if (nextIsSingleEq || nextIsWalrus) isMatch = false;
+                        }
+                    }
+                    if (isMatch) {
+                        edits.push({
+                            range: new monaco.Range(lineNum, tokStart + 1, lineNum, i + 1),
+                            text: newVar
+                        });
+                    }
+                }
+                continue;
+            }
+            i++;
+        }
+
+        if (stopAfterCurrentStatement && !openTripleQuote && parenDepth === 0 && !line.trimEnd().endsWith("\\")) {
+            break;
+        }
+    }
+
+    return edits;
+}
+
+function collectModelClipVariables(model, cursorLine = 0) {
     const vars = new Set();
     const boundNames = new Set([...NON_CLIP_VARIABLES, ...PYTHON_KEYWORDS]);
     const importedNames = new Set();
@@ -1007,6 +1254,8 @@ function collectModelClipVariables(model) {
     let firstOutputVar = "";
     let firstOutputLine = 0;
     let lastAssignedVar = "";
+    let lastPipelineVarBeforeCursor = "";
+    let firstDownstreamPipelineLine = 0;
     const lineCount = model.getLineCount();
 
     const parseOutputIndex = (rawArgs) => {
@@ -1096,8 +1345,19 @@ function collectModelClipVariables(model) {
         if (assignMatch && !NON_CLIP_VARIABLES.has(assignMatch[1]) && !importedNames.has(assignMatch[1])) {
             vars.add(assignMatch[1]);
             lastAssignedVar = assignMatch[1];
+            if (cursorLine > 0 && isLikelyPipelineVarAssignment(assignMatch[1], assignMatch[2])) {
+                if (lineNum < cursorLine) {
+                    lastPipelineVarBeforeCursor = assignMatch[1];
+                } else if (lineNum > cursorLine && firstDownstreamPipelineLine === 0) {
+                    firstDownstreamPipelineLine = lineNum;
+                }
+            }
         }
     }
+
+    const resolvedOutputLine = outputLine || firstOutputLine;
+    const hasDownstreamPipelineVar = firstDownstreamPipelineLine > 0
+        && (resolvedOutputLine === 0 || firstDownstreamPipelineLine < resolvedOutputLine);
 
     return {
         vars,
@@ -1107,8 +1367,10 @@ function collectModelClipVariables(model) {
         importedSymbols,
         hasCore,
         lastImportLine,
-        outputLine: outputLine || firstOutputLine,
-        activeVar: outputVar || firstOutputVar || lastAssignedVar || "clip"
+        outputLine: resolvedOutputLine,
+        activeVar: outputVar || firstOutputVar || lastAssignedVar || "clip",
+        lastPipelineVarBeforeCursor,
+        hasDownstreamPipelineVar
     };
 }
 
@@ -1465,7 +1727,15 @@ function createEncodingSnippets(model, position, range, clipInfo) {
         return [];
     }
 
-    const v = clipInfo.activeVar || "clip";
+    const isMidPipeline = Boolean(
+        clipInfo.lastPipelineVarBeforeCursor
+        && (clipInfo.outputLine === 0 || position.lineNumber < clipInfo.outputLine)
+        && (clipInfo.hasDownstreamPipelineVar
+            || (clipInfo.outputLine > position.lineNumber && clipInfo.lastPipelineVarBeforeCursor !== clipInfo.activeVar))
+    );
+    const v = isMidPipeline
+        ? clipInfo.lastPipelineVarBeforeCursor
+        : (clipInfo.activeVar || "clip");
     const has = (name) => !languageFeatures.isRuntimeReady
         || (name.startsWith("core.")
             ? languageFeatureIndex.functionMap.has(name)
@@ -1678,15 +1948,19 @@ function createEncodingSnippets(model, position, range, clipInfo) {
                 }
             }
 
-            if (d.output && clipInfo.outputLine > position.lineNumber) {
-                const line = model.getLineContent(clipInfo.outputLine);
-                const outMatch = /^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\.set_output\s*\(/.exec(line);
-                if (outMatch && outMatch[2] === v) {
-                    const startColumn = outMatch[1].length + 1;
-                    additionalTextEdits.push({
-                        range: new monaco.Range(clipInfo.outputLine, startColumn, clipInfo.outputLine, startColumn + v.length),
-                        text: d.output
-                    });
+            if (d.output) {
+                if (isMidPipeline) {
+                    additionalTextEdits.push(...buildDownstreamRewriteEdits(model, position.lineNumber + 1, v, d.output));
+                } else if (clipInfo.outputLine > position.lineNumber) {
+                    const line = model.getLineContent(clipInfo.outputLine);
+                    const outMatch = /^([ \t]*)([A-Za-z_][A-Za-z0-9_]*)\.set_output\s*\(/.exec(line);
+                    if (outMatch && outMatch[2] === v) {
+                        const startColumn = outMatch[1].length + 1;
+                        additionalTextEdits.push({
+                            range: new monaco.Range(clipInfo.outputLine, startColumn, clipInfo.outputLine, startColumn + v.length),
+                            text: d.output
+                        });
+                    }
                 }
             }
 
@@ -1765,7 +2039,7 @@ function provideVapourSynthCompletions(model, position) {
         return { suggestions: [] };
     }
 
-    const clipInfo = collectModelClipVariables(model);
+    const clipInfo = collectModelClipVariables(model, position.lineNumber);
     const range = getWordRange(position);
     const token = getChainTokenBeforeCursor(model, position);
     const chain = parseVapourSynthChain(token, clipInfo);
@@ -1810,7 +2084,7 @@ function buildLocalSignatureHelp(model, position) {
         return null;
     }
 
-    const clipInfo = collectModelClipVariables(model);
+    const clipInfo = collectModelClipVariables(model, position.lineNumber);
     const callContext = findEnclosingCallContext(model, position, clipInfo);
     if (!callContext?.resolved) {
         return null;
@@ -1895,7 +2169,7 @@ function buildLocalHover(model, position) {
         return null;
     }
 
-    const clipInfo = collectModelClipVariables(model);
+    const clipInfo = collectModelClipVariables(model, position.lineNumber);
     const { token, startColumn, endColumn } = getChainTokenAtPosition(model, position);
     if (!token) {
         return null;

@@ -60,6 +60,8 @@ public sealed class VapourSynthWorkspaceTabViewModel : ObservableObject
 
     public string CurrentContent => _currentContent;
 
+    public int CaretLine => _caretLine;
+
     public bool HasUnsavedChanges => _isDirty;
 
     public bool IsPinned
