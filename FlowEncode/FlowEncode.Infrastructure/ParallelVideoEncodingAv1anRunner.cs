@@ -289,7 +289,7 @@ internal sealed class ParallelVideoEncodingAv1anRunner
                 }
                 else
                 {
-                    var isTransient = EncodingLogLineClassifier.IsTransientProgressLine(parallelRequest.EncoderKind, normalizedLine);
+                    var isTransient = EncodingLogLineClassifier.IsNormalizedProgressLine(parallelRequest.EncoderKind, normalizedLine);
                     if (!isTransient)
                     {
                         AppendLine(normalizedLine);

@@ -212,6 +212,7 @@ public sealed partial class CliAudioProcessingRunner
         catch (Exception ex) { summary = ex.Message; Log("ERROR: " + ex.Message); }
         finally
         {
+            reader?.Dispose();
             if (state == EncodingJobState.Cancelled) summary = "deew cancelled";
             try
             {

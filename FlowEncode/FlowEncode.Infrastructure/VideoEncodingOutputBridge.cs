@@ -29,8 +29,8 @@ internal static class VideoEncodingOutputBridge
             return null;
         }
 
-        var parseResult = EncodingProgressParser.ParseSnapshot(kind, totalFrames, sourceFramesPerSecond, normalizedLine);
-        var isTransient = EncodingLogLineClassifier.IsTransientProgressLine(kind, normalizedLine);
+        var parseResult = EncodingProgressParser.ParseNormalizedSnapshot(kind, totalFrames, sourceFramesPerSecond, normalizedLine);
+        var isTransient = EncodingLogLineClassifier.IsNormalizedProgressLine(kind, normalizedLine);
 
         return new VideoEncodingOutputLine(
             normalizedLine,
@@ -51,7 +51,7 @@ internal static class VideoEncodingOutputBridge
         return new SourcePreparationOutputLine(
             normalizedLine,
             $"[source] {normalizedLine}",
-            EncodingProgressParser.ParseSourcePreparationProgressPercent(normalizedLine),
+            EncodingProgressParser.ParseNormalizedSourcePreparationProgressPercent(normalizedLine),
             ShouldShowInLog: ShouldSurfaceLineDuringSourcePreparation(normalizedLine));
     }
 

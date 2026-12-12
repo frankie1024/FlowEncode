@@ -35,9 +35,14 @@ public static class EncodingLogLineClassifier
         System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     public static bool IsTransientProgressLine(EncoderKind kind, string? line)
+        => IsNormalizedProgressLine(kind, EncoderConsoleLineNormalizer.Normalize(line));
+
+    internal static bool IsNormalizedProgressLine(EncoderKind kind, string normalized)
     {
-        var normalized = EncoderConsoleLineNormalizer.Normalize(line);
-        if (string.IsNullOrWhiteSpace(normalized))
+        if (string.IsNullOrWhiteSpace(normalized)
+            || normalized.Contains("error", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("fail", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("exception", StringComparison.OrdinalIgnoreCase))
         {
             return false;
         }

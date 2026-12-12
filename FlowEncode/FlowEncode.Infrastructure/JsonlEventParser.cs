@@ -11,8 +11,6 @@ internal sealed record StructuredAv1anEvent(
 
 internal static class JsonlEventParser
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     public static bool TryParse(string line, out StructuredAv1anEvent? parsedEvent)
     {
         parsedEvent = null;
@@ -43,7 +41,7 @@ internal static class JsonlEventParser
             parsedEvent = new StructuredAv1anEvent(
                 type,
                 timestamp,
-                JsonSerializer.Deserialize<JsonElement>(root.GetRawText(), JsonOptions));
+                root.Clone());
             return true;
         }
         catch

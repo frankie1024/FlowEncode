@@ -9,6 +9,38 @@ namespace FlowEncode.Domain.Tests;
 public sealed class TaskHistoryStoreTests
 {
     [TestMethod]
+    public void LoadsRetainedTerminalRecordsWithFullLengthLogs()
+    {
+        using var root = new SharedTaskCoordinatorTests.TestRoot();
+        var paths = new LocalAppPaths(root.Path);
+        var store = new TaskHistoryStore(paths);
+        var tasks = new TaskCoordinator(new SharedTaskCoordinatorTests.Settings());
+        var log = new string('a', 65536);
+        for (var n = 0; n < TaskHistoryStore.MaxRetainedTerminalRecords; n++)
+        {
+            var job = root.Video();
+            tasks.Reserve(job);
+            var snapshot = tasks.Get(job.TaskId) with
+            {
+                State = EncodingJobState.Completed,
+                FinishedAt = DateTimeOffset.UtcNow,
+                Log = log
+            };
+            store.Save(new(snapshot, job, null));
+        }
+
+        for (var i = 0; i < 5; i++)
+        {
+            var freshStore = new TaskHistoryStore(paths);
+            var start = System.Diagnostics.Stopwatch.GetTimestamp();
+            var loaded = freshStore.Load();
+            Console.WriteLine($"Load: {System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMilliseconds:F2} ms");
+            Assert.AreEqual(TaskHistoryStore.MaxRetainedTerminalRecords, loaded.Count);
+            Assert.IsTrue(loaded.All(record => record.Snapshot.Log == log));
+        }
+    }
+
+    [TestMethod]
     [DataRow("{}")]
     [DataRow("{\"Snapshot\":null,\"Workload\":null}")]
     [DataRow("{\"Snapshot\":{},\"Workload\":{\"Kind\":0,\"Video\":{}}}")]

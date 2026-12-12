@@ -19,9 +19,9 @@ public static class ToolLogLineClassifier
 
         return mode switch
         {
-            AudioProcessingMode.Eac3To => IsEac3ToProcessLine(normalized) || IsEac3ToAnalyzeLine(normalized),
+            AudioProcessingMode.Eac3To => IsEac3ToProgress(normalized),
             AudioProcessingMode.Opus => normalized.StartsWith("process:", StringComparison.OrdinalIgnoreCase)
-                || LooksLikeOpusCliProgressLine(normalized),
+                || OpusEncDisplayProgressRegex.IsMatch(normalized),
             _ => false
         };
     }
@@ -37,7 +37,7 @@ public static class ToolLogLineClassifier
         return backend switch
         {
             BluRayDemuxBackend.DgDemux => LooksLikeDgDemuxProgressLine(normalized),
-            BluRayDemuxBackend.Eac3To => IsEac3ToAnalyzeLine(normalized) || IsEac3ToProcessLine(normalized),
+            BluRayDemuxBackend.Eac3To => IsEac3ToProgress(normalized),
             _ => false
         };
     }
@@ -97,20 +97,12 @@ public static class ToolLogLineClassifier
         return false;
     }
 
-    private static bool LooksLikeOpusCliProgressLine(string? line)
-    {
-        var normalized = ConsoleOutputLineNormalizer.Normalize(line);
-        return !string.IsNullOrWhiteSpace(normalized) && OpusEncDisplayProgressRegex.IsMatch(normalized);
-    }
+    private static bool IsEac3ToProgress(string normalized) =>
+        normalized.StartsWith("process:", StringComparison.OrdinalIgnoreCase)
+        || normalized.StartsWith("analyze:", StringComparison.OrdinalIgnoreCase);
 
-    private static bool LooksLikeDgDemuxProgressLine(string? line)
+    private static bool LooksLikeDgDemuxProgressLine(string normalized)
     {
-        var normalized = ConsoleOutputLineNormalizer.Normalize(line);
-        if (string.IsNullOrWhiteSpace(normalized))
-        {
-            return false;
-        }
-
         if (!normalized.EndsWith('%'))
         {
             return false;

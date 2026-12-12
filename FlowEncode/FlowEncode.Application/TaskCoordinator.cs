@@ -15,6 +15,7 @@ public sealed class TaskCoordinator
     private readonly List<Entry>? _interruptedVideos;
     private int _running;
     private bool _idleActionRunning;
+    private bool _accepting;
     public event EventHandler? Changed;
 
     public TaskCoordinator(IAppSettingsService settings, ITaskHistoryStore? history = null)
@@ -36,10 +37,10 @@ public sealed class TaskCoordinator
         }
     }
 
-    public bool HasActiveTasks { get { lock (_gate) return _entries.Values.Any(e => IsActive(e.Snapshot.State)); } }
+    public bool HasActiveTasks { get { lock (_gate) return _accepting || _entries.Values.Any(e => IsActive(e.Snapshot.State)); } }
     public int ActiveTaskCount { get { lock (_gate) return _entries.Values.Count(e => IsActive(e.Snapshot.State)); } }
-    public IReadOnlyList<TaskSnapshot> List() { lock (_gate) return _entries.Values.Select(e => e.Snapshot).OrderByDescending(s => s.CreatedAt).ToArray(); }
-    public TaskSnapshot Get(Guid id) { lock (_gate) return Find(id).Snapshot; }
+    public IReadOnlyList<TaskSnapshot> List() { lock (_gate) return _entries.Values.Select(e => e.ReadSnapshot()).OrderByDescending(s => s.CreatedAt).ToArray(); }
+    public TaskSnapshot Get(Guid id) { lock (_gate) return Find(id).ReadSnapshot(); }
     public TaskWorkload GetRequest(Guid id) { lock (_gate) return Clone(Find(id).Workload); }
 
     public bool HasInterruptedVideos => _interruptedVideos is { Count: > 0 };
@@ -53,7 +54,7 @@ public sealed class TaskCoordinator
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (cleanup(entry.Workload.Video!))
-                Persist(entry);
+                PersistLatest(entry);
         }
     }
 
@@ -61,7 +62,7 @@ public sealed class TaskCoordinator
     {
         lock (_gate)
         {
-            if (_idleActionRunning || _entries.Values.Any(entry => IsActive(entry.Snapshot.State)))
+            if (_idleActionRunning || _accepting || _entries.Values.Any(entry => IsActive(entry.Snapshot.State)))
                 return false;
             _idleActionRunning = true;
         }
@@ -93,30 +94,46 @@ public sealed class TaskCoordinator
         Guid? retryOfTaskId = null, Func<CancellationToken, Task>? preflight = null)
     {
         workload.Validate();
-        TaskSubmission receipt;
-        Entry? created = null;
-        lock (_gate)
+        // All writers take the persistence lock first. Readers remain available while the
+        // receipt is written, and duplicate submitters cannot see an uncommitted claim.
+        lock (_persistGate)
         {
-            if (key is not null && FindSubmission(key, planId) is { } duplicate) return duplicate;
-            if (_entries.TryGetValue(workload.TaskId, out var prior))
+            Entry created;
+            lock (_gate)
             {
-                if (Serialize(prior.Workload) != Serialize(workload)) throw new InvalidOperationException("The task ID is already bound to another request.");
-                return new(workload.TaskId, prior.Snapshot.PlanId, true);
+                if (key is not null && FindSubmission(key, planId) is { } duplicate) return duplicate;
+                if (_entries.TryGetValue(workload.TaskId, out var prior))
+                {
+                    if (Serialize(prior.Workload) != Serialize(workload)) throw new InvalidOperationException("The task ID is already bound to another request.");
+                    return new(workload.TaskId, prior.Snapshot.PlanId, true);
+                }
+                if (_idleActionRunning)
+                    throw new InvalidOperationException("The queue completion action is in progress. Try again after it finishes.");
+                EnsureOutputAvailable(workload);
+                var snapshot = new TaskSnapshot(workload.TaskId, workload.Kind, origin, planId, EncodingJobState.Queued,
+                    DateTimeOffset.UtcNow, null, null, workload.SourcePath, workload.OutputPath, null, "Queued", "queued", "", [], RetryOfTaskId: retryOfTaskId);
+                created = new(Clone(workload), snapshot, key) { Preflight = preflight };
+                _accepting = true;
             }
-            if (_idleActionRunning)
-                throw new InvalidOperationException("The queue completion action is in progress. Try again after it finishes.");
-            EnsureOutputAvailable(workload);
-            var snapshot = new TaskSnapshot(workload.TaskId, workload.Kind, origin, planId, EncodingJobState.Queued,
-                DateTimeOffset.UtcNow, null, null, workload.SourcePath, workload.OutputPath, null, "Queued", "queued", "", [], RetryOfTaskId: retryOfTaskId);
-            created = new(Clone(workload), snapshot, key) { Preflight = preflight };
-            // Save the acceptance receipt before exposing it to a caller.
-            _history?.Save(new(snapshot, created.Workload, key));
-            _entries.Add(workload.TaskId, created);
-            if (key is not null) _keys.Add(key, workload.TaskId);
-            receipt = new(workload.TaskId, planId, false);
+
+            try
+            {
+                _history?.Save(new(created.Snapshot, created.Workload, key));
+                lock (_gate)
+                {
+                    _entries.Add(workload.TaskId, created);
+                    if (key is not null) _keys.Add(key, workload.TaskId);
+                    _accepting = false;
+                }
+            }
+            catch
+            {
+                lock (_gate) _accepting = false;
+                throw;
+            }
         }
         Notify();
-        return receipt;
+        return new(workload.TaskId, planId, false);
     }
 
     public async Task<T> RunAsync<T>(TaskWorkload workload, Func<IProgress<TaskUpdate>, CancellationToken, Task<T>> run,
@@ -209,11 +226,12 @@ public sealed class TaskCoordinator
         catch (OperationCanceledException) when (entry.Cancellation.IsCancellationRequested)
         { failure = new OperationCanceledException(entry.Cancellation.Token); outcome = new(EncodingJobState.Cancelled, "Cancelled", "", []); }
         catch (Exception ex) { failure = ex; outcome = new(EncodingJobState.Failed, ex.Message, ex.ToString(), []); }
+        var terminalLog = entry.FilterTerminalLog(outcome.Log);
         lock (_gate)
         {
             entry.Snapshot = entry.Snapshot with { State = outcome.State, FinishedAt = DateTimeOffset.UtcNow,
                 Summary = outcome.Summary, Stage = outcome.State.ToString(), ProgressFraction = outcome.State == EncodingJobState.Completed ? 1 : entry.Snapshot.ProgressFraction,
-                Log = Tail(outcome.Log), Artifacts = outcome.Artifacts.ToArray(), Error = outcome.State == EncodingJobState.Failed ? outcome.Summary : null,
+                Log = entry.FinishLog(terminalLog), Artifacts = outcome.Artifacts.ToArray(), Error = outcome.State == EncodingJobState.Failed ? outcome.Summary : null,
                 AudioTelemetry = outcome.AudioTelemetry };
             entry.Preflight = null;
             entry.Work = null;
@@ -233,7 +251,7 @@ public sealed class TaskCoordinator
         lock (_persistGate)
         {
             TaskHistoryRecord record;
-            lock (_gate) record = new(entry.Snapshot, entry.Workload, entry.Key);
+            lock (_gate) record = new(entry.ReadSnapshot(), entry.Workload, entry.Key);
             try { _history.Save(record); }
             catch (Exception) { /* Persistence failure must not lose in-memory task state. */ }
         }
@@ -247,8 +265,9 @@ public sealed class TaskCoordinator
             var progressFraction = update.ProgressFraction.HasValue
                 ? Math.Max(entry.Snapshot.ProgressFraction ?? 0, update.ProgressFraction.Value)
                 : entry.Snapshot.ProgressFraction;
+            if (!string.IsNullOrWhiteSpace(update.Detail)) entry.AppendDetail(update.Detail);
             entry.Snapshot = entry.Snapshot with { ProgressFraction = progressFraction, Summary = update.Summary,
-                Stage = update.Stage, Log = string.IsNullOrWhiteSpace(update.Detail) ? entry.Snapshot.Log : Tail(entry.Snapshot.Log + update.Detail + Environment.NewLine),
+                Stage = update.Stage,
                 AudioTelemetry = update.AudioTelemetry };
         }
         Notify();
@@ -453,14 +472,67 @@ public sealed class TaskCoordinator
     private static string Canonical(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     private static bool IsActive(EncodingJobState state) => state is EncodingJobState.Queued or EncodingJobState.Running;
     private Entry Find(Guid id) => _entries.GetValueOrDefault(id) ?? throw new KeyNotFoundException("Unknown task ID: " + id);
-    private void Persist(Entry e) { try { _history?.Save(new(e.Snapshot, e.Workload, e.Key)); } catch { /* Accepted work still finishes; the next state save retries. */ } }
     private void Notify() { try { Changed?.Invoke(this, EventArgs.Empty); } catch { /* A UI observer cannot break scheduling. */ } }
-    private static string Tail(string text) => text.Length <= 65536 ? text : text[^65536..];
     private static string Serialize(TaskWorkload value) => JsonSerializer.Serialize(value);
     private static TaskWorkload Clone(TaskWorkload value) => JsonSerializer.Deserialize<TaskWorkload>(Serialize(value))!;
 
     private sealed class Entry(TaskWorkload workload, TaskSnapshot snapshot, string? key)
     {
+        private const int LogLimit = 65536;
+        private BoundedLog? _log;
+
+        public TaskSnapshot ReadSnapshot() => _log is null ? Snapshot : Snapshot with { Log = _log.Text };
+
+        public void AppendDetail(string detail) => AppendLines(_log ??= new(LogLimit), detail);
+
+        public string FilterTerminalLog(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return string.Empty;
+            var log = new BoundedLog(LogLimit);
+            AppendLines(log, text);
+            return log.Text;
+        }
+
+        public string FinishLog(string terminalLog)
+        {
+            if (_log is not null && !terminalLog.Contains('\n'))
+            {
+                if (terminalLog != _log.LastMeaningfulLine) _log.Append(terminalLog);
+                terminalLog = _log.Text;
+            }
+            _log = null;
+            return terminalLog;
+        }
+
+        private void AppendLines(BoundedLog log, string text)
+        {
+            if (text.AsSpan().IndexOfAny('\r', '\n') < 0)
+            {
+                if (!IsTransient(text)) log.Append(text);
+                return;
+            }
+
+            using var reader = new StringReader(text);
+            while (reader.ReadLine() is { } line)
+                if (!IsTransient(line)) log.Append(line);
+        }
+
+        private bool IsTransient(string line)
+        {
+            if (Workload.Video is { } video)
+                return EncodingLogLineClassifier.IsTransientProgressLine(video.Profile.Kind, line);
+            if (line.Contains("error", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("fail", StringComparison.OrdinalIgnoreCase)
+                || line.Contains("exception", StringComparison.OrdinalIgnoreCase)) return false;
+            return Workload.Kind switch
+            {
+                TaskKind.Audio => ToolLogLineClassifier.IsAudioTransientLine(Workload.Audio!.Mode, line),
+                TaskKind.BluRay => ToolLogLineClassifier.IsBluRayTransientLine(Workload.BluRay!.Backend, line),
+                TaskKind.AutoCompression => ToolLogLineClassifier.IsAutoCompressionTransientLine(line),
+                _ => false
+            };
+        }
+
         public TaskWorkload Workload { get; } = workload;
         public TaskSnapshot Snapshot { get; set; } = snapshot;
         public string? Key { get; } = key;

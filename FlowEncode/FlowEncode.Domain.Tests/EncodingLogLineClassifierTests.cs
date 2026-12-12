@@ -1,4 +1,5 @@
 using FlowEncode.Domain;
+using FlowEncode.Infrastructure;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FlowEncode.Domain.Tests;
@@ -6,6 +7,14 @@ namespace FlowEncode.Domain.Tests;
 [TestClass]
 public sealed class EncodingLogLineClassifierTests
 {
+    [TestMethod]
+    public void EncoderErrorWithProgressCountersRemainsVisible()
+    {
+        const string error = "ERROR: output failed at frame=50 fps=12";
+        Assert.IsFalse(EncodingLogLineClassifier.IsTransientProgressLine(EncoderKind.X265, error));
+        Assert.IsTrue(VideoEncodingOutputBridge.ParseEncodingLine(EncoderKind.X265, null, null, error)!.ShouldShowInLog);
+    }
+
     [TestMethod]
     public void IsTransientProgressLine_TreatsX264PipeTickerAsProgress()
     {

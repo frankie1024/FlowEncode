@@ -41,6 +41,31 @@ public sealed class Deew5ContractTests
         """;
 
     [TestMethod]
+    public async Task EventsReaderResetsPartialTextOnRotationAndTruncation()
+    {
+        var root = NewRoot();
+        try
+        {
+            var path = Path.Combine(root, "events.jsonl");
+            var logs = new List<string>();
+            using var reader = new DeewEventsReader(DeewArguments.Resolve(new(Dialnorm: -27), 2),
+                logs.Add, (_, _, _, _) => { });
+            await File.WriteAllTextAsync(path, "{\"type\":\"warning\",\"text\":\"first\"}\npartial");
+            await reader.ReadAvailableAsync(path, false, default);
+            await reader.ReadAvailableAsync(path, false, default);
+            File.Move(path, path + ".old");
+            await File.WriteAllTextAsync(path, "{\"type\":\"warning\",\"text\":\"rotated\"}\npartial");
+            await reader.ReadAvailableAsync(path, false, default);
+            await File.WriteAllTextAsync(path, "{\"type\":\"warning\",\"text\":\"tail\"}\n");
+            await reader.ReadAvailableAsync(path, true, default);
+            CollectionAssert.AreEqual(new[] { "warning: first", "warning: rotated", "warning: tail" },
+                logs.Where(line => line.StartsWith("warning:")).ToArray());
+            Assert.IsFalse(logs.Any(line => line.Contains("Invalid deew event")));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [TestMethod]
     public void DefaultArguments_AreExplicitAndPreviewMatchesExecutionExceptOutput()
     {
         var args = DeewArguments.Build("中文 input.wav", "output", new());

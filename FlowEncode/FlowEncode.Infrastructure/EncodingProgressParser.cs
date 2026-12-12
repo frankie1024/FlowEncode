@@ -48,8 +48,10 @@ internal static class EncodingProgressParser
         long? totalFrames,
         double? sourceFramesPerSecond,
         string line)
+        => ParseNormalizedSnapshot(kind, totalFrames, sourceFramesPerSecond, EncoderConsoleLineNormalizer.Normalize(line));
+
+    internal static EncodingProgressParseResult? ParseNormalizedSnapshot(EncoderKind kind, long? totalFrames, double? sourceFramesPerSecond, string normalizedLine)
     {
-        var normalizedLine = EncoderConsoleLineNormalizer.Normalize(line);
         if (string.IsNullOrWhiteSpace(normalizedLine))
         {
             return null;
@@ -258,8 +260,10 @@ internal static class EncodingProgressParser
     }
 
     internal static int? ParseSourcePreparationProgressPercent(string line)
+        => ParseNormalizedSourcePreparationProgressPercent(EncoderConsoleLineNormalizer.Normalize(line));
+
+    internal static int? ParseNormalizedSourcePreparationProgressPercent(string normalizedLine)
     {
-        var normalizedLine = EncoderConsoleLineNormalizer.Normalize(line);
         if (string.IsNullOrWhiteSpace(normalizedLine))
         {
             return null;

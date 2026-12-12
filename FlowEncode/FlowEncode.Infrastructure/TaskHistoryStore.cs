@@ -10,34 +10,60 @@ public sealed class TaskHistoryStore : ITaskHistoryStore
     private readonly string _directory;
     private readonly object _gate = new();
     private int _savesSincePrune;
+    private readonly Dictionary<string, DateTimeOffset> _terminal = new(StringComparer.OrdinalIgnoreCase);
+    private bool _indexed;
     public TaskHistoryStore(LocalAppPaths paths) => _directory = Path.Combine(paths.DataRootPath, "tasks");
     public IReadOnlyList<TaskHistoryRecord> Load()
     {
-        if (!Directory.Exists(_directory)) return [];
+        lock (_gate) return LoadCore();
+    }
+
+    private IReadOnlyList<TaskHistoryRecord> LoadCore()
+    {
+        _terminal.Clear();
+        if (!Directory.Exists(_directory))
+        {
+            _indexed = true;
+            return [];
+        }
         var records = new List<TaskHistoryRecord>();
         foreach (var path in Directory.EnumerateFiles(_directory, "*.json"))
             try
             {
                 var record = TryReadValidRecord(path);
-                if (record is not null) records.Add(record);
+                records.Add(record);
+                Index(path, record.Snapshot);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException
                 or ArgumentException or InvalidOperationException or NullReferenceException)
             { Debug.WriteLine("Task history preserved but unreadable: " + path + " — " + ex.Message); }
+        _indexed = true;
         return records;
     }
+
+    private bool Index(string path, TaskSnapshot snapshot)
+    {
+        if (snapshot.State is Domain.EncodingJobState.Completed or Domain.EncodingJobState.Failed or Domain.EncodingJobState.Cancelled)
+        {
+            _terminal[path] = snapshot.FinishedAt ?? snapshot.CreatedAt;
+            return true;
+        }
+        _terminal.Remove(path);
+        return false;
+    }
+
     public void Save(TaskHistoryRecord record)
     {
         lock (_gate)
         {
+            if (!_indexed) LoadCore();
             Directory.CreateDirectory(_directory);
             var path = Path.Combine(_directory, record.Snapshot.TaskId.ToString("N") + ".json");
             var temporary = path + ".tmp";
             try { File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(record)); File.Move(temporary, path, true); }
             finally { if (File.Exists(temporary)) File.Delete(temporary); }
 
-            if (record.Snapshot.State is Domain.EncodingJobState.Completed or Domain.EncodingJobState.Failed or Domain.EncodingJobState.Cancelled
-                && ++_savesSincePrune >= 16)
+            if (Index(path, record.Snapshot) && ++_savesSincePrune >= 16)
             {
                 _savesSincePrune = 0;
                 PruneExcessTerminalRecords();
@@ -47,35 +73,31 @@ public sealed class TaskHistoryStore : ITaskHistoryStore
 
     internal void PruneExcessTerminalRecords(int maxRetained = MaxRetainedTerminalRecords)
     {
-        if (maxRetained < 0 || !Directory.Exists(_directory)) return;
-        var terminalFiles = new List<(string Path, DateTimeOffset Timestamp)>();
-        foreach (var path in Directory.EnumerateFiles(_directory, "*.json"))
+        lock (_gate)
         {
-            try
+            if (maxRetained < 0 || !Directory.Exists(_directory)) return;
+            if (!_indexed) LoadCore();
+            if (_terminal.Count <= maxRetained) return;
+            foreach (var (path, timestamp) in _terminal.OrderByDescending(item => item.Value).Skip(maxRetained).ToArray())
             {
-                var record = TryReadValidRecord(path);
-                if (record is null) continue;
-                if (record.Snapshot.State is Domain.EncodingJobState.Completed or Domain.EncodingJobState.Failed or Domain.EncodingJobState.Cancelled)
+                try
                 {
-                    terminalFiles.Add((path, record.Snapshot.FinishedAt ?? record.Snapshot.CreatedAt));
+                    // Revalidate only eviction candidates. Never delete a damaged or replaced receipt.
+                    var current = TryReadValidRecord(path);
+                    if (!Index(path, current.Snapshot) || _terminal[path] != timestamp) continue;
+                    File.Delete(path);
+                    _terminal.Remove(path);
+                }
+                catch (Exception ex)
+                {
+                    if (ex is FileNotFoundException or JsonException or InvalidDataException) _terminal.Remove(path);
+                    Debug.WriteLine("Task history prune skipped: " + path + " — " + ex.Message);
                 }
             }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException
-                or ArgumentException or InvalidOperationException or NullReferenceException)
-            {
-                // Preserve damaged or unrecognized history files rather than deleting them automatically.
-            }
-        }
-
-        if (terminalFiles.Count <= maxRetained) return;
-        foreach (var obsolete in terminalFiles.OrderByDescending(static item => item.Timestamp).Skip(maxRetained))
-        {
-            try { File.Delete(obsolete.Path); }
-            catch (Exception ex) { Debug.WriteLine("Task history prune skipped: " + obsolete.Path + " — " + ex.Message); }
         }
     }
 
-    private static TaskHistoryRecord? TryReadValidRecord(string path)
+    private static TaskHistoryRecord TryReadValidRecord(string path)
     {
         var record = JsonSerializer.Deserialize<TaskHistoryRecord>(File.ReadAllBytes(path));
         if (record?.Snapshot is not { } snapshot || record.Workload is not { } workload)

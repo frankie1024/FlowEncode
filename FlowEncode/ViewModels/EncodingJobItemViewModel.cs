@@ -2,8 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
-using System.Text;
+using System.Threading.Tasks;
 using System.Threading;
 using FlowEncode.Domain;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -29,15 +28,15 @@ public sealed class EncodingJobItemViewModel : ObservableObject
     private string _detailLine;
     private bool _isSourcePreparation;
     private string _sourcePreparationText;
-    private string _log;
     private string _logFilePath;
     private string _displayCommand;
     private bool _isDisplayCommandResolved;
     private CancellationTokenSource? _cancellationTokenSource;
     private bool _isCancellationRequested;
     private bool _lastIsProgressIndeterminate;
-    private readonly StringBuilder _logBuilder = new();
-    private string _lastMeaningfulLogLine;
+    private readonly BoundedLog _log = new(MaxVisibleLogLength, RetainedVisibleLogLength);
+    private bool _logNotificationPending;
+    private string? _visibleLog;
 
     public EncodingJobItemViewModel(
         EncodingJobRequest request,
@@ -51,9 +50,7 @@ public sealed class EncodingJobItemViewModel : ObservableObject
         _summary = T("等待编码器空闲", "Waiting for the encoder");
         _detailLine = T("作业已加入队列。", "Job queued.");
         _sourcePreparationText = string.Empty;
-        _log = string.Empty;
         _logFilePath = string.Empty;
-        _lastMeaningfulLogLine = GetNoMeaningfulLogMessage();
     }
 
     public EncodingJobRequest Request { get; }
@@ -278,11 +275,9 @@ public sealed class EncodingJobItemViewModel : ObservableObject
         && IsSourcePreparation
         && !string.IsNullOrWhiteSpace(SourcePreparationText);
 
-    public string Log
-    {
-        get => _log;
-        private set => SetProperty(ref _log, value);
-    }
+    public string Log => _visibleLog ??= _log.Truncated
+        ? T("[日志过长，已只保留最近输出]", "[Log truncated; only latest output is kept]") + Environment.NewLine + _log.Text
+        : _log.Text;
 
     public string LogFilePath
     {
@@ -481,8 +476,8 @@ public sealed class EncodingJobItemViewModel : ObservableObject
             }
 
             Summary = result.Summary;
-            DetailLine = LastMeaningfulLine(result.Log);
             ReplaceLog(result.Log);
+            DetailLine = _log.LastMeaningfulLine ?? GetNoMeaningfulLogMessage();
             LogFilePath = result.LogFilePath;
             EncodedSourceScriptSnapshot = result.State == EncodingJobState.Completed
                 ? result.SourceScriptSnapshot
@@ -541,80 +536,43 @@ public sealed class EncodingJobItemViewModel : ObservableObject
 
     private void AppendLogLine(string line)
     {
-        if (string.IsNullOrWhiteSpace(line))
+        if (string.IsNullOrWhiteSpace(line) || line.TrimEnd() == _log.LastMeaningfulLine) return;
+        _log.Append(line);
+        _visibleLog = null;
+        if (State != EncodingJobState.Running)
         {
-            return;
+            OnPropertyChanged(nameof(Log));
         }
-
-        var normalized = line.TrimEnd();
-        if (string.IsNullOrWhiteSpace(normalized))
+        else if (!_logNotificationPending)
         {
-            return;
+            _ = NotifyLogAfterDelayAsync();
         }
+    }
 
-        if (string.Equals(_lastMeaningfulLogLine, normalized, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        if (_logBuilder.Length > 0)
-        {
-            _logBuilder.AppendLine();
-        }
-
-        _logBuilder.Append(normalized);
-        TrimVisibleLogIfNeeded();
-        _lastMeaningfulLogLine = normalized;
-        Log = _logBuilder.ToString();
+    private async Task NotifyLogAfterDelayAsync()
+    {
+        _logNotificationPending = true;
+        await Task.Delay(150);
+        _logNotificationPending = false;
+        if (State == EncodingJobState.Running) OnPropertyChanged(nameof(Log));
     }
 
     private void ReplaceLog(string log)
     {
-        _logBuilder.Clear();
-
-        if (!string.IsNullOrWhiteSpace(log))
+        if (string.IsNullOrWhiteSpace(log))
         {
-            _logBuilder.Append(log);
-            TrimVisibleLogIfNeeded();
-        }
-
-        Log = _logBuilder.ToString();
-        _lastMeaningfulLogLine = LastMeaningfulLine(Log);
-    }
-
-    private void TrimVisibleLogIfNeeded()
-    {
-        if (_logBuilder.Length <= MaxVisibleLogLength)
-        {
+            OnPropertyChanged(nameof(Log));
             return;
         }
-
-        var removeCount = Math.Max(0, _logBuilder.Length - RetainedVisibleLogLength);
-        if (removeCount > 0)
+        _log.Clear();
+        using var reader = new StringReader(log);
+        while (reader.ReadLine() is { } line)
         {
-            _logBuilder.Remove(0, removeCount);
+            if (!EncodingLogLineClassifier.IsTransientProgressLine(Request.Profile.Kind, line))
+                _log.Append(line);
         }
-
-        var retainedText = _logBuilder.ToString();
-        var firstLineBreak = retainedText.IndexOfAny(['\r', '\n']);
-        if (firstLineBreak >= 0 && firstLineBreak + 1 < _logBuilder.Length)
-        {
-            _logBuilder.Remove(0, firstLineBreak + 1);
-        }
-
-        var marker = T("[日志过长，已只保留最近输出]", "[Log truncated; only latest output is kept]");
-        if (!_logBuilder.ToString().StartsWith(marker, StringComparison.Ordinal))
-        {
-            _logBuilder.Insert(0, $"{marker}{Environment.NewLine}");
-        }
-    }
-
-    private string LastMeaningfulLine(string log)
-    {
-        return log
-            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .LastOrDefault(static line => !string.IsNullOrWhiteSpace(line))
-            ?? GetNoMeaningfulLogMessage();
+        _visibleLog = null;
+        OnPropertyChanged(nameof(Log));
     }
 
     private bool SetProgressValue<T>(ref T field, T value)

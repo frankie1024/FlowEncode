@@ -22,7 +22,10 @@ public static class ConsoleOutputLineNormalizer
             return string.Empty;
         }
 
-        sanitized = AnsiEscapeSequenceRegex.Replace(sanitized, string.Empty);
+        if (sanitized.IndexOf('\x1B') >= 0)
+        {
+            sanitized = AnsiEscapeSequenceRegex.Replace(sanitized, string.Empty);
+        }
         if (sanitized.Length == 0)
         {
             return string.Empty;

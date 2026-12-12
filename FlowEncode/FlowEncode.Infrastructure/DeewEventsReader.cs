@@ -5,8 +5,10 @@ using FlowEncode.Domain;
 namespace FlowEncode.Infrastructure;
 
 // One reader per fresh job file. Offset and Decoder both survive polling boundaries.
-internal sealed class DeewEventsReader
+internal sealed class DeewEventsReader : IDisposable
 {
+    private FileStream? _stream;
+    private DateTime _created;
     private long _offset;
     private readonly Decoder _decoder = new UTF8Encoding(false, false).GetDecoder();
     private readonly StringBuilder _partial = new();
@@ -70,13 +72,54 @@ internal sealed class DeewEventsReader
         return map;
     }
 
+    public void Dispose()
+    {
+        _stream?.Dispose();
+        _stream = null;
+    }
+
+    private FileStream? GetStream(string path)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists) return null;
+        if (_stream is not null)
+        {
+            var samePath = string.Equals(info.FullName, _stream.Name, StringComparison.OrdinalIgnoreCase);
+            var length = _stream.Length;
+            if (samePath && length >= _offset)
+            {
+                if (info.CreationTimeUtc == _created && info.Length == length
+                    && (length > _offset || info.LastWriteTimeUtc == File.GetLastWriteTimeUtc(_stream.SafeFileHandle)))
+                    return _stream;
+
+                // Metadata can change between the two reads while the encoder is appending.
+                // Check identity only on a mismatch, to avoid replaying existing events.
+                if (OperatingSystem.IsWindows())
+                {
+                    using var current = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                    if (PublishedOutputFile.Read(current).Identity is { } id
+                        && id == PublishedOutputFile.Read(_stream.SafeFileHandle).Identity)
+                        return _stream;
+                }
+            }
+
+            _diagnostic("deew events file was rotated or truncated; restarting progress reader.");
+            Dispose();
+            _decoder.Reset();
+            _partial.Clear();
+            _offset = 0;
+        }
+        _stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, true);
+        _created = File.GetCreationTimeUtc(_stream.SafeFileHandle);
+        return _stream;
+    }
+
     public async Task ReadAvailableAsync(string path, bool final, CancellationToken token)
     {
         try
         {
-            await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, true);
-            if (stream.Length < _offset) { _diagnostic("deew events file was truncated; progress unavailable."); return; }
-            if (stream.Length > _offset)
+            var stream = GetStream(path);
+            if (stream is not null && stream.Length > _offset)
             {
                 stream.Position = _offset;
                 int count;
@@ -99,6 +142,7 @@ internal sealed class DeewEventsReader
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         { if (final) _diagnostic("deew event progress unavailable: " + ex.Message); }
+        finally { if (final) Dispose(); }
         if (final && !HasHello) _diagnostic("deew hello event missing; progress unavailable. Text diagnostics and result validation remain active.");
     }
 

@@ -49,7 +49,7 @@ internal readonly record struct PublishedOutputFile(long Length, DateTime LastWr
             : @"\\?\" + fullPath;
     }
 
-    private static PublishedOutputFile Read(SafeFileHandle handle)
+    internal static PublishedOutputFile Read(SafeFileHandle handle)
     {
         FileId? identity = null;
         if (OperatingSystem.IsWindows())
