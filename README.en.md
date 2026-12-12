@@ -14,7 +14,7 @@
 
   <p>
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4">
-    <img alt="Version" src="https://img.shields.io/badge/version-3.4.2-167a7f">
+    <img alt="Version" src="https://img.shields.io/badge/version-3.5.0-167a7f">
     <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--only-blue">
   </p>
 </div>
@@ -43,7 +43,7 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 | --- | --- |
 | Video Encode | Encode with `x264`, `x265`, or `SVT-AV1`, import HDR settings, and preview and copy commands. |
 | Auto Encode | Encode to a target quality with `Av1an`. Available metrics depend on the selected backend. |
-| Audio Transcode | Convert to FLAC, AC3, DDP, AC4, AAC, TrueHD, or Opus, or measure loudness. With `deew 5.7`, convert DTS:X and Auro-3D tracks to Atmos or AC4 IMS. |
+| Audio Transcode | Convert to FLAC, AC3, DDP, AC4, AAC, TrueHD, or Opus, or measure loudness. With `deew ≥5.7.3` and `harletty ≥0.9.0`, convert DTS:X and Auro-3D tracks to Atmos or AC4 IMS. |
 | Blu-ray / MKV Demux | Extract video, audio, subtitles, and chapters from Blu-ray folders or folders containing `.mkv` files. |
 | VapourSynth | Edit `.vpy` and `.py` scripts in tabs with completion, diagnostics, pipeline node preview, and automatic issue detection. Compare previews side by side, with a wipe, difference, or flicker, and use auto-alignment, crop overlay, and batch frame export. |
 | Queue and Templates | Manage jobs in batches, follow live progress and logs, and reuse `.profile` encoding templates, VS script templates, and filter snippets. |
@@ -53,7 +53,8 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 
 - **Start an encode or transcode.** Drop a video, audio file, or script onto the main window, choose the output and settings, then run the job or add it to the queue.
 - **Extract tracks and chapters.** Open a Blu-ray folder with `DGDemux` or `eac3to`. For folders containing `.mkv` files, use `eac3to`.
-- **Compare results.** Drop two videos or scripts onto the main window. In the preview, use `F` / `Shift+F` to cycle filters or export frames in batches from the comparison basket.
+- **Compare results.** Drop two videos or scripts onto the main window. In the preview, use `F` / `Shift+F` to cycle filters and press `B` to save the current frame. The comparison basket can also sample frames by brightness and picture type (I, P, or B) and export offline HTML or PNGs.
+- **Run jobs together.** All jobs share one concurrency limit by default. Enable **Separate audio and demux limits** under **Settings → Behavior** to run one additional audio transcode and one additional Blu-ray demux job. Other video encodes and auto-encodes wait while Av1an parallel encoding runs.
 
 ## Supported Toolchain
 
@@ -77,7 +78,7 @@ The built-in VS editor templates run on the CPU and require no separate model do
 ### Download
 
 - **Installer** `FlowEncode_Setup_v<version>.exe`. Follow the setup wizard.
-- **Portable ZIP** `FlowEncode_Portable_v<version>.zip`. Extract it and open `FlowEncode.exe`.
+- **Portable ZIP** `FlowEncode_Portable_v<version>.zip`. Extract it to a new folder and open `FlowEncode.exe`. Extracting over an earlier version can leave obsolete files behind.
 - **Checksums** `FlowEncode_Setup_v<version>.exe.sha256` and `SHA256SUMS.txt`. Use them to check the SHA256 of your download.
 
 Transcoding with deew requires `deew ≥5.7.3` ([deew 5.8.0](https://github.com/pcrlnd/deew/releases/tag/5.8.0) recommended) and a user-supplied licensed copy of `DEE ≥6.7.0`. Select **Download other components** in the deew card in Settings to install or update `truehdd`, `harletty`, and `dee_shim`. TrueHD Atmos decoding with deew 5.8.0 requires `truehdd ≥0.7.1`; DTS:X and Auro-3D transcoding requires `harletty ≥0.9.0`; tasks using `dee_shim` require version 0.5.0 or newer. When upgrading deew, keep the existing `config.toml` and DEE folder next to `deew.exe`. On the first transcode, deew automatically migrates and backs up the old config.
@@ -100,7 +101,7 @@ Choose a workspace in Settings to store downloads, tools, encoders, and template
 
 ## Local Data and Privacy
 
-Source and output files are processed locally by default. App data lives in `%LocalAppData%\FlowEncode\data`. Custom `.profile` templates are stored in the workspace `Templates` folder.
+Source and output files are processed locally by default. FlowEncode sends selected frames to slow.pics only when you confirm the upload in the comparison basket. App data lives in `%LocalAppData%\FlowEncode\data`. Custom `.profile` templates are stored in the workspace `Templates` folder.
 
 ## Development and Build
 

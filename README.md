@@ -14,7 +14,7 @@
 
   <p>
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4">
-    <img alt="Version" src="https://img.shields.io/badge/version-3.4.2-167a7f">
+    <img alt="Version" src="https://img.shields.io/badge/version-3.5.0-167a7f">
     <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--only-blue">
   </p>
 </div>
@@ -43,7 +43,7 @@
 | --- | --- |
 | 视频压制 | 用 `x264`、`x265` 或 `SVT-AV1` 编码，导入 HDR 参数，预览并复制命令。 |
 | 自动压制 | 用 `Av1an` 按目标画质压制，质量指标随所用后端而定。 |
-| 音频转码 | 转为 FLAC、AC3、DDP、AC4、AAC、TrueHD 或 Opus，也可以只测响度。配合 `deew 5.7` 可将 DTS:X 和 Auro-3D 音轨转为 Atmos 或 AC4 IMS。 |
+| 音频转码 | 转为 FLAC、AC3、DDP、AC4、AAC、TrueHD 或 Opus，也可以只测响度。配合 `deew ≥5.7.3` 和 `harletty ≥0.9.0` 可将 DTS:X 和 Auro-3D 音轨转为 Atmos 或 AC4 IMS。 |
 | 蓝光 / MKV 解复用 | 从蓝光目录或包含 `.mkv` 的目录提取视频、音频、字幕和章节。 |
 | VapourSynth | 多标签编辑 `.vpy` 和 `.py` 脚本，支持补全、诊断、滤镜管线节点预览和自动画面检测。预览可并排、卷帘、差值或闪烁对比，支持自动对齐、裁切叠加和批量导出对比帧。 |
 | 队列与模板 | 批量管理任务，查看实时进度和日志，复用 `.profile` 压制参数模板、VS 脚本模板和个人滤镜片段。 |
@@ -53,7 +53,8 @@
 
 - **开始压制或转码**。把视频、音频或脚本拖入主窗口，选择输出位置和参数，再运行或加入队列。
 - **提取轨道和章节**。打开蓝光目录可选 `DGDemux` 或 `eac3to`。打开包含 `.mkv` 文件的目录，使用 `eac3to`。
-- **检查压制效果**。把两个视频或脚本拖入主窗口开始对比。预览中可用 `F` / `Shift+F` 切换滤镜，或用对比篮批量导出画面。
+- **检查压制效果**。把两个视频或脚本拖入主窗口开始对比。预览中可用 `F` / `Shift+F` 切换滤镜，按 `B` 收藏当前帧，也可以在对比篮中按亮度和 I / P / B 帧类型抽帧，再导出离线 HTML 或 PNG。
+- **安排并发任务**。默认所有任务共用并发上限。在「设置 → 行为」开启「音频和蓝光解复用单独计数」后，音频转码和蓝光解复用各可额外运行一个任务。Av1an 并行编码期间，其他视频编码和自动压制任务都会等待。
 
 ## 支持的工具链
 
@@ -77,7 +78,7 @@ VS 编辑器内置的滤镜模板使用 CPU 后端，无需另下载模型。安
 ### 获取发布包
 
 - **安装包** `FlowEncode_Setup_v<version>.exe`，按向导安装。
-- **便携包** `FlowEncode_Portable_v<version>.zip`，解压后打开 `FlowEncode.exe`。
+- **便携包** `FlowEncode_Portable_v<version>.zip`，请解压到新文件夹，再打开 `FlowEncode.exe`。升级时直接覆盖旧目录会留下旧版文件。
 - **校验文件** `FlowEncode_Setup_v<version>.exe.sha256` 和 `SHA256SUMS.txt`，用来核对下载文件的 SHA256。
 
 使用 deew 转码需要 `deew ≥5.7.3`（推荐 [deew 5.8.0](https://github.com/pcrlnd/deew/releases/tag/5.8.0)）和用户自备的授权 `DEE ≥6.7.0`。在设置的 deew 卡片中点击 **下载其他组件**，可以安装或更新 `truehdd`、`harletty` 和 `dee_shim`。使用 deew 5.8.0 解码 TrueHD Atmos 需要 `truehdd ≥0.7.1`，DTS:X 和 Auro-3D 转码需要 `harletty ≥0.9.0`，使用 `dee_shim` 的任务需要 0.5.0 或更新版本。升级 deew 时保留与 `deew.exe` 同目录的 `config.toml` 和 DEE 目录即可。旧版配置会在首次转码时由 deew 自动迁移并备份。
@@ -100,7 +101,7 @@ VS 编辑器内置的滤镜模板使用 CPU 后端，无需另下载模型。安
 
 ## 本地数据与隐私
 
-源文件和输出文件默认在本机处理。应用数据保存在 `%LocalAppData%\FlowEncode\data`，自定义 `.profile` 模板保存在工作目录的 `Templates` 文件夹。
+源文件和输出文件默认在本机处理。只有在对比篮中确认上传时，FlowEncode 才会将所选画面发送到 slow.pics。应用数据保存在 `%LocalAppData%\FlowEncode\data`，自定义 `.profile` 模板保存在工作目录的 `Templates` 文件夹。
 
 ## 开发与构建
 
