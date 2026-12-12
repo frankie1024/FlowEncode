@@ -42,7 +42,9 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
     ];
 
     private readonly LocalAppPaths _appPaths;
-    private readonly ScanCache<BluRayPlaylistScanResult> _mkvScanCache = new(64);
+    private sealed record MkvTracks(string? Header, IReadOnlyList<BluRayTrackItem> Tracks, string Output);
+    private readonly ScanCache<MkvTracks> _mkvScanCache = new(64);
+    private readonly ScanCache<IReadOnlyList<MkvChapterEntry>> _mkvChapterCache = new(64);
     private readonly ScanCache<IReadOnlyList<BluRayPlaylistItem>> _discScanCache;
     private readonly ScanCache<BluRayPlaylistScanResult> _playlistScanCache;
     private readonly ScanCache<bool> _minDurationSupport = new(8);
@@ -140,7 +142,8 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
         if (isMkvSource)
         {
             var path = BluRayDemuxSourceSupport.IsMkvSourcePath(playlist.SourcePath) ? playlist.SourcePath : discPath;
-            return WithPlaylist(await ScanMkvAsync(path, cancellationToken), discPath, playlist);
+            var scan = await ScanMkvAsync(path, cancellationToken);
+            return WithPlaylist(scan, discPath, playlist with { ChapterCount = scan.Playlist.ChapterCount });
         }
 
         var eac3ToPath = await ResolveToolPathAsync(RegisteredToolKind.Eac3To, cancellationToken);
@@ -370,21 +373,26 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
         var toolStamp = TryBuildFileStamp(eac3ToPath);
         var fileStamp = TryBuildFileStamp(fullMkvPath);
         var cacheKey = toolStamp is null || fileStamp is null ? null : $"{toolStamp}|{fileStamp}";
-        if (_mkvScanCache.TryGet(cacheKey, out var cached))
-            return cached;
-
-        Directory.CreateDirectory(_appPaths.LogsRootPath);
-        var startInfo = CreateStartInfo(eac3ToPath, _appPaths.LogsRootPath);
-        startInfo.ArgumentList.Add(fullMkvPath);
-
-        var capture = await CaptureProcessAsync(startInfo, cancellationToken);
-        var lines = NormalizeEac3ToOutputLines(capture.Output);
-        if (capture.ExitCode != 0)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!_mkvScanCache.TryGet(cacheKey, out var media))
         {
-            throw new InvalidOperationException(FirstEac3ToMeaningfulLine(lines, "eac3to 无法读取 MKV 文件。"));
+            Directory.CreateDirectory(_appPaths.LogsRootPath);
+            var startInfo = CreateStartInfo(eac3ToPath, _appPaths.LogsRootPath);
+            startInfo.ArgumentList.Add(fullMkvPath);
+
+            var capture = await CaptureProcessAsync(startInfo, cancellationToken);
+            var lines = NormalizeEac3ToOutputLines(capture.Output);
+            if (capture.ExitCode != 0)
+                throw new InvalidOperationException(FirstEac3ToMeaningfulLine(lines, "eac3to 无法读取 MKV 文件。"));
+
+            media = new MkvTracks(lines.FirstOrDefault(static line => line.StartsWith("MKV,", StringComparison.OrdinalIgnoreCase)),
+                ParseTracks(lines).AsReadOnly(), capture.Output);
+            if (media.Tracks.Count > 0)
+                _mkvScanCache.Store(cacheKey, media);
         }
 
-        var tracks = ParseTracks(lines);
+        // Keep the optional ffprobe result separate so tool recovery is visible on the next scan.
+        var tracks = media.Tracks.ToList();
         if (!tracks.Any(static track => track.Kind == BluRayTrackKind.Chapters))
         {
             var chapters = await ProbeMkvChaptersAsync(fullMkvPath, cancellationToken);
@@ -407,7 +415,7 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
             throw new InvalidOperationException("eac3to 未从 MKV 文件解析出可选轨道。");
         }
 
-        var headerLine = lines.FirstOrDefault(static line => line.StartsWith("MKV,", StringComparison.OrdinalIgnoreCase));
+        var headerLine = media.Header;
         var durationText = TryExtractMkvDuration(headerLine);
         var chapterCount = TryExtractChapterCount(tracks);
         var fileName = Path.GetFileName(fullMkvPath);
@@ -423,16 +431,13 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
             TryParseDuration(durationText),
             chapterCount);
 
-        var scanResult = new BluRayPlaylistScanResult(
+        return new BluRayPlaylistScanResult(
             Backend,
             fullMkvPath,
             playlist,
             tracks.AsReadOnly(),
             $"{playlist.DisplayName} · {tracks.Count} items",
-            capture.Output);
-
-        _mkvScanCache.Store(cacheKey, scanResult);
-        return scanResult;
+            media.Output);
     }
 
     private static string? DiscStamp(string discPath, string? toolStamp)
@@ -910,32 +915,13 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
             : null;
     }
 
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<MkvChapterEntry>> _mkvChapterCache = new(StringComparer.OrdinalIgnoreCase);
-
     private async Task<IReadOnlyList<MkvChapterEntry>> ProbeMkvChaptersAsync(
         string fullMkvPath,
         CancellationToken cancellationToken,
         bool throwOnError = false)
     {
-        string? cacheKey = null;
-        try
-        {
-            var fileInfo = new FileInfo(fullMkvPath);
-            if (fileInfo.Exists)
-            {
-                cacheKey = $"{fileInfo.FullName}|{fileInfo.Length}|{fileInfo.LastWriteTimeUtc.Ticks}";
-                if (_mkvChapterCache.TryGetValue(cacheKey, out var cachedChapters))
-                {
-                    return cachedChapters;
-                }
-            }
-        }
-        catch
-        {
-            cacheKey = null;
-        }
-
         var ffprobePath = await TryResolveToolPathAsync(RegisteredToolKind.Ffprobe, cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(ffprobePath))
         {
             if (throwOnError)
@@ -945,6 +931,12 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
 
             return [];
         }
+
+        var toolStamp = TryBuildFileStamp(ffprobePath);
+        var fileStamp = TryBuildFileStamp(fullMkvPath);
+        var cacheKey = toolStamp is null || fileStamp is null ? null : $"{toolStamp}|{fileStamp}";
+        if (_mkvChapterCache.TryGet(cacheKey, out var cachedChapters))
+            return cachedChapters;
 
         try
         {
@@ -972,15 +964,11 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
             }
 
             var chapters = ParseFfprobeChaptersJson(result.StandardOutput);
-            if (cacheKey is not null)
-            {
-                if (_mkvChapterCache.Count >= 64) _mkvChapterCache.Clear();
-                _mkvChapterCache[cacheKey] = chapters;
-            }
-
+            cancellationToken.ThrowIfCancellationRequested();
+            _mkvChapterCache.Store(cacheKey, chapters);
             return chapters;
         }
-        catch when (!throwOnError)
+        catch (Exception ex) when (!throwOnError && ex is not OperationCanceledException)
         {
             return [];
         }
@@ -1021,7 +1009,7 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
         if (!document.RootElement.TryGetProperty("chapters", out var chaptersElement)
             || chaptersElement.ValueKind != JsonValueKind.Array)
         {
-            return [];
+            throw new JsonException("Missing or invalid ffprobe chapter list.");
         }
 
         var entries = new List<MkvChapterEntry>();

@@ -209,6 +209,47 @@ public sealed class Eac3ToMkvDemuxTests
     }
 
     [TestMethod]
+    public async Task MkvCache_RetriesMissingChapterProbeAndTracksToolChangesWithoutRescanningMedia()
+    {
+        using var fixture = new BusinessExecutionSafetyTests.Fixture("mkv-demux-no-chapters");
+        var path = Path.Combine(fixture.Root, "movie.mkv");
+        File.WriteAllText(path, "video");
+        var adapter = new Eac3ToBackendAdapter(fixture.Probes, fixture.Paths);
+        var probe = Path.Combine(fixture.Root, "ffprobe.exe");
+        File.Move(probe, probe + ".off");
+        var first = (await adapter.ScanDiscAsync(path)).Single();
+        Assert.IsNull(first.ChapterCount);
+
+        File.Move(probe + ".off", probe);
+        var recovered = await adapter.ScanPlaylistAsync(path, first);
+        Assert.AreEqual(2, recovered.Playlist.ChapterCount);
+        Assert.AreEqual(2, (await adapter.ScanDiscAsync(path)).Single().ChapterCount);
+        Assert.HasCount(1, File.ReadAllLines(Path.Combine(fixture.Root, "ffprobe-calls.log")));
+
+        File.SetLastWriteTimeUtc(probe, File.GetLastWriteTimeUtc(probe).AddMinutes(2));
+        Assert.AreEqual(2, (await adapter.ScanDiscAsync(path)).Single().ChapterCount);
+        Assert.HasCount(2, File.ReadAllLines(Path.Combine(fixture.Root, "ffprobe-calls.log")));
+        Assert.HasCount(1, File.ReadAllLines(Path.Combine(fixture.Root, "eac3to-calls.log")));
+    }
+
+    [TestMethod]
+    public async Task MkvCache_ProbeFailureIsRetriedButSuccessfulEmptyChaptersAreCached()
+    {
+        using var fixture = new BusinessExecutionSafetyTests.Fixture("mkv-demux-no-chapters");
+        var path = Path.Combine(fixture.Root, "movie.mkv");
+        File.WriteAllText(path, "video");
+        var adapter = new Eac3ToBackendAdapter(fixture.Probes, fixture.Paths);
+        var mode = Path.Combine(fixture.Root, "chapter-probe.txt");
+        File.WriteAllText(mode, "fail");
+        Assert.IsNull((await adapter.ScanDiscAsync(path)).Single().ChapterCount);
+        File.WriteAllText(mode, "empty");
+        Assert.IsNull((await adapter.ScanDiscAsync(path)).Single().ChapterCount);
+        Assert.IsNull((await adapter.ScanDiscAsync(path)).Single().ChapterCount);
+        Assert.HasCount(2, File.ReadAllLines(Path.Combine(fixture.Root, "ffprobe-calls.log")));
+        Assert.HasCount(1, File.ReadAllLines(Path.Combine(fixture.Root, "eac3to-calls.log")));
+    }
+
+    [TestMethod]
     public async Task Eac3To_ScanAndDemuxMkv_ReusesScanCacheOmitsSelectionTokenAndPublishesOutputs()
     {
         using var fixture = new BusinessExecutionSafetyTests.Fixture("mkv-demux");

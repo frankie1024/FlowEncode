@@ -151,6 +151,13 @@ if (businessScenario is not null && tool == "ffprobe")
 {
     if (args.Contains("-show_chapters"))
     {
+        var mode = Path.Combine(AppContext.BaseDirectory, "chapter-probe.txt");
+        if (File.Exists(mode))
+        {
+            if (File.ReadAllText(mode) == "fail") return 1;
+            Console.WriteLine("""{"chapters":[]}""");
+            return 0;
+        }
         Console.WriteLine("{\"chapters\":[{\"id\":1,\"start_time\":\"0.000000\",\"tags\":{\"title\":\"序幕\"}},{\"id\":2,\"start_time\":\"312.345000\",\"tags\":{\"title\":\"第一章\"}}]}");
         return 0;
     }
