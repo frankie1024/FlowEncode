@@ -275,9 +275,15 @@ def field_findings(ffmpeg, clip, luma, windows, progress=lambda: None):
     return rows
 
 
-def block_filter(group_starts, path):
+def block_group_limit(width, height):
+    # Each blockdetect instance keeps about four bytes per pixel for the
+    # lifetime of the graph. Budget its buffers separately from FFmpeg I/O.
+    return max(1, min(64, (128 * 1024 * 1024) // (width * height * 4)))
+
+
+def block_filter(group_starts):
     # blockdetect accumulates statistics across frames. Route each original six-frame
-    # batch (including short final batches per window) to a fresh filter in this pass.
+    # batch (including short final batches per window) to a fresh filter.
     if len(group_starts) == 1:
         return ["-vf", "blockdetect,metadata=mode=print:file=-"]
     labels = [f"[g{i}]" for i in range(len(group_starts))]
@@ -291,28 +297,27 @@ def block_filter(group_starts, path):
     selector = select_group(0, len(labels))
     graph = (f"[0:v]split[out][in];[in]select=n={len(labels)}:e='{selector}'" + "".join(labels)
              + ";" + ";".join(label + "blockdetect,metadata=mode=print:file=-:direct=1,nullsink" for label in labels))
-    # Large chapter lists can exceed the Windows command-line length limit.
-    if len(graph) > 24000:
-        (Path(path) / "block.txt").write_text(graph, encoding="ascii")
-        graph_args = ["-/filter_complex", "block.txt"]
-    else:
-        graph_args = ["-filter_complex", graph]
-    return ["-filter_complex_threads", "1", *graph_args, "-map", "[out]"]
+    return ["-filter_complex_threads", "1", "-filter_complex", graph, "-map", "[out]"]
 
 
 def measure_blocks(ffmpeg, gray, frames, progress, group_starts=None):
-    if not frames:
-        return []
-    grids = []
-    with tempfile.TemporaryDirectory(prefix="flowencode-block-") as path:
-        filters = block_filter(group_starts or range(0, len(frames), 6), path)
-        result = stream_gray(ffmpeg, gray, frames, "gray", filters, progress, cwd=path,
+    starts = group_starts or range(0, len(frames), 6)
+    limit = block_group_limit(gray.width, gray.height)
+    measurements = []
+    for offset in range(0, len(starts), limit):
+        # Split only at original group boundaries. Each process restarts PTS at zero.
+        start = starts[offset]
+        stop = starts[offset + limit] if offset + limit < len(starts) else len(frames)
+        filters = block_filter([position - start for position in starts[offset:offset + limit]])
+        grids = []
+        result = stream_gray(ffmpeg, gray, frames[start:stop], "gray", filters, progress,
                              inspect=lambda pixels: grids.append(grid_block_ratio(pixels)))
-    scores = {int(pts): float(value) for pts, value in re.findall(
-        rb"pts:\s*(\d+)[^\n]*\nlavfi.block=([0-9.]+)", result)}
-    if scores.keys() != set(range(len(frames))):
-        raise RuntimeError("FFmpeg did not report a block score for every frame.")
-    return [(scores[i], grid) for i, grid in enumerate(grids)]
+        scores = {int(pts): float(value) for pts, value in re.findall(
+            rb"pts:\s*(\d+)[^\n]*\nlavfi.block=([0-9.]+)", result)}
+        if scores.keys() != set(range(stop - start)):
+            raise RuntimeError("FFmpeg did not report a block score for every frame.")
+        measurements.extend((scores[i], grid) for i, grid in enumerate(grids))
+    return measurements
 
 
 def block_strength(value, grid, baseline):

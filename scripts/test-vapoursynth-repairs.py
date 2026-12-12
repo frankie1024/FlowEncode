@@ -18,7 +18,7 @@ HELPER = Path(__file__).resolve().parents[1] / "FlowEncode" / "Assets" / "Vapour
 sys.path.insert(0, str(HELPER))
 
 from repair_analysis import analyze_banding, analyze_repairs, apply_statements, crop_samples, make_luma_clip
-from repair_scan import measure_blocks, deep_scan, occurrence_scope, read_chapters, read_playlist_seams, sample_windows
+from repair_scan import block_group_limit, measure_blocks, deep_scan, occurrence_scope, read_chapters, read_playlist_seams, sample_windows
 
 
 def make_clip(format_id, paint, width=512, height=288, full=False, length=6):
@@ -291,6 +291,31 @@ clean.std.ModifyFrame(clips=clean, selector=paint_clean).set_output(1)
         for index in (0, 6, 199, 319):
             reference = measure_blocks("ffmpeg", gray, [index], lambda: None)
             self.assertEqual(scores[index], reference[0])
+
+    def test_block_graph_budget_scales_with_resolution(self):
+        self.assertEqual(block_group_limit(3840, 2160), 4)
+        self.assertEqual(block_group_limit(7680, 4320), 1)
+        self.assertEqual(block_group_limit(15360, 8640), 1)
+        self.assertEqual(block_group_limit(1920, 1080), 16)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is unavailable.")
+    def test_block_batches_preserve_irregular_window_boundaries(self):
+        def paint(n, pixels):
+            pixels[:] = np.random.default_rng(n).integers(0, 256, pixels.shape, np.uint8)
+
+        gray = make_clip(vs.GRAY8, paint, width=514, length=23)
+        indices = list(range(22, -1, -1))
+        starts = [0, 6, 8, 9, 15, 18, 22]
+        beats = []
+        with patch("repair_scan.block_group_limit", return_value=3), \
+                patch("repair_scan.subprocess.Popen", wraps=subprocess.Popen) as started:
+            actual = measure_blocks("ffmpeg", gray, indices, lambda: beats.append(1), starts)
+        self.assertEqual(started.call_count, 3)
+        self.assertEqual(len(beats), len(indices))
+        expected = []
+        for first, last in zip(starts, starts[1:] + [len(indices)]):
+            expected.extend(measure_blocks("ffmpeg", gray, indices[first:last], lambda: None))
+        self.assertEqual(actual, expected)
 
     def test_play_item_timing_is_checked_against_video_length(self):
         clip = make_clip(vs.GRAY8, lambda n, pixels: pixels.fill(99), length=48)
