@@ -46,7 +46,7 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 | Auto Encode | Encode to a target quality with `Av1an`. Available metrics depend on the selected backend. |
 | Audio Transcode | Convert to FLAC, AC3, DDP, AC4, AAC, TrueHD, or Opus, or measure loudness. With `deew 5.7`, convert DTS:X and Auro-3D tracks to Atmos or AC4 IMS. |
 | Blu-ray / MKV Demux | Extract video, audio, subtitles, and chapters from Blu-ray folders or folders containing `.mkv` files. |
-| VapourSynth | Edit `.vpy` and `.py` scripts in tabs with completion, diagnostics, pipeline node preview, and automatic issue detection. Compare previews side by side, with a wipe, difference, or flicker, and use auto-alignment, crop overlay, scopes, and batch frame export. |
+| VapourSynth | Edit `.vpy` and `.py` scripts in tabs with completion, diagnostics, pipeline node preview, and automatic issue detection. Compare previews side by side, with a wipe, difference, or flicker, and use auto-alignment, crop overlay, and batch frame export. |
 | Queue and Templates | Manage jobs in batches, follow live progress and logs, and reuse `.profile` encoding templates, VS script templates, and filter snippets. |
 | Environment and Settings | Check tools, install supported components, import existing tools, and set your workspace, language, and theme. |
 

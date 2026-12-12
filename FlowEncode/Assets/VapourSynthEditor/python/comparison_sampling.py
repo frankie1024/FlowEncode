@@ -319,7 +319,6 @@ def select_comparison_frames(
             if rnum in used_frames:
                 return False
             if not (should_check_pict or should_check_combed):
-                # Still fetch primary _PictType once if cheap, or defer until selection.
                 return True
             ok, _, _ = probe_frame(rnum)
             return ok
@@ -328,8 +327,10 @@ def select_comparison_frames(
             used_frames.add(rnum)
             if rnum in probed_cache:
                 _, primary_pt, output_types = probed_cache[rnum]
-            else:
+            elif should_check_pict or should_check_combed:
                 _, primary_pt, output_types = probe_frame(rnum)
+            else:
+                primary_pt, output_types = None, {}
             selected_entries.append({
                 "frameNumber": int(rnum),
                 "category": category,

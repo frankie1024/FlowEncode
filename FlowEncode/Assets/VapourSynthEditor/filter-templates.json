@@ -62,7 +62,5 @@
   { "id": "edgemask", "group": "debug", "zh": "边缘遮罩合并", "en": "Edge Mask Merge", "output": "merged", "expression": "core.std.MaskedMerge({filtered}, {clip}, {clip}.std.Prewitt().std.Maximum())", "requires": ["core.std.MaskedMerge", "core.std.Prewitt", "core.std.Maximum"],
     "comments": {"zh":["Prewitt 提取边缘，Maximum 扩大遮罩。边缘取原片，其余位置更多保留 flt。"],"en":["Prewitt detects edges and Maximum expands the mask. Edges use the source and other areas favor flt."]} },
   { "id": "rfs", "group": "debug", "zh": "替换帧区间", "en": "Replace Frame Range", "module": "vstools", "symbol": "replace_ranges", "output": "replaced", "expression": "{symbol}({clip}, {filtered}, [({1:0}, {2:100})])",
-    "comments": {"zh":["每组填起止帧号，从 0 开始，包含两端。用 flt 替换这些帧，两个视频的尺寸和格式须一致。"],"en":["Enter inclusive start and end frame numbers, starting at 0. Replacement clip flt must match the source size and format."]} },
-  { "id": "frameinfo", "group": "debug", "zh": "帧信息叠加（FrameInfo）", "en": "Frame Info Overlay", "module": "awsmfunc", "alias": "awf", "output": "frameinfo", "expression": "{alias}.FrameInfo({clip}, title=\"{1:Clip}\")", "requires": ["awsmfunc.FrameInfo", "core.sub.Subtitle"],
-    "comments": {"zh":["title 填叠加标题。输出画面同时显示帧号和帧类型。"],"en":["title sets the overlay title. The frame number and frame type also appear on the output."]} }
+    "comments": {"zh":["每组填起止帧号，从 0 开始，包含两端。用 flt 替换这些帧，两个视频的尺寸和格式须一致。"],"en":["Enter inclusive start and end frame numbers, starting at 0. Replacement clip flt must match the source size and format."]} }
 ]

@@ -509,6 +509,174 @@ public sealed class SlowPicsUploadServiceTests
         }
     }
 
+    [TestMethod]
+    public async Task UploadAsync_WhenSavedCredentialsFailRenewal_ThrowsSessionExpiredAndClearsAuth()
+    {
+        var tempDir = CreateTempDirectory();
+        try
+        {
+            var img = WriteFile(tempDir, "frame.png", [41, 42, 43]);
+            var authStore = new DpapiSlowPicsAuthStore(Path.Combine(tempDir, "slowpics-auth.dat"));
+            authStore.Save(new SlowPicsStoredAuth(
+                "alice",
+                "old-pass",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["SESSION"] = "expired-session" }));
+
+            var uploadEndpointCalled = false;
+            var service = new SlowPicsUploadService(
+                cookies => new FakeHttpMessageHandler((req, _) =>
+                {
+                    if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/comparison")
+                    {
+                        cookies.Add(new Uri(SlowPicsUploadService.BaseUrl), new Cookie("XSRF-TOKEN", "xsrf-exp", "/"));
+                        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>anonymous</html>") });
+                    }
+
+                    if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/login")
+                    {
+                        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                        {
+                            Content = new StringContent("<input type=\"hidden\" name=\"_csrf\" value=\"tok-exp\">")
+                        });
+                    }
+
+                    if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/login")
+                    {
+                        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                        {
+                            RequestMessage = req,
+                            Content = new StringContent("<html><div>Invalid credentials</div></html>")
+                        });
+                    }
+
+                    uploadEndpointCalled = true;
+                    throw new AssertFailedException($"Should not attempt anonymous upload after renewal failure: {req.Method} {req.RequestUri}");
+                }),
+                delayAsync: static (_, _) => Task.CompletedTask,
+                authStore: authStore);
+
+            var ex = await Assert.ThrowsExactlyAsync<SlowPicsSessionExpiredException>(() => service.UploadAsync(new SlowPicsUploadRequest(
+                "Auth Fail",
+                [new SlowPicsComparisonSource("Source", [new SlowPicsComparisonImage(img, 5, "00:00.208", "B")])])));
+
+            Assert.IsTrue(ex.HadSavedCredentials);
+            Assert.AreEqual("alice", ex.Username);
+            Assert.IsFalse(uploadEndpointCalled);
+            Assert.IsFalse(service.GetAccountStatus().IsSignedIn);
+            Assert.IsTrue(authStore.Load().IsEmpty);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task UploadAsync_WhenSessionOnlyCookiesExpire_ThrowsSessionExpiredAndClearsAuth()
+    {
+        var tempDir = CreateTempDirectory();
+        try
+        {
+            var img = WriteFile(tempDir, "frame.png", [51, 52, 53]);
+            var authStore = new DpapiSlowPicsAuthStore(Path.Combine(tempDir, "slowpics-auth.dat"));
+            authStore.Save(new SlowPicsStoredAuth(
+                "alice",
+                null,
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["SESSION"] = "expired-session" }));
+
+            var service = new SlowPicsUploadService(
+                cookies => new FakeHttpMessageHandler((req, _) =>
+                {
+                    if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/comparison")
+                    {
+                        cookies.Add(new Uri(SlowPicsUploadService.BaseUrl), new Cookie("XSRF-TOKEN", "xsrf-exp2", "/"));
+                        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>anonymous</html>") });
+                    }
+
+                    throw new AssertFailedException($"Should not proceed anonymously: {req.Method} {req.RequestUri}");
+                }),
+                delayAsync: static (_, _) => Task.CompletedTask,
+                authStore: authStore);
+
+            var ex = await Assert.ThrowsExactlyAsync<SlowPicsSessionExpiredException>(() => service.UploadAsync(new SlowPicsUploadRequest(
+                "Session Expired",
+                [new SlowPicsComparisonSource("Source", [new SlowPicsComparisonImage(img, 5, "00:00.208", "B")])])));
+
+            Assert.IsFalse(ex.HadSavedCredentials);
+            Assert.IsFalse(service.GetAccountStatus().IsSignedIn);
+            Assert.IsTrue(authStore.Load().IsEmpty);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task UploadAsync_WhenSignedOutMidUpload_DoesNotResurrectStoredAuth()
+    {
+        var tempDir = CreateTempDirectory();
+        try
+        {
+            var img = WriteFile(tempDir, "frame.png", [61, 62, 63]);
+            var authStore = new DpapiSlowPicsAuthStore(Path.Combine(tempDir, "slowpics-auth.dat"));
+            authStore.Save(new SlowPicsStoredAuth(
+                "alice",
+                "secret-pass",
+                new Dictionary<string, string>(StringComparer.Ordinal) { ["SESSION"] = "live-session" }));
+
+            SlowPicsUploadService? service = null;
+            service = new SlowPicsUploadService(
+                cookies => new FakeHttpMessageHandler(async (req, _) =>
+                {
+                    if (req.Method == HttpMethod.Get && req.RequestUri!.AbsolutePath == "/comparison")
+                    {
+                        cookies.Add(new Uri(SlowPicsUploadService.BaseUrl), new Cookie("XSRF-TOKEN", "xsrf-race", "/"));
+                        return new HttpResponseMessage(HttpStatusCode.OK)
+                        {
+                            Content = new StringContent("<html><button id=\"logoutBtn\">Logout</button></html>")
+                        };
+                    }
+
+                    if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/upload/collection")
+                    {
+                        return new HttpResponseMessage(HttpStatusCode.OK)
+                        {
+                            Content = new StringContent("""
+                                {
+                                  "collectionUuid": "col-race",
+                                  "key": "Race1",
+                                  "images": [["img-race-0"]],
+                                  "completeImageUuids": []
+                                }
+                                """, Encoding.UTF8, "application/json")
+                        };
+                    }
+
+                    if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath == "/upload/image/img-race-0")
+                    {
+                        await service!.SignOutAsync();
+                        return new HttpResponseMessage(HttpStatusCode.OK);
+                    }
+
+                    throw new AssertFailedException($"Unexpected request: {req.Method} {req.RequestUri}");
+                }),
+                delayAsync: static (_, _) => Task.CompletedTask,
+                authStore: authStore);
+
+            await service.UploadAsync(new SlowPicsUploadRequest(
+                "Race Test",
+                [new SlowPicsComparisonSource("Source", [new SlowPicsComparisonImage(img, 5, "00:00.208", "B")])]));
+
+            Assert.IsFalse(service.GetAccountStatus().IsSignedIn);
+            Assert.IsTrue(authStore.Load().IsEmpty);
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
     private static string CreateTempDirectory()
     {
         var path = Path.Combine(Path.GetTempPath(), "FlowEncodeTests", $"slowpics-{Guid.NewGuid():N}");

@@ -61,9 +61,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     private bool _isPipetteLocked;
     private string _pipetteReadoutText = string.Empty;
     private string _pipetteDetailText = string.Empty;
-    private string _activeInspectorTab = "props";
-    private string _selectedScopeMode = "histogram";
-    private bool _scopeUseSecondary;
+    private string _activeInspectorTab = "basket";
     private bool _isExportBusy;
     private string _basketStatusText = string.Empty;
     private string _lastSlowPicsUrl = string.Empty;
@@ -391,11 +389,14 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             if (SetProperty(ref _canReturnToBoundScript, value))
             {
                 OnPropertyChanged(nameof(ReturnToScriptVisibility));
+                OnPropertyChanged(nameof(ReturnToScriptCommandBarVisibility));
             }
         }
     }
 
     public Visibility ReturnToScriptVisibility => _canReturnToBoundScript ? Visibility.Visible : Visibility.Collapsed;
+
+    public Visibility ReturnToScriptCommandBarVisibility => _canReturnToBoundScript && !IsCompareModeActive ? Visibility.Visible : Visibility.Collapsed;
 
     public string PropsSearchText
     {
@@ -712,21 +713,18 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         {
             var normalized = value?.Trim().ToLowerInvariant() switch
             {
-                "scopes" => "scopes",
-                "basket" => "basket",
+                "props" => "props",
                 "worst" => "worst",
                 "scenes" => "scenes",
-                _ => "props"
+                _ => "basket"
             };
             if (SetProperty(ref _activeInspectorTab, normalized))
             {
                 OnPropertyChanged(nameof(IsPropsTabActive));
-                OnPropertyChanged(nameof(IsScopesTabActive));
                 OnPropertyChanged(nameof(IsBasketTabActive));
                 OnPropertyChanged(nameof(IsWorstTabActive));
                 OnPropertyChanged(nameof(IsScenesTabActive));
                 OnPropertyChanged(nameof(InspectorPropsVisibility));
-                OnPropertyChanged(nameof(InspectorScopesVisibility));
                 OnPropertyChanged(nameof(InspectorBasketVisibility));
                 OnPropertyChanged(nameof(InspectorWorstVisibility));
                 OnPropertyChanged(nameof(InspectorScenesVisibility));
@@ -736,8 +734,6 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
 
     public bool IsPropsTabActive => string.Equals(_activeInspectorTab, "props", StringComparison.OrdinalIgnoreCase);
 
-    public bool IsScopesTabActive => string.Equals(_activeInspectorTab, "scopes", StringComparison.OrdinalIgnoreCase);
-
     public bool IsBasketTabActive => string.Equals(_activeInspectorTab, "basket", StringComparison.OrdinalIgnoreCase);
 
     public bool IsWorstTabActive => string.Equals(_activeInspectorTab, "worst", StringComparison.OrdinalIgnoreCase);
@@ -745,8 +741,6 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     public bool IsScenesTabActive => string.Equals(_activeInspectorTab, "scenes", StringComparison.OrdinalIgnoreCase);
 
     public Visibility InspectorPropsVisibility => IsPropsTabActive ? Visibility.Visible : Visibility.Collapsed;
-
-    public Visibility InspectorScopesVisibility => IsScopesTabActive ? Visibility.Visible : Visibility.Collapsed;
 
     public Visibility InspectorBasketVisibility => IsBasketTabActive ? Visibility.Visible : Visibility.Collapsed;
 
@@ -957,38 +951,6 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(CanSampleBasket));
         OnPropertyChanged(nameof(BasketEmptyVisibility));
         OnPropertyChanged(nameof(BasketModeHintText));
-    }
-
-    public string SelectedScopeMode
-    {
-        get => _selectedScopeMode;
-        set
-        {
-            var normalized = value?.Trim().ToLowerInvariant() switch
-            {
-                "waveform" => "waveform",
-                "vectorscope" => "vectorscope",
-                _ => "histogram"
-            };
-            if (SetProperty(ref _selectedScopeMode, normalized))
-            {
-                OnPropertyChanged(nameof(IsHistogramScopeActive));
-                OnPropertyChanged(nameof(IsWaveformScopeActive));
-                OnPropertyChanged(nameof(IsVectorscopeActive));
-            }
-        }
-    }
-
-    public bool IsHistogramScopeActive => string.Equals(_selectedScopeMode, "histogram", StringComparison.OrdinalIgnoreCase);
-
-    public bool IsWaveformScopeActive => string.Equals(_selectedScopeMode, "waveform", StringComparison.OrdinalIgnoreCase);
-
-    public bool IsVectorscopeActive => string.Equals(_selectedScopeMode, "vectorscope", StringComparison.OrdinalIgnoreCase);
-
-    public bool ScopeUseSecondary
-    {
-        get => _scopeUseSecondary;
-        set => SetProperty(ref _scopeUseSecondary, value);
     }
 
     public int FlickerIntervalMs
@@ -1378,6 +1340,8 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     public bool IsCustomZoomVisible => string.Equals(_selectedZoomMode?.Value, "custom", StringComparison.OrdinalIgnoreCase);
 
     public bool IsTimelineTimeMode => string.Equals(_selectedTimelineMode?.Value, "time", StringComparison.OrdinalIgnoreCase);
+
+    public Visibility TimelineTimeStepVisibility => IsTimelineTimeMode ? Visibility.Visible : Visibility.Collapsed;
 
     public string FrameProgressText => _totalFrames <= 0
         ? "0 / 0"
@@ -2004,6 +1968,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(IsFlickerMode));
         OnPropertyChanged(nameof(CompareBarVisibility));
         OnPropertyChanged(nameof(SingleOutputSelectorVisibility));
+        OnPropertyChanged(nameof(ReturnToScriptCommandBarVisibility));
         OnPropertyChanged(nameof(SingleViewportVisibility));
         OnPropertyChanged(nameof(SideBySideViewportVisibility));
         OnPropertyChanged(nameof(WipeOverlayVisibility));
@@ -2110,6 +2075,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(FrameProgressText));
         OnPropertyChanged(nameof(IsTimelineTimeMode));
+        OnPropertyChanged(nameof(TimelineTimeStepVisibility));
         OnPropertyChanged(nameof(TimelinePositionText));
         OnPropertyChanged(nameof(TimelineTotalText));
         OnPropertyChanged(nameof(TimelineSummaryText));

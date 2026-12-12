@@ -83,3 +83,17 @@ public sealed record SlowPicsUploadResult(
     string BrowserId,
     bool UploadedAsSignedInUser = false,
     string? SignedInUsername = null);
+
+public sealed class SlowPicsSessionExpiredException : InvalidOperationException
+{
+    public SlowPicsSessionExpiredException(string? username, bool hadSavedCredentials, string message)
+        : base(message)
+    {
+        Username = username;
+        HadSavedCredentials = hadSavedCredentials;
+    }
+
+    public string? Username { get; }
+
+    public bool HadSavedCredentials { get; }
+}

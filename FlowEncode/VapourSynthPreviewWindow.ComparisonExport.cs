@@ -20,11 +20,10 @@ public sealed partial class VapourSynthPreviewWindow
     private const int SlowPicsMaxFrames = 100;
 
     private PreviewComparisonNamingOptions _comparisonNaming = new();
-    private int _basketSampleCount = 8;
-    private bool _sampleUseSmartMode = true;
     private int _sampleNormalCount = 10;
     private int _sampleDarkCount;
     private int _sampleLightCount;
+    private bool _sampleFilterByPictureType = true;
     private bool _sampleTypeI;
     private bool _sampleTypeP;
     private bool _sampleTypeB = true;
@@ -51,45 +50,14 @@ public sealed partial class VapourSynthPreviewWindow
             var hasMultipleOutputs = specs.Count >= 2;
             var (defaultStart, defaultEnd) = PreviewComparisonExportCoordinator.ResolveDefaultSampleFrameRange(output.TotalFrames);
 
-            var modeCombo = new ComboBox
-            {
-                Header = texts.VapourSynthPreviewBasketSampleModeHeader,
-                HorizontalAlignment = HorizontalAlignment.Stretch,
-                Items =
-                {
-                    texts.VapourSynthPreviewBasketSampleModeSmart,
-                    texts.VapourSynthPreviewBasketSampleModeUniform
-                },
-                SelectedIndex = _sampleUseSmartMode ? 0 : 1
-            };
-
-            // Uniform mode panel (reuses existing uniform sampler)
-            var uniformCountBox = new NumberBox
-            {
-                Header = texts.VapourSynthPreviewBasketSampleCount,
-                Minimum = 1,
-                Maximum = output.TotalFrames,
-                Value = Math.Min(_basketSampleCount, output.TotalFrames),
-                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Inline
-            };
-            var uniformPanel = new StackPanel
-            {
-                Spacing = 8,
-                Children =
-                {
-                    uniformCountBox,
-                    CreateBasketHelpText(texts.VapourSynthPreviewBasketSampleCountHint(output.TotalFrames))
-                }
-            };
-
-            // Smart mode: counts + seed
+            // Counts + seed
             var normalBox = new NumberBox
             {
                 Header = texts.VapourSynthPreviewBasketSampleNormalCount,
                 Minimum = 0,
                 Maximum = Math.Min(output.TotalFrames, 100),
                 Value = Math.Min(_sampleNormalCount, output.TotalFrames),
-                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
+                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden
             };
             var darkBox = new NumberBox
             {
@@ -97,7 +65,7 @@ public sealed partial class VapourSynthPreviewWindow
                 Minimum = 0,
                 Maximum = Math.Min(output.TotalFrames, 50),
                 Value = Math.Min(_sampleDarkCount, output.TotalFrames),
-                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
+                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden
             };
             var lightBox = new NumberBox
             {
@@ -105,7 +73,7 @@ public sealed partial class VapourSynthPreviewWindow
                 Minimum = 0,
                 Maximum = Math.Min(output.TotalFrames, 50),
                 Value = Math.Min(_sampleLightCount, output.TotalFrames),
-                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
+                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden
             };
             var countsGrid = CreateEqualColumnGrid(3, 8);
             Grid.SetColumn(normalBox, 0);
@@ -126,7 +94,12 @@ public sealed partial class VapourSynthPreviewWindow
                 countsGrid,
                 seedBox);
 
-            // Smart mode: picture types & combed
+            // Picture types & combed
+            var filterPictureTypeCheck = new CheckBox
+            {
+                Content = texts.VapourSynthPreviewBasketSampleFilterByPictureType,
+                IsChecked = _sampleFilterByPictureType
+            };
             var typeICheck = new CheckBox { Content = texts.VapourSynthPreviewBasketSampleTypeI, IsChecked = _sampleTypeI, MinWidth = 0 };
             var typePCheck = new CheckBox { Content = texts.VapourSynthPreviewBasketSampleTypeP, IsChecked = _sampleTypeP, MinWidth = 0 };
             var typeBCheck = new CheckBox { Content = texts.VapourSynthPreviewBasketSampleTypeB, IsChecked = _sampleTypeB, MinWidth = 0 };
@@ -149,6 +122,7 @@ public sealed partial class VapourSynthPreviewWindow
             };
             var pictureTypesCard = CreateDialogSectionCard(
                 texts.VapourSynthPreviewBasketSamplePictureTypesSection,
+                filterPictureTypeCheck,
                 typeRow,
                 sameTypeCheck,
                 skipCombedCheck,
@@ -162,7 +136,7 @@ public sealed partial class VapourSynthPreviewWindow
                 Minimum = 0,
                 Maximum = maxFrame,
                 Value = defaultStart,
-                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
+                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden
             };
             var endBox = new NumberBox
             {
@@ -170,7 +144,7 @@ public sealed partial class VapourSynthPreviewWindow
                 Minimum = 0,
                 Maximum = maxFrame,
                 Value = defaultEnd,
-                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
+                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden
             };
             var rangeGrid = CreateEqualColumnGrid(2, 8);
             Grid.SetColumn(startBox, 0);
@@ -236,15 +210,6 @@ public sealed partial class VapourSynthPreviewWindow
                     outputStack);
             }
 
-            var smartPanel = new StackPanel { Spacing = 10 };
-            smartPanel.Children.Add(countsCard);
-            smartPanel.Children.Add(pictureTypesCard);
-            smartPanel.Children.Add(rangeCard);
-            if (outputsCard is not null)
-            {
-                smartPanel.Children.Add(outputsCard);
-            }
-
             var replaceCheck = new CheckBox
             {
                 Content = texts.VapourSynthPreviewBasketSampleReplaceBasket,
@@ -255,8 +220,13 @@ public sealed partial class VapourSynthPreviewWindow
             {
                 Spacing = 12,
                 MinWidth = 440,
-                Children = { modeCombo, smartPanel, uniformPanel, replaceCheck }
+                Children = { countsCard, pictureTypesCard, rangeCard }
             };
+            if (outputsCard is not null)
+            {
+                contentStack.Children.Add(outputsCard);
+            }
+            contentStack.Children.Add(replaceCheck);
 
             var dialog = new ContentDialog
             {
@@ -276,37 +246,40 @@ public sealed partial class VapourSynthPreviewWindow
 
             void UpdateDialogState()
             {
-                var isSmart = modeCombo.SelectedIndex == 0;
-                smartPanel.Visibility = isSmart ? Visibility.Visible : Visibility.Collapsed;
-                uniformPanel.Visibility = isSmart ? Visibility.Collapsed : Visibility.Visible;
-
-                if (!isSmart)
+                var filterByType = filterPictureTypeCheck.IsChecked == true;
+                var needsOutputCheck = filterByType || skipCombedCheck.IsChecked == true;
+                typeICheck.IsEnabled = filterByType;
+                typePCheck.IsEnabled = filterByType;
+                typeBCheck.IsEnabled = filterByType;
+                sameTypeCheck.IsEnabled = filterByType;
+                if (outputsCard is not null)
                 {
-                    dialog.IsPrimaryButtonEnabled = double.IsInteger(uniformCountBox.Value) && uniformCountBox.Value >= 1;
-                    return;
+                    outputsCard.Visibility = needsOutputCheck ? Visibility.Visible : Visibility.Collapsed;
                 }
 
                 var countsValid = double.IsInteger(normalBox.Value)
                     && double.IsInteger(darkBox.Value)
                     && double.IsInteger(lightBox.Value)
                     && (normalBox.Value + darkBox.Value + lightBox.Value) >= 1;
-                var typesValid = typeICheck.IsChecked == true || typePCheck.IsChecked == true || typeBCheck.IsChecked == true;
+                var typesValid = !filterByType || typeICheck.IsChecked == true || typePCheck.IsChecked == true || typeBCheck.IsChecked == true;
                 var rangeValid = double.IsInteger(startBox.Value)
                     && double.IsInteger(endBox.Value)
                     && startBox.Value >= 0
                     && endBox.Value <= maxFrame
                     && startBox.Value <= endBox.Value;
-                var outputsValid = !hasMultipleOutputs || outputChecks.Any(item => item.Check.IsChecked == true);
+                var outputsValid = !hasMultipleOutputs || !needsOutputCheck || outputChecks.Any(item => item.Check.IsChecked == true);
                 dialog.IsPrimaryButtonEnabled = countsValid && typesValid && rangeValid && outputsValid;
             }
 
-            modeCombo.SelectionChanged += (_, _) => UpdateDialogState();
-            uniformCountBox.ValueChanged += (_, _) => UpdateDialogState();
             normalBox.ValueChanged += (_, _) => UpdateDialogState();
             darkBox.ValueChanged += (_, _) => UpdateDialogState();
             lightBox.ValueChanged += (_, _) => UpdateDialogState();
             startBox.ValueChanged += (_, _) => UpdateDialogState();
             endBox.ValueChanged += (_, _) => UpdateDialogState();
+            filterPictureTypeCheck.Checked += (_, _) => UpdateDialogState();
+            filterPictureTypeCheck.Unchecked += (_, _) => UpdateDialogState();
+            skipCombedCheck.Checked += (_, _) => UpdateDialogState();
+            skipCombedCheck.Unchecked += (_, _) => UpdateDialogState();
             typeICheck.Checked += (_, _) => UpdateDialogState();
             typeICheck.Unchecked += (_, _) => UpdateDialogState();
             typePCheck.Checked += (_, _) => UpdateDialogState();
@@ -328,49 +301,74 @@ public sealed partial class VapourSynthPreviewWindow
                 return;
             }
 
-            _sampleUseSmartMode = modeCombo.SelectedIndex == 0;
             _sampleReplaceBasket = replaceCheck.IsChecked == true;
 
-            if (!_sampleUseSmartMode)
+            if (!double.IsInteger(normalBox.Value)
+                || !double.IsInteger(darkBox.Value)
+                || !double.IsInteger(lightBox.Value)
+                || !double.IsInteger(startBox.Value)
+                || !double.IsInteger(endBox.Value))
             {
-                if (!double.IsInteger(uniformCountBox.Value))
-                {
-                    return;
-                }
-
-                _basketSampleCount = (int)uniformCountBox.Value;
-                var samples = PreviewComparisonExportCoordinator.BuildUniformSampleFrames(output.TotalFrames, _basketSampleCount);
-                if (_sampleReplaceBasket)
-                {
-                    ViewModel.BookmarkedFrames.Clear();
-                }
-
-                var addedUniform = InsertBasketFrames(output, samples.Select(static f => (f, (PreviewBasketFrameMetadata?)null)));
-                SaveBasket();
-                SetBasketExportStatus(texts.VapourSynthPreviewBasketSampleStatus(samples.Count, addedUniform));
                 return;
             }
 
-            _sampleNormalCount = (int)normalBox.Value;
-            _sampleDarkCount = (int)darkBox.Value;
-            _sampleLightCount = (int)lightBox.Value;
+            var normalCount = (int)normalBox.Value;
+            var darkCount = (int)darkBox.Value;
+            var lightCount = (int)lightBox.Value;
+            var startFrame = (int)startBox.Value;
+            var endFrame = (int)endBox.Value;
+            if (normalCount < 0
+                || darkCount < 0
+                || lightCount < 0
+                || normalCount + darkCount + lightCount < 1
+                || startFrame < 0
+                || endFrame > maxFrame
+                || startFrame > endFrame)
+            {
+                return;
+            }
+
+            var filterByPictureType = filterPictureTypeCheck.IsChecked == true;
+            var skipCombed = skipCombedCheck.IsChecked == true;
+            var chosenTypes = new List<string>(3);
+            if (filterByPictureType)
+            {
+                if (typeICheck.IsChecked == true) chosenTypes.Add("I");
+                if (typePCheck.IsChecked == true) chosenTypes.Add("P");
+                if (typeBCheck.IsChecked == true) chosenTypes.Add("B");
+                if (chosenTypes.Count == 0)
+                {
+                    return;
+                }
+            }
+            else
+            {
+                chosenTypes.Add("I");
+                chosenTypes.Add("P");
+                chosenTypes.Add("B");
+            }
+
+            var needsOutputSelection = hasMultipleOutputs && (filterByPictureType || skipCombed);
+            var selectedTargets = needsOutputSelection
+                ? outputChecks.Where(item => item.Check.IsChecked == true)
+                    .Select(item => new PreviewComparisonFrameTarget(item.Spec.OutputIndex, item.Spec.FrameOffset))
+                    .ToArray()
+                : specs.Select(static s => new PreviewComparisonFrameTarget(s.OutputIndex, s.FrameOffset)).ToArray();
+            if (selectedTargets.Length == 0)
+            {
+                return;
+            }
+
+            _sampleNormalCount = normalCount;
+            _sampleDarkCount = darkCount;
+            _sampleLightCount = lightCount;
+            _sampleFilterByPictureType = filterByPictureType;
             _sampleTypeI = typeICheck.IsChecked == true;
             _sampleTypeP = typePCheck.IsChecked == true;
             _sampleTypeB = typeBCheck.IsChecked == true;
             _sampleRequireSameType = sameTypeCheck.IsChecked == true;
-            _sampleSkipCombed = skipCombedCheck.IsChecked == true;
+            _sampleSkipCombed = skipCombed;
             _sampleSeed = seedBox.Text?.Trim() ?? string.Empty;
-
-            var chosenTypes = new List<string>(3);
-            if (_sampleTypeI) chosenTypes.Add("I");
-            if (_sampleTypeP) chosenTypes.Add("P");
-            if (_sampleTypeB) chosenTypes.Add("B");
-
-            var selectedTargets = hasMultipleOutputs
-                ? outputChecks.Where(item => item.Check.IsChecked == true)
-                    .Select(item => new PreviewComparisonFrameTarget(item.Spec.OutputIndex, item.Spec.FrameOffset))
-                    .ToArray()
-                : [new PreviewComparisonFrameTarget(output.Index, 0)];
 
             var syncMode = ResolvePreviewComparisonSyncMode();
             var excludeFrames = _sampleReplaceBasket
@@ -380,13 +378,13 @@ public sealed partial class VapourSynthPreviewWindow
             var selectionRequest = new PreviewComparisonFrameSelectionRequest(
                 PrimaryOutputIndex: output.Index,
                 Targets: selectedTargets,
-                StartFrame: (int)startBox.Value,
-                EndFrame: (int)endBox.Value,
+                StartFrame: startFrame,
+                EndFrame: endFrame,
                 NormalCount: _sampleNormalCount,
                 DarkCount: _sampleDarkCount,
                 LightCount: _sampleLightCount,
                 PictureTypes: chosenTypes,
-                RequireSamePictureType: hasMultipleOutputs && _sampleRequireSameType,
+                RequireSamePictureType: filterByPictureType && hasMultipleOutputs && _sampleRequireSameType,
                 SkipCombed: _sampleSkipCombed,
                 SyncMode: syncMode,
                 Seed: string.IsNullOrWhiteSpace(_sampleSeed) ? null : _sampleSeed,
@@ -431,11 +429,27 @@ public sealed partial class VapourSynthPreviewWindow
                         selectionResult.RequestedCount,
                         selectionResult.ProbedCount,
                         addedCount)
-                    : texts.VapourSynthPreviewBasketSmartSampleStatus(
-                        selectionResult.SelectedCount,
-                        selectionResult.ProbedCount,
-                        selectionResult.ElapsedMs,
-                        addedCount);
+                    : selectionResult.ProbedCount == 0
+                        ? texts.VapourSynthPreviewBasketSampleStatus(selectionResult.SelectedCount, addedCount)
+                        : texts.VapourSynthPreviewBasketSmartSampleStatus(
+                            selectionResult.SelectedCount,
+                            selectionResult.ProbedCount,
+                            selectionResult.ElapsedMs,
+                            addedCount);
+                if (filterByPictureType
+                    && selectionResult.OutputsMissingPictureType.Count > 0
+                    && (chosenTypes.Count < 3 || (selectionRequest.RequireSamePictureType && selectedTargets.Length > 1)))
+                {
+                    var missingLabels = selectionResult.OutputsMissingPictureType
+                        .Select(idx =>
+                        {
+                            var spec = specs.FirstOrDefault(s => s.OutputIndex == idx);
+                            return spec is null || string.IsNullOrWhiteSpace(spec.DisplayName)
+                                ? $"#{idx}"
+                                : $"#{idx} ({spec.DisplayName})";
+                        });
+                    status = $"{status}\n{texts.VapourSynthPreviewBasketSmartSampleMissingOutputsNote(string.Join(", ", missingLabels))}";
+                }
                 SetBasketExportStatus(status);
             }
             catch (OperationCanceledException) when (!_previewLifetimeToken.IsCancellationRequested)
@@ -738,7 +752,7 @@ public sealed partial class VapourSynthPreviewWindow
                 Minimum = 0,
                 Maximum = 365,
                 Value = initialRemoveAfterDays,
-                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Compact
+                SpinButtonPlacementMode = NumberBoxSpinButtonPlacementMode.Hidden
             };
 
             var tmdbBox = new TextBox
@@ -932,7 +946,9 @@ public sealed partial class VapourSynthPreviewWindow
             var slowPicsPublic = publicCheck.IsChecked == true;
             var slowPicsNsfw = nsfwCheck.IsChecked == true;
             var slowPicsAppendPictType = appendPictTypeCheck.IsChecked == true;
-            var slowPicsRemoveAfterDays = (int)removeAfterBox.Value;
+            var slowPicsRemoveAfterDays = double.IsInteger(removeAfterBox.Value)
+                ? Math.Clamp((int)removeAfterBox.Value, 0, 365)
+                : 0;
             _slowPicsTmdbId = tmdbBox.Text?.Trim() ?? string.Empty;
             var slowPicsTmdbType = tmdbTypeCombo.SelectedIndex == 1 ? "Movie" : "TV";
             var slowPicsTagsText = tagsBox.Text?.Trim() ?? string.Empty;
@@ -1102,6 +1118,11 @@ public sealed partial class VapourSynthPreviewWindow
                 }
 
                 SetBasketExportStatus(texts.VapourSynthPreviewCancelledStatus);
+            }
+            catch (SlowPicsSessionExpiredException ex)
+            {
+                LogWindowOperationFailure(nameof(UploadSlowPicsButton_Click), ex);
+                SetBasketExportStatus(texts.VapourSynthPreviewSlowPicsSessionExpiredStatus(ex.HadSavedCredentials));
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

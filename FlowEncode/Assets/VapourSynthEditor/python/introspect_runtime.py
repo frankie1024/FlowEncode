@@ -161,6 +161,7 @@ def probe_template_symbols():
     }
     symbols.update(f"{item['module']}.{item['symbol']}" for item in templates if item.get("symbol"))
     symbols.add("awsmfunc.SelectRangeEvery")
+    symbols.add("awsmfunc.FrameInfo")
     symbols.update(f"vssource.{name}" for name in ("BestSource", "LSMAS", "FFMS2"))
     available = []
     for qualified in sorted(symbols):

@@ -710,15 +710,6 @@ public sealed class AppText
     public string VapourSynthPreviewPipetteLockedTag => Pick("已锁定", "Locked");
     public string VapourSynthPreviewInspectorButton => Pick("检查器", "Inspector");
     public string VapourSynthPreviewInspectorTabProps => Pick("属性", "Props");
-    public string VapourSynthPreviewInspectorTabScopes => Pick("示波器", "Scopes");
-    public string VapourSynthPreviewScopeHistogram => Pick("直方图", "Histogram");
-    public string VapourSynthPreviewScopeWaveform => Pick("波形", "Waveform");
-    public string VapourSynthPreviewScopeVectorscope => Pick("矢量", "Vector");
-    public string VapourSynthPreviewScopeSourceA => Pick("A 路", "Output A");
-    public string VapourSynthPreviewScopeSourceB => Pick("B 路", "Output B");
-    public string VapourSynthPreviewScopeHint => Pick(
-        "仅在展开示波器时计算；基于裁切后、滤镜前的画面，参考线标记 0–100% 范围。",
-        "Computed only while Scopes is open, using pre-filter cropped frames with 0–100% guides.");
     public string VapourSynthPreviewPropsSearchPlaceholder => Pick("筛选属性名或值…", "Filter props by key or value...");
     public string VapourSynthPreviewPropsCopyButton => Pick("复制", "Copy");
     public string VapourSynthPreviewPropsCopiedStatus => Pick("已复制帧属性。", "Frame props copied.");
@@ -732,10 +723,6 @@ public sealed class AppText
     public string VapourSynthPreviewBasketAddCurrentButton => Pick("收藏当前帧", "Add Current");
     public string VapourSynthPreviewBasketSampleButton => Pick("抽帧…", "Sample…");
     public string VapourSynthPreviewBasketSampleTitle => Pick("批量抽帧", "Sample Frames");
-    public string VapourSynthPreviewBasketSampleModeHeader => Pick("抽帧方式", "Sampling mode");
-    public string VapourSynthPreviewBasketSampleModeSmart => Pick("同类型随机抽帧（I/P/B 与暗/亮场）", "Picture-type & brightness sampling");
-    public string VapourSynthPreviewBasketSampleModeUniform => Pick("等距均匀抽帧", "Uniform interval");
-    public string VapourSynthPreviewBasketSampleCount => Pick("抽帧数量", "Number of frames");
     public string VapourSynthPreviewBasketSampleCountsSection => Pick("抽帧数量", "Frame counts");
     public string VapourSynthPreviewBasketSampleNormalCount => Pick("常规帧", "Random");
     public string VapourSynthPreviewBasketSampleDarkCount => Pick("暗场帧", "Dark");
@@ -743,6 +730,7 @@ public sealed class AppText
     public string VapourSynthPreviewBasketSampleSeed => Pick("随机种子（可选）", "Seed (optional)");
     public string VapourSynthPreviewBasketSampleSeedPlaceholder => Pick("留空则每次随机", "Leave blank for random");
     public string VapourSynthPreviewBasketSamplePictureTypesSection => Pick("帧类型筛选", "Picture types");
+    public string VapourSynthPreviewBasketSampleFilterByPictureType => Pick("按帧类型筛选（I / P / B）", "Filter by picture type (I / P / B)");
     public string VapourSynthPreviewBasketSampleTypeI => Pick("I 帧", "I-Frame");
     public string VapourSynthPreviewBasketSampleTypeP => Pick("P 帧", "P-Frame");
     public string VapourSynthPreviewBasketSampleTypeB => Pick("B 帧", "B-Frame");
@@ -753,8 +741,8 @@ public sealed class AppText
         "跳过拉丝帧（_Combed）",
         "Skip combed frames (_Combed)");
     public string VapourSynthPreviewBasketSamplePictureTypesHint => Pick(
-        "压制对比一般只勾 B 帧。同时勾多项时，开启同类型对齐可避免不同帧类型混比。",
-        "B-frames are usually easiest to match in encode comparisons. Keeping matching types enabled prevents mixing different frame types across sources.");
+        "压制对比通常只勾 B 帧；多源同时勾多项时建议开启同类型对齐。取消「按帧类型筛选」可直接分层抽帧，不解码探测。",
+        "B-frames are usually best for encode comparisons; keep matching types enabled when selecting multiple types across outputs. Uncheck picture-type filtering for instant stratified sampling without frame decoding.");
     public string VapourSynthPreviewBasketSampleRangeSection => Pick("抽帧范围", "Frame range");
     public string VapourSynthPreviewBasketSampleStartFrame => Pick("起始帧", "Start frame");
     public string VapourSynthPreviewBasketSampleEndFrame => Pick("结束帧", "End frame");
@@ -766,9 +754,6 @@ public sealed class AppText
         $"{totalFrames} frames total. Long videos skip the first and last 5000 frames by default.");
     public string VapourSynthPreviewBasketSampleOutputsSection => Pick("参与帧类型校验的输出", "Outputs checked for picture type");
     public string VapourSynthPreviewBasketSampleReplaceBasket => Pick("替换当前对比篮中的帧", "Replace existing basket frames");
-    public string VapourSynthPreviewBasketSampleCountHint(int totalFrames) => Pick(
-        $"输入 1 到 {totalFrames} 之间的整数。已收藏的帧只保留一份。",
-        $"Enter a whole number from 1 to {totalFrames}. Already bookmarked frames are kept once.");
     public string VapourSynthPreviewBasketSampleConfirm => Pick("开始抽帧", "Sample");
     public string VapourSynthPreviewBasketSamplingStatus => Pick("正在筛选匹配帧…", "Selecting matching frames...");
     public string VapourSynthPreviewBasketSampleStatus(int sampleCount, int addedCount) => Pick(
@@ -781,8 +766,11 @@ public sealed class AppText
         $"找到 {selectedCount}/{requestedCount} 个满足条件的帧（检测 {probedCount} 帧），新增 {addedCount} 帧。可放宽帧类型或扩大范围重试。",
         $"Found {selectedCount}/{requestedCount} matching frames ({probedCount} probed) and added {addedCount}. Try broadening picture types or frame range.");
     public string VapourSynthPreviewBasketSmartSampleNoPictTypeStatus => Pick(
-        "当前输出缺少 _PictType 帧属性，无法按帧类型筛选。请改用等距均匀抽帧，或同时勾选 I/P/B。",
-        "The selected outputs do not expose _PictType metadata. Use uniform sampling or select all picture types.");
+        "当前输出缺少 _PictType 帧属性，无法按帧类型筛选。请取消勾选「按帧类型筛选」后重试。",
+        "The selected outputs do not expose _PictType metadata. Uncheck picture-type filtering and try again.");
+    public string VapourSynthPreviewBasketSmartSampleMissingOutputsNote(string outputs) => Pick(
+        $"注意：输出 {outputs} 缺少 _PictType 帧属性，未能参与帧类型校验。",
+        $"Note: output(s) {outputs} lacked _PictType metadata and were skipped during picture-type matching.");
     public string VapourSynthPreviewBasketSampleFailedStatus(string detail) => Pick(
         $"抽帧失败：{detail}",
         $"Frame sampling failed: {detail}");
@@ -854,6 +842,13 @@ public sealed class AppText
     public string VapourSynthPreviewSlowPicsSignedInStatus(string username) => Pick($"已登录账号：{username}", $"Signed in as {username}.");
     public string VapourSynthPreviewSlowPicsSignInFailedStatus(string detail) => Pick($"登录失败：{detail}", $"Sign-in failed: {detail}");
     public string VapourSynthPreviewSlowPicsSignedOutStatus => Pick("已退出 slow.pics 账号。", "Signed out of slow.pics.");
+    public string VapourSynthPreviewSlowPicsSessionExpiredStatus(bool hadSavedCredentials) => Pick(
+        hadSavedCredentials
+            ? "slow.pics 登录已失效，自动续登失败并已清除旧凭据。请重新登录，或再次上传改为匿名发布。"
+            : "slow.pics 会话已过期。请重新登录，或再次上传改为匿名发布。",
+        hadSavedCredentials
+            ? "Your slow.pics session expired and automatic re-login failed. Saved credentials were cleared. Sign in again, or retry to upload anonymously."
+            : "Your slow.pics session expired. Sign in again, or retry to upload anonymously.");
     public string VapourSynthPreviewSlowPicsFailedStatus(string detail) => Pick(
         $"上传到 slow.pics 失败：{detail}",
         $"slow.pics upload failed: {detail}");

@@ -101,15 +101,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private CancellationTokenSource? _pipetteSampleCts;
     private CancellationTokenSource? _worstScanCts;
     private CancellationTokenSource? _basketExportCts;
-    private CancellationTokenSource? _scopeCleanCts;
-    private byte[]? _scopeCleanPixelsA;
-    private int _scopeCleanWidthA;
-    private int _scopeCleanHeightA;
-    private (int OutputIndex, int FrameNumber, PreviewRenderOptions Options)? _scopeCleanKeyA;
-    private byte[]? _scopeCleanPixelsB;
-    private int _scopeCleanWidthB;
-    private int _scopeCleanHeightB;
-    private (int OutputIndex, int FrameNumber, PreviewRenderOptions Options)? _scopeCleanKeyB;
     private int _pipetteLockedX = -1;
     private int _pipetteLockedY = -1;
     private bool _pipetteLockedIsSecondary;
@@ -1251,7 +1242,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         UpdateWipeClipAndOverlay();
         UpdateCropOverlays();
         UpdatePipetteReticles();
-        InvalidateScopeCanvasIfVisible();
         SaveCurrentOutputState();
         return surfaceUpdateElapsed;
     }
@@ -1955,7 +1945,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private void FramePropsToggleButton_Checked(object sender, RoutedEventArgs e)
     {
         UpdateFramePropsVisibility(true);
-        InvalidateScopeCanvasIfVisible();
     }
 
     private void FramePropsToggleButton_Unchecked(object sender, RoutedEventArgs e)
@@ -3064,10 +3053,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 _basketExportCts?.Cancel();
                 _basketExportCts?.Dispose();
                 _basketExportCts = null;
-                _scopeCleanCts?.Cancel();
-                _scopeCleanCts?.Dispose();
-                _scopeCleanCts = null;
-                ScopeCanvas.RemoveFromVisualTree();
                 Activated -= VapourSynthPreviewWindow_Activated;
                 StopPlayback();
                 _frameRequestScheduler.Dispose();
@@ -3288,10 +3273,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         _secondaryDisplayedFrameWidth = 0;
         _secondaryDisplayedFrameHeight = 0;
         _hasManualSizeAlignmentOverride = false;
-        _scopeCleanPixelsA = null;
-        _scopeCleanKeyA = null;
-        _scopeCleanPixelsB = null;
-        _scopeCleanKeyB = null;
         DisposeCachedBitmaps();
         ClearPreviewDrawingSurface();
     }
@@ -6051,36 +6032,19 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private void UpdateInspectorColumnWidth()
     {
-        if (!ViewModel.IsFramePropsVisible)
-        {
-            PropsColumn.Width = new GridLength(0);
-            return;
-        }
-
-        if (ViewModel.IsScopesTabActive)
-        {
-            var windowWidth = RootLayout.ActualWidth > 0 ? RootLayout.ActualWidth : 1280;
-            var scopeWidth = Math.Clamp(Math.Round(windowWidth * 0.36), 460, 680);
-            PropsColumn.Width = new GridLength(scopeWidth);
-            return;
-        }
-
-        PropsColumn.Width = new GridLength(340);
+        PropsColumn.Width = ViewModel.IsFramePropsVisible
+            ? new GridLength(340)
+            : new GridLength(0);
     }
 
     private void SetActiveInspectorTab(string tab)
     {
         ViewModel.ActiveInspectorTab = tab;
-        InspectorPropsTabButton.IsChecked = ViewModel.IsPropsTabActive;
-        InspectorScopesTabButton.IsChecked = ViewModel.IsScopesTabActive;
         InspectorBasketTabButton.IsChecked = ViewModel.IsBasketTabActive;
         InspectorWorstTabButton.IsChecked = ViewModel.IsWorstTabActive;
         InspectorScenesTabButton.IsChecked = ViewModel.IsScenesTabActive;
+        InspectorPropsTabButton.IsChecked = ViewModel.IsPropsTabActive;
         UpdateInspectorColumnWidth();
-        if (ViewModel.IsScopesTabActive)
-        {
-            InvalidateScopeCanvasIfVisible();
-        }
     }
 
     private void InspectorWorstTabButton_Click(object sender, RoutedEventArgs e)
@@ -6558,11 +6522,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         SetActiveInspectorTab("props");
     }
 
-    private void InspectorScopesTabButton_Click(object sender, RoutedEventArgs e)
-    {
-        SetActiveInspectorTab("scopes");
-    }
-
     private void InspectorBasketTabButton_Click(object sender, RoutedEventArgs e)
     {
         SetActiveInspectorTab("basket");
@@ -7036,30 +6995,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
             });
     }
 
-    private void ScopeModeButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is ToggleButton { Tag: string mode })
-        {
-            ViewModel.SelectedScopeMode = mode;
-            ScopeHistogramButton.IsChecked = ViewModel.IsHistogramScopeActive;
-            ScopeWaveformButton.IsChecked = ViewModel.IsWaveformScopeActive;
-            ScopeVectorscopeButton.IsChecked = ViewModel.IsVectorscopeActive;
-            InvalidateScopeCanvasIfVisible();
-        }
-    }
-
-    private void ScopeSourceButton_Click(object sender, RoutedEventArgs e)
-    {
-        if (sender is ToggleButton { Tag: string slot })
-        {
-            var useB = string.Equals(slot, "B", StringComparison.OrdinalIgnoreCase);
-            ViewModel.ScopeUseSecondary = useB;
-            ScopeSourceAButton.IsChecked = !useB;
-            ScopeSourceBButton.IsChecked = useB;
-            InvalidateScopeCanvasIfVisible();
-        }
-    }
-
     private async void PickCompareVideoForWorstButton_Click(object sender, RoutedEventArgs e)
     {
         await RunWindowEventHandlerAsync(
@@ -7093,241 +7028,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         var targetKey = PreviewBasketStore.GetCurrentVsFileKey(_currentRequest!, _selectedOutputInfo?.Index ?? 0, fullB);
         await EnterQuickCompareSessionAsync(compareScript, labelA, labelB, workingDir, targetKey,
             new PreviewComparisonMedia(_currentRequest?.SourceFilePath, fullB));
-    }
-
-    private void ScopeCanvas_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        InvalidateScopeCanvasIfVisible();
-    }
-
-    private bool HasActiveBackendDiagnosticFilter() =>
-        ViewModel.PlaneMode != PreviewPlaneMode.Rgb
-        || ViewModel.LegalRangeAlert
-        || ViewModel.SeparateFields;
-
-    private void ScopeCanvas_Draw(Microsoft.Graphics.Canvas.UI.Xaml.CanvasControl sender, Microsoft.Graphics.Canvas.UI.Xaml.CanvasDrawEventArgs args)
-    {
-        if (!ViewModel.IsFramePropsVisible || !ViewModel.IsScopesTabActive)
-        {
-            args.DrawingSession.Clear(Windows.UI.Color.FromArgb(255, 16, 18, 22));
-            return;
-        }
-
-        var useSecondary = ViewModel.ScopeUseSecondary
-            && ViewModel.IsCompareModeActive
-            && _secondarySourceFramePixels is not null
-            && _secondarySourceFrameWidth > 0
-            && _secondarySourceFrameHeight > 0;
-
-        byte[]? pixels;
-        int frameW;
-        int frameH;
-        VapourSynthPreviewFrameData? scopeFrameData;
-        VapourSynthPreviewOutputInfo? scopeOutputInfo;
-
-        if (useSecondary)
-        {
-            scopeFrameData = _secondaryLastFrameData;
-            scopeOutputInfo = _secondaryOutputInfo;
-            var cleanOpts = new PreviewRenderOptions(
-                PreviewPlaneMode.Rgb,
-                ViewModel.ToneMapHdr && ViewModel.IsHdrDetected,
-                ViewModel.ToneMapTargetNits,
-                SeparateFields: false,
-                LegalRangeAlert: false,
-                ViewModel.SubpixelOffsetX,
-                ViewModel.SubpixelOffsetY);
-            if (HasActiveBackendDiagnosticFilter()
-                && scopeFrameData is not null
-                && _scopeCleanPixelsB is not null
-                && _scopeCleanKeyB == (scopeFrameData.OutputIndex, scopeFrameData.FrameNumber, cleanOpts))
-            {
-                pixels = _scopeCleanPixelsB;
-                frameW = _scopeCleanWidthB;
-                frameH = _scopeCleanHeightB;
-            }
-            else
-            {
-                pixels = _secondarySourceFramePixels;
-                frameW = _secondarySourceFrameWidth;
-                frameH = _secondarySourceFrameHeight;
-            }
-        }
-        else
-        {
-            scopeFrameData = _lastFrameData;
-            scopeOutputInfo = _selectedOutputInfo;
-            var cleanOpts = new PreviewRenderOptions(
-                PreviewPlaneMode.Rgb,
-                ViewModel.ToneMapHdr && ViewModel.IsHdrDetected,
-                ViewModel.ToneMapTargetNits,
-                SeparateFields: false,
-                LegalRangeAlert: false);
-            if (HasActiveBackendDiagnosticFilter()
-                && scopeFrameData is not null
-                && _scopeCleanPixelsA is not null
-                && _scopeCleanKeyA == (scopeFrameData.OutputIndex, scopeFrameData.FrameNumber, cleanOpts))
-            {
-                pixels = _scopeCleanPixelsA;
-                frameW = _scopeCleanWidthA;
-                frameH = _scopeCleanHeightA;
-            }
-            else
-            {
-                pixels = _sourceFramePixels;
-                frameW = _sourceFrameWidth;
-                frameH = _sourceFrameHeight;
-            }
-        }
-
-        PreviewScopeCropRect? cropRect = null;
-        if (ViewModel.IsCropPanelVisible && scopeOutputInfo is not null && frameW > 0 && frameH > 0)
-        {
-            var canApplyCrop = !useSecondary
-                || (_selectedOutputInfo is not null && PreviewCompareCoordinator.AreDimensionsEqual(_selectedOutputInfo, scopeOutputInfo));
-            if (canApplyCrop && _selectedOutputInfo is not null)
-            {
-                var bounds = ResolveEffectiveCropBounds(_selectedOutputInfo, frameW, frameH);
-                cropRect = new PreviewScopeCropRect(bounds.Left, bounds.Top, bounds.Width, bounds.Height);
-            }
-        }
-
-        var matrixCode = ParseMatrixCode(scopeFrameData?.Properties);
-        var kind = ViewModel.SelectedScopeMode switch
-        {
-            "waveform" => PreviewScopeKind.Waveform,
-            "vectorscope" => PreviewScopeKind.Vectorscope,
-            _ => PreviewScopeKind.Histogram
-        };
-
-        var canvasWidth = sender.Size.Width > 0 ? (float)sender.Size.Width : (float)sender.ActualWidth;
-        var canvasHeight = sender.Size.Height > 0 ? (float)sender.Size.Height : (float)sender.ActualHeight;
-        PreviewScopesRenderer.Render(
-            args.DrawingSession,
-            canvasWidth,
-            canvasHeight,
-            kind,
-            pixels,
-            frameW,
-            frameH,
-            cropRect,
-            matrixCode);
-    }
-
-    private static int ParseMatrixCode(IReadOnlyList<VapourSynthPreviewFrameProperty>? properties)
-    {
-        if (properties is null)
-        {
-            return 1;
-        }
-
-        foreach (var prop in properties)
-        {
-            if (string.Equals(prop.Key, "_Matrix", StringComparison.Ordinal)
-                && int.TryParse(prop.Value, out var code))
-            {
-                return code;
-            }
-        }
-
-        return 1;
-    }
-
-    private void InvalidateScopeCanvasIfVisible()
-    {
-        if (_isClosed || !ViewModel.IsFramePropsVisible || !ViewModel.IsScopesTabActive)
-        {
-            return;
-        }
-
-        if (HasActiveBackendDiagnosticFilter())
-        {
-            _ = EnsureCleanScopeFrameAsync();
-        }
-
-        ScopeCanvas.Invalidate();
-    }
-
-    private async Task EnsureCleanScopeFrameAsync()
-    {
-        var useSecondary = ViewModel.ScopeUseSecondary && ViewModel.IsCompareModeActive && _secondaryLastFrameData is not null;
-        var targetFrameData = useSecondary ? _secondaryLastFrameData : _lastFrameData;
-        if (targetFrameData is null || _isClosed)
-        {
-            return;
-        }
-
-        var cleanOpts = useSecondary
-            ? new PreviewRenderOptions(
-                PreviewPlaneMode.Rgb,
-                ViewModel.ToneMapHdr && ViewModel.IsHdrDetected,
-                ViewModel.ToneMapTargetNits,
-                SeparateFields: false,
-                LegalRangeAlert: false,
-                ViewModel.SubpixelOffsetX,
-                ViewModel.SubpixelOffsetY)
-            : new PreviewRenderOptions(
-                PreviewPlaneMode.Rgb,
-                ViewModel.ToneMapHdr && ViewModel.IsHdrDetected,
-                ViewModel.ToneMapTargetNits,
-                SeparateFields: false,
-                LegalRangeAlert: false);
-
-        var key = (targetFrameData.OutputIndex, targetFrameData.FrameNumber, cleanOpts);
-        if ((useSecondary && _scopeCleanKeyB == key && _scopeCleanPixelsB is not null)
-            || (!useSecondary && _scopeCleanKeyA == key && _scopeCleanPixelsA is not null))
-        {
-            return;
-        }
-
-        _scopeCleanCts?.Cancel();
-        _scopeCleanCts?.Dispose();
-        _scopeCleanCts = CancellationTokenSource.CreateLinkedTokenSource(_previewLifetimeToken);
-        var token = _scopeCleanCts.Token;
-
-        try
-        {
-            if (token.IsCancellationRequested)
-            {
-                return;
-            }
-            // Pass _previewLifetimeToken (not the per-request token) so rapid frame stepping
-            // never cancels an in-flight RPC and kills the Python preview host.
-            var cleanFrame = await _previewService.RenderFrameAsync(
-                targetFrameData.OutputIndex,
-                targetFrameData.FrameNumber,
-                cleanOpts,
-                reusablePixelBuffer: null,
-                cancellationToken: _previewLifetimeToken);
-            token.ThrowIfCancellationRequested();
-            if (_isClosed)
-            {
-                return;
-            }
-
-            if (useSecondary)
-            {
-                _scopeCleanPixelsB = cleanFrame.Pixels;
-                _scopeCleanWidthB = cleanFrame.Width;
-                _scopeCleanHeightB = cleanFrame.Height;
-                _scopeCleanKeyB = key;
-            }
-            else
-            {
-                _scopeCleanPixelsA = cleanFrame.Pixels;
-                _scopeCleanWidthA = cleanFrame.Width;
-                _scopeCleanHeightA = cleanFrame.Height;
-                _scopeCleanKeyA = key;
-            }
-
-            if (ViewModel.IsFramePropsVisible && ViewModel.IsScopesTabActive)
-            {
-                ScopeCanvas.Invalidate();
-            }
-        }
-        catch
-        {
-        }
     }
 
     private bool TryResolveSourcePixelCoordinates(

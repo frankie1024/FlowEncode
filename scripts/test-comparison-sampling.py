@@ -145,6 +145,35 @@ class ComparisonSamplingTests(unittest.TestCase):
         self.assertEqual(res["selectedCount"], 0)
         self.assertLessEqual(res["probedCount"], 15)
 
+    def test_no_filter_fast_path_skips_frame_decoding(self):
+        def fail_decode(_n):
+            raise AssertionError("Fast path without picture-type/combed filtering should not decode frames")
+
+        clip_a = FakeClip(fail_decode, num_frames=1000)
+        clip_b = FakeClip(fail_decode, num_frames=1000)
+        res = cs.select_comparison_frames(
+            {0: clip_a, 1: clip_b},
+            primary_output_index=0,
+            target_specs=[{"outputIndex": 0, "frameOffset": 0}, {"outputIndex": 1, "frameOffset": 0}],
+            start_frame=100,
+            end_frame=900,
+            normal_count=8,
+            dark_count=0,
+            light_count=0,
+            picture_types=["I", "P", "B"],
+            require_same_picture_type=False,
+            skip_combed=False,
+            seed="fast-path",
+        )
+        self.assertEqual(res["selectedCount"], 8)
+        self.assertEqual(res["probedCount"], 0)
+        self.assertFalse(res["noPictureTypeMetadata"])
+        self.assertEqual(len(res["outputsMissingPictureType"]), 0)
+        for entry in res["frames"]:
+            self.assertGreaterEqual(entry["frameNumber"], 100)
+            self.assertLessEqual(entry["frameNumber"], 900)
+            self.assertIsNone(entry["primaryPictureType"])
+
 
 if __name__ == "__main__":
     unittest.main()

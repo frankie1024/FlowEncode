@@ -26,6 +26,7 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
     private readonly Func<TimeSpan, CancellationToken, Task> _delayAsync;
     private readonly ISlowPicsAuthStore? _authStore;
     private readonly string _userAgent;
+    private long _authGeneration;
 
     public SlowPicsUploadService(LocalAppPaths paths)
         : this(
@@ -104,6 +105,7 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
             rememberCredentials ? password : null,
             cookieSnapshot);
         _authStore?.Save(stored);
+        Interlocked.Increment(ref _authGeneration);
 
         return new SlowPicsAccountStatus(
             IsSignedIn: true,
@@ -115,6 +117,7 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
     public Task SignOutAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        Interlocked.Increment(ref _authGeneration);
         _authStore?.Clear();
         return Task.CompletedTask;
     }
@@ -150,6 +153,7 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
             ? Guid.NewGuid().ToString()
             : request.BrowserId.Trim();
 
+        var authGeneration = Volatile.Read(ref _authGeneration);
         var storedAuth = _authStore?.Load() ?? SlowPicsStoredAuth.Empty;
         var cookies = new CookieContainer();
         if (storedAuth.HasCookies && storedAuth.Cookies is not null)
@@ -161,7 +165,7 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
         using var client = CreateHttpClient(handler, TimeSpan.FromSeconds(60));
 
         progress?.Report(new SlowPicsUploadProgress(SlowPicsUploadStage.PreparingSession, 0, totalImages));
-        var sessionState = await PrepareSessionAsync(client, cookies, browserId, storedAuth, cancellationToken).ConfigureAwait(false);
+        var sessionState = await PrepareSessionAsync(client, cookies, browserId, storedAuth, authGeneration, cancellationToken).ConfigureAwait(false);
         browserId = sessionState.BrowserId;
 
         progress?.Report(new SlowPicsUploadProgress(SlowPicsUploadStage.HashingImages, 0, totalImages));
@@ -248,9 +252,9 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
             await Task.WhenAll(uploadTasks).ConfigureAwait(false);
         }
 
-        if (sessionState.IsSignedIn && _authStore is not null)
+        if (sessionState.IsSignedIn)
         {
-            _authStore.Save(storedAuth with { Cookies = ExtractCookies(cookies) });
+            TrySaveRefreshedCookies(storedAuth, cookies, authGeneration);
         }
 
         progress?.Report(new SlowPicsUploadProgress(SlowPicsUploadStage.Completed, totalImages, totalImages, collectionUrl));
@@ -371,6 +375,7 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
         CookieContainer cookies,
         string browserId,
         SlowPicsStoredAuth storedAuth,
+        long expectedAuthGeneration,
         CancellationToken cancellationToken)
     {
         string homepageHtml;
@@ -400,7 +405,7 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
 
         if (ContainsLogoutMarker(homepageHtml))
         {
-            _authStore?.Save(storedAuth with { Cookies = ExtractCookies(cookies) });
+            TrySaveRefreshedCookies(storedAuth, cookies, expectedAuthGeneration);
             return (browserId, true, storedAuth.Username);
         }
 
@@ -424,25 +429,38 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
                 }
 
                 ApplyXsrfHeader(client, cookies);
-                _authStore?.Save(storedAuth with { Cookies = ExtractCookies(cookies) });
+                TrySaveRefreshedCookies(storedAuth, cookies, expectedAuthGeneration);
                 return (browserId, true, storedAuth.Username);
             }
         }
 
-        // Session expired and could not be renewed; clear stale cookies and proceed anonymously.
-        if (storedAuth.HasCookies && _authStore is not null)
+        // Never silently downgrade a signed-in user to an anonymous upload.
+        if (_authStore is not null && Volatile.Read(ref _authGeneration) == expectedAuthGeneration)
         {
-            if (storedAuth.HasCredentials)
-            {
-                _authStore.Save(storedAuth with { Cookies = null });
-            }
-            else
-            {
-                _authStore.Clear();
-            }
+            _authStore.Clear();
+            Interlocked.Increment(ref _authGeneration);
         }
 
-        return (browserId, false, null);
+        var message = storedAuth.HasCredentials
+            ? "Your slow.pics session expired and automatic re-login failed. Saved credentials were cleared; please sign in again or retry to upload anonymously."
+            : "Your slow.pics session expired. Please sign in again or retry to upload anonymously.";
+        throw new SlowPicsSessionExpiredException(storedAuth.Username, storedAuth.HasCredentials, message);
+    }
+
+    private void TrySaveRefreshedCookies(SlowPicsStoredAuth storedAuth, CookieContainer cookies, long expectedAuthGeneration)
+    {
+        if (_authStore is null || Volatile.Read(ref _authGeneration) != expectedAuthGeneration)
+        {
+            return;
+        }
+
+        var current = _authStore.Load();
+        if (current.IsEmpty || !string.Equals(current.Username, storedAuth.Username, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _authStore.Save(storedAuth with { Cookies = ExtractCookies(cookies) });
     }
 
     private async Task<bool> PerformLoginAsync(

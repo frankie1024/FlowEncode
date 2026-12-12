@@ -1395,4 +1395,79 @@ public sealed class VapourSynthSmartScriptEditorTests
         StringAssert.Contains(edited.UpdatedScript, "cropped = fix.std.CropRel(top=2)");
         StringAssert.Contains(edited.UpdatedScript, "cropped.set_output()");
     }
+
+    [TestMethod]
+    public void ApplyFilterTemplate_MidPipeline_RespectsConditionalRebindingAndSiblingClauses()
+    {
+        var singleIfScript = string.Join('\n',
+            "from vstools import core",
+            "clip = core.std.BlankClip()",
+            "if crop_enabled:",
+            "    clip = clip.std.CropRel(top=2)",
+            "    clip = clip.std.FlipVertical()",
+            "out = clip.std.AssumeFPS(fpsnum=24000, fpsden=1001)",
+            "out.set_output()");
+
+        var singleIfResult = VapourSynthSmartScriptEditor.ApplyFilterTemplate(
+            singleIfScript,
+            outputIndex: 0,
+            expressionTemplateWithPlaceholder: "core.edgefixer.Continuity({var}, top=1)",
+            derivedVariableName: "fix",
+            insertAtLineNumber: 2);
+
+        StringAssert.Contains(singleIfResult.UpdatedScript, "fix = core.edgefixer.Continuity(clip, top=1)");
+        StringAssert.Contains(singleIfResult.UpdatedScript, "    clip = fix.std.CropRel(top=2)");
+        StringAssert.Contains(singleIfResult.UpdatedScript, "    clip = clip.std.FlipVertical()");
+        StringAssert.Contains(singleIfResult.UpdatedScript, "out = clip.std.AssumeFPS(fpsnum=24000, fpsden=1001)");
+        StringAssert.Contains(singleIfResult.UpdatedScript, "out.set_output()");
+
+        var ifElseScript = string.Join('\n',
+            "from vstools import core",
+            "clip = core.std.BlankClip()",
+            "if cond:",
+            "    clip = clip.std.CropRel(top=2)",
+            "elif clip.width > 1000:",
+            "    clip = clip.std.AddBorders(top=2)",
+            "else:",
+            "    other = clip.std.FlipHorizontal()",
+            "out = clip.std.AssumeFPS(fpsnum=24000, fpsden=1001)",
+            "out.set_output()");
+
+        var ifElseResult = VapourSynthSmartScriptEditor.ApplyFilterTemplate(
+            ifElseScript,
+            outputIndex: 0,
+            expressionTemplateWithPlaceholder: "core.edgefixer.Continuity({var}, top=1)",
+            derivedVariableName: "fix",
+            insertAtLineNumber: 2);
+
+        StringAssert.Contains(ifElseResult.UpdatedScript, "    clip = fix.std.CropRel(top=2)");
+        StringAssert.Contains(ifElseResult.UpdatedScript, "elif fix.width > 1000:");
+        StringAssert.Contains(ifElseResult.UpdatedScript, "    clip = fix.std.AddBorders(top=2)");
+        StringAssert.Contains(ifElseResult.UpdatedScript, "    other = fix.std.FlipHorizontal()");
+        StringAssert.Contains(ifElseResult.UpdatedScript, "out = clip.std.AssumeFPS(fpsnum=24000, fpsden=1001)");
+        StringAssert.Contains(ifElseResult.UpdatedScript, "out.set_output()");
+    }
+
+    [TestMethod]
+    public void ApplyFilterTemplate_MidPipeline_PreservesOtherOutputSetOutputCalls()
+    {
+        var multiOutputScript = string.Join('\n',
+            "from vstools import core",
+            "src = core.std.BlankClip()",
+            "out = src.std.CropRel(top=2)",
+            "out.set_output(0)",
+            "src.set_output(1)");
+
+        var edited = VapourSynthSmartScriptEditor.ApplyFilterTemplate(
+            multiOutputScript,
+            outputIndex: 0,
+            expressionTemplateWithPlaceholder: "core.edgefixer.Continuity({var}, top=1)",
+            derivedVariableName: "fix",
+            insertAtLineNumber: 2);
+
+        StringAssert.Contains(edited.UpdatedScript, "fix = core.edgefixer.Continuity(src, top=1)");
+        StringAssert.Contains(edited.UpdatedScript, "out = fix.std.CropRel(top=2)");
+        StringAssert.Contains(edited.UpdatedScript, "out.set_output(0)");
+        StringAssert.Contains(edited.UpdatedScript, "src.set_output(1)");
+    }
 }

@@ -571,7 +571,7 @@ public static partial class VapourSynthSmartScriptEditor
 
             if (!string.Equals(targetVar, oldVar, StringComparison.Ordinal))
             {
-                RewriteDownstreamReferences(lines, insertAt + statements.Count, oldVar, targetVar);
+                RewriteDownstreamReferences(lines, insertAt + statements.Count, oldVar, targetVar, outputIndex);
             }
         }
         else
@@ -1637,11 +1637,18 @@ public static partial class VapourSynthSmartScriptEditor
         return true;
     }
 
+    private static bool IsSiblingCompoundClause(string trimmedStart) =>
+        trimmedStart.StartsWith("elif ", StringComparison.Ordinal)
+        || trimmedStart.StartsWith("elif\t", StringComparison.Ordinal)
+        || trimmedStart.StartsWith("elif(", StringComparison.Ordinal)
+        || Regex.IsMatch(trimmedStart, @"^(?:else[ \t]*:|except(?:[ \t]|$|:)|finally[ \t]*:)", RegexOptions.CultureInvariant);
+
     private static void RewriteDownstreamReferences(
         List<string> lines,
         int startLineIndex,
         string oldVar,
-        string newVar)
+        string newVar,
+        int targetOutputIndex = 0)
     {
         if (string.IsNullOrWhiteSpace(oldVar)
             || string.IsNullOrWhiteSpace(newVar)
@@ -1652,6 +1659,9 @@ public static partial class VapourSynthSmartScriptEditor
 
         string? openTripleQuote = null;
         int? skipDefOrClassIndent = null;
+        int? skipBranchIndent = null;
+        int? pendingRebindIndent = null;
+        int? skipBranchAfterCurrentStatement = null;
         var parenDepth = 0;
         var stopAfterCurrentStatement = false;
 
@@ -1677,8 +1687,48 @@ public static partial class VapourSynthSmartScriptEditor
 
             if (openTripleQuote is null && parenDepth == 0)
             {
-                if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith('#'))
+                var trimmedStart = line.TrimStart();
+                if (string.IsNullOrWhiteSpace(trimmedStart) || trimmedStart.StartsWith('#'))
                 {
+                    continue;
+                }
+
+                var currentIndent = line.Length - trimmedStart.Length;
+                var isSiblingClause = IsSiblingCompoundClause(trimmedStart);
+
+                if (skipBranchIndent.HasValue)
+                {
+                    if (currentIndent >= skipBranchIndent.Value)
+                    {
+                        continue;
+                    }
+
+                    if (isSiblingClause)
+                    {
+                        skipBranchIndent = null;
+                    }
+                    else if (currentIndent == 0)
+                    {
+                        return;
+                    }
+                    else
+                    {
+                        skipBranchIndent = currentIndent;
+                        pendingRebindIndent = Math.Min(pendingRebindIndent ?? int.MaxValue, currentIndent);
+                        continue;
+                    }
+                }
+                else if (pendingRebindIndent.HasValue
+                    && currentIndent < pendingRebindIndent.Value
+                    && !isSiblingClause)
+                {
+                    if (currentIndent == 0)
+                    {
+                        return;
+                    }
+
+                    skipBranchIndent = currentIndent;
+                    pendingRebindIndent = currentIndent;
                     continue;
                 }
 
@@ -1690,12 +1740,19 @@ public static partial class VapourSynthSmartScriptEditor
 
                 if (DefOrClassRegex.IsMatch(line))
                 {
-                    skipDefOrClassIndent = line.Length - line.TrimStart().Length;
+                    skipDefOrClassIndent = currentIndent;
+                    continue;
+                }
+
+                // Keep set_output() calls for other output indices (e.g. reference output 1) untouched.
+                var setOutputMatch = SetOutputMethodRegex.Match(line);
+                if (setOutputMatch.Success && ParseSetOutputIndex(setOutputMatch.Groups["args"].Value) != targetOutputIndex)
+                {
                     continue;
                 }
             }
 
-            var isTopLevel = line.Length > 0 && line[0] is not (' ' or '\t');
+            var lineIndent = line.Length - line.TrimStart().Length;
             var rewriteStartOffset = 0;
 
             if (openTripleQuote is null
@@ -1703,9 +1760,16 @@ public static partial class VapourSynthSmartScriptEditor
                 && TryFindTopLevelAssignment(line, out var lhsText, out var rhsStartIndex, out _))
             {
                 var rebindsOldVar = AssignmentLhsContainsIdentifier(lhsText, oldVar);
-                if (isTopLevel && rebindsOldVar)
+                if (rebindsOldVar)
                 {
-                    stopAfterCurrentStatement = true;
+                    if (lineIndent == 0)
+                    {
+                        stopAfterCurrentStatement = true;
+                    }
+                    else
+                    {
+                        skipBranchAfterCurrentStatement = lineIndent;
+                    }
                 }
 
                 // Never rewrite assignment targets on the LHS (including augmented assignments).
@@ -1720,12 +1784,21 @@ public static partial class VapourSynthSmartScriptEditor
                 ref openTripleQuote,
                 ref parenDepth);
 
-            if (stopAfterCurrentStatement
-                && openTripleQuote is null
+            if (openTripleQuote is null
                 && parenDepth == 0
                 && !line.TrimEnd().EndsWith('\\'))
             {
-                return;
+                if (stopAfterCurrentStatement)
+                {
+                    return;
+                }
+
+                if (skipBranchAfterCurrentStatement.HasValue)
+                {
+                    skipBranchIndent = skipBranchAfterCurrentStatement.Value;
+                    pendingRebindIndent = Math.Min(pendingRebindIndent ?? int.MaxValue, skipBranchAfterCurrentStatement.Value);
+                    skipBranchAfterCurrentStatement = null;
+                }
             }
         }
     }

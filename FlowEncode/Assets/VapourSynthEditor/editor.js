@@ -1101,7 +1101,20 @@ function advanceBracketDepthForSkippedLine(line, currentDepth) {
     return depth;
 }
 
-function buildDownstreamRewriteEdits(model, startLineNumber, oldVar, newVar) {
+function parseSetOutputIndexJs(rawArgs) {
+    const trimmedArgs = (rawArgs || "").trim();
+    if (!trimmedArgs) return 0;
+    let firstArg = trimmedArgs.split(",")[0].trim();
+    if (firstArg.startsWith("index=")) firstArg = firstArg.slice("index=".length).trim();
+    const parsed = Number.parseInt(firstArg, 10);
+    return Number.isNaN(parsed) ? 0 : parsed;
+}
+
+function isSiblingCompoundClauseJs(trimmedStart) {
+    return /^(?:elif(?:\s|\()|else[ \t]*:|except(?:[ \t]|$|:)|finally[ \t]*:)/.test(trimmedStart);
+}
+
+function buildDownstreamRewriteEdits(model, startLineNumber, oldVar, newVar, targetOutputIndex = 0) {
     if (!oldVar || !newVar || oldVar === newVar) {
         return [];
     }
@@ -1110,6 +1123,9 @@ function buildDownstreamRewriteEdits(model, startLineNumber, oldVar, newVar) {
     const lineCount = model.getLineCount();
     let openTripleQuote = null;
     let skipDefOrClassIndent = null;
+    let skipBranchIndent = null;
+    let pendingRebindIndent = null;
+    let skipBranchAfterCurrentStatement = null;
     let skippingImportDepth = 0;
     let skippingImportLineContinuation = false;
     let parenDepth = 0;
@@ -1132,28 +1148,65 @@ function buildDownstreamRewriteEdits(model, startLineNumber, oldVar, newVar) {
         }
 
         if (!openTripleQuote && parenDepth === 0) {
-            const trimmed = line.trim();
-            if (!trimmed || trimmed.startsWith("#")) continue;
-            if (line.length > 0 && line[0] !== " " && line[0] !== "\t"
+            const trimmedStart = line.trimStart();
+            if (!trimmedStart || trimmedStart.startsWith("#")) continue;
+
+            const currentIndent = line.length - trimmedStart.length;
+            const isSiblingClause = isSiblingCompoundClauseJs(trimmedStart);
+
+            if (skipBranchIndent !== null) {
+                if (currentIndent >= skipBranchIndent) continue;
+                if (isSiblingClause) {
+                    skipBranchIndent = null;
+                } else if (currentIndent === 0) {
+                    break;
+                } else {
+                    skipBranchIndent = currentIndent;
+                    pendingRebindIndent = pendingRebindIndent === null
+                        ? currentIndent
+                        : Math.min(pendingRebindIndent, currentIndent);
+                    continue;
+                }
+            } else if (pendingRebindIndent !== null
+                && currentIndent < pendingRebindIndent
+                && !isSiblingClause) {
+                if (currentIndent === 0) {
+                    break;
+                }
+                skipBranchIndent = currentIndent;
+                pendingRebindIndent = currentIndent;
+                continue;
+            }
+
+            if (currentIndent === 0
                 && (line.startsWith("import ") || line.startsWith("from "))) {
                 skippingImportDepth = advanceBracketDepthForSkippedLine(line, 0);
                 skippingImportLineContinuation = line.trimEnd().endsWith("\\");
                 continue;
             }
             if (/^[ \t]*(?:async[ \t]+)?(?:def|class)[ \t]+[A-Za-z_][A-Za-z0-9_]*\b/.test(line)) {
-                skipDefOrClassIndent = line.length - line.trimStart().length;
+                skipDefOrClassIndent = currentIndent;
+                continue;
+            }
+
+            const setOutMatch = /^[ \t]*[A-Za-z_][A-Za-z0-9_]*\.set_output\s*\(([^)]*)\)/.exec(line);
+            if (setOutMatch && parseSetOutputIndexJs(setOutMatch[1]) !== targetOutputIndex) {
                 continue;
             }
         }
 
-        const isTopLevel = line.length > 0 && line[0] !== " " && line[0] !== "\t";
+        const lineIndent = line.length - line.trimStart().length;
         let startOffset = 0;
         if (!openTripleQuote && parenDepth === 0) {
             const assign = findTopLevelAssignmentInLine(line);
             if (assign) {
                 const rebindsOldVar = assignmentLhsContainsIdentifier(assign.lhsText, oldVar);
-                if (isTopLevel && rebindsOldVar) {
-                    stopAfterCurrentStatement = true;
+                if (rebindsOldVar) {
+                    if (lineIndent === 0) {
+                        stopAfterCurrentStatement = true;
+                    } else {
+                        skipBranchAfterCurrentStatement = lineIndent;
+                    }
                 }
                 startOffset = assign.rhsStartIndex;
             }
@@ -1233,8 +1286,17 @@ function buildDownstreamRewriteEdits(model, startLineNumber, oldVar, newVar) {
             i++;
         }
 
-        if (stopAfterCurrentStatement && !openTripleQuote && parenDepth === 0 && !line.trimEnd().endsWith("\\")) {
-            break;
+        if (!openTripleQuote && parenDepth === 0 && !line.trimEnd().endsWith("\\")) {
+            if (stopAfterCurrentStatement) {
+                break;
+            }
+            if (skipBranchAfterCurrentStatement !== null) {
+                skipBranchIndent = skipBranchAfterCurrentStatement;
+                pendingRebindIndent = pendingRebindIndent === null
+                    ? skipBranchAfterCurrentStatement
+                    : Math.min(pendingRebindIndent, skipBranchAfterCurrentStatement);
+                skipBranchAfterCurrentStatement = null;
+            }
         }
     }
 

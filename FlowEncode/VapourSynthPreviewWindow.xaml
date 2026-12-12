@@ -4,7 +4,6 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:local="using:FlowEncode"
-    xmlns:canvas="using:Microsoft.Graphics.Canvas.UI.Xaml"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
     <Grid
@@ -397,6 +396,7 @@
                 <Grid RowSpacing="8">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
 
@@ -406,28 +406,9 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <ToggleButton
-                            x:Name="InspectorPropsTabButton"
-                            Click="InspectorPropsTabButton_Click"
-                            Content="{Binding Texts.VapourSynthPreviewInspectorTabProps}"
-                            FontSize="12"
-                            HorizontalAlignment="Stretch"
-                            IsChecked="{Binding IsPropsTabActive, Mode=OneWay}"
-                            Padding="2,4" />
-                        <ToggleButton
-                            x:Name="InspectorScopesTabButton"
-                            Grid.Column="1"
-                            Click="InspectorScopesTabButton_Click"
-                            Content="{Binding Texts.VapourSynthPreviewInspectorTabScopes}"
-                            FontSize="12"
-                            HorizontalAlignment="Stretch"
-                            IsChecked="{Binding IsScopesTabActive, Mode=OneWay}"
-                            Padding="2,4" />
-                        <ToggleButton
                             x:Name="InspectorBasketTabButton"
-                            Grid.Column="2"
                             Click="InspectorBasketTabButton_Click"
                             Content="{Binding Texts.VapourSynthPreviewInspectorTabBasket}"
                             FontSize="12"
@@ -436,7 +417,7 @@
                             Padding="2,4" />
                         <ToggleButton
                             x:Name="InspectorWorstTabButton"
-                            Grid.Column="3"
+                            Grid.Column="1"
                             Click="InspectorWorstTabButton_Click"
                             Content="{Binding Texts.VapourSynthPreviewInspectorTabWorst}"
                             FontSize="12"
@@ -445,21 +426,45 @@
                             Padding="2,4" />
                         <ToggleButton
                             x:Name="InspectorScenesTabButton"
-                            Grid.Column="4"
+                            Grid.Column="2"
                             Click="InspectorScenesTabButton_Click"
                             Content="{Binding Texts.VapourSynthPreviewInspectorTabScenes}"
                             FontSize="12"
                             HorizontalAlignment="Stretch"
                             IsChecked="{Binding IsScenesTabActive, Mode=OneWay}"
                             Padding="2,4" />
+                        <ToggleButton
+                            x:Name="InspectorPropsTabButton"
+                            Grid.Column="3"
+                            Click="InspectorPropsTabButton_Click"
+                            Content="{Binding Texts.VapourSynthPreviewInspectorTabProps}"
+                            FontSize="12"
+                            HorizontalAlignment="Stretch"
+                            IsChecked="{Binding IsPropsTabActive, Mode=OneWay}"
+                            Padding="2,4" />
                     </Grid>
 
-                    <Grid
+                    <Border
                         Grid.Row="1"
+                        Padding="8,6"
+                        Background="{ThemeResource CardAltBrush}"
+                        BorderBrush="{ThemeResource CardBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Visibility="{Binding PipetteDetailVisibility}">
+                        <TextBlock
+                            FontFamily="{StaticResource AppMonoFont}"
+                            FontSize="11.5"
+                            IsTextSelectionEnabled="True"
+                            Text="{Binding PipetteDetailText}"
+                            TextWrapping="Wrap" />
+                    </Border>
+
+                    <Grid
+                        Grid.Row="2"
                         RowSpacing="8"
                         Visibility="{Binding InspectorPropsVisibility}">
                         <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
@@ -489,24 +494,8 @@
                                 Padding="8,4" />
                         </Grid>
 
-                        <Border
-                            Grid.Row="1"
-                            Padding="8,6"
-                            Background="{ThemeResource CardAltBrush}"
-                            BorderBrush="{ThemeResource CardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="4"
-                            Visibility="{Binding PipetteDetailVisibility}">
-                            <TextBlock
-                                FontFamily="{StaticResource AppMonoFont}"
-                                FontSize="11.5"
-                                IsTextSelectionEnabled="True"
-                                Text="{Binding PipetteDetailText}"
-                                TextWrapping="Wrap" />
-                        </Border>
-
                         <TextBox
-                            Grid.Row="2"
+                            Grid.Row="1"
                             AcceptsReturn="True"
                             Background="Transparent"
                             BorderThickness="0"
@@ -519,100 +508,7 @@
                     </Grid>
 
                     <Grid
-                        Grid.Row="1"
-                        RowSpacing="8"
-                        Visibility="{Binding InspectorScopesVisibility}">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <Grid ColumnSpacing="4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <ToggleButton
-                                x:Name="ScopeHistogramButton"
-                                Click="ScopeModeButton_Click"
-                                Content="{Binding Texts.VapourSynthPreviewScopeHistogram}"
-                                HorizontalAlignment="Stretch"
-                                IsChecked="{Binding IsHistogramScopeActive, Mode=OneWay}"
-                                Padding="4,4"
-                                Tag="histogram" />
-                            <ToggleButton
-                                x:Name="ScopeWaveformButton"
-                                Grid.Column="1"
-                                Click="ScopeModeButton_Click"
-                                Content="{Binding Texts.VapourSynthPreviewScopeWaveform}"
-                                HorizontalAlignment="Stretch"
-                                IsChecked="{Binding IsWaveformScopeActive, Mode=OneWay}"
-                                Padding="4,4"
-                                Tag="waveform" />
-                            <ToggleButton
-                                x:Name="ScopeVectorscopeButton"
-                                Grid.Column="2"
-                                Click="ScopeModeButton_Click"
-                                Content="{Binding Texts.VapourSynthPreviewScopeVectorscope}"
-                                HorizontalAlignment="Stretch"
-                                IsChecked="{Binding IsVectorscopeActive, Mode=OneWay}"
-                                Padding="4,4"
-                                Tag="vectorscope" />
-                        </Grid>
-
-                        <Grid
-                            Grid.Row="1"
-                            ColumnSpacing="4"
-                            Visibility="{Binding CompareBarVisibility}">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <ToggleButton
-                                x:Name="ScopeSourceAButton"
-                                Click="ScopeSourceButton_Click"
-                                Content="{Binding Texts.VapourSynthPreviewScopeSourceA}"
-                                HorizontalAlignment="Stretch"
-                                IsChecked="True"
-                                Padding="4,3"
-                                Tag="A" />
-                            <ToggleButton
-                                x:Name="ScopeSourceBButton"
-                                Grid.Column="1"
-                                Click="ScopeSourceButton_Click"
-                                Content="{Binding Texts.VapourSynthPreviewScopeSourceB}"
-                                HorizontalAlignment="Stretch"
-                                IsChecked="False"
-                                Padding="4,3"
-                                Tag="B" />
-                        </Grid>
-
-                        <Border
-                            Grid.Row="2"
-                            MinHeight="300"
-                            BorderBrush="{ThemeResource CardBorderBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Background="#FF101216">
-                            <canvas:CanvasControl
-                                x:Name="ScopeCanvas"
-                                Draw="ScopeCanvas_Draw"
-                                SizeChanged="ScopeCanvas_SizeChanged" />
-                        </Border>
-
-                        <TextBlock
-                            Grid.Row="3"
-                            FontSize="11"
-                            Foreground="{ThemeResource SubtleTextBrush}"
-                            Text="{Binding Texts.VapourSynthPreviewScopeHint}"
-                            TextWrapping="Wrap" />
-                    </Grid>
-
-                    <Grid
-                        Grid.Row="1"
+                        Grid.Row="2"
                         RowSpacing="8"
                         Visibility="{Binding InspectorBasketVisibility}">
                         <Grid.RowDefinitions>
@@ -820,7 +716,7 @@
                     </Grid>
 
                     <Grid
-                        Grid.Row="1"
+                        Grid.Row="2"
                         RowSpacing="8"
                         Visibility="{Binding InspectorWorstVisibility}">
                         <Grid.RowDefinitions>
@@ -949,7 +845,7 @@
                     </Grid>
 
                     <Grid
-                        Grid.Row="1"
+                        Grid.Row="2"
                         RowSpacing="8"
                         Visibility="{Binding InspectorScenesVisibility}">
                         <Grid.RowDefinitions>
@@ -1597,9 +1493,6 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="108" />
                         <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="108" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
@@ -1668,43 +1561,47 @@
                         SelectionChanged="TimelineModeComboBox_SelectionChanged"
                         VerticalAlignment="Center" />
 
-                    <TextBlock Grid.Column="9" VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewTimeStepHeader}" />
-                    <NumberBox
-                        x:Name="TimeStepSecondsBox"
-                        Grid.Column="10"
-                        AcceptsExpression="False"
-                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewTimeStepHeader}"
-                        Minimum="0.001"
-                        SmallChange="0.1"
-                        SpinButtonPlacementMode="Hidden"
-                        Width="108"
-                        ValueChanged="TimeStepSecondsBox_ValueChanged"
-                        VerticalAlignment="Center" />
-                    <Button
-                        x:Name="TimeStepBackButton"
-                        Grid.Column="11"
-                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewTimeStepBackButton}"
-                        Click="TimeStepBackButton_Click"
-                        MinWidth="32"
-                        Padding="8,4"
-                        ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewTimeStepBackButton}"
-                        VerticalAlignment="Center">
-                        <SymbolIcon Symbol="Back" />
-                    </Button>
-                    <Button
-                        x:Name="TimeStepForwardButton"
-                        Grid.Column="12"
-                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewTimeStepForwardButton}"
-                        Click="TimeStepForwardButton_Click"
-                        MinWidth="32"
-                        Padding="8,4"
-                        ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewTimeStepForwardButton}"
-                        VerticalAlignment="Center">
-                        <SymbolIcon Symbol="Forward" />
-                    </Button>
+                    <StackPanel
+                        Grid.Column="9"
+                        Orientation="Horizontal"
+                        Spacing="6"
+                        VerticalAlignment="Center"
+                        Visibility="{Binding TimelineTimeStepVisibility}">
+                        <TextBlock VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewTimeStepHeader}" />
+                        <NumberBox
+                            x:Name="TimeStepSecondsBox"
+                            AcceptsExpression="False"
+                            AutomationProperties.Name="{Binding Texts.VapourSynthPreviewTimeStepHeader}"
+                            Minimum="0.001"
+                            SmallChange="0.1"
+                            SpinButtonPlacementMode="Hidden"
+                            Width="108"
+                            ValueChanged="TimeStepSecondsBox_ValueChanged"
+                            VerticalAlignment="Center" />
+                        <Button
+                            x:Name="TimeStepBackButton"
+                            AutomationProperties.Name="{Binding Texts.VapourSynthPreviewTimeStepBackButton}"
+                            Click="TimeStepBackButton_Click"
+                            MinWidth="32"
+                            Padding="8,4"
+                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewTimeStepBackButton}"
+                            VerticalAlignment="Center">
+                            <SymbolIcon Symbol="Back" />
+                        </Button>
+                        <Button
+                            x:Name="TimeStepForwardButton"
+                            AutomationProperties.Name="{Binding Texts.VapourSynthPreviewTimeStepForwardButton}"
+                            Click="TimeStepForwardButton_Click"
+                            MinWidth="32"
+                            Padding="8,4"
+                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewTimeStepForwardButton}"
+                            VerticalAlignment="Center">
+                            <SymbolIcon Symbol="Forward" />
+                        </Button>
+                    </StackPanel>
 
                     <CommandBar
-                        Grid.Column="13"
+                        Grid.Column="10"
                         Background="Transparent"
                         DefaultLabelPosition="Collapsed"
                         HorizontalAlignment="Stretch"
@@ -1716,9 +1613,9 @@
                             Click="ReturnToScriptButton_Click"
                             Label="{Binding Texts.VapourSynthPreviewReturnToScriptButton}"
                             ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewReturnToScriptButton}"
-                            Visibility="{Binding ReturnToScriptVisibility}">
+                            Visibility="{Binding ReturnToScriptCommandBarVisibility}">
                             <AppBarButton.Icon>
-                                <SymbolIcon Symbol="Back" />
+                                <SymbolIcon Symbol="Document" />
                             </AppBarButton.Icon>
                         </AppBarButton>
                         <AppBarButton
@@ -1826,7 +1723,7 @@
                     </CommandBar>
 
                     <CommandBar
-                        Grid.Column="14"
+                        Grid.Column="11"
                         Background="Transparent"
                         DefaultLabelPosition="Collapsed"
                         HorizontalAlignment="Right"
@@ -2107,7 +2004,8 @@
                         IsEnabled="{Binding CanCompareOutputs}"
                         MinWidth="112"
                         ToolTipService.ToolTip="{Binding CompareButtonTooltip}"
-                        VerticalAlignment="Center">
+                        VerticalAlignment="Center"
+                        Visibility="{Binding SingleOutputSelectorVisibility}">
                         <DropDownButton.Flyout>
                             <MenuFlyout x:Name="CompareModeMenu" />
                         </DropDownButton.Flyout>
