@@ -202,7 +202,7 @@ internal sealed partial class SourceVideoInfoProbe
 
     private SourceVideoInfo ProbeVapourSynth(string sourcePath, Action<string>? progress, CancellationToken cancellationToken)
     {
-        using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope();
+        using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope(forceRefresh: false);
         var executablePath = _toolLocator.ResolveVspipe();
         var unifiedPythonPath = ResolveUnifiedProbePython(executablePath);
         if (!string.IsNullOrWhiteSpace(unifiedPythonPath)
@@ -391,7 +391,6 @@ internal sealed partial class SourceVideoInfoProbe
             startInfo.ArgumentList.Add(argument);
         }
 
-        VapourSynthRuntimePathResolver.EnrichProcessPath(startInfo);
         var result = ProcessProbeRunner.Run(
             startInfo,
             SourceInfoProbeTimeout,

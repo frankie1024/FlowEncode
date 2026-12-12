@@ -9,6 +9,31 @@ namespace FlowEncode.Domain.Tests;
 public sealed class EnvironmentReadinessCacheTests
 {
     [TestMethod]
+    [DoNotParallelize]
+    public async Task Startup_ManagedReorderingIsStableButExternalOrderAndNewEnvironmentsInvalidate()
+    {
+        using var fixture = new Fixture();
+        var original = Environment.GetEnvironmentVariable("PATH");
+        var managed = new[] { fixture.Paths.ToolsRootPath, fixture.Paths.GetManagedExternalToolDirectory(ExternalToolKind.Ffmpeg) };
+        var first = Path.Combine(fixture.Paths.RootPath, "external");
+        var second = Path.Combine(fixture.Paths.RootPath, "venv", "Scripts");
+        try
+        {
+            var before = string.Join(Path.PathSeparator, first, managed[1], second, managed[0]);
+            Environment.SetEnvironmentVariable("PATH", before);
+            await fixture.Service.CheckAsync();
+            var synced = CliEnvironmentIntegrationService.BuildProcessPathSynchronizationValue(before, managed, []);
+            Environment.SetEnvironmentVariable("PATH", synced);
+            Assert.IsNotNull(fixture.Restart().TryGetCachedReport());
+            Environment.SetEnvironmentVariable("PATH", string.Join(Path.PathSeparator, second, first));
+            Assert.IsNull(fixture.Restart().TryGetCachedReport());
+            Environment.SetEnvironmentVariable("PATH", "conda" + Path.PathSeparator + synced);
+            Assert.IsNull(fixture.Restart().TryGetCachedReport());
+        }
+        finally { Environment.SetEnvironmentVariable("PATH", original); }
+    }
+
+    [TestMethod]
     public async Task Startup_RestoresToolsAndCapabilitiesWithoutProbingOrExpiringByAge()
     {
         using var fixture = new Fixture();

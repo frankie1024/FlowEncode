@@ -37,9 +37,23 @@ public sealed class EnvironmentReadinessService : IEnvironmentReadinessService
             if (snapshot?.EnvironmentTools is not { Length: > 0 } tools
                 || !snapshot.EnvironmentCheckedAt.HasValue
                 || !tools.Select(static tool => tool.Kind).Order().SequenceEqual(
-                    _toolRegistryService.GetTools().Select(static tool => tool.Kind).Order())
-                || snapshot.EnvironmentSignature != BuildCacheSignature(tools))
+                    _toolRegistryService.GetTools().Select(static tool => tool.Kind).Order()))
             {
+                return null;
+            }
+
+            var signature = BuildCacheSignature(tools);
+            if (snapshot.EnvironmentSignature != signature)
+            {
+                if (_paths is not null)
+                {
+                    var previous = (snapshot.EnvironmentSignature ?? "").Split(':');
+                    var current = signature.Split(':');
+                    string[] parts = ["schema", "configuration", "variables", "process PATH", "user PATH", "machine PATH", "executables"];
+                    var changed = previous.Length != current.Length ? "schema" :
+                        string.Join(", ", parts.Where((_, index) => previous[index] != current[index]));
+                    AppDiagnosticsLog.Write(_paths, nameof(EnvironmentReadinessService), $"Environment cache miss. Changed: {changed}");
+                }
                 return null;
             }
 
@@ -83,7 +97,8 @@ public sealed class EnvironmentReadinessService : IEnvironmentReadinessService
     private string BuildCacheSignature(IReadOnlyList<ToolProbeResult> tools)
     {
         var settings = _settingsService?.Load();
-        var inputs = new StringBuilder("environment-cache-v2\n");
+        static string Hash(string? value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value ?? "")));
+        var inputs = new StringBuilder();
         inputs.AppendLine(_paths?.RootPath);
         inputs.AppendLine(settings?.PreferSystemEncoders.ToString());
         inputs.AppendLine(JsonSerializer.Serialize(settings?.EffectiveManualToolPaths.OrderBy(static pair => pair.Key)));
@@ -92,13 +107,20 @@ public sealed class EnvironmentReadinessService : IEnvironmentReadinessService
             inputs.AppendLine(string.Join('|', LocalVapourSynthPluginList.Read(_paths)));
         inputs.AppendLine(PythonLspBootstrapper.HasManagedPackage.ToString());
         inputs.AppendLine(string.Join('|', Enum.GetValues<SetupDependencyKind>().Select(ToolchainBaseline.VersionFor)));
+        var configuration = Hash(inputs.ToString());
+        inputs.Clear();
         foreach (var variable in _toolRegistryService.GetTools().SelectMany(static tool => tool.EnvironmentVariableNames)
-            .Append("PATH").Distinct().Order())
+            .Where(name => !name.Equals("PATH", StringComparison.OrdinalIgnoreCase)).Distinct().Order())
         {
             foreach (var target in Enum.GetValues<EnvironmentVariableTarget>())
                 inputs.AppendLine(Environment.GetEnvironmentVariable(variable, target));
         }
 
+        var variables = Hash(inputs.ToString());
+        var processPath = Environment.GetEnvironmentVariable("PATH") ?? "";
+        if (_paths is not null)
+            processPath = new CliEnvironmentIntegrationService(_paths).ExternalProcessPath(processPath);
+        inputs.Clear();
         foreach (var path in tools.Select(static tool => tool.ExecutablePath).Where(static path => !string.IsNullOrWhiteSpace(path))
             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase))
         {
@@ -107,7 +129,10 @@ public sealed class EnvironmentReadinessService : IEnvironmentReadinessService
                 .Append('|').Append(file.Exists ? file.LastWriteTimeUtc.Ticks : -1).AppendLine();
         }
 
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(inputs.ToString())));
+        return string.Join(':', "v3", configuration, variables, Hash(processPath),
+            Hash(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.User)),
+            Hash(Environment.GetEnvironmentVariable("PATH", EnvironmentVariableTarget.Machine)),
+            Hash(inputs.ToString()));
     }
 
     private EnvironmentReadinessReport BuildReport(IReadOnlyList<ToolProbeResult> toolResults, DateTimeOffset checkedAt)

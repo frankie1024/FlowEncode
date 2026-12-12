@@ -367,6 +367,16 @@ public sealed class CliEnvironmentIntegrationService
             DeduplicatePaths(SplitPath(machinePath).Concat(SplitPath(userPath))));
     }
 
+    internal string ExternalProcessPath(string path)
+    {
+        // An external Python installation may belong to a user-selected venv.
+        // Only the fixed workspace directories are independent of shell priority.
+        var owned = BuildDesiredPathEntries(null).Select(NormalizePathForComparison)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return string.Join(Path.PathSeparator, DeduplicatePaths(SplitPath(path))
+            .Where(segment => !owned.Contains(NormalizePathForComparison(segment))));
+    }
+
     private IReadOnlyList<string> BuildDesiredPathEntries(string? pythonPath)
     {
         var entries = new List<string>

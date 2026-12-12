@@ -36,7 +36,7 @@ public sealed class ProcessToolProbeService : IToolProbeService
     {
         return Task.Run<IReadOnlyList<ToolProbeResult>>(() =>
         {
-            using var discoveryScope = PythonRuntimeCompatibility.BeginDiscoveryScope();
+            using var discoveryScope = PythonRuntimeCompatibility.BeginDiscoveryScope(forceRefresh: true);
             cancellationToken.ThrowIfCancellationRequested();
 
             var tools = _toolRegistryService.GetTools();
@@ -58,7 +58,7 @@ public sealed class ProcessToolProbeService : IToolProbeService
     {
         return Task.Run(() =>
         {
-            using var discoveryScope = PythonRuntimeCompatibility.BeginDiscoveryScope();
+            using var discoveryScope = PythonRuntimeCompatibility.BeginDiscoveryScope(forceRefresh: false);
             var definition = _toolRegistryService.GetTool(kind);
             return ProbeCached(definition, cancellationToken);
         }, cancellationToken);

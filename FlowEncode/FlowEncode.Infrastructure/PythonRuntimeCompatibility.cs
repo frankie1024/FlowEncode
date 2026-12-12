@@ -5,6 +5,7 @@ internal static class PythonRuntimeCompatibility
     private static readonly AsyncLocal<Lazy<IReadOnlyList<PythonRuntimeProbe>>?> DiscoveryCache = new();
     private static readonly object UnscopedCacheGate = new();
     private static readonly TimeSpan UnscopedCacheTtl = TimeSpan.FromSeconds(30);
+    private static long _generation;
     private static string? _unscopedCacheSignature;
     private static DateTimeOffset _unscopedCacheAt;
     private static IReadOnlyList<PythonRuntimeProbe>? _unscopedCacheValue;
@@ -13,6 +14,7 @@ internal static class PythonRuntimeCompatibility
     {
         lock (UnscopedCacheGate)
         {
+            _generation++;
             _unscopedCacheSignature = null;
             _unscopedCacheValue = null;
             _unscopedCacheAt = DateTimeOffset.MinValue;
@@ -21,10 +23,11 @@ internal static class PythonRuntimeCompatibility
 
     // Candidate lookup and child-process PATH enrichment both discover Python.
     // Share that discovery within a scan, including concurrent async continuations.
-    internal static IDisposable BeginDiscoveryScope()
+    internal static IDisposable BeginDiscoveryScope(bool forceRefresh = false)
     {
         var previous = DiscoveryCache.Value;
-        DiscoveryCache.Value ??= new Lazy<IReadOnlyList<PythonRuntimeProbe>>(DiscoverCompatiblePythonRuntimes);
+        if (forceRefresh || previous is null)
+            DiscoveryCache.Value = new Lazy<IReadOnlyList<PythonRuntimeProbe>>(() => GetOrDiscover(forceRefresh));
         return new DiscoveryScope(previous);
     }
 
@@ -181,21 +184,29 @@ internal static class PythonRuntimeCompatibility
             return scoped.Value;
         }
 
+        return GetOrDiscover(forceRefresh: false);
+    }
+
+    private static IReadOnlyList<PythonRuntimeProbe> GetOrDiscover(bool forceRefresh)
+    {
+        long generation;
         var now = DateTimeOffset.UtcNow;
         var signature = BuildUnscopedEnvironmentSignature();
         lock (UnscopedCacheGate)
         {
-            if (_unscopedCacheValue is not null
+            if (!forceRefresh && _unscopedCacheValue is not null
                 && string.Equals(_unscopedCacheSignature, signature, StringComparison.Ordinal)
                 && now - _unscopedCacheAt < UnscopedCacheTtl)
             {
                 return _unscopedCacheValue;
             }
+            generation = ++_generation;
         }
 
         var discovered = DiscoverCompatiblePythonRuntimes();
         lock (UnscopedCacheGate)
         {
+            if (generation != _generation) return discovered;
             _unscopedCacheSignature = signature;
             _unscopedCacheValue = discovered;
             _unscopedCacheAt = DateTimeOffset.UtcNow;

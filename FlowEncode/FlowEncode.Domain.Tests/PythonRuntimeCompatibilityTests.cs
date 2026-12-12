@@ -35,11 +35,21 @@ public sealed class PythonRuntimeCompatibilityTests
 
             using (PythonRuntimeCompatibility.BeginDiscoveryScope())
                 PythonRuntimeCompatibility.EnumerateCompatiblePythonExecutablePaths().ToArray();
+            Assert.AreEqual(1, File.ReadAllLines(Path.Combine(root.Path, "python-probes.log")).Length);
+            using (PythonRuntimeCompatibility.BeginDiscoveryScope(forceRefresh: true))
+            {
+                Assert.AreEqual(python, PythonRuntimeCompatibility.EnumerateCompatiblePythonExecutablePaths().First());
+                using (PythonRuntimeCompatibility.BeginDiscoveryScope())
+                    VapourSynthRuntimePathResolver.CollectSearchDirectories();
+            }
+            using (PythonRuntimeCompatibility.BeginDiscoveryScope(forceRefresh: false))
+                PythonRuntimeCompatibility.EnumerateCompatiblePythonExecutablePaths().ToArray();
             Assert.AreEqual(2, File.ReadAllLines(Path.Combine(root.Path, "python-probes.log")).Length);
         }
         finally
         {
             Environment.SetEnvironmentVariable("FLOWENCODE_PYTHON", previous);
+            PythonRuntimeCompatibility.InvalidateUnscopedCache();
         }
     }
 

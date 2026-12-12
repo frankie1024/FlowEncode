@@ -301,7 +301,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
 
         cancellationToken.ThrowIfCancellationRequested();
         // The readiness scan already selected and validated Python and read distribution versions.
-        using var discoveryScope = PythonRuntimeCompatibility.BeginDiscoveryScope();
+        using var discoveryScope = PythonRuntimeCompatibility.BeginDiscoveryScope(forceRefresh: true);
         var python = GetToolResult(readiness, RegisteredToolKind.Python);
         var versionMatch = Regex.Match(python.DetectedVersion, @"\d+\.\d+(?:\.\d+)?");
         var targetPython = python.State == ReadinessState.Ready

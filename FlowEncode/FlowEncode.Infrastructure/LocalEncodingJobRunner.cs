@@ -37,7 +37,7 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
 
     public string BuildDisplayCommand(EncodingJobRequest request)
     {
-        using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope();
+        using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope(forceRefresh: false);
         if (request.UseAv1anParallelVideoEncoding)
         {
             return _parallelVideoAv1anRunner.BuildDisplayCommand(request);
@@ -69,7 +69,7 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
     {
         return Task.Run(() =>
         {
-            using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope();
+            using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope(forceRefresh: false);
             var pipelineKind = InputSourceSupport.ResolvePipelineKind(sourcePath);
             // Scripts can depend on files that changed without changing the script itself.
             var sourceInfo = _sourceInfoProbe.Probe(sourcePath, pipelineKind,
@@ -82,7 +82,7 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
 
     internal string BuildValidatedDisplayCommand(EncodingJobRequest request, CancellationToken token)
     {
-        using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope();
+        using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope(forceRefresh: false);
         RequestValidation.ValidateEncodingJobRequest(request);
         if (request.UseAv1anParallelVideoEncoding) return _parallelVideoAv1anRunner.BuildValidatedDisplayCommand(request, token);
         return BuildPlan(request, ResolveEncoderPath(request), includeSourceMetadata: true,

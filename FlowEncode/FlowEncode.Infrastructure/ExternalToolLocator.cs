@@ -31,7 +31,7 @@ internal sealed class ExternalToolLocator
             return cachedVspipe;
         }
 
-        using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope();
+        using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope(forceRefresh: false);
         if (!string.IsNullOrWhiteSpace(manualVspipe) && IsUsableVspipe(manualVspipe))
         {
             CacheResolvedVspipe(manualVspipe, manualPython, pathEnvironment, manualVspipe);
