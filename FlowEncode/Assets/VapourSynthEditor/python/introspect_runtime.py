@@ -176,6 +176,7 @@ def probe_template_symbols():
 
 def build_runtime_snapshot():
     import vapoursynth as vs
+    from diagnose_script import build_runtime_index, serialize_index
 
     core = vs.core
     namespaces = []
@@ -276,6 +277,7 @@ def build_runtime_snapshot():
 
     return {
         "isRuntimeReady": True,
+        "diagnosticsIndex": serialize_index(build_runtime_index()),
         "runtimeSummary": f"VapourSynth {core_version_label} / {len(namespaces)} plugins",
         "coreMembers": core_members,
         "namespaces": namespaces,

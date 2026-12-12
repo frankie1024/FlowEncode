@@ -767,11 +767,36 @@ def _acquire_protocol_stdout():
         return sys.stdout
 
 
-def main():
-    protocol_stdout = _acquire_protocol_stdout()
-    payload = json.load(sys.stdin)
+def serialize_index(index):
+    return {
+        **index,
+        "schemaVersion": 1,
+        "namespaces": {ns: sorted(names) for ns, names in index["namespaces"].items()},
+        "functionParams": {
+            f"{ns}.{fn}": {"params": sorted(params), "hasVarKwargs": kwargs}
+            for (ns, fn), (params, kwargs) in index["functionParams"].items()
+        },
+        "videoNodeAttrs": sorted(index["videoNodeAttrs"]),
+    }
+
+
+def deserialize_index(index):
+    if index["schemaVersion"] != 1:
+        raise ValueError("Unsupported diagnostics index")
+    return {
+        **index,
+        "namespaces": {ns: set(names) for ns, names in index["namespaces"].items()},
+        "functionParams": {
+            tuple(name.split(".", 1)): (set(info["params"]), info["hasVarKwargs"])
+            for name, info in index["functionParams"].items()
+        },
+        "videoNodeAttrs": set(index["videoNodeAttrs"]),
+    }
+
+
+def diagnose(payload, load_index):
     file_path = payload.get("filePath") or "<untitled.vpy>"
-    content = payload.get("content") or ""
+    content = payload.get("source", payload.get("content")) or ""
 
     try:
         tree = ast.parse(content, filename=file_path)
@@ -781,14 +806,14 @@ def main():
             "runtimeSummary": "Python syntax error",
             "diagnostics": [build_syntax_diagnostic(ex)]
         }
-        json.dump(result, protocol_stdout, ensure_ascii=False)
-        protocol_stdout.flush()
-        return
+        return result
 
     flow_diagnostics = build_variable_flow_diagnostics(tree, content)
 
     try:
-        runtime_index = build_runtime_index()
+        runtime_index = load_index()
+        if runtime_index is None:
+            return {"needsIndex": True}
         diagnostics = build_static_diagnostics(tree, content, runtime_index) + flow_diagnostics
         diagnostics.sort(key=lambda item: (item["startLine"], item["startColumn"], item["code"]))
         result = {
@@ -803,6 +828,36 @@ def main():
             "diagnostics": flow_diagnostics
         }
 
+    return result
+
+
+def run_worker(output):
+    index = None
+    for line in sys.stdin:
+        request = {}
+        try:
+            request = json.loads(line)
+            if request["type"] == "setIndex":
+                index = deserialize_index(request["index"])
+                result = {"indexVersion": request["indexVersion"]}
+            elif request["type"] == "diagnose":
+                result = diagnose(request, lambda: index)
+            else:
+                raise ValueError("Unknown diagnostics request")
+        except Exception as ex:
+            result = {"error": str(ex)}
+        result["requestId"] = request.get("requestId") if isinstance(request, dict) else None
+        output.write(json.dumps(result, ensure_ascii=True) + "\n")
+        output.flush()
+
+
+def main():
+    protocol_stdout = _acquire_protocol_stdout()
+    if "--worker" in sys.argv:
+        run_worker(protocol_stdout)
+        return
+
+    result = diagnose(json.load(sys.stdin), build_runtime_index)
     json.dump(result, protocol_stdout, ensure_ascii=False)
     protocol_stdout.flush()
 

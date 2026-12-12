@@ -100,6 +100,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         InitializeComponent();
         _shellSectionDefinitions = BuildShellSectionDefinitions();
         _shellSections = new MainWindowShellSectionController(ShellContentHost, CreateShellSectionControl, OnShellSectionLoaded);
+        ViewModel.RuntimeChanged += OnRuntimeChanged;
         ViewModel.SetupGuideModule.PropertyChanged += SetupGuideModule_PropertyChanged;
         ViewModel.PropertyChanged += ViewModel_SetupGuideHostPropertyChanged;
         if (ViewModel.SetupGuideModule.IsSetupGuideOpen)
@@ -1041,6 +1042,12 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         _setupGuideOverlay.Visibility = ViewModel.SetupGuideModule.SetupGuideVisibility;
     }
 
+    private void OnRuntimeChanged()
+    {
+        App.GetService<IVapourSynthWorkspaceLanguageService>().InvalidateCaches();
+        VapourSynthWorkspacePanel?.RefreshRuntime();
+    }
+
     private void SetupGuideModule_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (string.IsNullOrEmpty(e.PropertyName)
@@ -1888,6 +1895,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
 
         _closeCleanupCompleted = true;
         Activated -= MainWindow_Activated;
+        ViewModel.RuntimeChanged -= OnRuntimeChanged;
         ViewModel.SetupGuideModule.PropertyChanged -= SetupGuideModule_PropertyChanged;
         ViewModel.PropertyChanged -= ViewModel_SetupGuideHostPropertyChanged;
         RootLayout.ActualThemeChanged -= RootLayout_ActualThemeChanged;

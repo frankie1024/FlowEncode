@@ -18,6 +18,32 @@ if (businessScenario is not null)
         return 0;
     }
 }
+if (args.Any(arg => arg.EndsWith("introspect_runtime.py")))
+{
+    Console.WriteLine("""{"isRuntimeReady":true,"runtimeSummary":"test","coreMembers":[],"namespaces":[],"diagnosticsIndex":{}}""");
+    return 0;
+}
+if (args.Contains("--worker") && args.Any(arg => arg.EndsWith("diagnose_script.py")))
+{
+    long version = -1;
+    while (Console.ReadLine() is { } line)
+    {
+        using var request = JsonDocument.Parse(line);
+        var root = request.RootElement;
+        if (root.TryGetProperty("indexVersion", out var indexVersion))
+        {
+            version = indexVersion.GetInt64();
+            Console.WriteLine(JsonSerializer.Serialize(new { indexVersion = version }));
+        }
+        else
+        {
+            var requestId = root.GetProperty("requestId").GetInt64();
+            Console.WriteLine(version < 0 ? JsonSerializer.Serialize(new { requestId, needsIndex = true })
+                : JsonSerializer.Serialize(new { requestId, isRuntimeReady = true, runtimeSummary = version.ToString(), diagnostics = Array.Empty<string>() }));
+        }
+    }
+    return 0;
+}
 if (tool is "vspipe" or "x264")
     await File.AppendAllTextAsync(Path.Combine(AppContext.BaseDirectory, tool + "-calls.log"), string.Join(" ", args) + "\n");
 if (tool == "python" && args.Contains("-c"))

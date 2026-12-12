@@ -1208,7 +1208,9 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
                 return;
             }
 
+            CancelPendingDiagnostics();
             await LoadLanguageFeaturesAsync(pane, forceRefresh: true);
+            ScheduleDiagnostics(pane);
             var otherPane = ReferenceEquals(pane, LeftEditorPane) ? RightEditorPane : LeftEditorPane;
             if (otherPane.IsEditorReady)
             {
@@ -1940,6 +1942,23 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         {
             Debug.WriteLine(ex);
         }
+    }
+
+    internal void RefreshRuntime()
+    {
+        CancelPendingDiagnostics();
+        _latestLanguageFeatures = null;
+        _ = RunUiActionAsync(async () =>
+        {
+            foreach (var pane in new[] { LeftEditorPane, RightEditorPane })
+            {
+                if (pane.IsEditorReady)
+                {
+                    await LoadLanguageFeaturesAsync(pane);
+                }
+            }
+            ScheduleDiagnostics(GetActiveEditorPane());
+        });
     }
 
     private async Task LoadLanguageFeaturesAsync(VapourSynthEditorPaneView pane, bool forceRefresh = false)

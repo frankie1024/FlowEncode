@@ -368,10 +368,13 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         OnPropertyChanged(nameof(IsBusy));
     }
 
+    internal event Action? RuntimeChanged;
+
     void ISetupGuideHost.InvalidateToolProbeCache()
     {
         _toolProbeService.InvalidateCache();
         _encoderDiscoveryService.InvalidateCache();
+        RuntimeChanged?.Invoke();
     }
 
     internal bool HasRunningJobs => Jobs.Any(static job => job.State == EncodingJobState.Running);

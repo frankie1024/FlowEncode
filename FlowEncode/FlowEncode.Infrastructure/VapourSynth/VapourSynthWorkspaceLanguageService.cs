@@ -29,12 +29,26 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
     private VapourSynthLanguageFeaturesSnapshot? _cachedLanguageFeatures;
     private DateTimeOffset _cachedLanguageFeaturesAt;
     private PythonLspClient? _pythonLspClient;
-    private bool _disposed;
+    private volatile bool _disposed;
+    private readonly DiagnosticsWorker _worker = new();
+    private JsonElement? _index;
+    private long _generation;
+    private long _indexVersion = -1;
+    private (string Path, string Hash, long Version)? _lastKey;
+    private VapourSynthScriptDiagnosticResult? _lastResult;
+
+    internal int? WorkerId => _worker.ProcessId;
+    internal long IndexVersion => _indexVersion;
+
+    public void InvalidateCaches() => Interlocked.Increment(ref _generation);
 
     public VapourSynthWorkspaceLanguageService(IToolProbeService toolProbeService)
+        : this(toolProbeService, PythonLspBootstrapper.DefaultRuntimeRootPath) { }
+
+    internal VapourSynthWorkspaceLanguageService(IToolProbeService toolProbeService, string root)
     {
         _toolProbeService = toolProbeService;
-        _pythonLspRootPath = PythonLspBootstrapper.DefaultRuntimeRootPath;
+        _pythonLspRootPath = root;
         _stubsDirectoryPath = Path.Combine(_pythonLspRootPath, "stubs");
         _pythonLspBootstrapper = new PythonLspBootstrapper(_pythonLspRootPath);
     }
@@ -47,39 +61,17 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
 
         try
         {
-            var pythonPath = await ResolvePythonPathAsync(cancellationToken);
-            if (!forceRefresh
-                && string.Equals(_languageFeaturesPythonPath, pythonPath, StringComparison.OrdinalIgnoreCase)
-                && _cachedLanguageFeatures is not null
-                && DateTimeOffset.UtcNow - _cachedLanguageFeaturesAt < TimeSpan.FromMinutes(5))
+            if (forceRefresh)
             {
-                return _cachedLanguageFeatures;
+                InvalidateCaches();
             }
-
-            var helperPath = GetHelperPath("introspect_runtime.py");
-            var snapshot = await RunHelperAsync<VapourSynthLanguageFeaturesSnapshot>(
-                helperPath,
-                null,
-                cancellationToken,
-                pythonPath);
-
-            if (snapshot.IsRuntimeReady)
-            {
-                TryRefreshRuntimeStubFile(snapshot);
-            }
-
-            _languageFeaturesPythonPath = pythonPath;
-            _cachedLanguageFeatures = snapshot;
-            _cachedLanguageFeaturesAt = DateTimeOffset.UtcNow;
-            return snapshot;
+            var path = await ResolvePythonPathAsync(cancellationToken);
+            return await GetFeaturesLockedAsync(path, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _languageFeaturesPythonPath = null;
-            var unavailable = CreateUnavailableFeatures(ex.Message);
-            _cachedLanguageFeatures = unavailable;
-            _cachedLanguageFeaturesAt = DateTimeOffset.UtcNow;
-            return unavailable;
+            InvalidateCaches();
+            return CreateUnavailableFeatures(ex.Message);
         }
         finally
         {
@@ -87,29 +79,95 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
         }
     }
 
+    private bool HasFreshIndex(string path) =>
+        _indexVersion == Interlocked.Read(ref _generation)
+        && string.Equals(path, _languageFeaturesPythonPath, StringComparison.OrdinalIgnoreCase)
+        && DateTimeOffset.UtcNow - _cachedLanguageFeaturesAt < TimeSpan.FromMinutes(5);
+
+    private async Task<VapourSynthLanguageFeaturesSnapshot> GetFeaturesLockedAsync(string path, CancellationToken token)
+    {
+        while (!HasFreshIndex(path))
+        {
+            var version = Interlocked.Increment(ref _generation);
+            var json = await RunHelperAsync<JsonElement>(GetHelperPath("introspect_runtime.py"), null, token, path);
+            var snapshot = json.Deserialize<VapourSynthLanguageFeaturesSnapshot>(JsonOptions)
+                ?? throw new InvalidDataException("Missing runtime snapshot.");
+            if (snapshot.IsRuntimeReady)
+            {
+                TryRefreshRuntimeStubFile(snapshot);
+            }
+
+            _index = json.TryGetProperty("diagnosticsIndex", out var index) ? index : null;
+            _languageFeaturesPythonPath = path;
+            _cachedLanguageFeatures = snapshot;
+            _cachedLanguageFeaturesAt = DateTimeOffset.UtcNow;
+            _indexVersion = version;
+        }
+        return _cachedLanguageFeatures!;
+    }
+
     public async Task<VapourSynthScriptDiagnosticResult> DiagnoseScriptAsync(
         string? filePath,
         string content,
         CancellationToken cancellationToken = default)
     {
+        await _languageFeaturesLock.WaitAsync(cancellationToken);
         try
         {
-            var helperPath = GetHelperPath("diagnose_script.py");
+            var path = await ResolvePythonPathAsync(cancellationToken);
+            var helper = GetHelperPath("diagnose_script.py");
             var payload = new ScriptDiagnosticRequest(
-                string.IsNullOrWhiteSpace(filePath) ? "<untitled.vpy>" : filePath,
-                content ?? string.Empty);
+                string.IsNullOrWhiteSpace(filePath) ? "<untitled.vpy>" : filePath, content ?? string.Empty);
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(payload.Content)));
+            if (HasFreshIndex(path) && _lastKey == (payload.FilePath, hash, _indexVersion))
+            {
+                return _lastResult!;
+            }
 
-            return await RunHelperAsync<VapourSynthScriptDiagnosticResult>(
-                helperPath,
-                payload,
-                cancellationToken);
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                try
+                {
+                    // A cold worker can report syntax errors without loading any plugins.
+                    var fresh = HasFreshIndex(path);
+                    var result = await _worker.DiagnoseAsync(path, helper, payload.FilePath, payload.Content,
+                        fresh ? _index : null, fresh ? _indexVersion : -1, cancellationToken);
+                    if (result is null && !fresh)
+                    {
+                        await GetFeaturesLockedAsync(path, cancellationToken);
+                        if (_index is null)
+                        {
+                            break;
+                        }
+                        result = await _worker.DiagnoseAsync(path, helper, payload.FilePath, payload.Content,
+                            _index, _indexVersion, cancellationToken);
+                    }
+                    if (result is null)
+                    {
+                        break;
+                    }
+                    if (HasFreshIndex(path))
+                    {
+                        _lastKey = (payload.FilePath, hash, _indexVersion);
+                        _lastResult = result;
+                    }
+                    return result;
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested && !_disposed)
+                {
+                    _worker.Reset();
+                }
+            }
+
+            return await RunHelperAsync<VapourSynthScriptDiagnosticResult>(helper, payload, cancellationToken, path);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return new VapourSynthScriptDiagnosticResult(
-                false,
-                ex.Message,
-                []);
+            return new VapourSynthScriptDiagnosticResult(false, ex.Message, []);
+        }
+        finally
+        {
+            _languageFeaturesLock.Release();
         }
     }
 
@@ -412,7 +470,7 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
         _disposed = true;
         DisposePythonLanguageServerClient();
         _pythonLspBootstrapper.Dispose();
-        _languageFeaturesLock.Dispose();
+        _worker.Dispose();
         _pythonLspLock.Dispose();
     }
 

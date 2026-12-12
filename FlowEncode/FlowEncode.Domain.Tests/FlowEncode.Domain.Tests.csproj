@@ -20,6 +20,11 @@
     <ProjectReference Include="..\FlowEncode.ToolStub\FlowEncode.ToolStub.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="..\Assets\VapourSynthEditor\python\diagnose_script.py;..\Assets\VapourSynthEditor\python\introspect_runtime.py"
+          Link="Assets\VapourSynthEditor\python\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <Target Name="CopyToolStub" AfterTargets="Build">
     <MSBuild Projects="$(MSBuildThisFileDirectory)..\FlowEncode.ToolStub\FlowEncode.ToolStub.csproj"
              Targets="GetTargetPath" Properties="Configuration=$(Configuration);TargetFramework=net8.0">

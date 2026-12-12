@@ -6,6 +6,8 @@ namespace FlowEncode.Application;
 
 public interface IVapourSynthWorkspaceLanguageService
 {
+    void InvalidateCaches();
+
     Task<VapourSynthLanguageFeaturesSnapshot> GetLanguageFeaturesAsync(
         bool forceRefresh = false,
         CancellationToken cancellationToken = default);
