@@ -69,6 +69,8 @@ public static partial class VapourSynthSmartScriptEditor
         @"^(?:[rRbBuUfF]{0,2}(?:""(?:[^""\\]|\\.)*""|'(?:[^'\\]|\\.)*')|-?\d+(?:\.\d+)?|True|False|None|\[.*\]|\{.*\})$",
         RegexOptions.Compiled);
 
+    private static readonly Regex PipelineIdentifierRegex = new(@"\b[A-Za-z_]\w*\b", RegexOptions.Compiled);
+
     private static readonly Regex CallChainSummaryRegex = new(
         @"(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*\(",
         RegexOptions.Compiled);
@@ -283,7 +285,7 @@ public static partial class VapourSynthSmartScriptEditor
 
             var isSetOutputVar = setOutputVars.Contains(varName);
             var hasCall = rhsCode.Contains('(', StringComparison.Ordinal);
-            var refsKnownClip = knownClips.Any(clip => Regex.IsMatch(rhsCode, $@"\b{Regex.Escape(clip)}\b"));
+            var refsKnownClip = PipelineIdentifierRegex.Matches(rhsCode).Any(match => knownClips.Contains(match.Value));
             var isPureLiteral = PureLiteralRhsRegex.IsMatch(rhs);
 
             if (!isSetOutputVar && (isPureLiteral || (!hasCall && !refsKnownClip)))

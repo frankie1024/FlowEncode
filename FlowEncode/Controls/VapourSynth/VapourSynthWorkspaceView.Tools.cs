@@ -18,6 +18,7 @@ namespace FlowEncode.Controls.VapourSynth;
 public sealed partial class VapourSynthWorkspaceView
 {
     private VapourSynthUserLibraryDocument? _userLibrary;
+    private (string Content, bool Chinese, ElementTheme Theme)? _lastPipelineInput;
     private string _lastPipelineStripSignature = string.Empty;
 
     private bool IsAutoReloadPreviewOnSaveEnabled()
@@ -72,7 +73,13 @@ public sealed partial class VapourSynthWorkspaceView
         }
 
         var content = ViewModel.ActiveTab?.CurrentContent ?? string.Empty;
+        var input = (content, ViewModel.Texts.IsChinese, ActualTheme);
+        if (!force && _lastPipelineInput == input)
+        {
+            return;
+        }
         var nodes = VapourSynthSmartScriptEditor.ExtractPipelineNodes(content);
+        _lastPipelineInput = input;
         if (nodes.Count == 0)
         {
             if (_lastPipelineStripSignature.Length > 0 || PipelineStripBorder.Visibility != Visibility.Collapsed)

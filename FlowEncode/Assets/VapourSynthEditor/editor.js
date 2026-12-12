@@ -517,7 +517,7 @@ function queueBufferBroadcast() {
             type: "bufferChanged",
             ...buildState()
         });
-    }, 40);
+    }, 130);
 }
 
 function queueCursorBroadcast() {
@@ -1343,6 +1343,8 @@ function collectModelClipVariables(model, cursorLine = 0) {
     const importedModules = new Map(); // moduleName -> alias
     const importedSymbols = new Map(); // module.symbol -> alias
     let hasCore = false;
+    let shadowsVs = false;
+    let shadowsCore = false;
     let lastImportLine = 0;
     let outputVar = "";
     let outputLine = 0;
@@ -1367,6 +1369,22 @@ function collectModelClipVariables(model, cursorLine = 0) {
         const trimmed = line.trim();
         if (!trimmed || trimmed.startsWith("#")) {
             continue;
+        }
+
+        if (lineNum <= cursorLine) {
+            // Ambiguous bindings must keep Jedi in the completion path.
+            for (const part of trimmed.split(";")) {
+                const code = part.trim();
+                if (/^vs\s*(?::|=(?!=))|^(?:from|import)\b.*\b(?:as|import)\s+vs\b/.test(code)
+                    && !/^import\s+vapoursynth\s+as\s+vs\s*(?:#.*)?$/.test(code)) shadowsVs = true;
+                if (/^core\s*(?::|=(?!=))|^(?:from|import)\b.*\b(?:as|import)\s+core\b/.test(code)
+                    && !/^core\s*=\s*vs\.core\s*(?:#.*)?$|^from\s+vapoursynth\s+import\s+core\s*(?:#.*)?$/.test(code)) shadowsCore = true;
+                if (/^(?:async\s+)?(?:def|class|for)\b|^import\s+|^with\s+/.test(code)
+                    && !/^(?:import\s+vapoursynth\s+as\s+vs|from\s+vapoursynth\s+import\s+core)\s*(?:#.*)?$/.test(code)) {
+                    shadowsVs ||= /\bvs\b/.test(code);
+                    shadowsCore ||= /\bcore\b/.test(code);
+                }
+            }
         }
 
         const importMatch = /^import\s+([A-Za-z_][A-Za-z0-9_\.]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?/.exec(trimmed);
@@ -1433,6 +1451,10 @@ function collectModelClipVariables(model, cursorLine = 0) {
             for (const target of boundAssignMatch[1].split(",")) {
                 const id = target.trim();
                 if (id) boundNames.add(id);
+                if (lineNum <= cursorLine && boundAssignMatch[1].includes(",")) {
+                    shadowsVs ||= id === "vs";
+                    shadowsCore ||= id === "core";
+                }
             }
         }
 
@@ -1461,6 +1483,8 @@ function collectModelClipVariables(model, cursorLine = 0) {
         importedModules,
         importedSymbols,
         hasCore,
+        shadowsVs,
+        shadowsCore,
         lastImportLine,
         outputLine: resolvedOutputLine,
         activeVar: outputVar || firstOutputVar || lastAssignedVar || "clip",
@@ -2129,6 +2153,14 @@ function createNamespaceFunctionSuggestions(namespaceName, prefix, range) {
         }));
 }
 
+function isAuthoritativeVsChain(token, clipInfo) {
+    if (languageFeatures.isRuntimeReady !== true || clipInfo.shadowsVs
+        || (token.startsWith("core.") && clipInfo.shadowsCore)) return false;
+    if (/^(?:vs|(?:vs\.)?core)\.\w*$/.test(token) && token !== "vs.core") return true;
+    const match = /^(?:vs\.)?core\.([A-Za-z_]\w*)\.\w*$/.exec(token);
+    return !!match && languageFeatureIndex.namespaceMap.has(match[1]);
+}
+
 function provideVapourSynthCompletions(model, position) {
     if (!languageFeatures.isRuntimeReady) {
         return { suggestions: [] };
@@ -2141,18 +2173,22 @@ function provideVapourSynthCompletions(model, position) {
 
     if (chain) {
         const segments = chain.normalizedSegments;
+        const beforeChain = model.getLineContent(position.lineNumber).slice(0, position.column - 1 - token.length);
+        const authoritative = isAuthoritativeVsChain(token, clipInfo)
+            && !/['"#.(]/.test(beforeChain)
+            && !findEnclosingCallContext(model, position, clipInfo);
         if (chain.mode === "vs") {
             if (segments.length <= 2) {
-                return { suggestions: createVsConstantSuggestions(segments[1] ?? "", range) };
+                return { isAuthoritativeVsChain: authoritative, suggestions: createVsConstantSuggestions(segments[1] ?? "", range) };
             }
             return { suggestions: [] };
         }
 
         if (chain.mode === "core") {
             if (segments.length <= 2) {
-                return { suggestions: createRootMemberSuggestions(segments[1] ?? "", range) };
+                return { isAuthoritativeVsChain: authoritative, suggestions: createRootMemberSuggestions(segments[1] ?? "", range) };
             }
-            return { suggestions: createNamespaceFunctionSuggestions(segments[1], segments[2] ?? "", range) };
+            return { isAuthoritativeVsChain: authoritative, suggestions: createNamespaceFunctionSuggestions(segments[1], segments[2] ?? "", range) };
         }
 
         if (chain.mode === "clip") {
@@ -2356,7 +2392,10 @@ async function providePythonHover(model, position, cancellationToken) {
 }
 
 async function providePythonCompletions(model, position, context, cancellationToken) {
-    const staticSuggestions = provideVapourSynthCompletions(model, position).suggestions;
+    const { suggestions: staticSuggestions, isAuthoritativeVsChain } = provideVapourSynthCompletions(model, position);
+    if (isAuthoritativeVsChain && staticSuggestions.length > 0) {
+        return { suggestions: staticSuggestions };
+    }
     let lspSuggestions = [];
 
     try {
