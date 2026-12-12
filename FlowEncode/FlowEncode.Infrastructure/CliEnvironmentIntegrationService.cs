@@ -369,9 +369,13 @@ public sealed class CliEnvironmentIntegrationService
 
     internal string ExternalProcessPath(string path)
     {
-        // An external Python installation may belong to a user-selected venv.
-        // Only the fixed workspace directories are independent of shell priority.
-        var owned = BuildDesiredPathEntries(null).Select(NormalizePathForComparison)
+        // Synchronize also moves the selected Python and Scripts directories. Only
+        // ignore those recorded in our plan, never arbitrary shell/venv entries.
+        var manifest = LoadManifestUnsafe();
+        var owned = BuildDesiredPathEntries(null)
+            .Concat(manifest.ManagedUserPathEntries.Select(entry => entry?.Value).OfType<string>())
+            .Where(entry => !string.IsNullOrWhiteSpace(entry))
+            .Select(NormalizePathForComparison)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         return string.Join(Path.PathSeparator, DeduplicatePaths(SplitPath(path))
             .Where(segment => !owned.Contains(NormalizePathForComparison(segment))));

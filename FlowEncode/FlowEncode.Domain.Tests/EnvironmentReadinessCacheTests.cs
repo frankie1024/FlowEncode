@@ -34,6 +34,42 @@ public sealed class EnvironmentReadinessCacheTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
+    public async Task Startup_ManagedPythonAndScriptsCanMoveButExternalPythonPriorityStillMatters()
+    {
+        using var fixture = new Fixture();
+        var original = Environment.GetEnvironmentVariable("PATH");
+        var python = Path.Combine(fixture.Paths.DataRootPath, "Python");
+        var scripts = Path.Combine(python, "Scripts");
+        var venv = Path.Combine(fixture.Paths.DataRootPath, "venv", "Scripts");
+        var conda = Path.Combine(fixture.Paths.DataRootPath, "conda");
+        string[] managed = [fixture.Paths.ToolsRootPath, python, scripts];
+        var plan = CliEnvironmentIntegrationService.BuildUserPathSynchronizationPlan(scripts, [], managed);
+        var manifest = EnvironmentOwnershipManifest.Empty with { ManagedUserPathEntries = plan.ManagedEntries };
+        File.WriteAllText(fixture.Paths.EnvironmentOwnershipPath, System.Text.Json.JsonSerializer.Serialize(
+            manifest, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
+
+        try
+        {
+            var before = string.Join(Path.PathSeparator, venv, scripts, conda, python);
+            Environment.SetEnvironmentVariable("PATH", before);
+            await fixture.Service.CheckAsync();
+            var synced = CliEnvironmentIntegrationService.BuildProcessPathSynchronizationValue(before, managed, []);
+            Environment.SetEnvironmentVariable("PATH", synced);
+            Assert.IsNotNull(fixture.Restart().TryGetCachedReport());
+            Environment.SetEnvironmentVariable("PATH", string.Join(Path.PathSeparator, conda, venv, python, scripts));
+            Assert.IsNull(fixture.Restart().TryGetCachedReport());
+
+            File.Delete(fixture.Paths.EnvironmentOwnershipPath);
+            Environment.SetEnvironmentVariable("PATH", before);
+            await fixture.Service.CheckAsync();
+            Environment.SetEnvironmentVariable("PATH", synced);
+            Assert.IsNull(fixture.Restart().TryGetCachedReport(), "Unmanaged Python must keep its search priority.");
+        }
+        finally { Environment.SetEnvironmentVariable("PATH", original); }
+    }
+
+    [TestMethod]
     public async Task Startup_RestoresToolsAndCapabilitiesWithoutProbingOrExpiringByAge()
     {
         using var fixture = new Fixture();
