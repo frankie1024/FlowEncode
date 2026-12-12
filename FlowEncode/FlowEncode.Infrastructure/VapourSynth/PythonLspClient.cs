@@ -281,6 +281,7 @@ internal sealed class PythonLspClient : IDisposable
                 || !File.Exists(path);
             if (shadowNeedsWrite)
             {
+                _lastShadowDocumentContent = null;
                 await File.WriteAllTextAsync(path, content, new UTF8Encoding(false), cancellationToken);
                 _lastShadowDocumentPath = path;
                 _lastShadowDocumentContent = content;
@@ -301,11 +302,8 @@ internal sealed class PythonLspClient : IDisposable
                         }
                     },
                     cancellationToken);
+                _activeDocumentUri = null;
             }
-
-            _activeDocumentUri = documentUri;
-            _activeDocumentText = content;
-            _activeDocumentVersion = 1;
 
             await SendNotificationAsync(
                 "textDocument/didOpen",
@@ -315,19 +313,21 @@ internal sealed class PythonLspClient : IDisposable
                     {
                         uri = documentUri,
                         languageId = "python",
-                        version = _activeDocumentVersion,
+                        version = 1,
                         text = content
                     }
                 },
                 cancellationToken);
 
+            _activeDocumentUri = documentUri;
+            _activeDocumentText = content;
+            _activeDocumentVersion = 1;
             return documentUri;
         }
 
         if (!string.Equals(_activeDocumentText, content, StringComparison.Ordinal))
         {
-            _activeDocumentText = content;
-            _activeDocumentVersion += 1;
+            var version = _activeDocumentVersion + 1;
 
             await SendNotificationAsync(
                 "textDocument/didChange",
@@ -336,7 +336,7 @@ internal sealed class PythonLspClient : IDisposable
                     textDocument = new
                     {
                         uri = documentUri,
-                        version = _activeDocumentVersion
+                        version
                     },
                     contentChanges = new[]
                     {
@@ -347,6 +347,8 @@ internal sealed class PythonLspClient : IDisposable
                     }
                 },
                 cancellationToken);
+            _activeDocumentVersion = version;
+            _activeDocumentText = content;
         }
 
         return documentUri;
@@ -468,10 +470,13 @@ internal sealed class PythonLspClient : IDisposable
 
         try
         {
+            // After the header, only shutting down the entire connection can interrupt a frame.
+            cancellationToken.ThrowIfCancellationRequested();
+            var connectionToken = _shutdownCancellationTokenSource.Token;
             var input = _process.StandardInput.BaseStream;
-            await input.WriteAsync(headerBytes, cancellationToken);
-            await input.WriteAsync(bodyBytes, cancellationToken);
-            await input.FlushAsync(cancellationToken);
+            await input.WriteAsync(headerBytes, connectionToken);
+            await input.WriteAsync(bodyBytes, connectionToken);
+            await input.FlushAsync(connectionToken);
         }
         finally
         {
@@ -611,13 +616,13 @@ internal sealed class PythonLspClient : IDisposable
 
     private async Task TrySendCancelNotificationAsync(long requestId)
     {
-        if (_disposed || !_isInitialized || _process is null || _process.HasExited)
-        {
-            return;
-        }
-
         try
         {
+            if (_disposed || !_isInitialized || _process is null || _process.HasExited)
+            {
+                return;
+            }
+
             await SendNotificationAsync(
                 "$/cancelRequest",
                 new { id = requestId },

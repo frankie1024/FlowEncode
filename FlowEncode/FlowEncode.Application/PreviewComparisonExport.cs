@@ -429,19 +429,8 @@ public static class PreviewOfflineHtmlBuilder
         // Prevent closing </script> injection inside JSON payload.
         dataJson = dataJson.Replace("</", "<\\/", StringComparison.Ordinal);
 
-        return HtmlTemplate
-            .Replace("__FLOWENCODE_LANG__", isChinese ? "zh-CN" : "en", StringComparison.Ordinal)
-            .Replace("__FLOWENCODE_TITLE__", HtmlEscape(safeTitle), StringComparison.Ordinal)
-            .Replace("__FLOWENCODE_BTN_FLIP__", isChinese ? "瞬切 (Flip)" : "Flip", StringComparison.Ordinal)
-            .Replace("__FLOWENCODE_BTN_WIPE__", isChinese ? "卷帘 (Wipe)" : "Wipe", StringComparison.Ordinal)
-            .Replace("__FLOWENCODE_BTN_DIFF__", isChinese ? "差值" : "Diff", StringComparison.Ordinal)
-            .Replace("__FLOWENCODE_BTN_HEAT__", isChinese ? "热力图" : "Heatmap", StringComparison.Ordinal)
-            .Replace("__FLOWENCODE_BTN_FIT__", isChinese ? "适应" : "Fit", StringComparison.Ordinal)
-            .Replace("__FLOWENCODE_BTN_PIXEL__", isChinese ? "像素点放大" : "Nearest", StringComparison.Ordinal)
-            .Replace("__FLOWENCODE_FOOTER_HINT__", isChinese
-                ? "快捷键：← / → 切帧 · 1-9 / 鼠标点按 切版本 · 滚轮缩放 · 拖动平移"
-                : "Shortcuts: ← / → Frame · 1-9 / Click Switch Source · Wheel Zoom · Drag Pan", StringComparison.Ordinal)
-            .Replace("__FLOWENCODE_DATA_JSON__", dataJson, StringComparison.Ordinal);
+        var (prefix, suffix) = RenderTemplateShell(safeTitle, isChinese);
+        return string.Concat(prefix, dataJson, suffix);
     }
 
     public static async Task WriteHtmlFileAsync(
@@ -456,16 +445,7 @@ public static class PreviewOfflineHtmlBuilder
         ArgumentNullException.ThrowIfNull(groups);
 
         var safeTitle = string.IsNullOrWhiteSpace(title) ? "FlowEncode Comparison" : title.Trim();
-        var renderedTemplate = RenderTemplateShell(safeTitle, isChinese);
-        const string dataPlaceholder = "__FLOWENCODE_DATA_JSON__";
-        var placeholderIndex = renderedTemplate.IndexOf(dataPlaceholder, StringComparison.Ordinal);
-        if (placeholderIndex < 0)
-        {
-            throw new InvalidOperationException("Offline comparison HTML template is missing the data placeholder.");
-        }
-
-        var prefix = renderedTemplate[..placeholderIndex];
-        var suffix = renderedTemplate[(placeholderIndex + dataPlaceholder.Length)..];
+        var (prefix, suffix) = RenderTemplateShell(safeTitle, isChinese);
 
         var directory = Path.GetDirectoryName(outputPath);
         if (!string.IsNullOrWhiteSpace(directory))
@@ -491,6 +471,7 @@ public static class PreviewOfflineHtmlBuilder
                 await outputStream.FlushAsync(cancellationToken).ConfigureAwait(false);
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             File.Move(tempPath, outputPath, overwrite: true);
         }
         catch
@@ -516,11 +497,10 @@ public static class PreviewOfflineHtmlBuilder
         return "data:image/png;base64," + Convert.ToBase64String(bytes);
     }
 
-    private static string RenderTemplateShell(string safeTitle, bool isChinese)
+    private static (string Prefix, string Suffix) RenderTemplateShell(string safeTitle, bool isChinese)
     {
-        return HtmlTemplate
+        var template = HtmlTemplate
             .Replace("__FLOWENCODE_LANG__", isChinese ? "zh-CN" : "en", StringComparison.Ordinal)
-            .Replace("__FLOWENCODE_TITLE__", HtmlEscape(safeTitle), StringComparison.Ordinal)
             .Replace("__FLOWENCODE_BTN_FLIP__", isChinese ? "瞬切 (Flip)" : "Flip", StringComparison.Ordinal)
             .Replace("__FLOWENCODE_BTN_WIPE__", isChinese ? "卷帘 (Wipe)" : "Wipe", StringComparison.Ordinal)
             .Replace("__FLOWENCODE_BTN_DIFF__", isChinese ? "差值" : "Diff", StringComparison.Ordinal)
@@ -530,6 +510,11 @@ public static class PreviewOfflineHtmlBuilder
             .Replace("__FLOWENCODE_FOOTER_HINT__", isChinese
                 ? "快捷键：← / → 切帧 · 1-9 / 鼠标点按 切版本 · 滚轮缩放 · 拖动平移"
                 : "Shortcuts: ← / → Frame · 1-9 / Click Switch Source · Wheel Zoom · Drag Pan", StringComparison.Ordinal);
+        // Split before inserting any user text, which may itself contain a placeholder.
+        const string marker = "__FLOWENCODE_DATA_JSON__";
+        var index = template.IndexOf(marker, StringComparison.Ordinal);
+        return (template[..index].Replace("__FLOWENCODE_TITLE__", HtmlEscape(safeTitle), StringComparison.Ordinal),
+            template[(index + marker.Length)..]);
     }
 
     private static async Task WriteJsonPayloadAsync(

@@ -2134,7 +2134,11 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
                 result
             });
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException) when (!_inFlightLanguageRequests.ContainsKey(requestKey))
+        {
+            // Monaco already settled this request locally.
+        }
+        catch (Exception ex)
         {
             await SendLanguageResponseAsync(pane, binding!, new
             {

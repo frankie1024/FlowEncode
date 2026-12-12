@@ -308,12 +308,13 @@ public sealed class PreviewComparisonExportTests
 
             await PreviewOfflineHtmlBuilder.WriteHtmlFileAsync(
                 htmlPath,
-                "Folder Export",
+                "Folder __FLOWENCODE_DATA_JSON__ & __FLOWENCODE_BTN_FLIP__",
                 groups,
                 PreviewHtmlPackageMode.FolderLinked,
                 isChinese: true);
 
             var html = await File.ReadAllTextAsync(htmlPath);
+            StringAssert.Contains(html, "<title>Folder __FLOWENCODE_DATA_JSON__ &amp; __FLOWENCODE_BTN_FLIP__</title>");
             Assert.IsTrue(html.Contains("images/f000001_00_Encode.png", StringComparison.Ordinal));
             Assert.IsTrue(html.Contains("FolderLinked", StringComparison.Ordinal));
         }
