@@ -114,8 +114,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     private bool _isApplyingEncodingModeConstraint;
     private bool _isUpdatingOutputPath;
     private bool _isQueueProcessing;
-    private bool _isQueueCompletionActionArmed;
-    private bool _queueCompletionActionBatchHadNonSuccessfulCompletion;
+    private readonly QueueCompletionBatch _queueCompletionBatch = new();
     private bool _isExecutingQueueCompletionAction;
     private CancellationTokenSource? _queueCompletionActionWaitCancellationTokenSource;
     private bool _isDisposed;
@@ -888,11 +887,11 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             if (value == QueueCompletionAction.None)
             {
                 CancelPendingQueueCompletionActionWait();
-                ResetQueueCompletionActionBatch();
+                _queueCompletionBatch.Reset();
             }
             else if (Jobs.Any(static job => job.State == EncodingJobState.Running))
             {
-                _isQueueCompletionActionArmed = true;
+                _queueCompletionBatch.Arm();
             }
             else if (_queueCompletionActionWaitCancellationTokenSource is not null && !HasActiveAppWork())
             {
@@ -2131,34 +2130,13 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             || IsBluRayDemuxRunning;
     }
 
-    private void ResetQueueCompletionActionBatch()
+    private void RecordUnattendedFailure()
     {
-        _isQueueCompletionActionArmed = false;
-        _queueCompletionActionBatchHadNonSuccessfulCompletion = false;
-    }
-
-    private void BeginQueueCompletionActionBatch()
-    {
-        CancelPendingQueueCompletionActionWait();
-        _isQueueCompletionActionArmed = QueueCompletionAction != QueueCompletionAction.None;
-        _queueCompletionActionBatchHadNonSuccessfulCompletion = false;
-    }
-
-    private void MarkQueueCompletionActionBatchNonSuccessful()
-    {
-        if (!_isQueueCompletionActionArmed)
+        if (_queueCompletionBatch.IsArmed && _systemIdleService.GetIdleDuration() >= QueueCompletionActionIdleRequirement)
         {
-            return;
+            _queueCompletionBatch.RecordFailure();
+            CancelPendingQueueCompletionActionWait();
         }
-
-        _queueCompletionActionBatchHadNonSuccessfulCompletion = true;
-        CancelPendingQueueCompletionActionWait();
-    }
-
-    private bool ShouldTreatNonSuccessfulJobAsUnattendedFailure()
-    {
-        return _isQueueCompletionActionArmed
-            && _systemIdleService.GetIdleDuration() >= QueueCompletionActionIdleRequirement;
     }
 
     private void CancelPendingQueueCompletionActionWait()
@@ -2170,33 +2148,19 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
     private void TryScheduleQueueCompletionActionAfterSuccessfulQueueDrain()
     {
-        if (_isShuttingDown || _isExecutingQueueCompletionAction || !_isQueueCompletionActionArmed)
-        {
-            return;
-        }
-
-        if (_queueCompletionActionBatchHadNonSuccessfulCompletion)
-        {
-            ResetQueueCompletionActionBatch();
-            return;
-        }
-
-        if (HasActiveAppWork())
+        if (_isShuttingDown || _isExecutingQueueCompletionAction || !_queueCompletionBatch.IsArmed ||
+            !_queueCompletionBatch.TryComplete(HasActiveAppWork()))
         {
             return;
         }
 
         var action = QueueCompletionAction;
         if (action == QueueCompletionAction.None)
-        {
-            ResetQueueCompletionActionBatch();
             return;
-        }
 
         CancelPendingQueueCompletionActionWait();
         var cancellationTokenSource = new CancellationTokenSource();
         _queueCompletionActionWaitCancellationTokenSource = cancellationTokenSource;
-        ResetQueueCompletionActionBatch();
         StatusText = Texts.QueueCompletionActionPendingIdleStatus(action, QueueCompletionActionIdleRequirement);
         _ = WaitForQueueCompletionActionIdleAndExecuteAsync(cancellationTokenSource);
     }
@@ -2270,17 +2234,13 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         }
 
         using var cancellationSource = new CancellationTokenSource();
-        if (QueueCompletionAction != QueueCompletionAction.None && GetRunningEncodingJobCount() == 0)
-        {
-            BeginQueueCompletionActionBatch();
-        }
-
-        job.AttachCancellation(cancellationSource);
-        job.MarkRunning();
-        RaiseJobStatePropertyChanges();
-
+        _queueCompletionBatch.JobStarted(QueueCompletionAction);
         try
         {
+            CancelPendingQueueCompletionActionWait();
+            job.AttachCancellation(cancellationSource);
+            job.MarkRunning();
+            RaiseJobStatePropertyChanges();
             StatusText = Texts.EncodingStartedStatus(job.SourceFileName);
             if (SelectedJob is null)
             {
@@ -2311,20 +2271,14 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
             if (result.State is EncodingJobState.Failed or EncodingJobState.Cancelled)
             {
-                if (ShouldTreatNonSuccessfulJobAsUnattendedFailure())
-                {
-                    MarkQueueCompletionActionBatchNonSuccessful();
-                }
+                RecordUnattendedFailure();
             }
 
             StatusText = Texts.EncodingFinishedStatus(job.SourceFileName, result.Summary);
         }
         catch (OperationCanceledException) when (cancellationSource.IsCancellationRequested)
         {
-            if (ShouldTreatNonSuccessfulJobAsUnattendedFailure())
-            {
-                MarkQueueCompletionActionBatchNonSuccessful();
-            }
+            RecordUnattendedFailure();
 
             job.MarkCancelled(
                 Texts.Pick("编码已取消", "Encoding cancelled"),
@@ -2334,10 +2288,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         }
         catch (Exception ex)
         {
-            if (ShouldTreatNonSuccessfulJobAsUnattendedFailure())
-            {
-                MarkQueueCompletionActionBatchNonSuccessful();
-            }
+            RecordUnattendedFailure();
 
             job.MarkFailed(Texts.Pick($"编码失败：{ex.Message}", $"Encoding failed: {ex.Message}"), ex.ToString());
             RaiseJobStatePropertyChanges();
@@ -2345,6 +2296,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         }
         finally
         {
+            _queueCompletionBatch.JobFinished();
             job.DetachCancellation();
             _ = ProcessQueueAsync();
             TryScheduleQueueCompletionActionAfterSuccessfulQueueDrain();
@@ -2355,7 +2307,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     {
         _isShuttingDown = true;
         CancelPendingQueueCompletionActionWait();
-        ResetQueueCompletionActionBatch();
+        _queueCompletionBatch.Reset();
         foreach (var task in _tasks.List())
             if (task.State is EncodingJobState.Queued or EncodingJobState.Running) _tasks.Cancel(task.TaskId);
         CancelAutoCompression();
