@@ -1,6 +1,4 @@
 using System;
-using System.IO;
-using System.Text.Json;
 using FlowEncode.Application;
 using FlowEncode.Domain;
 using System.Linq;
@@ -14,12 +12,6 @@ public partial class MainWindowViewModel
     private readonly TaskCoordinator _tasks;
     private readonly DispatcherQueue _taskDispatcher = DispatcherQueue.GetForCurrentThread();
     private int _sharedActiveCount;
-    private bool _enableMcpAutomation;
-    internal bool EnableMcpAutomation { get => _enableMcpAutomation; set => SetProperty(ref _enableMcpAutomation, value); }
-    internal string McpConnectionConfig => JsonSerializer.Serialize(new
-    {
-        mcpServers = new { flowencode = new { command = Path.Combine(AppContext.BaseDirectory, "mcp", "FlowEncode.Mcp.exe") } }
-    }, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
 
     private void SharedTasksChanged(object? sender, EventArgs e)
     {

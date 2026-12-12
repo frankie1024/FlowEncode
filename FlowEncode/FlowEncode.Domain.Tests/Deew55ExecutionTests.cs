@@ -21,28 +21,29 @@ public sealed class Deew55ExecutionTests
         await File.WriteAllTextAsync(source, JsonSerializer.Serialize(new { scenario = "success", channels = 6, language = "eng", title = "Main" }));
         var outputDir = Path.Combine(Path.GetDirectoryName(fixture.InputDirectory)!, "out-template");
 
-        var settings = new SharedTaskCoordinatorTests.Settings();
-        var tasks = new TaskCoordinator(settings);
-        var runner = new CoordinatedAudioRunner(fixture.Runner, tasks);
-        var plans = new TaskPlanningService(tasks, settings, fixture.Probes, null!, new DeewPlanningService(fixture.Probes), null!, runner, null!, null!);
+        var preview = new DeewPlanningService(fixture.Probes);
 
         // Config template predicts Movie.eng.ec3 and executes to that exact filename.
         var reqTemplate = new AudioProcessingRequest(Guid.NewGuid(), source, outputDir, AudioProcessingMode.Ddp, null, [], 60, 6, "5.1", null, false, new(), OverwriteOutput: false);
-        var planTemplate = await plans.CreateAsync(new(TaskKind.Audio, Audio: reqTemplate));
-        Assert.AreEqual(Path.Combine(outputDir, "Movie.eng.ec3"), planTemplate.ExpectedOutputs.Single().Path);
+        var planTemplate = await preview.InspectAsync(source, reqTemplate.Deew!);
+        Assert.AreEqual("Movie.eng.ec3", planTemplate.ExpectedOutputFileName);
 
         var resultTemplate = await fixture.Runner.RunAsync(reqTemplate);
         Assert.AreEqual(EncodingJobState.Completed, resultTemplate.State, resultTemplate.Log);
         Assert.AreEqual(Path.Combine(outputDir, "Movie.eng.ec3"), resultTemplate.OutputFiles!.Single());
 
-        // Existing templated file blocks a second non-overwrite plan.
-        await Assert.ThrowsExactlyAsync<IOException>(() => plans.CreateAsync(new(TaskKind.Audio, Audio: reqTemplate)));
+        // Publishing again with overwrite disabled must preserve the original.
+        var output = resultTemplate.OutputFiles!.Single();
+        await File.WriteAllTextAsync(output, "existing");
+        var conflict = await fixture.Runner.RunAsync(reqTemplate with { JobId = Guid.NewGuid() });
+        Assert.AreEqual(EncodingJobState.Failed, conflict.State);
+        Assert.AreEqual("existing", await File.ReadAllTextAsync(output));
 
         // Explicit -on overrides config template cleanly.
         var reqNamed = reqTemplate with { JobId = Guid.NewGuid(), Deew = new(OutputName: "CustomTrack") };
-        var planNamed = await plans.CreateAsync(new(TaskKind.Audio, Audio: reqNamed));
-        Assert.AreEqual(Path.Combine(outputDir, "CustomTrack.ec3"), planNamed.ExpectedOutputs.Single().Path);
-        StringAssert.Contains(planNamed.DisplayCommand, "-on CustomTrack");
+        var planNamed = await preview.InspectAsync(source, reqNamed.Deew!);
+        Assert.AreEqual("CustomTrack.ec3", planNamed.ExpectedOutputFileName);
+        StringAssert.Contains(fixture.Runner.BuildDisplayCommand(reqNamed), "\"-on\" \"CustomTrack\"");
 
         var resultNamed = await fixture.Runner.RunAsync(reqNamed);
         Assert.AreEqual(EncodingJobState.Completed, resultNamed.State, resultNamed.Log);

@@ -3,7 +3,7 @@ using FlowEncode.Domain;
 
 namespace FlowEncode.Infrastructure;
 
-// Preview and MCP use the same rules and actual child-tool resolution as the runner.
+// Preview uses the same rules and actual child-tool resolution as the runner.
 // Preview reads a stable config under the toolchain lock; only execution can initialize or migrate it.
 public sealed class DeewPlanningService(IToolProbeService probes) : IDeewPlanningService
 {

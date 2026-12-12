@@ -54,14 +54,13 @@ public sealed class TaskCoordinatorLogTests
         var store = new PausedStore();
         var tasks = new TaskCoordinator(new SharedTaskCoordinatorTests.Settings(), store);
         var job = root.Video();
-        var reserve = Task.Run(() => tasks.Reserve(job, key: "once"));
+        var reserve = Task.Run(() => tasks.Reserve(job));
         await store.Writing.Task.WaitAsync(TimeSpan.FromSeconds(5));
         try
         {
             await Task.Run(async () =>
             {
                 Assert.AreEqual(0, tasks.List().Count);
-                Assert.IsNull(tasks.FindSubmission("once"));
                 Assert.IsFalse(await tasks.TryRunWhenIdleAsync(() => Task.CompletedTask));
             }).WaitAsync(TimeSpan.FromSeconds(3));
         }
@@ -70,23 +69,22 @@ public sealed class TaskCoordinatorLogTests
             store.Continue.TrySetResult();
         }
         var receipt = await reserve;
-        Assert.AreEqual(receipt.TaskId, tasks.Reserve(job, key: "once").TaskId);
+        Assert.AreEqual(receipt.TaskId, tasks.Reserve(job).TaskId);
         Assert.AreEqual(1, tasks.List().Count);
     }
 
     [TestMethod]
-    public async Task FailedReceiptReleasesTheClaimAndKey()
+    public async Task FailedReceiptReleasesTheClaim()
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();
         var store = new PausedStore { Fail = true };
         store.Continue.SetResult();
         var tasks = new TaskCoordinator(new SharedTaskCoordinatorTests.Settings(), store);
         var job = root.Video();
-        Assert.ThrowsExactly<IOException>(() => tasks.Reserve(job, key: "retry"));
-        Assert.IsNull(tasks.FindSubmission("retry"));
+        Assert.ThrowsExactly<IOException>(() => tasks.Reserve(job));
         Assert.IsTrue(await tasks.TryRunWhenIdleAsync(() => Task.CompletedTask));
         store.Fail = false;
-        Assert.IsFalse(tasks.Reserve(job, key: "retry").AlreadyAccepted);
+        Assert.IsFalse(tasks.Reserve(job).AlreadyAccepted);
     }
 
     [TestMethod]
@@ -98,9 +96,8 @@ public sealed class TaskCoordinatorLogTests
         var jobs = Enumerable.Range(0, 48).Select(_ => root.Video()).ToArray();
         var runs = jobs.Select(job => Task.Run(async () =>
         {
-            var key = job.TaskId.ToString();
-            tasks.Reserve(job, TaskOrigin.Mcp, key: key);
-            Assert.IsTrue(tasks.Reserve(job, TaskOrigin.Mcp, key: key).AlreadyAccepted);
+            tasks.Reserve(job);
+            Assert.IsTrue(tasks.Reserve(job).AlreadyAccepted);
             await tasks.RunAsync(job, (_, _) => Task.FromResult(1),
                 _ => new(EncodingJobState.Completed, "done", "final", []));
             store.PruneExcessTerminalRecords(12);

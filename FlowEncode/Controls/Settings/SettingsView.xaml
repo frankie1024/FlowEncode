@@ -78,7 +78,7 @@
 
                         <Border x:Name="SettingsWorkspacePanel" Grid.Column="2" Padding="{StaticResource AppInsetPanelPadding}" Background="{ThemeResource CardAltBrush}" CornerRadius="{StaticResource AppCardCornerRadius}">
                             <StackPanel Spacing="{StaticResource AppSpacingM}">
-                                <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppCardTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.SettingsWorkspaceAndMcpTitle}" />
+                                <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppCardTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.SettingsWorkspaceTitle}" />
                                 <StackPanel Spacing="{StaticResource AppSpacingXS}">
                                     <TextBlock Text="{Binding Texts.WorkspaceDirectoryHeader}" />
                                     <Grid ColumnSpacing="{StaticResource AppSpacingXS}">
@@ -96,32 +96,6 @@
                                         </Button>
                                     </Grid>
                                 </StackPanel>
-                                <Grid ColumnSpacing="{StaticResource AppSpacingS}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <ToggleSwitch x:Name="McpAutomationToggle" Header="{Binding Texts.McpEnableHeader}" IsOn="{Binding EnableMcpAutomation, Mode=TwoWay}" OffContent="{Binding Texts.ToggleOffLabel}" OnContent="{Binding Texts.ToggleOnLabel}" Toggled="McpAutomationToggle_Toggled" />
-                                    <Button x:Name="McpHelpButton" Grid.Column="1" Style="{StaticResource IconButtonStyle}" VerticalAlignment="Bottom" Visibility="Collapsed" AutomationProperties.Name="{Binding Texts.McpConnectionHelpHeader}" ToolTipService.ToolTip="{Binding Texts.McpConnectionHelpTooltip}">
-                                        <FontIcon FontSize="14" Glyph="&#xE897;" />
-                                        <Button.Flyout>
-                                            <Flyout x:Name="McpConnectionFlyout" Opening="McpConnectionFlyout_Opening" Placement="BottomEdgeAlignedRight">
-                                                <StackPanel x:Name="McpHelpContent" Width="420" MaxWidth="420" Spacing="{StaticResource AppSpacingM}">
-                                                    <TextBlock FontWeight="SemiBold" Text="{Binding Texts.McpConnectionHelpHeader}" />
-                                                    <TextBlock Text="{Binding Texts.McpConnectionHint}" TextWrapping="Wrap" />
-                                                    <TextBox AutomationProperties.Name="{Binding Texts.McpConnectionConfigHeader}" Text="{Binding McpConnectionConfig}" IsReadOnly="True" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppSmallFontSize}" TextWrapping="Wrap" MaxHeight="240" ScrollViewer.VerticalScrollBarVisibility="Auto" />
-                                                    <Button x:Name="CopyMcpConfigButton" Style="{StaticResource StandardButtonStyle}" Click="CopyMcpConfigButton_Click" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Texts.McpCopyConfigButton}">
-                                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}">
-                                                            <FontIcon FontSize="14" Glyph="&#xE8C8;" />
-                                                            <TextBlock x:Name="McpCopyLabel" Text="{Binding Texts.McpCopyConfigButton}" AutomationProperties.LiveSetting="Polite" />
-                                                        </StackPanel>
-                                                    </Button>
-                                                    <TextBlock x:Name="McpCopyErrorText" Visibility="Collapsed" TextWrapping="Wrap" Foreground="{ThemeResource AppErrorBrush}" AutomationProperties.LiveSetting="Polite" />
-                                                </StackPanel>
-                                            </Flyout>
-                                        </Button.Flyout>
-                                    </Button>
-                                </Grid>
                             </StackPanel>
                         </Border>
                     </Grid>

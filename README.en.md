@@ -33,7 +33,6 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 - [Common Workflows](#common-workflows)
 - [Supported Toolchain](#supported-toolchain)
 - [Installation and Runtime Requirements](#installation-and-runtime-requirements)
-- [Local MCP Automation](#local-mcp-automation)
 - [Local Data and Privacy](#local-data-and-privacy)
 - [Development and Build](#development-and-build)
 - [Feedback and License](#feedback-and-license)
@@ -98,10 +97,6 @@ Requires Windows 10 version 1809 or later on x64. The installer checks for these
 ### Workspace and system PATH
 
 Choose a workspace in Settings to store downloads, tools, encoders, and templates. To run these tools from a terminal, select **Write System PATH** under **Settings → Environment & Dependencies**, approve the administrator prompt, and reopen the terminal.
-
-## Local MCP Automation
-
-Enable **Local MCP Automation** in desktop Settings to let an external AI client inspect media and tools, preview jobs, and submit them to the queue. Follow the [MCP setup guide](docs/MCP.md) to connect a client on the same computer.
 
 ## Local Data and Privacy
 

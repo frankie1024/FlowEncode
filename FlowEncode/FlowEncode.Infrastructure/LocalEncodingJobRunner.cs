@@ -80,15 +80,6 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
         }, cancellationToken);
     }
 
-    internal string BuildValidatedDisplayCommand(EncodingJobRequest request, CancellationToken token)
-    {
-        using var _ = PythonRuntimeCompatibility.BeginDiscoveryScope(forceRefresh: false);
-        RequestValidation.ValidateEncodingJobRequest(request);
-        if (request.UseAv1anParallelVideoEncoding) return _parallelVideoAv1anRunner.BuildValidatedDisplayCommand(request, token);
-        return BuildPlan(request, ResolveEncoderPath(request), includeSourceMetadata: true,
-            cancellationToken: token, allowCachedSourceInfo: false, validateRuntime: true).DisplayCommand;
-    }
-
     public async Task<EncodingJobResult> RunAsync(
         EncodingJobRequest request,
         IProgress<EncodingJobProgress>? progress = null,

@@ -90,6 +90,14 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "associatevpy"; Description: "Associate .vpy files with {#AppDisplayName}"; GroupDescription: "Additional tasks:"; Flags: checkedonce
 
+[InstallDelete]
+; Remove only the retired bridge entry points during an in-place upgrade.
+Type: files; Name: "{app}\mcp\FlowEncode.Mcp.exe"
+Type: files; Name: "{app}\mcp\FlowEncode.Mcp.dll"
+Type: files; Name: "{app}\mcp\FlowEncode.Mcp.deps.json"
+Type: files; Name: "{app}\mcp\FlowEncode.Mcp.runtimeconfig.json"
+Type: files; Name: "{app}\mcp\FlowEncode.Mcp.pdb"
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #if WebView2BootstrapperFile != ""

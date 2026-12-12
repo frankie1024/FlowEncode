@@ -48,25 +48,6 @@ internal sealed class ParallelVideoEncodingAv1anRunner
             .DisplayCommand;
     }
 
-    internal string BuildValidatedDisplayCommand(EncodingJobRequest request, CancellationToken token)
-    {
-        RequestValidation.ValidateEncodingJobRequest(request);
-        var parallel = RequestValidation.CreateParallelVideoEncodingRequest(request);
-        LegacyAv1anCliFallbackRunner.EnsureAv1anRuntimeReadyAsync(_toolLocator.ResolveAv1an(), GetLanguage(), token).GetAwaiter().GetResult();
-        var source = ProbeSourceInfo(request, true, RequiresSourceMetadata(parallel), token, allowCached: false);
-        var profile = new EncodingProfile(parallel.EncoderKind, "", "", parallel.Preset, parallel.Tune, parallel.Profile,
-            RateControlMode.Crf, parallel.Crf, null, "mkv", parallel.VideoParameters, parallel.UhdParameters);
-        if (profile.Kind == EncoderKind.SvtAv1)
-        {
-            EncoderRuntimeValidation.EnsureSvtAv1TenBit(profile, source);
-        }
-        var ffmpeg = _toolLocator.ResolveFfmpeg(); var ffprobe = _toolLocator.ResolveFfprobe();
-        FfmpegCapabilityProbe.ValidatePair(ffmpeg, ffprobe, token);
-        FfmpegCapabilityProbe.RequireVideo(ffmpeg, token);
-        EncoderRuntimeValidation.Validate(ResolveEncoderForValidation(parallel.EncoderKind), ffprobe, profile, source, token);
-        return ParallelVideoAv1anArgumentBuilder.BuildCommand(parallel, _toolLocator.ResolveAv1an(), GetTempDirectory(request), request.OutputPath, source).DisplayCommand;
-    }
-
     public void Abort(Guid jobId)
     {
         if (_activeExecutions.TryRemove(jobId, out var execution))

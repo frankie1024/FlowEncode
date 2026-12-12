@@ -138,10 +138,6 @@ if (-not (Test-Path (Join-Path $publishRoot "FlowEncode.exe"))) {
 
 Sanitize-ReleaseLayout -RootPath $publishRoot -SatelliteLanguageDirectories $SatelliteLanguageDirectories
 
-$mcpPublishRoot = Join-Path $publishRoot "mcp"
-& dotnet publish (Join-Path $repoRoot "FlowEncode\FlowEncode.Mcp\FlowEncode.Mcp.csproj") -c $Configuration -r win-x64 --self-contained true -o $mcpPublishRoot --nologo
-if ($LASTEXITCODE -ne 0) { throw "MCP publish failed." }
-if (-not (Test-Path -LiteralPath (Join-Path $mcpPublishRoot "FlowEncode.Mcp.exe"))) { throw "MCP executable missing." }
 $portablePath = Join-Path $resolvedOutputRoot "FlowEncode_Portable_v$resolvedVersion.zip"
 Compress-Archive -Path (Join-Path $publishRoot '*') -DestinationPath $portablePath -CompressionLevel Optimal
 

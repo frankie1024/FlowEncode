@@ -28,7 +28,6 @@ public sealed record AppSettings(
     string PreviewScalingAlgorithm = "nearest",
     string LastFileDialogDirectory = "",
     DeewOptions? DeewOptions = null,
-    bool EnableMcpAutomation = false,
     bool VapourSynthAutoReloadPreviewOnSave = true,
     SlowPicsPreferences? SlowPicsPreferences = null,
     bool AllowIndependentNonVideoConcurrency = false)

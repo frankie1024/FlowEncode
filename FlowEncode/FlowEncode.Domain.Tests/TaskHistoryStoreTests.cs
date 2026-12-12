@@ -26,7 +26,7 @@ public sealed class TaskHistoryStoreTests
                 FinishedAt = DateTimeOffset.UtcNow,
                 Log = log
             };
-            store.Save(new(snapshot, job, null));
+            store.Save(new(snapshot, job));
         }
 
         for (var i = 0; i < 5; i++)
@@ -56,13 +56,31 @@ public sealed class TaskHistoryStoreTests
         var workload = root.Video();
         var first = new TaskCoordinator(new SharedTaskCoordinatorTests.Settings());
         first.Reserve(workload);
-        store.Save(new(first.Get(workload.TaskId), workload, null));
+        store.Save(new(first.Get(workload.TaskId), workload));
 
         var restarted = new TaskCoordinator(new SharedTaskCoordinatorTests.Settings(), store);
 
         Assert.AreEqual(1, restarted.List().Count);
         Assert.AreEqual(workload.TaskId, restarted.List().Single().TaskId);
         Assert.AreEqual(invalid, File.ReadAllText(damaged));
+    }
+
+    [TestMethod]
+    public void LegacyReceiptWithOriginAndPlanFieldsStillLoads()
+    {
+        using var root = new SharedTaskCoordinatorTests.TestRoot();
+        var paths = new LocalAppPaths(root.Path);
+        var store = new TaskHistoryStore(paths);
+        var tasks = new TaskCoordinator(new SharedTaskCoordinatorTests.Settings(), store);
+        var job = root.Video();
+        tasks.Reserve(job);
+        var path = Path.Combine(paths.DataRootPath, "tasks", job.TaskId.ToString("N") + ".json");
+        var record = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+        record["Snapshot"]!["Origin"] = 1;
+        record["Snapshot"]!["PlanId"] = Guid.NewGuid();
+        record["IdempotencyKey"] = "legacy";
+        File.WriteAllText(path, record.ToJsonString());
+        Assert.AreEqual(job.TaskId, store.Load().Single().Snapshot.TaskId);
     }
 
     [TestMethod]
@@ -74,7 +92,7 @@ public sealed class TaskHistoryStoreTests
         var tasks = new TaskCoordinator(new SharedTaskCoordinatorTests.Settings());
         var request = root.Video();
         tasks.Reserve(request);
-        store.Save(new(tasks.Get(request.TaskId), request.WithTaskId(Guid.NewGuid()), "mismatched"));
+        store.Save(new(tasks.Get(request.TaskId), root.Video(request.OutputPath)));
 
         Assert.AreEqual(0, store.Load().Count);
         Assert.AreEqual(1, Directory.GetFiles(Path.Combine(paths.DataRootPath, "tasks")).Length);
@@ -100,8 +118,6 @@ public sealed class TaskHistoryStoreTests
             var snapshot = new TaskSnapshot(
                 workload.TaskId,
                 workload.Kind,
-                TaskOrigin.Manual,
-                null,
                 EncodingJobState.Completed,
                 baseTime.AddMinutes(i),
                 baseTime.AddMinutes(i),
@@ -113,15 +129,13 @@ public sealed class TaskHistoryStoreTests
                 "Completed",
                 string.Empty,
                 []);
-            store.Save(new(snapshot, workload, null));
+            store.Save(new(snapshot, workload));
         }
 
         var activeWorkload = root.Video();
         var activeSnapshot = new TaskSnapshot(
             activeWorkload.TaskId,
             activeWorkload.Kind,
-            TaskOrigin.Manual,
-            null,
             EncodingJobState.Queued,
             baseTime.AddMinutes(-10),
             null,
@@ -133,7 +147,7 @@ public sealed class TaskHistoryStoreTests
             "queued",
             string.Empty,
             []);
-        store.Save(new(activeSnapshot, activeWorkload, null));
+        store.Save(new(activeSnapshot, activeWorkload));
 
         store.PruneExcessTerminalRecords(maxRetained: 2);
 

@@ -1510,7 +1510,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 MaxConcurrentEncodingJobs = GetMaxConcurrentEncodingJobCount(),
                 AllowIndependentNonVideoConcurrency = AllowIndependentNonVideoConcurrency,
                 QueueCompletionAction = QueueCompletionAction,
-                EnableMcpAutomation = EnableMcpAutomation,
                 DeewOptions = pendingDeew ?? currentSettings.DeewOptions
             });
 
@@ -3326,7 +3325,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             : _appPaths.ConfiguredWorkspaceRootPath;
         PreferSystemEncoders = settings.PreferSystemEncoders;
         AutoCheckUpdatesOnStartup = settings.AutoCheckUpdatesOnStartup;
-        EnableMcpAutomation = settings.EnableMcpAutomation;
         AllowIndependentNonVideoConcurrency = settings.AllowIndependentNonVideoConcurrency;
         MaxConcurrentEncodingJobs = settings.MaxConcurrentEncodingJobs;
         QueueCompletionAction = settings.QueueCompletionAction;

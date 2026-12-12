@@ -4,7 +4,6 @@ using FlowEncode.Domain;
 namespace FlowEncode.Application;
 
 public enum TaskKind { Video, Audio, BluRay, AutoCompression }
-public enum TaskOrigin { Manual, Mcp }
 public enum OutputArtifactKind { Media, Directory, Diagnostic, RetainedTemporary }
 
 public sealed record OutputArtifact(string Path, OutputArtifactKind Kind, string Description = "");
@@ -18,14 +17,6 @@ public sealed record TaskWorkload(TaskKind Kind, EncodingJobRequest? Video = nul
     [JsonIgnore] public bool OutputIsDirectory => Kind == TaskKind.BluRay || Kind == TaskKind.Audio && Audio!.Mode == AudioProcessingMode.Ddp;
     [JsonIgnore] public bool ProducesMedia => Kind != TaskKind.Audio || Audio!.Mode != AudioProcessingMode.Ddp || !DeewArguments.Normalize(Audio.Deew).MeasureOnly;
     [JsonIgnore] public bool OverwriteOutput => Kind switch { TaskKind.Video => Video!.OverwriteOutput, TaskKind.Audio => Audio!.OverwriteOutput, TaskKind.BluRay => BluRay!.OverwriteOutput, _ => AutoCompression!.OverwriteOutput };
-
-    public TaskWorkload WithTaskId(Guid id) => Kind switch
-    {
-        TaskKind.Video => this with { Video = Video! with { JobId = id } },
-        TaskKind.Audio => this with { Audio = Audio! with { JobId = id } },
-        TaskKind.BluRay => this with { BluRay = BluRay! with { JobId = id } },
-        _ => this with { AutoCompression = AutoCompression! with { JobId = id } }
-    };
 
     public void Validate()
     {
@@ -50,32 +41,21 @@ public sealed record TaskWorkload(TaskKind Kind, EncodingJobRequest? Video = nul
     }
 }
 
-public sealed record TaskExecutionPlan(Guid PlanId, DateTimeOffset CreatedAt, DateTimeOffset ExpiresAt,
-    TaskWorkload Request, string DisplayCommand, IReadOnlyList<OutputArtifact> ExpectedOutputs,
-    IReadOnlyList<string> Warnings, string Fingerprint, Guid? RetryOfTaskId = null);
-
-public sealed record TaskSnapshot(Guid TaskId, TaskKind Kind, TaskOrigin Origin, Guid? PlanId,
+public sealed record TaskSnapshot(Guid TaskId, TaskKind Kind,
     EncodingJobState State, DateTimeOffset CreatedAt, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt,
     string SourcePath, string OutputPath, double? ProgressFraction, string Summary, string Stage,
-    string Log, IReadOnlyList<OutputArtifact> Artifacts, string? Error = null, Guid? RetryOfTaskId = null,
+    string Log, IReadOnlyList<OutputArtifact> Artifacts, string? Error = null,
     AudioProcessingTelemetry? AudioTelemetry = null);
 
 public sealed record TaskUpdate(double? ProgressFraction, string Summary, string Stage, string Detail = "",
     AudioProcessingTelemetry? AudioTelemetry = null);
 public sealed record TaskCompletion(EncodingJobState State, string Summary, string Log, IReadOnlyList<OutputArtifact> Artifacts,
     AudioProcessingTelemetry? AudioTelemetry = null);
-public sealed record TaskSubmission(Guid TaskId, Guid? PlanId, bool AlreadyAccepted);
-public sealed record TaskHistoryRecord(TaskSnapshot Snapshot, TaskWorkload Workload, string? IdempotencyKey);
+public sealed record TaskSubmission(Guid TaskId, bool AlreadyAccepted);
+public sealed record TaskHistoryRecord(TaskSnapshot Snapshot, TaskWorkload Workload);
 
 public interface ITaskHistoryStore
 {
     IReadOnlyList<TaskHistoryRecord> Load();
     void Save(TaskHistoryRecord record);
-}
-
-public interface ITaskPlanningService
-{
-    Task<TaskExecutionPlan> CreateAsync(TaskWorkload request, CancellationToken cancellationToken = default);
-    Task<TaskSubmission> SubmitAsync(Guid planId, string idempotencyKey, CancellationToken cancellationToken = default);
-    Task<TaskSubmission> RetryAsync(Guid taskId, string idempotencyKey, CancellationToken cancellationToken = default);
 }

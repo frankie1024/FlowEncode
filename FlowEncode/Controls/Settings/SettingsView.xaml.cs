@@ -8,7 +8,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Windows.Foundation;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace FlowEncode.Controls.Settings;
 
@@ -25,11 +24,7 @@ public sealed partial class SettingsView : UserControl
     public SettingsView()
     {
         InitializeComponent();
-        Loaded += (_, _) =>
-        {
-            SyncMcpHelpVisibility();
-            ScheduleVerticalFillRefresh();
-        };
+        Loaded += (_, _) => ScheduleVerticalFillRefresh();
         SettingsScrollViewer.SizeChanged += (_, _) => ScheduleVerticalFillRefresh();
         SettingsOverviewCard.SizeChanged += (_, _) => ScheduleVerticalFillRefresh();
         SettingsDependencyHeaderGrid.SizeChanged += (_, _) => ScheduleVerticalFillRefresh();
@@ -387,45 +382,6 @@ public sealed partial class SettingsView : UserControl
                 "Failed to persist language selection",
                 generalViewModel.Texts.ErrorSaveSettingsFailedTitle,
                 () => Host.PersistSettingsAsync(refreshTemplateLibrary: true));
-        }
-    }
-
-    private void SyncMcpHelpVisibility()
-    {
-        if (McpHelpButton is null || McpAutomationToggle is null) return;
-        McpHelpButton.Visibility = McpAutomationToggle.IsOn ? Visibility.Visible : Visibility.Collapsed;
-        if (!McpAutomationToggle.IsOn) McpConnectionFlyout?.Hide();
-    }
-
-    private void McpAutomationToggle_Toggled(object sender, RoutedEventArgs e)
-    {
-        SyncMcpHelpVisibility();
-        SettingsToggle_Toggled(sender, e);
-    }
-
-    private void McpConnectionFlyout_Opening(object sender, object e)
-    {
-        McpHelpContent.DataContext = GeneralViewModel;
-        McpCopyLabel.Text = GeneralViewModel?.Texts.McpCopyConfigButton ?? "Copy connection configuration";
-        McpCopyErrorText.Visibility = Visibility.Collapsed;
-    }
-
-    private void CopyMcpConfigButton_Click(object sender, RoutedEventArgs e)
-    {
-        var general = GeneralViewModel;
-        if (general is null || string.IsNullOrWhiteSpace(general.McpConnectionConfig)) return;
-        try
-        {
-            var package = new DataPackage();
-            package.SetText(general.McpConnectionConfig);
-            Clipboard.SetContent(package);
-            McpCopyLabel.Text = general.Texts.McpConfigCopied;
-            McpCopyErrorText.Visibility = Visibility.Collapsed;
-        }
-        catch (Exception)
-        {
-            McpCopyErrorText.Text = general.Texts.McpConfigCopyFailed;
-            McpCopyErrorText.Visibility = Visibility.Visible;
         }
     }
 

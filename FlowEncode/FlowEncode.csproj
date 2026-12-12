@@ -64,12 +64,13 @@
     </None>
   </ItemGroup>
   <ItemGroup>
+    <!-- Ignore stale generated sources when a nested project is removed or renamed. -->
+    <Compile Remove="FlowEncode.*\obj\**\*.cs" />
     <Compile Remove="FlowEncode.Domain\**\*.cs" />
     <Compile Remove="FlowEncode.Application\**\*.cs" />
     <Compile Remove="FlowEncode.Infrastructure\**\*.cs" />
     <Compile Remove="FlowEncode.Domain.Tests\**\*.cs" />
     <Compile Remove="FlowEncode.ToolStub\**\*.cs" />
-    <Compile Remove="FlowEncode.Mcp\**\*.cs" />
   </ItemGroup>
   <ItemGroup>
     <Manifest Include="$(ApplicationManifest)" />

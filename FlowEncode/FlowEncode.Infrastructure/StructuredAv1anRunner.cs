@@ -398,12 +398,6 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
             $"{CommandLineDisplay.JoinArguments(LegacyAv1anCliFallbackRunner.BuildArgumentParts(request, LegacyAv1anCliFallbackRunner.GetTempDirectory(request), GetLanguage(), useStructuredProgress: true, sourceInfo: sourceInfo))}";
     }
 
-    internal string BuildValidatedDisplayCommand(AutoCompressionRequest request, CancellationToken token)
-    {
-        var sourceInfo = _legacyRunner.ValidateSource(request, token);
-        return BuildDisplayCommand(request, sourceInfo);
-    }
-
     public void Abort(Guid jobId)
     {
         if (_activeExecutions.TryRemove(jobId, out var execution))

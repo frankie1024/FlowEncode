@@ -1,10 +1,8 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Text.Json;
 using FlowEncode.Application;
 using FlowEncode.Domain;
 using FlowEncode.Infrastructure;
-using FlowEncode.Infrastructure.Automation;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace FlowEncode.Domain.Tests;
@@ -43,7 +41,7 @@ public sealed class SharedTaskCoordinatorTests
         using var root = new TestRoot();
         var tasks = new TaskCoordinator(new Settings());
         var active = root.Video();
-        var receipt = tasks.Reserve(active, TaskOrigin.Mcp, key: "already-accepted");
+        tasks.Reserve(active);
         Assert.IsFalse(await tasks.TryRunWhenIdleAsync(() => throw new AssertFailedException("The queue has an active task.")));
         tasks.Cancel(active.TaskId);
 
@@ -52,8 +50,8 @@ public sealed class SharedTaskCoordinatorTests
         var incoming = root.Video();
         try
         {
-            Assert.ThrowsExactly<InvalidOperationException>(() => tasks.Reserve(incoming, TaskOrigin.Mcp));
-            Assert.AreEqual(receipt.TaskId, tasks.FindSubmission("already-accepted")?.TaskId);
+            Assert.ThrowsExactly<InvalidOperationException>(() => tasks.Reserve(incoming));
+            Assert.AreEqual(EncodingJobState.Cancelled, tasks.Get(active.TaskId).State);
         }
         finally
         {
@@ -61,7 +59,7 @@ public sealed class SharedTaskCoordinatorTests
         }
 
         Assert.IsTrue(await idleAction);
-        Assert.AreEqual(incoming.TaskId, tasks.Reserve(incoming, TaskOrigin.Mcp).TaskId);
+        Assert.AreEqual(incoming.TaskId, tasks.Reserve(incoming).TaskId);
     }
 
     [TestMethod]
@@ -94,12 +92,12 @@ public sealed class SharedTaskCoordinatorTests
         });
 
         await polled.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        Assert.ThrowsExactly<InvalidOperationException>(() => tasks.Reserve(incoming, TaskOrigin.Mcp));
+        Assert.ThrowsExactly<InvalidOperationException>(() => tasks.Reserve(incoming));
         shuttingDown.Set();
         try
         {
             await sawShutdown.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Assert.ThrowsExactly<InvalidOperationException>(() => tasks.Reserve(incoming, TaskOrigin.Mcp));
+            Assert.ThrowsExactly<InvalidOperationException>(() => tasks.Reserve(incoming));
         }
         finally
         {
@@ -108,7 +106,7 @@ public sealed class SharedTaskCoordinatorTests
 
         Assert.IsTrue(await action.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.AreEqual("Windows cancelled shutdown.", error);
-        Assert.AreEqual(incoming.TaskId, tasks.Reserve(incoming, TaskOrigin.Mcp).TaskId);
+        Assert.AreEqual(incoming.TaskId, tasks.Reserve(incoming).TaskId);
     }
 
     [TestMethod]
@@ -178,44 +176,39 @@ public sealed class SharedTaskCoordinatorTests
     }
 
     [TestMethod]
-    public async Task ConcurrentPipeClients_SameOutputAcceptsExactlyOne_AndDuplicateKeyFindsOriginal()
+    public async Task ConcurrentReservations_SameOutputAcceptsExactlyOne()
     {
-        using var root = new TestRoot(); var tasks = new TaskCoordinator(new Settings());
-        var output = Path.Combine(root.Path, "same.264"); var plan = Guid.NewGuid();
-        await using var server = new DesktopAutomationServer("FlowEncode.Test." + Guid.NewGuid().ToString("N"), (method, data, _) =>
+        using var root = new TestRoot();
+        var tasks = new TaskCoordinator(new Settings());
+        var output = Path.Combine(root.Path, "same.264");
+        var accepted = new ConcurrentBag<TaskWorkload>();
+        await Task.WhenAll(Enumerable.Range(0, 16).Select(_ => Task.Run(() =>
         {
-            var request = data!.Value.Deserialize<TaskWorkload>(DesktopAutomationProtocol.JsonOptions)!;
-            return Task.FromResult<object?>(tasks.Reserve(request, TaskOrigin.Mcp, plan, request.TaskId.ToString()));
-        });
-        server.Start();
-        var accepted = new ConcurrentBag<TaskSubmission>(); var rejected = new ConcurrentBag<string>();
-        await Task.WhenAll(Enumerable.Range(0, 16).Select(async _ =>
-        {
-            try { accepted.Add(await new DesktopAutomationClient(server.PipeName).SendAsync<TaskSubmission>("reserve", root.Video(output))); }
-            catch (DesktopAutomationException ex) { rejected.Add(ex.Code); }
-        })).WaitAsync(TimeSpan.FromSeconds(15));
-        Assert.AreEqual(1, accepted.Count); Assert.AreEqual(15, rejected.Count);
-        var winner = accepted.Single();
-        Assert.AreEqual(winner.TaskId, tasks.FindSubmission(winner.TaskId.ToString(), plan)!.TaskId);
-        Assert.ThrowsExactly<InvalidOperationException>(() => tasks.FindSubmission(winner.TaskId.ToString(), Guid.NewGuid()));
+            var job = root.Video(output);
+            try { tasks.Reserve(job); accepted.Add(job); }
+            catch (InvalidOperationException ex) { StringAssert.Contains(ex.Message, "already owns this output"); }
+        }))).WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.HasCount(1, accepted);
+        Assert.IsTrue(tasks.Reserve(accepted.Single()).AlreadyAccepted);
     }
 
     [TestMethod]
     public void DurableReceipt_AfterDesktopRestartDoesNotResubmitInterruptedTask()
     {
         using var root = new TestRoot();
-        var paths = new LocalAppPaths(root.Path); var store = new TaskHistoryStore(paths);
-        var first = new TaskCoordinator(new Settings(), store); var request = root.Video(); var plan = Guid.NewGuid();
-        first.Reserve(request, TaskOrigin.Mcp, plan, "lost-response");
+        var paths = new LocalAppPaths(root.Path);
+        var store = new TaskHistoryStore(paths);
+        var first = new TaskCoordinator(new Settings(), store);
+        var request = root.Video();
+        first.Reserve(request);
         var restarted = new TaskCoordinator(new Settings(), store);
-        var receipt = restarted.FindSubmission("lost-response", plan)!;
-        Assert.IsTrue(receipt.AlreadyAccepted); Assert.AreEqual(request.TaskId, receipt.TaskId);
-        Assert.AreEqual(EncodingJobState.Failed, restarted.Get(receipt.TaskId).State);
+        Assert.IsTrue(restarted.Reserve(request).AlreadyAccepted);
+        Assert.AreEqual(EncodingJobState.Failed, restarted.Get(request.TaskId).State);
         Assert.IsFalse(restarted.HasActiveTasks);
     }
 
     [TestMethod]
-    public void DirectoryClaims_BlockOverlappingManualAndAiOutputs()
+    public void DirectoryClaims_BlockOverlappingOutputs()
     {
         using var root = new TestRoot(); var tasks = new TaskCoordinator(new Settings());
         var resultDir = Path.Combine(root.Path, "result");
@@ -224,10 +217,10 @@ public sealed class SharedTaskCoordinatorTests
 
         // Same directory with overlapping DEEW DDP extension (.ec3) or another DEEW DDP task must be blocked.
         var conflictingFile = root.Audio() with { Audio = root.Audio().Audio! with { Mode = AudioProcessingMode.Eac3To, OutputPath = Path.Combine(resultDir, "track.ec3") } };
-        Assert.ThrowsExactly<InvalidOperationException>(() => tasks.Reserve(conflictingFile, TaskOrigin.Mcp));
+        Assert.ThrowsExactly<InvalidOperationException>(() => tasks.Reserve(conflictingFile));
 
         var secondDdp = root.Audio() with { Audio = root.Audio().Audio! with { Mode = AudioProcessingMode.Ddp, OutputPath = resultDir } };
-        Assert.ThrowsExactly<InvalidOperationException>(() => tasks.Reserve(secondDdp, TaskOrigin.Mcp));
+        Assert.ThrowsExactly<InvalidOperationException>(() => tasks.Reserve(secondDdp));
     }
 
     [TestMethod]

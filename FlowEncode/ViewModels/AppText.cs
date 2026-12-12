@@ -1213,7 +1213,7 @@ public sealed class AppText
     public string SetupGuideRefreshButton => Pick("重新检测", "Recheck");
     public string SetupGuideRefreshingButton => Pick("检测中...", "Checking...");
     public string OpenWorkspaceFolderButton => Pick("打开目录", "Open folder");
-    public string SettingsWorkspaceAndMcpTitle => Pick("工作目录与 MCP", "Workspace & MCP");
+    public string SettingsWorkspaceTitle => Pick("存储位置", "Storage");
 
     public string RecommendedVersionHelp => Pick("推荐版本已通过配套兼容性验证，通常无需更新。", "The recommended versions have been tested together; routine updates are usually unnecessary.");
     public string SetupCheckAndUpdateButton => Pick("检查并更新", "Check and update");
@@ -1732,14 +1732,6 @@ public sealed class AppText
     public string DeewOutputHint => Pick("命令预览中的 -o 指向最终输出目录。运行时先写入任务暂存目录，检查通过后再移入最终目录。", "Preview -o shows the final directory. Execution stages and validates media before publishing.");
     public string PinExternalToolButton => Pick("固定外部工具…", "Pin external tool…");
     public string ToolGuidePageButton => Pick("工具主页 / 安装指引", "Tool website / setup guide");
-    public string McpConnectionHelpHeader => Pick("MCP 连接设置", "MCP connection settings");
-    public string McpConnectionHelpTooltip => Pick("查看 MCP 连接说明并复制客户端配置。", "MCP connection settings: view instructions and copy the client configuration.");
-    public string McpCopyConfigButton => Pick("复制连接配置", "Copy connection configuration");
-    public string McpConfigCopied => Pick("已复制", "Copied");
-    public string McpConfigCopyFailed => Pick("复制失败，请选中上方配置手动复制。", "Could not copy. Select the configuration above and copy it manually.");
-    public string McpConnectionConfigHeader => Pick("AI 客户端连接配置", "AI client connection configuration");
-    public string McpEnableHeader => Pick("允许本机 MCP 自动化", "Enable local MCP automation");
-    public string McpConnectionHint => Pick("开启后，以同一 Windows 用户身份运行的 AI 客户端可提交和取消编码任务。请将下方配置加入客户端。关闭开关后，已接收的任务仍会继续执行。", "When enabled, AI clients running as the same Windows user can submit and cancel tasks. Add the configuration below to your client. Disabling this switch leaves accepted tasks running.");
     public string JobStateLabel(EncodingJobState state) => state switch
     {
         EncodingJobState.Queued => Pick("排队中", "Queued"), EncodingJobState.Running => Pick("处理中", "Running"),

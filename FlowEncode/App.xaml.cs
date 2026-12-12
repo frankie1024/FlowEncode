@@ -1,6 +1,5 @@
 using FlowEncode.Application;
 using FlowEncode.Infrastructure;
-using FlowEncode.Infrastructure.Automation;
 using FlowEncode.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Windows.AppLifecycle;
@@ -86,7 +85,6 @@ public partial class App : Microsoft.UI.Xaml.Application
         _window.Closed += MainWindow_Closed;
 
         _window.Activate();
-        GetService<DesktopTaskHost>().Start();
         StartDeferredStartupMaintenance();
     }
 
@@ -123,7 +121,6 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<TaskCoordinator>();
         services.AddSingleton<CliAudioProcessingRunner>();
         services.AddSingleton<IAudioProcessingRunner, CoordinatedAudioRunner>();
-        services.AddSingleton<IDeewPlanningService, DeewPlanningService>();
         services.AddSingleton<IBluRayDemuxBackendAdapter, DgDemuxBackendAdapter>();
         services.AddSingleton<IBluRayDemuxBackendAdapter, Eac3ToBackendAdapter>();
         services.AddSingleton<IBluRayDiscProbeService, CliBluRayDiscProbeService>();
@@ -134,8 +131,6 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IEncodingJobRunner, CoordinatedEncodingRunner>();
         services.AddSingleton<StructuredAv1anRunner>();
         services.AddSingleton<IAutoCompressionRunner, CoordinatedAutoCompressionRunner>();
-        services.AddSingleton<ITaskPlanningService, TaskPlanningService>();
-        services.AddSingleton<DesktopTaskHost>();
         services.AddSingleton<IEncoderUpdateService, GitHubReleaseEncoderUpdateService>();
         services.AddSingleton<IVapourSynthWorkspaceService, VapourSynthWorkspaceService>();
         services.AddSingleton<IVapourSynthWorkspaceLanguageService, VapourSynthWorkspaceLanguageService>();

@@ -47,7 +47,7 @@ public sealed class InterruptedVideoStagingTests
             var historyTasks = new TaskCoordinator(new SharedTaskCoordinatorTests.Settings());
             historyTasks.Reserve(workload);
             var snapshot = historyTasks.Get(video.JobId) with { State = state, StartedAt = DateTimeOffset.UtcNow };
-            store.Save(new(snapshot, workload, null));
+            store.Save(new(snapshot, workload));
         }
     }
 

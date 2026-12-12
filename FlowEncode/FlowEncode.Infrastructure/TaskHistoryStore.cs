@@ -106,7 +106,7 @@ public sealed class TaskHistoryStore : ITaskHistoryStore
             throw new InvalidDataException("Task history is missing its receipt or request.");
         workload.Validate();
         if (snapshot.TaskId != workload.TaskId || snapshot.Kind != workload.Kind
-            || !Enum.IsDefined(snapshot.State) || !Enum.IsDefined(snapshot.Origin)
+            || !Enum.IsDefined(snapshot.State)
             || snapshot.Log is null || snapshot.Summary is null || snapshot.Stage is null
             || snapshot.Artifacts is null || snapshot.Artifacts.Any(a => a is null || string.IsNullOrWhiteSpace(a.Path))
             || !string.Equals(snapshot.SourcePath, workload.SourcePath, StringComparison.OrdinalIgnoreCase)

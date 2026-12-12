@@ -12,7 +12,6 @@ FlowEncode's own source code is distributed under `GPL-3.0-only`. That license a
 | CommunityToolkit.Mvvm | MVVM helpers | MIT |
 | Microsoft.Extensions.Hosting | Application hosting and dependency injection | MIT |
 | Microsoft.Graphics.Win2D | GPU-accelerated preview filters and composition rendering | MIT |
-| ModelContextProtocol | Local stdio MCP server SDK (`FlowEncode.Mcp`) | MIT |
 | SharpCompress | Archive handling | MIT |
 | Microsoft.WindowsAppSDK | Windows app framework package/runtime | Microsoft license terms for the package and runtime |
 | Microsoft.Windows.SDK.BuildTools | Windows SDK build tooling | Microsoft license terms |

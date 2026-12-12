@@ -12,7 +12,7 @@ public sealed class Deew53ExecutionTests
 {
     [TestMethod]
     [DataRow("rich-measure", -27d)][DataRow("quiet-measure", -45d)]
-    public async Task MeasurementMetrics_ReachLiveProgressMcpSnapshotAndReloadedHistory(string scenario, double loudness)
+    public async Task MeasurementMetrics_ReachLiveProgressSnapshotAndReloadedHistory(string scenario, double loudness)
     {
         using var fixture = new Deew5ExecutionTests.Fixture(["dee_measure_loudness"]);
         var settings = new SharedTaskCoordinatorTests.Settings();
