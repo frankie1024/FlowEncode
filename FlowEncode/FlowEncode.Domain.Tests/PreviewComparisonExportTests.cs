@@ -236,4 +236,90 @@ public sealed class PreviewComparisonExportTests
         Assert.AreEqual((0, 0), PreviewComparisonExportCoordinator.ResolveDefaultSampleFrameRange(1));
         Assert.AreEqual((0, 0), PreviewComparisonExportCoordinator.ResolveDefaultSampleFrameRange(0));
     }
+
+    [TestMethod]
+    public async Task WriteHtmlFileAsync_StreamsEmbeddedPngWithoutEscapingBase64PlusOrLeakingTempFiles()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"flowencode-html-stream-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            // > 48 KiB + non-multiple-of-3 tail to exercise streaming triplets and final Base64 padding,
+            // plus byte sequence 0xFB 0xEF 0xBE which encodes to "++++" in Base64.
+            var payload = new byte[48 * 1024 + 17];
+            for (var i = 0; i < payload.Length; i++)
+            {
+                payload[i] = (byte)((i * 37) & 0xFF);
+            }
+
+            payload[0] = 0xFB;
+            payload[1] = 0xEF;
+            payload[2] = 0xBE;
+
+            var pngPath = Path.Combine(tempDir, "frame.png");
+            await File.WriteAllBytesAsync(pngPath, payload);
+
+            var htmlPath = Path.Combine(tempDir, "compare.html");
+            var groups = new[]
+            {
+                new PreviewComparisonGroup(
+                    "Frame 123 </script>",
+                    123,
+                    [new PreviewComparisonImageEntry("Source <A>", pngPath)])
+            };
+
+            await PreviewOfflineHtmlBuilder.WriteHtmlFileAsync(
+                htmlPath,
+                "Test <Title> & \"Quotes\"",
+                groups,
+                PreviewHtmlPackageMode.SingleFileEmbedded,
+                isChinese: false);
+
+            var html = await File.ReadAllTextAsync(htmlPath);
+            var expectedDataUri = "data:image/png;base64," + Convert.ToBase64String(payload);
+
+            Assert.IsTrue(html.Contains("Test &lt;Title&gt; &amp; &quot;Quotes&quot;", StringComparison.Ordinal));
+            Assert.IsTrue(html.Contains(expectedDataUri, StringComparison.Ordinal), "Streamed Base64 URI must match Convert.ToBase64String verbatim.");
+            Assert.IsFalse(html.Contains("\\u002B", StringComparison.Ordinal), "Base64 '+' characters must not be escaped as \\u002B.");
+            Assert.IsFalse(html.Contains("Frame 123 </script>", StringComparison.Ordinal), "Closing script tag must be escaped inside JSON.");
+            Assert.AreEqual(0, Directory.GetFiles(tempDir, "*.tmp").Length, "Temporary staging file must be cleaned up.");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [TestMethod]
+    public async Task WriteHtmlFileAsync_FolderLinkedNormalizesRelativePaths()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"flowencode-html-folder-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var htmlPath = Path.Combine(tempDir, "index.html");
+            var groups = new[]
+            {
+                new PreviewComparisonGroup(
+                    "Frame 1",
+                    1,
+                    [new PreviewComparisonImageEntry("Encode", @"images\f000001_00_Encode.png")])
+            };
+
+            await PreviewOfflineHtmlBuilder.WriteHtmlFileAsync(
+                htmlPath,
+                "Folder Export",
+                groups,
+                PreviewHtmlPackageMode.FolderLinked,
+                isChinese: true);
+
+            var html = await File.ReadAllTextAsync(htmlPath);
+            Assert.IsTrue(html.Contains("images/f000001_00_Encode.png", StringComparison.Ordinal));
+            Assert.IsTrue(html.Contains("FolderLinked", StringComparison.Ordinal));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

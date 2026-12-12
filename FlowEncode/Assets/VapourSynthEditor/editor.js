@@ -89,14 +89,26 @@ function createCanceledError(message) {
     return error;
 }
 
+function notifyLanguageRequestCancelled(requestId) {
+    if (!requestId) {
+        return;
+    }
+
+    postMessage({
+        type: "languageCancel",
+        requestId
+    });
+}
+
 function cancelPendingLanguageRequests(message) {
     for (const [requestId, pendingRequest] of pendingLanguageRequests.entries()) {
         pendingLanguageRequests.delete(requestId);
+        notifyLanguageRequestCancelled(requestId);
         pendingRequest.reject(createCanceledError(message));
     }
 }
 
-function requestLanguageFeature(method, payload, cancellationToken) {
+function requestLanguageFeature(method, payload, cancellationToken, options) {
     if (!window.chrome?.webview) {
         return Promise.reject(new Error("WebView host is unavailable."));
     }
@@ -106,11 +118,18 @@ function requestLanguageFeature(method, payload, cancellationToken) {
     }
 
     const requestId = String(nextLanguageRequestId++);
+    const timeoutMs = Number(options?.timeoutMs ?? 0);
 
     return new Promise((resolve, reject) => {
         let cancellationRegistration = null;
+        let timeoutHandle = null;
 
         const complete = (callback) => {
+            if (timeoutHandle !== null) {
+                window.clearTimeout(timeoutHandle);
+                timeoutHandle = null;
+            }
+
             if (cancellationRegistration?.dispose) {
                 cancellationRegistration.dispose();
             }
@@ -135,8 +154,22 @@ function requestLanguageFeature(method, payload, cancellationToken) {
                 }
 
                 pendingLanguageRequests.delete(requestId);
+                notifyLanguageRequestCancelled(requestId);
                 pendingRequest.reject(createCanceledError("Language request cancelled."));
             });
+        }
+
+        if (timeoutMs > 0) {
+            timeoutHandle = window.setTimeout(() => {
+                const pendingRequest = pendingLanguageRequests.get(requestId);
+                if (!pendingRequest) {
+                    return;
+                }
+
+                pendingLanguageRequests.delete(requestId);
+                notifyLanguageRequestCancelled(requestId);
+                pendingRequest.resolve(options?.timeoutValue ?? null);
+            }, timeoutMs);
         }
 
         postMessage({
@@ -2328,14 +2361,13 @@ async function providePythonCompletions(model, position, context, cancellationTo
 
     try {
         const timeoutMs = staticSuggestions.length > 0 ? 350 : 1200;
-        const lspPromise = requestLanguageFeature(
+        const lspItems = await requestLanguageFeature(
             "completion",
             buildLanguageRequestPayload(model, position, {
                 triggerCharacter: normalizeText(context?.triggerCharacter)
             }),
-            cancellationToken);
-        const timeoutPromise = new Promise((resolve) => window.setTimeout(() => resolve([]), timeoutMs));
-        const lspItems = await Promise.race([lspPromise, timeoutPromise]);
+            cancellationToken,
+            { timeoutMs, timeoutValue: [] });
 
         lspSuggestions = mapLspCompletionItems(lspItems, getWordRange(position));
     } catch {

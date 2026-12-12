@@ -95,7 +95,8 @@ public sealed record VapourSynthScriptDiagnostic(
 
 public sealed record VapourSynthTextDocumentContext(
     string? FilePath,
-    string Content);
+    string Content,
+    string? DocumentKey = null);
 
 public sealed record VapourSynthTextDocumentPosition(
     int Line,

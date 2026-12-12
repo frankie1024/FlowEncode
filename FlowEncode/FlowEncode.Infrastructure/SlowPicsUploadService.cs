@@ -610,7 +610,9 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
     {
         var isComparison = request.Sources.Count > 1;
         var frameCount = request.Sources[0].Images.Count;
-        var tasks = new List<Task<(string Key, string Hash)>>();
+        var maxConcurrentHashes = Math.Max(1, Math.Min(Environment.ProcessorCount, MaxConcurrentUploads));
+        using var hashSemaphore = new SemaphoreSlim(maxConcurrentHashes, maxConcurrentHashes);
+        var tasks = new List<Task<(string Key, string Hash)>>(frameCount * request.Sources.Count);
 
         for (var j = 0; j < frameCount; j++)
         {
@@ -621,12 +623,29 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
                     ? $"comparisons[{j}].images[{i}].hashSum"
                     : $"images[{j}].hashSum";
 
-                tasks.Add(HashSingleFileAsync(key, filePath, cancellationToken));
+                tasks.Add(HashSingleFileThrottledAsync(key, filePath, hashSemaphore, cancellationToken));
             }
         }
 
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
         return results.ToDictionary(static r => r.Key, static r => r.Hash, StringComparer.Ordinal);
+    }
+
+    private static async Task<(string Key, string Hash)> HashSingleFileThrottledAsync(
+        string key,
+        string filePath,
+        SemaphoreSlim semaphore,
+        CancellationToken cancellationToken)
+    {
+        await semaphore.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await HashSingleFileAsync(key, filePath, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            semaphore.Release();
+        }
     }
 
     private static async Task<(string Key, string Hash)> HashSingleFileAsync(
@@ -647,7 +666,6 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
         string browserId,
         CancellationToken cancellationToken)
     {
-        var imageBytes = await File.ReadAllBytesAsync(imagePath, cancellationToken).ConfigureAwait(false);
         var fileName = Path.GetFileName(imagePath);
         var endpoint = $"/upload/image/{imageUuid}";
 
@@ -660,7 +678,14 @@ public sealed partial class SlowPicsUploadService : ISlowPicsUploadService
             multipart.Add(new StringContent(imageUuid), "imageUuid");
             multipart.Add(new StringContent(browserId), "browserId");
 
-            var fileContent = new ByteArrayContent(imageBytes);
+            await using var fileStream = new FileStream(
+                imagePath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 65536,
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
+            var fileContent = new StreamContent(fileStream, 65536);
             fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
             multipart.Add(fileContent, "file", fileName);
 

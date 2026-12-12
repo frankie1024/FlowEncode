@@ -93,14 +93,6 @@
                 </StackPanel>
             </Border>
         </Grid>
-
-        <settings:SetupGuideOverlayView
-            x:Name="SetupGuideOverlay"
-            DataContext="{x:Bind ViewModel.SetupGuideModule, Mode=OneWay}"
-            Grid.Row="1"
-            Canvas.ZIndex="20"
-            IsEnabled="{x:Bind ViewModel.IsWorkspaceRootChangeIdle, Mode=OneWay}"
-            Visibility="{x:Bind ViewModel.SetupGuideModule.SetupGuideVisibility, Mode=OneWay}" />
     </Grid>
 </Window>
 

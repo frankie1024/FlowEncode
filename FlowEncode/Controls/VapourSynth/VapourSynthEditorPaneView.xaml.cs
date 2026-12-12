@@ -53,6 +53,8 @@ public sealed partial class VapourSynthEditorPaneView : UserControl, IDisposable
 
     public event EventHandler<JsonElement>? LanguageRequestReceived;
 
+    public event EventHandler<string>? LanguageCancelRequested;
+
     public event EventHandler<string>? BridgeFailed;
 
     public async Task InitializeEditorAsync(string assetsRootPath, string userDataFolderPath, bool forceReload = false)
@@ -442,6 +444,15 @@ public sealed partial class VapourSynthEditorPaneView : UserControl, IDisposable
                 case "languageRequest":
                     LanguageRequestReceived?.Invoke(this, root.Clone());
                     break;
+                case "languageCancel":
+                {
+                    var cancelRequestId = GetString(root, "requestId");
+                    if (!string.IsNullOrWhiteSpace(cancelRequestId))
+                    {
+                        LanguageCancelRequested?.Invoke(this, cancelRequestId);
+                    }
+                    break;
+                }
                 case "bridgeError":
                     BridgeFailed?.Invoke(this, GetString(root, "message"));
                     break;

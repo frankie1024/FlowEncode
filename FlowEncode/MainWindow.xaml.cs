@@ -85,6 +85,8 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
 
     private SettingsView? SettingsPanel => GetShellSectionControl<SettingsView>(MainShellSections.Settings);
 
+    private SetupGuideOverlayView? _setupGuideOverlay;
+
     public MainWindow(
         MainWindowViewModel viewModel,
         AppLaunchActivation launchActivation,
@@ -98,7 +100,12 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         InitializeComponent();
         _shellSectionDefinitions = BuildShellSectionDefinitions();
         _shellSections = new MainWindowShellSectionController(ShellContentHost, CreateShellSectionControl, OnShellSectionLoaded);
-        SetupGuideOverlay.Host = this;
+        ViewModel.SetupGuideModule.PropertyChanged += SetupGuideModule_PropertyChanged;
+        ViewModel.PropertyChanged += ViewModel_SetupGuideHostPropertyChanged;
+        if (ViewModel.SetupGuideModule.IsSetupGuideOpen)
+        {
+            EnsureSetupGuideOverlay();
+        }
         UpdateSettingsNavigationItem();
 
         RootLayout.DataContext = ViewModel;
@@ -214,6 +221,8 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         {
             _windowReadyCompletionSource.TrySetResult(true);
         }
+
+        ViewModel.StartStartupUpdateCheckIfEnabled();
     }
 
     private void InitializeShellSections()
@@ -668,7 +677,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
             ApplyAdaptiveLayoutToSection(sectionTag, width, contentPadding, stackedWorkspace, compactForms);
         }
 
-        SetupGuideOverlay.RefreshLayout();
+        _setupGuideOverlay?.RefreshLayout();
     }
 
     private double ResolveShellContentWidth(double fallbackWidth)
@@ -1000,11 +1009,71 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         }
     }
 
+    private SetupGuideOverlayView EnsureSetupGuideOverlay()
+    {
+        if (_setupGuideOverlay is null)
+        {
+            var overlay = new SetupGuideOverlayView
+            {
+                Host = this,
+                DataContext = ViewModel.SetupGuideModule,
+                IsEnabled = ViewModel.IsWorkspaceRootChangeIdle,
+                Visibility = ViewModel.SetupGuideModule.SetupGuideVisibility
+            };
+            Grid.SetRow(overlay, 1);
+            Canvas.SetZIndex(overlay, 20);
+            RootLayout.Children.Add(overlay);
+            _setupGuideOverlay = overlay;
+        }
+
+        SyncSetupGuideOverlayState();
+        return _setupGuideOverlay;
+    }
+
+    private void SyncSetupGuideOverlayState()
+    {
+        if (_setupGuideOverlay is null)
+        {
+            return;
+        }
+
+        _setupGuideOverlay.IsEnabled = ViewModel.IsWorkspaceRootChangeIdle;
+        _setupGuideOverlay.Visibility = ViewModel.SetupGuideModule.SetupGuideVisibility;
+    }
+
+    private void SetupGuideModule_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName)
+            || e.PropertyName == nameof(SetupGuideViewModel.IsSetupGuideOpen)
+            || e.PropertyName == nameof(SetupGuideViewModel.SetupGuideVisibility))
+        {
+            if (ViewModel.SetupGuideModule.IsSetupGuideOpen)
+            {
+                var overlay = EnsureSetupGuideOverlay();
+                overlay.RefreshLayout();
+            }
+            else
+            {
+                SyncSetupGuideOverlayState();
+            }
+        }
+    }
+
+    private void ViewModel_SetupGuideHostPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName)
+            || e.PropertyName == nameof(MainWindowViewModel.IsWorkspaceRootChangeIdle))
+        {
+            SyncSetupGuideOverlayState();
+        }
+    }
+
     private async Task OpenSetupGuideAsync()
     {
+        var overlay = EnsureSetupGuideOverlay();
         await ViewModel.SetupGuideModule.OpenAsync();
         await Task.Yield();
-        SetupGuideOverlay.RefreshLayout();
+        overlay.RefreshLayout();
     }
 
     private async Task<bool> ShowConfirmationAsync(
@@ -1819,6 +1888,8 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
 
         _closeCleanupCompleted = true;
         Activated -= MainWindow_Activated;
+        ViewModel.SetupGuideModule.PropertyChanged -= SetupGuideModule_PropertyChanged;
+        ViewModel.PropertyChanged -= ViewModel_SetupGuideHostPropertyChanged;
         RootLayout.ActualThemeChanged -= RootLayout_ActualThemeChanged;
         RootLayout.SizeChanged -= RootLayout_SizeChanged;
         ShellContentHost.SizeChanged -= ShellContentHost_SizeChanged;

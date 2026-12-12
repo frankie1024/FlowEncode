@@ -33,6 +33,8 @@ internal sealed class PythonLspClient : IDisposable
     private string? _activeDocumentUri;
     private string? _activeDocumentText;
     private int _activeDocumentVersion;
+    private string? _lastShadowDocumentPath;
+    private string? _lastShadowDocumentContent;
 
     public PythonLspClient(string pythonPath, string? additionalPythonPath, string workspaceRootPath)
     {
@@ -269,12 +271,20 @@ internal sealed class PythonLspClient : IDisposable
         CancellationToken cancellationToken)
     {
         var content = document.Content ?? string.Empty;
-        var path = ResolveDocumentPath(document.FilePath);
+        var path = ResolveDocumentPath(document.FilePath, document.DocumentKey);
         var documentUri = new Uri(path).AbsoluteUri;
 
         if (string.IsNullOrWhiteSpace(document.FilePath))
         {
-            await File.WriteAllTextAsync(path, content, new UTF8Encoding(false), cancellationToken);
+            var shadowNeedsWrite = !string.Equals(_lastShadowDocumentPath, path, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(_lastShadowDocumentContent, content, StringComparison.Ordinal)
+                || !File.Exists(path);
+            if (shadowNeedsWrite)
+            {
+                await File.WriteAllTextAsync(path, content, new UTF8Encoding(false), cancellationToken);
+                _lastShadowDocumentPath = path;
+                _lastShadowDocumentContent = content;
+            }
         }
 
         if (!string.Equals(_activeDocumentUri, documentUri, StringComparison.Ordinal))
@@ -342,16 +352,38 @@ internal sealed class PythonLspClient : IDisposable
         return documentUri;
     }
 
-    private string ResolveDocumentPath(string? filePath)
+    private string ResolveDocumentPath(string? filePath, string? documentKey)
     {
         if (!string.IsNullOrWhiteSpace(filePath))
         {
             return Path.GetFullPath(filePath);
         }
 
-        var shadowPath = Path.Combine(_workspaceRootPath, "untitled.vpy");
+        var shadowFileName = BuildShadowFileName(documentKey);
+        var shadowPath = Path.Combine(_workspaceRootPath, shadowFileName);
         Directory.CreateDirectory(Path.GetDirectoryName(shadowPath)!);
         return shadowPath;
+    }
+
+    private static string BuildShadowFileName(string? documentKey)
+    {
+        if (string.IsNullOrWhiteSpace(documentKey))
+        {
+            return "untitled.vpy";
+        }
+
+        var builder = new StringBuilder(documentKey.Length);
+        foreach (var ch in documentKey)
+        {
+            if (char.IsAsciiLetterOrDigit(ch) || ch is '-' or '_')
+            {
+                builder.Append(ch);
+            }
+        }
+
+        return builder.Length == 0
+            ? "untitled.vpy"
+            : $"untitled-{builder}.vpy";
     }
 
     private async Task<JsonElement?> SendRequestAsync(
@@ -451,9 +483,10 @@ internal sealed class PythonLspClient : IDisposable
     {
         try
         {
+            await using var bufferedOutput = new BufferedStream(outputStream, 4096);
             while (!cancellationToken.IsCancellationRequested)
             {
-                var message = await ReadMessageAsync(outputStream, cancellationToken);
+                var message = await ReadMessageAsync(bufferedOutput, cancellationToken);
                 if (message is null)
                 {
                     break;
@@ -573,6 +606,26 @@ internal sealed class PythonLspClient : IDisposable
         }
 
         pendingRequest.TrySetCanceled(cancellationToken);
+        _ = TrySendCancelNotificationAsync(requestId);
+    }
+
+    private async Task TrySendCancelNotificationAsync(long requestId)
+    {
+        if (_disposed || !_isInitialized || _process is null || _process.HasExited)
+        {
+            return;
+        }
+
+        try
+        {
+            await SendNotificationAsync(
+                "$/cancelRequest",
+                new { id = requestId },
+                _shutdownCancellationTokenSource.Token);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException or IOException or InvalidOperationException)
+        {
+        }
     }
 
     private void FailPendingRequests(Exception exception)

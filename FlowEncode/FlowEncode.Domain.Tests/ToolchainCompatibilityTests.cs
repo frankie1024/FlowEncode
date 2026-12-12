@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using System.Runtime.Versioning;
+using FlowEncode.Application;
 using FlowEncode.Domain;
 using FlowEncode.Infrastructure;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
@@ -272,6 +273,68 @@ public sealed class ToolchainCompatibilityTests
         finally
         {
             if (File.Exists(tempFile)) File.Delete(tempFile);
+        }
+    }
+
+    [TestMethod]
+    public async Task LocalEncoderToolchainService_GetCatalogAsync_ReusesSingleSystemBinaryDiscoveryPass()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"flowencode-catalog-dedupe-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var paths = new LocalAppPaths(tempRoot);
+            var discovery = new CountingEncoderDiscoveryService();
+            var toolProbe = new NoOpToolProbeService();
+            var service = new LocalEncoderToolchainService(paths, discovery, toolProbe);
+
+            var catalog = await service.GetCatalogAsync();
+            Assert.AreEqual(EncoderManifestCatalog.GetAll().Count, catalog.Count);
+            Assert.AreEqual(1, discovery.DiscoverCalls, "GetCatalogAsync should discover system binaries once across all encoders.");
+
+            var prediscovered = discovery.DiscoverSystemBinaries();
+            Assert.AreEqual(2, discovery.DiscoverCalls);
+
+            var sharedCatalog = await service.GetCatalogAsync(prediscovered);
+            Assert.AreEqual(EncoderManifestCatalog.GetAll().Count, sharedCatalog.Count);
+            Assert.AreEqual(2, discovery.DiscoverCalls, "GetCatalogAsync(prediscovered) should not trigger another system discovery pass.");
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
+
+    private sealed class CountingEncoderDiscoveryService : IEncoderDiscoveryService
+    {
+        public int DiscoverCalls { get; private set; }
+
+        public IReadOnlyList<DiscoveredEncoderBinary> DiscoverSystemBinaries()
+        {
+            DiscoverCalls++;
+            return [];
+        }
+
+        public DiscoveredEncoderBinary? ResolveEncoder(
+            EncoderKind kind,
+            EncoderArchitecture preferredArchitecture,
+            bool preferSystemEncoders) => null;
+
+        public void InvalidateCache()
+        {
+        }
+    }
+
+    private sealed class NoOpToolProbeService : IToolProbeService
+    {
+        public Task<IReadOnlyList<ToolProbeResult>> ProbeAllAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<ToolProbeResult>>([]);
+
+        public Task<ToolProbeResult> ProbeAsync(RegisteredToolKind kind, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public void InvalidateCache()
+        {
         }
     }
 }

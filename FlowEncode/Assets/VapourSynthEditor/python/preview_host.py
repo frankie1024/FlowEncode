@@ -1135,28 +1135,30 @@ class PreviewSession:
         core = vs.core
         os.makedirs(os.path.dirname(file_path), exist_ok=True)
         wrote_with_fpng = False
+        pict_type = None
         if has_fpng:
             try:
                 with redirect_script_stdout():
                     single = export_clip[frame_index]
                     writer = core.fpng.Write(single, filename=file_path, overwrite=True)
-                    _ = writer.get_frame(0)
+                    with writer.get_frame(0) as written_frame:
+                        pict_type = normalize_picture_type(written_frame.props.get("_PictType"))
                 wrote_with_fpng = os.path.isfile(file_path) and os.path.getsize(file_path) > 0
             except Exception:
                 wrote_with_fpng = False
+                pict_type = None
 
         if wrote_with_fpng:
-            return "fpng"
+            return "fpng", pict_type
 
         with redirect_script_stdout():
-            frame = export_clip.get_frame(frame_index)
-        self._write_png_rgb_fallback(
-            file_path,
-            np.asarray(frame[0], dtype=np.uint8),
-            np.asarray(frame[1], dtype=np.uint8),
-            np.asarray(frame[2], dtype=np.uint8),
-        )
-        return "zlib-png"
+            with export_clip.get_frame(frame_index) as frame:
+                pict_type = normalize_picture_type(frame.props.get("_PictType"))
+                red = np.asarray(frame[0], dtype=np.uint8)
+                green = np.asarray(frame[1], dtype=np.uint8)
+                blue = np.asarray(frame[2], dtype=np.uint8)
+                self._write_png_rgb_fallback(file_path, red, green, blue)
+        return "zlib-png", pict_type
 
     def export_frames(
         self,
@@ -1221,7 +1223,7 @@ class PreviewSession:
 
             clamped = max(0, min(frame_num, export_clip.num_frames - 1))
             try:
-                used = self._write_export_frame(export_clip, clamped, file_path, has_fpng)
+                used, pict_type = self._write_export_frame(export_clip, clamped, file_path, has_fpng)
             except Exception:
                 if frame_info_title and overlay_backend == "sub":
                     with redirect_script_stdout():
@@ -1229,18 +1231,20 @@ class PreviewSession:
                             render_clip, frame_info_title, force_text_fallback=True
                         )
                     frame_info_cache[overlay_key] = (fallback_clip, fallback_backend)
-                    used = self._write_export_frame(fallback_clip, clamped, file_path, has_fpng)
+                    used, pict_type = self._write_export_frame(fallback_clip, clamped, file_path, has_fpng)
                 else:
                     raise
 
             if used != "fpng":
                 encoder_used = used
 
-            try:
-                with render_clip.get_frame(clamped) as exported_frame:
-                    frame_types.append(normalize_picture_type(exported_frame.props.get("_PictType")))
-            except Exception:
-                frame_types.append(None)
+            if pict_type is None:
+                try:
+                    with render_clip.get_frame(clamped) as exported_frame:
+                        pict_type = normalize_picture_type(exported_frame.props.get("_PictType"))
+                except Exception:
+                    pict_type = None
+            frame_types.append(pict_type)
 
             exported += 1
             progress()

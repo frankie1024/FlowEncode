@@ -24,10 +24,28 @@ public sealed class LocalEncoderToolchainService : IEncoderToolchainService
         return Task.Run<IReadOnlyList<EncoderCatalogItem>>(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var systemBinaries = _discoveryService.DiscoverSystemBinaries();
 
             return EncoderManifestCatalog
                 .GetAll()
-                .Select(CreateCatalogItem)
+                .Select(capability => CreateCatalogItem(capability, systemBinaries))
+                .ToList();
+        }, cancellationToken);
+    }
+
+    public Task<IReadOnlyList<EncoderCatalogItem>> GetCatalogAsync(
+        IReadOnlyList<DiscoveredEncoderBinary> prediscoveredSystemBinaries,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(prediscoveredSystemBinaries);
+
+        return Task.Run<IReadOnlyList<EncoderCatalogItem>>(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            return EncoderManifestCatalog
+                .GetAll()
+                .Select(capability => CreateCatalogItem(capability, prediscoveredSystemBinaries))
                 .ToList();
         }, cancellationToken);
     }
@@ -200,10 +218,11 @@ public sealed class LocalEncoderToolchainService : IEncoderToolchainService
         _toolProbeService.InvalidateCache();
     }
 
-    private EncoderCatalogItem CreateCatalogItem(EncoderCapability capability)
+    private EncoderCatalogItem CreateCatalogItem(
+        EncoderCapability capability,
+        IReadOnlyList<DiscoveredEncoderBinary> discoveredSystemBinaries)
     {
-        var systemCandidates = _discoveryService
-            .DiscoverSystemBinaries()
+        var systemCandidates = discoveredSystemBinaries
             .Where(candidate => candidate.Kind == capability.Kind)
             .ToList();
 

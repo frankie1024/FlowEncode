@@ -1,10 +1,15 @@
 using System;
+using System.Buffers;
+using System.Buffers.Text;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace FlowEncode.Application;
 
@@ -439,10 +444,272 @@ public static class PreviewOfflineHtmlBuilder
             .Replace("__FLOWENCODE_DATA_JSON__", dataJson, StringComparison.Ordinal);
     }
 
+    public static async Task WriteHtmlFileAsync(
+        string outputPath,
+        string title,
+        IReadOnlyList<PreviewComparisonGroup> groups,
+        PreviewHtmlPackageMode mode,
+        bool isChinese = true,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+        ArgumentNullException.ThrowIfNull(groups);
+
+        var safeTitle = string.IsNullOrWhiteSpace(title) ? "FlowEncode Comparison" : title.Trim();
+        var renderedTemplate = RenderTemplateShell(safeTitle, isChinese);
+        const string dataPlaceholder = "__FLOWENCODE_DATA_JSON__";
+        var placeholderIndex = renderedTemplate.IndexOf(dataPlaceholder, StringComparison.Ordinal);
+        if (placeholderIndex < 0)
+        {
+            throw new InvalidOperationException("Offline comparison HTML template is missing the data placeholder.");
+        }
+
+        var prefix = renderedTemplate[..placeholderIndex];
+        var suffix = renderedTemplate[(placeholderIndex + dataPlaceholder.Length)..];
+
+        var directory = Path.GetDirectoryName(outputPath);
+        if (!string.IsNullOrWhiteSpace(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        var tempPath = $"{outputPath}.{Guid.NewGuid():N}.tmp";
+        var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        try
+        {
+            await using (var outputStream = new FileStream(
+                tempPath,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 64 * 1024,
+                FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                await WriteUtf8Async(outputStream, prefix, utf8NoBom, cancellationToken).ConfigureAwait(false);
+                await WriteJsonPayloadAsync(outputStream, safeTitle, groups, mode, isChinese, utf8NoBom, cancellationToken).ConfigureAwait(false);
+                await WriteUtf8Async(outputStream, suffix, utf8NoBom, cancellationToken).ConfigureAwait(false);
+                await outputStream.FlushAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            File.Move(tempPath, outputPath, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(tempPath))
+                {
+                    File.Delete(tempPath);
+                }
+            }
+            catch
+            {
+            }
+
+            throw;
+        }
+    }
+
     public static string CreatePngDataUri(string filePath)
     {
         var bytes = File.ReadAllBytes(filePath);
         return "data:image/png;base64," + Convert.ToBase64String(bytes);
+    }
+
+    private static string RenderTemplateShell(string safeTitle, bool isChinese)
+    {
+        return HtmlTemplate
+            .Replace("__FLOWENCODE_LANG__", isChinese ? "zh-CN" : "en", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_TITLE__", HtmlEscape(safeTitle), StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_BTN_FLIP__", isChinese ? "瞬切 (Flip)" : "Flip", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_BTN_WIPE__", isChinese ? "卷帘 (Wipe)" : "Wipe", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_BTN_DIFF__", isChinese ? "差值" : "Diff", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_BTN_HEAT__", isChinese ? "热力图" : "Heatmap", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_BTN_FIT__", isChinese ? "适应" : "Fit", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_BTN_PIXEL__", isChinese ? "像素点放大" : "Nearest", StringComparison.Ordinal)
+            .Replace("__FLOWENCODE_FOOTER_HINT__", isChinese
+                ? "快捷键：← / → 切帧 · 1-9 / 鼠标点按 切版本 · 滚轮缩放 · 拖动平移"
+                : "Shortcuts: ← / → Frame · 1-9 / Click Switch Source · Wheel Zoom · Drag Pan", StringComparison.Ordinal);
+    }
+
+    private static async Task WriteJsonPayloadAsync(
+        Stream outputStream,
+        string safeTitle,
+        IReadOnlyList<PreviewComparisonGroup> groups,
+        PreviewHtmlPackageMode mode,
+        bool isChinese,
+        UTF8Encoding utf8NoBom,
+        CancellationToken cancellationToken)
+    {
+        var corsFallback = isChinese
+            ? "本地 file:// 文件夹模式下浏览器限制读取像素差值，请用本地 HTTP 服务打开或使用单文件导出（≤10 帧）。"
+            : "Browsers restrict pixel reads for Diff/Heatmap on local file:// linked folders. Open via a local HTTP server or export a single embedded file (<=10 frames).";
+
+        var headerJson =
+            $"{{\"title\":{SerializeSafeJsonString(safeTitle)},\"mode\":{SerializeSafeJsonString(mode.ToString())},\"generatedAt\":{SerializeSafeJsonString(DateTimeOffset.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture))},\"corsFallback\":{SerializeSafeJsonString(corsFallback)},\"groups\":[";
+        await WriteUtf8Async(outputStream, headerJson, utf8NoBom, cancellationToken).ConfigureAwait(false);
+
+        const int readChunkSize = 48 * 1024; // Exact multiple of 3 for streaming Base64 without mid-stream padding.
+        byte[]? readBuffer = null;
+        byte[]? base64Buffer = null;
+        try
+        {
+            if (mode == PreviewHtmlPackageMode.SingleFileEmbedded)
+            {
+                readBuffer = ArrayPool<byte>.Shared.Rent(readChunkSize);
+                base64Buffer = ArrayPool<byte>.Shared.Rent(Base64.GetMaxEncodedToUtf8Length(readChunkSize));
+            }
+
+            for (var groupIndex = 0; groupIndex < groups.Count; groupIndex++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var group = groups[groupIndex];
+                var groupPrefix = (groupIndex > 0 ? "," : string.Empty)
+                    + $"{{\"name\":{SerializeSafeJsonString(group.Name)},\"frameNumber\":{group.FrameNumber.ToString(CultureInfo.InvariantCulture)},\"images\":[";
+                await WriteUtf8Async(outputStream, groupPrefix, utf8NoBom, cancellationToken).ConfigureAwait(false);
+
+                for (var imageIndex = 0; imageIndex < group.Images.Count; imageIndex++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var img = group.Images[imageIndex];
+                    var imagePrefix = (imageIndex > 0 ? "," : string.Empty)
+                        + $"{{\"name\":{SerializeSafeJsonString(img.OutputName)},\"src\":";
+                    await WriteUtf8Async(outputStream, imagePrefix, utf8NoBom, cancellationToken).ConfigureAwait(false);
+
+                    if (mode == PreviewHtmlPackageMode.SingleFileEmbedded)
+                    {
+                        if (!string.IsNullOrWhiteSpace(img.Base64PngDataUri))
+                        {
+                            await WriteUtf8Async(outputStream, SerializeSafeJsonString(img.Base64PngDataUri), utf8NoBom, cancellationToken).ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            await WriteEmbeddedPngDataUriAsync(
+                                outputStream,
+                                img.RelativeOrAbsolutePath,
+                                readBuffer!,
+                                readChunkSize,
+                                base64Buffer!,
+                                utf8NoBom,
+                                cancellationToken).ConfigureAwait(false);
+                        }
+                    }
+                    else
+                    {
+                        var normalizedPath = img.RelativeOrAbsolutePath.Replace('\\', '/');
+                        await WriteUtf8Async(outputStream, SerializeSafeJsonString(normalizedPath), utf8NoBom, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    await WriteUtf8Async(outputStream, "}", utf8NoBom, cancellationToken).ConfigureAwait(false);
+                }
+
+                await WriteUtf8Async(outputStream, "]}", utf8NoBom, cancellationToken).ConfigureAwait(false);
+            }
+
+            await WriteUtf8Async(outputStream, "]}", utf8NoBom, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (readBuffer is not null)
+            {
+                ArrayPool<byte>.Shared.Return(readBuffer);
+            }
+
+            if (base64Buffer is not null)
+            {
+                ArrayPool<byte>.Shared.Return(base64Buffer);
+            }
+        }
+    }
+
+    private static async Task WriteEmbeddedPngDataUriAsync(
+        Stream outputStream,
+        string pngFilePath,
+        byte[] readBuffer,
+        int chunkSize,
+        byte[] base64Buffer,
+        UTF8Encoding utf8NoBom,
+        CancellationToken cancellationToken)
+    {
+        await WriteUtf8Async(outputStream, "\"data:image/png;base64,", utf8NoBom, cancellationToken).ConfigureAwait(false);
+
+        await using var inputStream = new FileStream(
+            pngFilePath,
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.Read,
+            bufferSize: chunkSize,
+            FileOptions.Asynchronous | FileOptions.SequentialScan);
+
+        var bufferedBytes = 0;
+        while (true)
+        {
+            var bytesRead = await inputStream
+                .ReadAsync(readBuffer.AsMemory(bufferedBytes, chunkSize - bufferedBytes), cancellationToken)
+                .ConfigureAwait(false);
+
+            if (bytesRead == 0)
+            {
+                if (bufferedBytes > 0)
+                {
+                    var status = Base64.EncodeToUtf8(readBuffer.AsSpan(0, bufferedBytes), base64Buffer, out _, out var written, isFinalBlock: true);
+                    if (status != OperationStatus.Done)
+                    {
+                        throw new InvalidOperationException($"Failed to Base64-encode PNG '{pngFilePath}': {status}.");
+                    }
+
+                    await outputStream.WriteAsync(base64Buffer.AsMemory(0, written), cancellationToken).ConfigureAwait(false);
+                }
+
+                break;
+            }
+
+            bufferedBytes += bytesRead;
+            var fullTripletBytes = (bufferedBytes / 3) * 3;
+            if (fullTripletBytes == 0)
+            {
+                continue;
+            }
+
+            var encodeStatus = Base64.EncodeToUtf8(readBuffer.AsSpan(0, fullTripletBytes), base64Buffer, out _, out var encodedWritten, isFinalBlock: false);
+            if (encodeStatus != OperationStatus.Done)
+            {
+                throw new InvalidOperationException($"Failed to Base64-encode PNG '{pngFilePath}': {encodeStatus}.");
+            }
+
+            await outputStream.WriteAsync(base64Buffer.AsMemory(0, encodedWritten), cancellationToken).ConfigureAwait(false);
+
+            var remainder = bufferedBytes - fullTripletBytes;
+            if (remainder > 0)
+            {
+                Buffer.BlockCopy(readBuffer, fullTripletBytes, readBuffer, 0, remainder);
+            }
+
+            bufferedBytes = remainder;
+        }
+
+        await WriteUtf8Async(outputStream, "\"", utf8NoBom, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string SerializeSafeJsonString(string value)
+    {
+        return JsonSerializer.Serialize(value, SafeJsonOptions)
+            .Replace("</", "<\\/", StringComparison.Ordinal);
+    }
+
+    private static async Task WriteUtf8Async(
+        Stream stream,
+        string text,
+        UTF8Encoding utf8NoBom,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        var bytes = utf8NoBom.GetBytes(text);
+        await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
     }
 
     private static string HtmlEscape(string value)
@@ -607,6 +874,18 @@ function turboColor(t) {
   return [a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, a[3] + (b[3] - a[3]) * f];
 }
 
+const DIFF_LUT = new Uint8Array(256);
+for (let v = 0; v < 256; v++) {
+  DIFF_LUT[v] = Math.min(255, Math.pow(v / 255, 0.45) * 255);
+}
+const HEAT_LUT = new Uint8Array(766 * 3);
+for (let sum = 0; sum <= 765; sum++) {
+  const mag = Math.pow(Math.min(1, (sum / 765) * 4), 0.55);
+  const [r, g, b] = turboColor(mag);
+  const o = sum * 3;
+  HEAT_LUT[o] = r; HEAT_LUT[o + 1] = g; HEAT_LUT[o + 2] = b;
+}
+
 function computeDiffCanvas(heatmap) {
   if (!imgA.complete || !imgB.complete || !imgA.naturalWidth || !imgB.naturalWidth) return;
   const w = Math.max(imgA.naturalWidth, imgB.naturalWidth);
@@ -623,18 +902,17 @@ function computeDiffCanvas(heatmap) {
     const d2 = ctx2.getImageData(0, 0, w, h).data;
     const out = ctx.createImageData(w, h);
     const od = out.data;
-    for (let i = 0; i < d1.length; i += 4) {
-      const dr = Math.abs(d1[i] - d2[i]);
-      const dg = Math.abs(d1[i + 1] - d2[i + 1]);
-      const db = Math.abs(d1[i + 2] - d2[i + 2]);
-      if (heatmap) {
-        const mag = Math.pow(Math.min(1, (dr + dg + db) / (3 * 255) * 4), 0.55);
-        const [r, g, b] = turboColor(mag);
-        od[i] = r; od[i + 1] = g; od[i + 2] = b; od[i + 3] = 255;
-      } else {
-        od[i] = Math.min(255, Math.pow(dr / 255, 0.45) * 255);
-        od[i + 1] = Math.min(255, Math.pow(dg / 255, 0.45) * 255);
-        od[i + 2] = Math.min(255, Math.pow(db / 255, 0.45) * 255);
+    if (heatmap) {
+      for (let i = 0; i < d1.length; i += 4) {
+        const sum = Math.abs(d1[i] - d2[i]) + Math.abs(d1[i + 1] - d2[i + 1]) + Math.abs(d1[i + 2] - d2[i + 2]);
+        const o = sum * 3;
+        od[i] = HEAT_LUT[o]; od[i + 1] = HEAT_LUT[o + 1]; od[i + 2] = HEAT_LUT[o + 2]; od[i + 3] = 255;
+      }
+    } else {
+      for (let i = 0; i < d1.length; i += 4) {
+        od[i] = DIFF_LUT[Math.abs(d1[i] - d2[i])];
+        od[i + 1] = DIFF_LUT[Math.abs(d1[i + 1] - d2[i + 1])];
+        od[i + 2] = DIFF_LUT[Math.abs(d1[i + 2] - d2[i + 2])];
         od[i + 3] = 255;
       }
     }

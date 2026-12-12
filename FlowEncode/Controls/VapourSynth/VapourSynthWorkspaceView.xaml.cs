@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -38,6 +39,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
     private readonly IAppSettingsService _settingsService;
     private readonly string _editorWebViewUserDataFolderPath;
     private readonly string _userLibraryPath;
+    private readonly ConcurrentDictionary<(VapourSynthWorkspacePaneKind Pane, string RequestId), CancellationTokenSource> _inFlightLanguageRequests = new();
     private VapourSynthPreviewWindow? _previewWindow;
     private VapourSynthWorkspaceTabViewModel? _previewLogTab;
     private VapourSynthLanguageFeaturesSnapshot? _latestLanguageFeatures;
@@ -149,6 +151,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
     private void UserControl_Unloaded(object sender, RoutedEventArgs e)
     {
         CancelPendingDiagnostics();
+        CancelInFlightLanguageRequests();
         StopEditorPaneLayoutTransition();
     }
 
@@ -201,6 +204,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         pane.PaneActivated += EditorPane_PaneActivated;
         pane.HostCommandRequested += EditorPane_HostCommandRequested;
         pane.LanguageRequestReceived += EditorPane_LanguageRequestReceived;
+        pane.LanguageCancelRequested += EditorPane_LanguageCancelRequested;
         pane.BridgeFailed += EditorPane_BridgeFailed;
     }
 
@@ -293,6 +297,25 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         }
 
         await RunUiActionAsync(() => HandleLanguageRequestAsync(pane, root));
+    }
+
+    private void EditorPane_LanguageCancelRequested(object? sender, string requestId)
+    {
+        if (sender is not VapourSynthEditorPaneView pane || string.IsNullOrWhiteSpace(requestId))
+        {
+            return;
+        }
+
+        if (_inFlightLanguageRequests.TryRemove((pane.PaneKind, requestId), out var requestCts))
+        {
+            try
+            {
+                requestCts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
     }
 
     private void EditorPane_BridgeFailed(object? sender, string message)
@@ -2064,22 +2087,26 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         var requestId = GetString(root, "requestId");
         var binding = GetBinding(root);
         if (string.IsNullOrWhiteSpace(requestId)
-            || !TryResolveBoundTab(pane, binding, out _))
+            || !TryResolveBoundTab(pane, binding, out var tab))
         {
             return;
         }
+
+        var requestKey = (pane.PaneKind, requestId);
+        using var requestCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(2500));
+        _inFlightLanguageRequests[requestKey] = requestCts;
 
         try
         {
             var method = GetString(root, "method");
             var document = new VapourSynthTextDocumentContext(
                 string.IsNullOrWhiteSpace(GetString(root, "filePath")) ? null : GetString(root, "filePath"),
-                GetString(root, "text"));
+                GetString(root, "text"),
+                tab?.Id ?? pane.PaneKind.ToString().ToLowerInvariant());
             var position = new VapourSynthTextDocumentPosition(
                 GetInt(root, "line", 1),
                 GetInt(root, "column", 1));
 
-            using var requestCts = new CancellationTokenSource(TimeSpan.FromMilliseconds(2500));
             var requestToken = requestCts.Token;
             object? result = method switch
             {
@@ -2115,6 +2142,10 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
                 success = false,
                 error = ex.Message
             });
+        }
+        finally
+        {
+            _inFlightLanguageRequests.TryRemove(new KeyValuePair<(VapourSynthWorkspacePaneKind, string), CancellationTokenSource>(requestKey, requestCts));
         }
     }
 
@@ -2577,6 +2608,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         Unloaded -= UserControl_Unloaded;
         WorkspaceRoot.KeyDown -= WorkspaceRoot_KeyDown;
         CancelPendingDiagnostics();
+        CancelInFlightLanguageRequests();
         StopEditorPaneLayoutTransition();
         _previewService.LogEmitted -= PreviewService_LogEmitted;
         LeftEditorPane.Dispose();
@@ -2593,6 +2625,23 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             catch (Exception ex)
             {
                 TryWriteDiagnosticException("ClosePreviewWindow", ex, AppDiagnosticSeverity.Warning);
+            }
+        }
+    }
+
+    private void CancelInFlightLanguageRequests()
+    {
+        foreach (var entry in _inFlightLanguageRequests)
+        {
+            if (_inFlightLanguageRequests.TryRemove(entry.Key, out var requestCts))
+            {
+                try
+                {
+                    requestCts.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
             }
         }
     }

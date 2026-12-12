@@ -60,6 +60,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     private bool _isShuttingDown;
     private bool _isRefreshingCatalog;
     private bool _isCheckingUpdates;
+    private bool _isBackgroundUpdateCheck;
+    private CancellationTokenSource? _appUpdateCheckCancellationTokenSource;
     private bool _isDownloadingAppUpdateInstaller;
     private bool _isChangingWorkspaceRoot;
     private int _templateLibraryMutationCount;
@@ -252,7 +254,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     internal bool IsBusy => _isChangingWorkspaceRoot
         || _isWritingSystemPath
         || _isRefreshingCatalog
-        || _isCheckingUpdates
+        || (_isCheckingUpdates && !_isBackgroundUpdateCheck)
         || _isDownloadingAppUpdateInstaller
         || SetupGuideModule.IsSetupGuideInstallRunning
         || SetupGuideModule.IsRefreshingSetupGuide
@@ -1151,7 +1153,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         var restoredSetupGuideSnapshot = SetupGuideModule.TryRestoreCachedSnapshot();
         await RefreshAsync(
             Texts.InitializationStatus,
-            includeUpdates: AutoCheckUpdatesOnStartup,
+            includeUpdates: false,
             refreshEnvironmentReadiness: cachedEnvironment is null);
 
         if (!restoredSetupGuideSnapshot || cachedEnvironment is null)
@@ -1174,6 +1176,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
         _isDisposed = true;
         _tasks.Changed -= SharedTasksChanged;
+        CancelAppUpdateCheck();
         CancelPendingQueueCompletionActionWait();
         CancelPendingPreviewRefresh();
         CancelPendingDraftInputRefresh();
@@ -1205,7 +1208,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
         try
         {
-            var encoderCatalogTask = _toolchainService.GetCatalogAsync();
+            var catalogAndBinariesTask = LoadCatalogWithSystemBinariesAsync();
             var userTemplatesTask = _profileLibraryService.GetUserTemplatesAsync();
             var environmentReadinessTask = refreshEnvironmentReadiness || _environmentReadinessReport is null
                 ? _environmentReadinessService.CheckAsync()
@@ -1214,18 +1217,18 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             if (environmentReadinessTask is not null)
             {
                 await Task.WhenAll(
-                    encoderCatalogTask,
+                    catalogAndBinariesTask,
                     userTemplatesTask,
                     environmentReadinessTask);
             }
             else
             {
                 await Task.WhenAll(
-                    encoderCatalogTask,
+                    catalogAndBinariesTask,
                     userTemplatesTask);
             }
 
-            var encoderCatalog = await encoderCatalogTask;
+            var (encoderCatalog, discoveredSystemBinaries) = await catalogAndBinariesTask;
             var userTemplates = await userTemplatesTask;
 
             ReplaceItems(Encoders, encoderCatalog);
@@ -1238,7 +1241,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 ApplyEnvironmentReadiness(await environmentReadinessTask);
             }
 
-            await RefreshSystemBinariesAsync();
+            ReplaceItems(DetectedSystemBinaries, discoveredSystemBinaries);
 
             RaiseSummaryPropertyChanges();
 
@@ -1270,20 +1273,40 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         }
     }
 
-    internal async Task<AppUpdateCheckResult?> RefreshAvailableUpdatesAsync(bool reportStatus = true)
+    internal void StartStartupUpdateCheckIfEnabled()
     {
-        if (_isCheckingUpdates || _isChangingWorkspaceRoot)
+        if (_isDisposed || !AutoCheckUpdatesOnStartup)
+        {
+            return;
+        }
+
+        _ = RefreshAvailableUpdatesAsync(reportStatus: false, isBackgroundCheck: true);
+    }
+
+    internal async Task<AppUpdateCheckResult?> RefreshAvailableUpdatesAsync(
+        bool reportStatus = true,
+        bool isBackgroundCheck = false)
+    {
+        if (_isDisposed || _isCheckingUpdates || _isChangingWorkspaceRoot)
         {
             return null;
         }
 
+        var cancellationSource = new CancellationTokenSource();
+        _appUpdateCheckCancellationTokenSource = cancellationSource;
         _isCheckingUpdates = true;
+        _isBackgroundUpdateCheck = isBackgroundCheck;
         _lastAppUpdateErrorMessage = null;
         RaiseAppUpdatePropertyChanges();
 
         try
         {
-            var result = await _appUpdateService.CheckForUpdatesAsync();
+            var result = await _appUpdateService.CheckForUpdatesAsync(cancellationSource.Token);
+            if (_isDisposed)
+            {
+                return null;
+            }
+
             _lastAppUpdateResult = result;
             _lastAppUpdateErrorMessage = null;
             RaiseAppUpdatePropertyChanges();
@@ -1295,8 +1318,17 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
             return result;
         }
+        catch (OperationCanceledException) when (_isDisposed || cancellationSource.IsCancellationRequested)
+        {
+            return null;
+        }
         catch (Exception ex)
         {
+            if (_isDisposed)
+            {
+                return null;
+            }
+
             WriteDiagnostic($"App update check failed. {ex.GetType().Name}: {ex.Message}");
             _lastAppUpdateErrorMessage = Texts.UpdatesCheckFailedStatus(ex.Message);
             RaiseAppUpdatePropertyChanges();
@@ -1309,9 +1341,47 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         }
         finally
         {
+            if (ReferenceEquals(_appUpdateCheckCancellationTokenSource, cancellationSource))
+            {
+                _appUpdateCheckCancellationTokenSource = null;
+            }
+
+            cancellationSource.Dispose();
             _isCheckingUpdates = false;
-            RaiseAppUpdatePropertyChanges();
+            _isBackgroundUpdateCheck = false;
+            if (!_isDisposed)
+            {
+                RaiseAppUpdatePropertyChanges();
+            }
         }
+    }
+
+    private void CancelAppUpdateCheck()
+    {
+        var cancellationSource = _appUpdateCheckCancellationTokenSource;
+        _appUpdateCheckCancellationTokenSource = null;
+        if (cancellationSource is null)
+        {
+            return;
+        }
+
+        try
+        {
+            cancellationSource.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private async Task<(IReadOnlyList<EncoderCatalogItem> Catalog, IReadOnlyList<DiscoveredEncoderBinary> SystemBinaries)> LoadCatalogWithSystemBinariesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var discoveredBinaries = await Task.Run(
+            () => _encoderDiscoveryService.DiscoverSystemBinaries(),
+            cancellationToken);
+        var catalog = await _toolchainService.GetCatalogAsync(discoveredBinaries, cancellationToken);
+        return (catalog, discoveredBinaries);
     }
 
     internal async Task<string?> DownloadLatestAppInstallerAsync(bool reportStatus = true)

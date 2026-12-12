@@ -3817,7 +3817,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 savedCount++;
             }
 
-            await RestoreOutputAfterBatchSaveAsync(previousOutput, lockedFrame);
+            if (_selectedOutputInfo?.Index != previousOutput.Index || ViewModel.CurrentFrame != lockedFrame)
+            {
+                await RestoreOutputAfterBatchSaveAsync(previousOutput, lockedFrame);
+            }
             SetStatusText(ViewModel.Texts.VapourSynthPreviewAllSnapshotsSavedStatus(savedCount, outputs.Count, lockedFrame));
         }
         catch (Exception ex)
@@ -6873,20 +6876,20 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     var exportResult = await _previewService.ExportFramesAsync(items, CreateCleanExportRenderOptions(), exportToken);
 
                     string htmlPath;
+                    var htmlTitle = ViewModel.WindowTitleDocumentName;
+                    var isChinese = ViewModel.Texts.IsChinese;
                     if (mode == PreviewHtmlPackageMode.SingleFileEmbedded)
                     {
-                        var embeddedGroups = groups.Select(g => new PreviewComparisonGroup(
-                            g.Name,
-                            g.FrameNumber,
-                            g.Images.Select(img => img with { Base64PngDataUri = PreviewOfflineHtmlBuilder.CreatePngDataUri(img.RelativeOrAbsolutePath) }).ToArray())).ToArray();
-
-                        var html = PreviewOfflineHtmlBuilder.BuildHtml(
-                            ViewModel.WindowTitleDocumentName,
-                            embeddedGroups,
-                            PreviewHtmlPackageMode.SingleFileEmbedded,
-                            isChinese: ViewModel.Texts.IsChinese);
                         htmlPath = Path.Combine(exportRoot, $"{safeTitle}-{stamp}.html");
-                        await File.WriteAllTextAsync(htmlPath, html, new System.Text.UTF8Encoding(false), exportToken);
+                        await Task.Run(
+                            () => PreviewOfflineHtmlBuilder.WriteHtmlFileAsync(
+                                htmlPath,
+                                htmlTitle,
+                                groups,
+                                PreviewHtmlPackageMode.SingleFileEmbedded,
+                                isChinese: isChinese,
+                                cancellationToken: exportToken),
+                            exportToken);
                         try
                         {
                             Directory.Delete(bundleDir, recursive: true);
@@ -6897,13 +6900,16 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     }
                     else
                     {
-                        var html = PreviewOfflineHtmlBuilder.BuildHtml(
-                            ViewModel.WindowTitleDocumentName,
-                            groups,
-                            PreviewHtmlPackageMode.FolderLinked,
-                            isChinese: ViewModel.Texts.IsChinese);
                         htmlPath = Path.Combine(bundleDir, "index.html");
-                        await File.WriteAllTextAsync(htmlPath, html, new System.Text.UTF8Encoding(false), exportToken);
+                        await Task.Run(
+                            () => PreviewOfflineHtmlBuilder.WriteHtmlFileAsync(
+                                htmlPath,
+                                htmlTitle,
+                                groups,
+                                PreviewHtmlPackageMode.FolderLinked,
+                                isChinese: isChinese,
+                                cancellationToken: exportToken),
+                            exportToken);
                     }
 
                     var doneMsg = ViewModel.Texts.VapourSynthPreviewHtmlExportedStatus(htmlPath, exportResult.ExportedCount, exportResult.ElapsedMs);
