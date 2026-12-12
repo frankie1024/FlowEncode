@@ -129,6 +129,24 @@ class ComparisonSamplingTests(unittest.TestCase):
         self.assertTrue(all(f["lumaAverage"] <= 0.1 for f in dark_frames))
         self.assertTrue(all(f["lumaAverage"] >= 0.7 for f in light_frames))
 
+    def test_brightness_pass_reuses_primary_metadata(self):
+        reads = []
+
+        def metadata(n):
+            reads.append(n)
+            return {"_PictType": b"B", "_Combed": n % 2, "PlaneStatsAverage": 0.07 if n < 100 else 0.75}
+
+        clip = FakeClip(metadata, num_frames=200)
+        result = cs.select_comparison_frames(
+            {0: clip}, primary_output_index=0, target_specs=[{"outputIndex": 0}],
+            start_frame=0, end_frame=199, normal_count=0, dark_count=3, light_count=3,
+            skip_combed=True, picture_types=["B"], seed="metadata")
+        self.assertEqual(result["selectedCount"], 6)
+        self.assertEqual(len(reads), len(set(reads)))
+        for item in result["frames"]:
+            self.assertEqual(item["frameNumber"] % 2, 0)
+            self.assertEqual(item["outputPictureTypes"]["0"], "B")
+
     def test_missing_pict_type_short_circuits(self):
         clip = FakeClip(lambda n: {}, num_frames=1000)
         res = cs.select_comparison_frames(

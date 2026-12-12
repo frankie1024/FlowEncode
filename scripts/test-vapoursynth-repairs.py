@@ -8,6 +8,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import vapoursynth as vs
@@ -17,7 +18,7 @@ HELPER = Path(__file__).resolve().parents[1] / "FlowEncode" / "Assets" / "Vapour
 sys.path.insert(0, str(HELPER))
 
 from repair_analysis import analyze_banding, analyze_repairs, apply_statements, crop_samples, make_luma_clip
-from repair_scan import deep_scan, occurrence_scope, read_chapters, read_playlist_seams, sample_windows
+from repair_scan import measure_blocks, deep_scan, occurrence_scope, read_chapters, read_playlist_seams, sample_windows
 
 
 def make_clip(format_id, paint, width=512, height=288, full=False, length=6):
@@ -240,6 +241,57 @@ clean.std.ModifyFrame(clips=clean, selector=paint_clean).set_output(1)
         self.assertIn(("freeze", 10, 17), [finding[:3] for finding in findings])
         self.assertIn(("black-run", 30, 30), [finding[:3] for finding in findings])
 
+    def test_deep_scan_recovers_after_decode_errors_and_corrupt_props(self):
+        source = vs.core.std.BlankClip(format=vs.GRAY8, length=32, width=512, height=288, color=[96])
+
+        def damage(n, f):
+            if n == 7:
+                raise vs.Error("Failed to decode")
+            output = f.copy()
+            if n == 8:
+                output.props._Corrupt = 1
+            if n == 9:
+                output.props._DecodeError = 1
+            return output
+
+        clip = source.std.ModifyFrame(clips=source, selector=damage)
+        beats = []
+        events = deep_scan(clip, make_luma_clip(clip), [], 3, 24, lambda: beats.append(1))
+        self.assertEqual(len(beats), 22)
+        self.assertIn(("decode", 7, 9, 7, 0.0), events)
+        self.assertIn(("freeze", 10, 24), [event[:3] for event in events])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is unavailable.")
+    def test_block_pass_writes_padded_frames_once_and_reports_each_frame(self):
+        def paint(n, pixels):
+            pixels[:] = np.random.default_rng(n).integers(0, 256, pixels.shape, np.uint8)
+
+        gray = make_clip(vs.GRAY8, paint, width=514, length=19)
+        beats = []
+        with patch("repair_scan.subprocess.Popen", wraps=subprocess.Popen) as started:
+            scores = measure_blocks("ffmpeg", gray, list(range(19)), lambda: beats.append(1))
+        self.assertEqual(len(scores), 19)
+        self.assertEqual(len(beats), 19)
+        self.assertEqual(started.call_count, 1)
+        reference = []
+        for start in range(0, 19, 6):
+            reference.extend(measure_blocks("ffmpeg", gray, list(range(start, min(19, start + 6))), lambda: None))
+        self.assertEqual(scores, reference)
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is unavailable.")
+    def test_large_block_graph_keeps_short_window_scores_separate(self):
+        def paint(n, pixels):
+            pixels[:] = np.random.default_rng(n).integers(0, 256, pixels.shape, np.uint8)
+
+        gray = make_clip(vs.GRAY8, paint, width=100, height=90, length=320)
+        indices = list(range(320))
+        beats = []
+        scores = measure_blocks("ffmpeg", gray, indices, lambda: beats.append(1), group_starts=indices)
+        self.assertEqual(len(beats), len(indices))
+        for index in (0, 6, 199, 319):
+            reference = measure_blocks("ffmpeg", gray, [index], lambda: None)
+            self.assertEqual(scores[index], reference[0])
+
     def test_play_item_timing_is_checked_against_video_length(self):
         clip = make_clip(vs.GRAY8, lambda n, pixels: pixels.fill(99), length=48)
         play_item = b"00001M2TS" + b"\x00" * 3 + struct.pack(">II", 90000, 135000)
@@ -307,7 +359,11 @@ clean.std.ModifyFrame(clips=clean, selector=paint_clean).set_output(1)
             pixels[:] = 128 + 2 * (np.arange(pixels.shape[1]) // 8) if 3 <= index <= 8 else 200
 
         clip = make_clip(vs.GRAY10, paint, width=640, height=360, length=16).std.SetFrameProps(_Transfer=16)
-        result = analyze_banding(clip, clip, [5], ffmpeg, [(0, 10, 5)])
+        beats = []
+        with patch("repair_scan.subprocess.Popen", wraps=subprocess.Popen) as started:
+            result = analyze_banding(clip, clip, [5], ffmpeg, [(0, 10, 5)], progress=lambda: beats.append(1))
+        self.assertEqual(started.call_count, 3)
+        self.assertGreaterEqual(len(beats), 12)
         self.assertFalse(result.get("bandingScanFailure"), result)
         finding = result["suggestions"][0]
         self.assertEqual(finding["evidence"], "cambi-pq")

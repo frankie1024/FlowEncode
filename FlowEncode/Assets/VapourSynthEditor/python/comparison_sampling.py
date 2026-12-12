@@ -235,6 +235,7 @@ def select_comparison_frames(
 
     rng = random.Random(seed) if (seed is not None and str(seed).strip() != "") else random.Random()
     used_frames = {int(f) for f in (exclude_frames or ())}
+    primary_metadata = {}
     probed_cache = {}
     outputs_missing_pict = set()
     probed_count = 0
@@ -260,24 +261,24 @@ def select_comparison_frames(
                 sync_mode=sync_mode,
                 frame_offset=entry["frameOffset"],
             )
-            with entry["clip"].get_frame(target_n) as frame:
-                props = frame.props
-                raw_pict = props.get("_PictType")
-                pict = normalize_picture_type(raw_pict)
-                if pict is None:
-                    outputs_missing_pict.add(entry["outputIndex"])
-                else:
-                    output_types[str(entry["outputIndex"])] = pict
-                    present_types.append(pict)
+            if entry["isPrimary"] and target_n in primary_metadata:
+                raw_pict, combed_val = primary_metadata[target_n]
+            else:
+                with entry["clip"].get_frame(target_n) as frame:
+                    raw_pict = frame.props.get("_PictType")
+                    combed_val = frame.props.get("_Combed", 0)
+            pict = normalize_picture_type(raw_pict)
+            if pict is None:
+                outputs_missing_pict.add(entry["outputIndex"])
+            else:
+                output_types[str(entry["outputIndex"])] = pict
+                present_types.append(pict)
 
-                if should_check_combed:
-                    combed_val = props.get("_Combed", 0)
-                    try:
-                        if int(combed_val) != 0:
-                            combed_hit = True
-                    except Exception:
-                        if combed_val:
-                            combed_hit = True
+            if should_check_combed:
+                try:
+                    combed_hit = int(combed_val) != 0
+                except Exception:
+                    combed_hit = bool(combed_val)
 
             progress()
 
@@ -385,6 +386,7 @@ def select_comparison_frames(
             for fnum in frames_to_check:
                 with stats_clip.get_frame(fnum) as frame:
                     avg = float(frame.props.get("PlaneStatsAverage", 0.5))
+                    primary_metadata[fnum] = (frame.props.get("_PictType"), frame.props.get("_Combed", 0))
                 avg_levels.append(avg)
                 luma_by_frame[fnum] = avg
                 progress()

@@ -746,33 +746,22 @@ def analyze_banding(clip, active_clip, frames, ffmpeg=None, windows=(), offset=(
 
         def measure(indices):
             nonlocal use_ffmpeg, cambi
+            if not indices:
+                return
             if use_ffmpeg:
-                for start in range(0, len(indices), 6):
-                    group = indices[start:start + 6]
-                    if use_ffmpeg:
-                        try:
-                            measured, _ = cambi_ffmpeg(ffmpeg, luma, group, pq)
-                        except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired):
-                            if pq:
-                                raise
-                            use_ffmpeg = False
-                            cambi = luma.akarin.Cambi()
-                            measured = {}
-                            for index in group:
-                                with cambi.get_frame(index) as frame:
-                                    measured[index] = float(frame.props["CAMBI"])
-                    else:
-                        measured = {}
-                        for index in group:
-                            with cambi.get_frame(index) as frame:
-                                measured[index] = float(frame.props["CAMBI"])
+                try:
+                    measured, _ = cambi_ffmpeg(ffmpeg, luma, indices, pq, progress=progress)
                     scores.update(measured)
-                    progress()
-            else:
-                for index in indices:
-                    with cambi.get_frame(index) as frame:
-                        scores[index] = float(frame.props["CAMBI"])
-                    progress()
+                    return
+                except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired):
+                    if pq:
+                        raise
+                    use_ffmpeg = False
+                    cambi = luma.akarin.Cambi()
+            for index in indices:
+                with cambi.get_frame(index) as frame:
+                    scores[index] = float(frame.props["CAMBI"])
+                progress()
 
         measure(frames)
         seed_frames = [index for index, score in scores.items() if score >= 5.0]
@@ -787,7 +776,7 @@ def analyze_banding(clip, active_clip, frames, ffmpeg=None, windows=(), offset=(
             region = None
             if use_ffmpeg:
                 try:
-                    _, region = cambi_ffmpeg(ffmpeg, luma, worst[:1], pq, heatmaps=True)
+                    _, region = cambi_ffmpeg(ffmpeg, luma, worst[:1], pq, heatmaps=True, progress=progress)
                 except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired):
                     pass
             if region:

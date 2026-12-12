@@ -1,9 +1,11 @@
 import json
+import os
 import re
 import struct
 import subprocess
 import tempfile
-from collections import Counter
+from collections import Counter, deque
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from pathlib import Path
 
 import numpy as np
@@ -138,17 +140,65 @@ def read_gray(clip, indices):
             yield np.asarray(frame[0]).tobytes()
 
 
-def cambi_ffmpeg(ffmpeg, luma, indices, pq, *, heatmaps=False):
+def write_plane(stream, pixels):
+    remaining = memoryview(pixels).cast("B")
+    while remaining:
+        written = stream.write(remaining)
+        if not written:
+            raise BrokenPipeError("FFmpeg closed stdin early.")
+        remaining = remaining[written:]
+
+
+def stream_gray(ffmpeg, clip, indices, pixel_format, filters, progress, *, cwd=None, inspect=None):
+    args = [ffmpeg, "-v", "error", "-f", "rawvideo", "-pixel_format", pixel_format,
+            "-video_size", f"{clip.width}x{clip.height}", "-i", "pipe:0", *filters, "-an", "-f", "null", "-"]
+    # Drain both output pipes from startup. libvmaf only finalizes its JSON at EOF.
+    with subprocess.Popen(args, cwd=cwd, bufsize=0, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as process, \
+            ThreadPoolExecutor(max_workers=3) as pool:
+        stdout = pool.submit(process.stdout.read)
+        stderr = pool.submit(process.stderr.read)
+        try:
+            for index in indices:
+                with clip.get_frame(index) as frame:
+                    # VapourSynth may pad rows. Copy only when the plane has a stride.
+                    pixels = np.ascontiguousarray(frame[0])
+                    if inspect is not None:
+                        inspect(pixels)
+                    write = pool.submit(write_plane, process.stdin, pixels)
+                    try:
+                        write.result(timeout=30)
+                    except FutureTimeout:
+                        process.kill()
+                        write.exception()  # Keep the frame alive until the writer releases it.
+                        raise subprocess.TimeoutExpired(args, 30) from None
+                progress()
+            process.stdin.close()
+            process.wait(timeout=30)
+        except BrokenPipeError:
+            process.kill()
+            process.wait()
+            raise RuntimeError(stderr.result().decode("utf-8", "replace").strip() or "FFmpeg closed stdin early.")
+        except BaseException:
+            process.kill()
+            raise
+        if process.returncode:
+            raise RuntimeError(stderr.result().decode("utf-8", "replace").strip()
+                               or f"FFmpeg exited with {process.returncode}.")
+        return stdout.result()
+
+
+def cambi_ffmpeg(ffmpeg, luma, indices, pq, *, heatmaps=False, progress=lambda: None):
     feature = "name=cambi"
     if pq:
         feature += r"\:eotf=pq"
     if heatmaps:
         feature += r"\:heatmaps_path=."
     with tempfile.TemporaryDirectory(prefix="flowencode-cambi-") as path:
-        graph = f"[0:v]split[a][b];[a][b]libvmaf=model='':feature='{feature}':n_threads=2:log_fmt=json:log_path=metrics.json"
-        run_media_tool(ffmpeg, ["-v", "error", "-f", "rawvideo", "-pixel_format", "gray10le", "-video_size",
-                                f"{luma.width}x{luma.height}", "-i", "pipe:0", "-filter_complex", graph,
-                                "-an", "-f", "null", "-"], data=b"".join(read_gray(luma, indices)), cwd=path)
+        threads = min(os.cpu_count() or 2, 12)
+        graph = (f"[0:v]split[a][b];[a][b]libvmaf=model='':feature='{feature}':"
+                 f"n_threads={threads}:log_fmt=json:log_path=metrics.json")
+        stream_gray(ffmpeg, luma, indices, "gray10le", ["-filter_complex", graph], progress, cwd=path)
         metrics = json.loads((Path(path) / "metrics.json").read_text())
         scores = {}
         for index, row in zip(indices, metrics["frames"], strict=True):
@@ -225,23 +275,44 @@ def field_findings(ffmpeg, clip, luma, windows, progress=lambda: None):
     return rows
 
 
-def measure_blocks(ffmpeg, gray, frames, progress):
-    measurements = []
-    for start in range(0, len(frames), 6):
-        indices = frames[start:start + 6]
-        raw = b"".join(read_gray(gray, indices))
-        result = run_media_tool(ffmpeg, ["-v", "error", "-f", "rawvideo", "-pixel_format", "gray", "-video_size",
-                                         f"{gray.width}x{gray.height}", "-i", "pipe:0", "-vf",
-                                         "blockdetect,metadata=mode=print:file=-", "-an", "-f", "null", "-"], data=raw)
-        scores = re.findall(rb"lavfi.block=([0-9.]+)", result)
-        if len(scores) != len(indices):
-            raise RuntimeError("FFmpeg did not report a block score for every frame.")
-        for index, score in enumerate(scores):
-            pixels = np.frombuffer(raw, dtype=np.uint8, count=gray.width * gray.height,
-                                   offset=index * gray.width * gray.height).reshape(gray.height, gray.width)
-            measurements.append((float(score), grid_block_ratio(pixels)))
-        progress()
-    return measurements
+def block_filter(group_starts, path):
+    # blockdetect accumulates statistics across frames. Route each original six-frame
+    # batch (including short final batches per window) to a fresh filter in this pass.
+    if len(group_starts) == 1:
+        return ["-vf", "blockdetect,metadata=mode=print:file=-"]
+    labels = [f"[g{i}]" for i in range(len(group_starts))]
+    # Keep expression depth logarithmic even for discs with hundreds of chapters.
+    def select_group(lo, hi):
+        if hi - lo == 1:
+            return str(lo + 1)
+        mid = (lo + hi) // 2
+        return f"if(lt(n,{group_starts[mid]}),{select_group(lo, mid)},{select_group(mid, hi)})"
+
+    selector = select_group(0, len(labels))
+    graph = (f"[0:v]split[out][in];[in]select=n={len(labels)}:e='{selector}'" + "".join(labels)
+             + ";" + ";".join(label + "blockdetect,metadata=mode=print:file=-:direct=1,nullsink" for label in labels))
+    # Large chapter lists can exceed the Windows command-line length limit.
+    if len(graph) > 24000:
+        (Path(path) / "block.txt").write_text(graph, encoding="ascii")
+        graph_args = ["-/filter_complex", "block.txt"]
+    else:
+        graph_args = ["-filter_complex", graph]
+    return ["-filter_complex_threads", "1", *graph_args, "-map", "[out]"]
+
+
+def measure_blocks(ffmpeg, gray, frames, progress, group_starts=None):
+    if not frames:
+        return []
+    grids = []
+    with tempfile.TemporaryDirectory(prefix="flowencode-block-") as path:
+        filters = block_filter(group_starts or range(0, len(frames), 6), path)
+        result = stream_gray(ffmpeg, gray, frames, "gray", filters, progress, cwd=path,
+                             inspect=lambda pixels: grids.append(grid_block_ratio(pixels)))
+    scores = {int(pts): float(value) for pts, value in re.findall(
+        rb"pts:\s*(\d+)[^\n]*\nlavfi.block=([0-9.]+)", result)}
+    if scores.keys() != set(range(len(frames))):
+        raise RuntimeError("FFmpeg did not report a block score for every frame.")
+    return [(scores[i], grid) for i, grid in enumerate(grids)]
 
 
 def block_strength(value, grid, baseline):
@@ -256,7 +327,9 @@ def block_findings(ffmpeg, luma, frames, windows, progress):
     measurements = measure_blocks(ffmpeg, gray, frames, progress)
     measured_cache = dict(zip(frames, measurements, strict=True))
     # Compare each sample to its neighbors, avoiding a global threshold across different productions.
-    findings = {}
+    candidates = []
+    missing = {}
+    group_starts = []
     bounds = {middle: (start, end) for start, end, middle in windows}
     for position, (value, grid) in enumerate(measurements):
         nearby = measurements[max(0, position - 3):position] + measurements[position + 1:position + 4]
@@ -264,18 +337,26 @@ def block_findings(ffmpeg, luma, frames, windows, progress):
         strength = block_strength(value, grid, baseline)
         if strength:
             index = frames[position]
-            findings[index] = max(strength, findings.get(index, 0))
             start, end = bounds.get(index, (index, index))
-            neighbors = list(range(max(start, index - 4), min(end, index + 4) + 1))
-            missing = [frame for frame in neighbors if frame not in measured_cache]
-            if missing:
-                for frame, measurement in zip(missing, measure_blocks(ffmpeg, gray, missing, progress), strict=True):
-                    measured_cache[frame] = measurement
+            neighbors = range(max(start, index - 4), min(end, index + 4) + 1)
+            candidates.append((index, strength, neighbors, baseline))
+            start_offset = len(missing)
             for frame in neighbors:
-                n_value, n_grid = measured_cache[frame]
-                hit = block_strength(n_value, n_grid, baseline)
-                if hit:
-                    findings[frame] = max(hit, findings.get(frame, 0))
+                if frame not in measured_cache:
+                    missing[frame] = None
+            group_starts.extend(range(start_offset, len(missing), 6))
+    if missing:
+        extra = measure_blocks(ffmpeg, gray, list(missing), progress, group_starts)
+        measured_cache.update(zip(missing, extra, strict=True))
+
+    findings = {}
+    for index, strength, neighbors, baseline in candidates:
+        findings[index] = max(strength, findings.get(index, 0))
+        for frame in neighbors:
+            n_value, n_grid = measured_cache[frame]
+            hit = block_strength(n_value, n_grid, baseline)
+            if hit:
+                findings[frame] = max(hit, findings.get(frame, 0))
     return list(findings.items())
 
 
@@ -320,6 +401,38 @@ def native_candidate(clip, frames, progress=lambda: None):
     return None
 
 
+def scan_images(small, start, end):
+    # Resolve futures in source order. A failed frame must not terminate the iterator.
+    pending = deque()
+    limit = min(os.cpu_count() or 2, 16)
+    next_index = start
+    try:
+        for index in range(start, end + 1):
+            while len(pending) < limit and next_index <= end:
+                try:
+                    pending.append(small.get_frame_async(next_index))
+                except vs.Error:
+                    pending.append(None)
+                next_index += 1
+            future = pending.popleft()
+            try:
+                with (future.result() if future is not None else small.get_frame(index)) as frame:
+                    corrupt = frame.props.get("_DecodeError", 0) or frame.props.get("_Corrupt", 0)
+                    image = None if corrupt else np.array(frame[0], dtype=np.int16)
+            except vs.Error:
+                image = None
+            yield index, image
+    finally:
+        for future in pending:
+            if future is not None:
+                future.add_done_callback(close_unused_frame)
+
+
+def close_unused_frame(future):
+    if not future.cancelled() and future.exception() is None:
+        future.result().close()
+
+
 def deep_scan(clip, luma, chapters, start, end, progress=lambda: None, playlist_seams=()):
     small = luma.resize.Bilinear(width=256, height=144, format=vs.GRAY8, range_s="full")
     checks = set(chapters) | set(playlist_seams)
@@ -332,14 +445,8 @@ def deep_scan(clip, luma, chapters, start, end, progress=lambda: None, playlist_
     black_after_content = False
     decode_start = None
     freeze_length = max(3, round((float(clip.fps) or 24) * 0.20))
-    for index in range(start, end + 1):
-        try:
-            with small.get_frame(index) as frame:
-                image = np.array(frame[0], dtype=np.int16)
-                decoder_flag = frame.props.get("_DecodeError", 0) or frame.props.get("_Corrupt", 0)
-                if decoder_flag:
-                    raise vs.Error("Source marked the frame as corrupt")
-        except vs.Error:
+    for index, image in scan_images(small, start, end):
+        if image is None:
             if frozen_start is not None and index - frozen_start >= freeze_length:
                 results.append(("freeze", frozen_start, index - 1, frozen_start + 1, 0.0))
             decode_start = index if decode_start is None else decode_start
