@@ -27,8 +27,12 @@ public interface IVapourSynthPreviewService : IDisposable
         int frameNumber,
         PreviewRenderOptions? renderOptions,
         byte[]? reusablePixelBuffer = null,
-        CancellationToken cancellationToken = default) =>
+        CancellationToken cancellationToken = default,
+        bool playback = false,
+        bool secondary = false) =>
         RenderFrameAsync(outputIndex, frameNumber, reusablePixelBuffer, cancellationToken);
+
+    Task StopPlaybackAsync();
 
     Task<PreviewTemporalAlignmentResult> AutoAlignTemporalAsync(
         int outputIndexA,

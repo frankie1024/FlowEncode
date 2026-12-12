@@ -304,6 +304,48 @@ def estimate_subpixel_shift_fft(luma_a, luma_b, upsample_factor=20):
     return round(shift_x, 3), round(shift_y, 3), round(confidence, 4)
 
 
+class PlaybackPrefetch:
+    """One ordered queue per visible source. Only the RPC thread mutates the queues."""
+    def __init__(self):
+        self.pending = {}
+        self.last = None
+
+    @staticmethod
+    def _release(future):
+        try:
+            future.result().close()
+        except Exception:
+            # Decode failures from discarded frames do not affect the next request.
+            pass
+
+    def clear(self):
+        self.last = None
+        for future in self.pending.values():
+            future.add_done_callback(self._release)
+        self.pending.clear()
+
+    def get(self, clip, n):
+        if self.last is None or self.last[0] is not clip or self.last[1] + 1 != n:
+            self.clear()
+            frame = clip.get_frame(n)
+            self.last = (clip, n)
+            return frame
+
+        self.last = (clip, n)
+        future = self.pending.pop(n, None)
+        try:
+            for target in range(n + 1, min(clip.num_frames, n + 3)):
+                if target not in self.pending:
+                    self.pending[target] = clip.get_frame_async(target)
+            if future is not None:
+                return future.result()
+        except Exception:
+            if future is not None:
+                future.add_done_callback(self._release)
+            self.clear()
+        return clip.get_frame(n)
+
+
 class PreviewSession:
     def __init__(self, startup):
         self.source_file_path = startup.get("sourceFilePath") or "<preview.vpy>"
@@ -312,6 +354,7 @@ class PreviewSession:
         self.working_directory = startup.get("workingDirectory") or os.getcwd()
         self.namespace = {}
         self.shared_buffer = SharedFrameBuffer()
+        self.playback_queues = (PlaybackPrefetch(), PlaybackPrefetch())
         self.video_outputs = OrderedDict()
         self.render_clips = OrderedDict()
         self.align_luma_clips = {}
@@ -664,6 +707,10 @@ class PreviewSession:
         blue[over] = 41
         return red, green, blue
 
+    def stop_playback(self):
+        for queue in self.playback_queues:
+            queue.clear()
+
     def render_frame(
         self,
         output_index,
@@ -679,7 +726,12 @@ class PreviewSession:
         legal_range_alert=False,
         subpixel_offset_x=0.0,
         subpixel_offset_y=0.0,
+        playback=False,
+        secondary=False,
+        include_properties=True,
     ):
+        if not playback:
+            self.stop_playback()
         if output_index not in self.video_outputs:
             raise RuntimeError(f"Output {output_index} does not exist.")
 
@@ -698,8 +750,17 @@ class PreviewSession:
             raise RuntimeError(f"Frame {frame_number} is outside output {output_index}.")
 
         with redirect_script_stdout():
-            frame = render_clip.get_frame(frame_number)
+            frame = (self.playback_queues[int(secondary)].get(render_clip, frame_number)
+                     if playback else render_clip.get_frame(frame_number))
 
+        with frame:
+            return self._pack_frame(frame, render_clip, output_index, frame_number, transport_kind,
+                                    shared_memory_name, shared_memory_capacity, raw_path, separate_fields,
+                                    legal_range_alert, include_properties)
+
+    def _pack_frame(self, frame, render_clip, output_index, frame_number, transport_kind,
+                    shared_memory_name, shared_memory_capacity, raw_path, separate_fields,
+                    legal_range_alert, include_properties):
         if legal_range_alert:
             red, green, blue = self._render_legal_range_alert(render_clip.format, frame)
         else:
@@ -723,7 +784,10 @@ class PreviewSession:
             raise RuntimeError("Preview frame transport is not configured.")
 
         props = []
-        for key in sorted(frame.props.keys()):
+        keys = sorted(frame.props.keys()) if include_properties else (
+            key for key in ("_PictType", "_Transfer", "_Matrix", "_Primaries", "_ColorRange", "_Range")
+            if key in frame.props)
+        for key in keys:
             try:
                 props.append({"key": str(key), "value": format_prop_value(frame.props[key])})
             except Exception:
@@ -1613,6 +1677,7 @@ def main():
     try:
         return serve(session)
     finally:
+        session.stop_playback()
         session.shared_buffer.close()
 
 
@@ -1630,6 +1695,10 @@ def serve(session):
             command = json.loads(line)
             command_name = command.get("command")
 
+            if command_name != "renderFrame":
+                session.stop_playback()
+            if command_name == "stopPlayback":
+                continue
             if command_name == "close":
                 return 0
 
@@ -1649,6 +1718,9 @@ def serve(session):
                     bool(command.get("legalRangeAlert", False)),
                     float(command.get("subpixelOffsetX") or 0.0),
                     float(command.get("subpixelOffsetY") or 0.0),
+                    playback=bool(command.get("playback", False)),
+                    secondary=bool(command.get("secondary", False)),
+                    include_properties=bool(command.get("includeProperties", True)),
                 )
                 response["requestId"] = request_id
                 emit(response)

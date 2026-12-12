@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Diagnostics;
 using FlowEncode.Infrastructure;
 
 namespace FlowEncode;
@@ -10,6 +11,8 @@ internal sealed class PreviewRenderDiagnostics
     private static readonly TimeSpan SlowFrameThreshold = TimeSpan.FromMilliseconds(40);
     private readonly LocalAppPaths _appPaths;
     private readonly bool _traceAllFrames;
+    private long _lastPresent;
+    private long _sequence;
 
     public PreviewRenderDiagnostics(LocalAppPaths appPaths)
     {
@@ -39,9 +42,13 @@ internal sealed class PreviewRenderDiagnostics
             return;
         }
 
+        var now = Stopwatch.GetTimestamp();
+        var delta = _lastPresent == 0 ? 0 : Stopwatch.GetElapsedTime(_lastPresent, now).TotalMilliseconds;
+        _lastPresent = now;
         var message = string.Create(
             CultureInfo.InvariantCulture,
             $"Frame render output={outputIndex} frame={frameNumber} playback={playbackActive} crop={cropVisible} " +
+            $"seq={++_sequence} presentMs={now * 1000.0 / Stopwatch.Frequency:0.###} frameDeltaMs={delta:0.###} " +
             $"source={sourceWidth}x{sourceHeight}/{sourceBytes}B display={displayWidth}x{displayHeight}/{displayBytes}B " +
             $"helperMs={helperRenderElapsed.TotalMilliseconds:0.###} transportMs={transportReadElapsed.TotalMilliseconds:0.###} " +
             $"composeMs={composeElapsed.TotalMilliseconds:0.###} surfaceMs={surfaceUpdateElapsed.TotalMilliseconds:0.###} " +

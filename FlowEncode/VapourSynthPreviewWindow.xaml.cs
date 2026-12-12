@@ -208,7 +208,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         BuildPreviewFilterMenu();
         BuildCompareModeMenu();
-        _playbackTimer.Tick += PlaybackTimer_Tick;
         _flickerTimer.Tick += FlickerTimer_Tick;
         _statusCommitTimer.Tick += StatusCommitTimer_Tick;
         Activated += VapourSynthPreviewWindow_Activated;
@@ -229,7 +228,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         Title = ViewModel.WindowTitle;
     }
 
-    private DispatcherTimer _playbackTimer { get; } = new();
+    private CancellationTokenSource? _playback;
     private DispatcherTimer _flickerTimer { get; } = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private DispatcherTimer _statusCommitTimer { get; } = new()
     {
@@ -739,7 +738,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         RestoreBasketForOutput(outputInfo);
         if (_isPlaying)
         {
-            _playbackTimer.Interval = TimeSpan.FromSeconds(1.0 / Math.Max(1.0, GetOutputFps(outputInfo)));
+            StopPlayback();
         }
         ViewModel.SelectedOutput = ViewModel.Outputs.FirstOrDefault(item => item.Info.Index == outputInfo.Index);
         EnsureSecondaryOutputSelection(outputInfo);
@@ -792,8 +791,14 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private Task RequestFrameAsync(
         VapourSynthPreviewOutputInfo outputInfo,
         int frameNumber,
-        bool preservePendingNavigationFrame = false)
+        bool preservePendingNavigationFrame = false,
+        CancellationToken playback = default)
     {
+        if (_isPlaying && !playback.CanBeCanceled)
+        {
+            StopPlayback();
+        }
+
         if (_previewLifetimeToken.IsCancellationRequested)
         {
             return Task.CompletedTask;
@@ -836,7 +841,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
             secondaryOutput,
             secondaryFrameNumber,
             ViewModel.CurrentRenderOptions,
-            ViewModel.SecondaryRenderOptions);
+            ViewModel.SecondaryRenderOptions,
+            playback);
         return _frameRequestScheduler.ScheduleAsync(request);
     }
 
@@ -874,7 +880,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     request.FrameNumber,
                     request.RenderOptions,
                     ConsumeReusableSourcePixels(),
-                    _previewLifetimeToken);
+                    _previewLifetimeToken, playback: request.Playback.CanBeCanceled);
                 helperRenderElapsed += frameData.HelperRenderElapsed;
                 transportReadElapsed += frameData.TransportReadElapsed;
                 loadedSourcePixels = frameData.Pixels;
@@ -921,7 +927,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                         secondaryFrameNumber,
                         request.SecondaryRenderOptions,
                         ConsumeReusableSecondarySourcePixels(),
-                        _previewLifetimeToken);
+                        _previewLifetimeToken, playback: request.Playback.CanBeCanceled, secondary: true);
                     helperRenderElapsed += secondaryFrameData.HelperRenderElapsed;
                     transportReadElapsed += secondaryFrameData.TransportReadElapsed;
                     loadedSecondarySourcePixels = secondaryFrameData.Pixels;
@@ -1300,6 +1306,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         LatestRequestScheduler<PreviewFrameRequest>.ScheduledRequest scheduledRequest)
     {
         return !_previewLifetimeToken.IsCancellationRequested
+            && !request.Playback.IsCancellationRequested
             && scheduledRequest.MatchesLatestRequest
             && _selectedOutputInfo is { } selectedOutput
             && selectedOutput.Index == request.OutputInfo.Index
@@ -2601,11 +2608,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
         var fps = _selectedOutputInfo.FpsNumerator > 0 && _selectedOutputInfo.FpsDenominator > 0
             ? _selectedOutputInfo.FpsNumerator / (double)_selectedOutputInfo.FpsDenominator
             : 24.0;
-        _playbackTimer.Interval = TimeSpan.FromSeconds(1.0 / Math.Max(1.0, fps));
+        var source = _playback = new CancellationTokenSource();
         _isPlaying = true;
         PlayPauseIcon.Symbol = Symbol.Pause;
         SetStatusText(ViewModel.Texts.VapourSynthPreviewPlaybackStatus);
-        _playbackTimer.Start();
+        _ = RunWindowEventHandlerAsync(nameof(PlayAsync), () => PlayAsync(source, fps));
     }
 
     private async void StepForwardButton_Click(object sender, RoutedEventArgs e)
@@ -3023,25 +3030,41 @@ public sealed partial class VapourSynthPreviewWindow : Window
             });
     }
 
-    private async void PlaybackTimer_Tick(object? sender, object e)
+    private async Task PlayAsync(CancellationTokenSource source, double fps)
     {
-        await RunWindowEventHandlerAsync(
-            nameof(PlaybackTimer_Tick),
-            async () =>
+        var token = source.Token;
+        var period = Stopwatch.Frequency / Math.Max(1.0, fps);
+        var deadline = Stopwatch.GetTimestamp() + period;
+        try
+        {
+            while (!token.IsCancellationRequested && !_isClosed)
             {
-                if (_frameRequestScheduler.IsBusy)
+                var remaining = deadline - Stopwatch.GetTimestamp();
+                if (remaining > 0)
                 {
-                    return;
+                    await Task.Delay(TimeSpan.FromSeconds(remaining / Stopwatch.Frequency), token);
+                }
+                while (_frameRequestScheduler.IsBusy)
+                {
+                    await Task.Delay(1, token);
+                }
+                if (token.IsCancellationRequested || _selectedOutputInfo is null
+                    || ViewModel.CurrentFrame >= ViewModel.TotalFrames - 1)
+                {
+                    break;
                 }
 
-                if (_selectedOutputInfo is null || ViewModel.CurrentFrame >= Math.Max(0, ViewModel.TotalFrames - 1))
-                {
-                    StopPlayback(updateStatus: true);
-                    return;
-                }
-
-                await RequestRelativeFrameAsync(1);
-            });
+                // Keep phase across timer jitter, but never accumulate a long catch-up burst.
+                deadline = Math.Max(deadline + period, Stopwatch.GetTimestamp());
+                await RequestFrameAsync(_selectedOutputInfo, ViewModel.CurrentFrame + 1, playback: token);
+            }
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+        finally
+        {
+            if (ReferenceEquals(source, _playback)) StopPlayback(updateStatus: true);
+            source.Dispose();
+        }
     }
 
     private async void VapourSynthPreviewWindow_Closed(object sender, WindowEventArgs args)
@@ -4522,8 +4545,14 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private void StopPlayback(bool updateStatus = false)
     {
-        _playbackTimer.Stop();
+        var source = _playback;
+        _playback = null;
         _isPlaying = false;
+        if (source is not null)
+        {
+            source.Cancel();
+            _ = _previewService.StopPlaybackAsync();
+        }
         _frameRequestScheduler.ClearPending();
         PlayPauseIcon.Symbol = Symbol.Play;
         SyncFlickerTimer();
@@ -9313,7 +9342,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
         VapourSynthPreviewOutputInfo? SecondaryOutputInfo,
         int? SecondaryFrameNumber,
         PreviewRenderOptions RenderOptions,
-        PreviewRenderOptions SecondaryRenderOptions);
+        PreviewRenderOptions SecondaryRenderOptions,
+        CancellationToken Playback);
 
     private sealed record ChapterEntry(
         TimeSpan Timecode,

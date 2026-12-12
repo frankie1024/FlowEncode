@@ -183,12 +183,38 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         CancellationToken cancellationToken = default) =>
         RenderFrameAsync(outputIndex, frameNumber, null, reusablePixelBuffer, cancellationToken);
 
+    public async Task StopPlaybackAsync()
+    {
+        try
+        {
+            await _stateLock.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (_hostSession is { HasExited: false } session)
+                {
+                    // One-way command serialized after any outstanding render.
+                    await session.WriteLineAsync("""{"command":"stopPlayback"}""").ConfigureAwait(false);
+                }
+            }
+            finally
+            {
+                _stateLock.Release();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or InvalidOperationException)
+        {
+            Debug.WriteLine(ex);
+        }
+    }
+
     public async Task<VapourSynthPreviewFrameData> RenderFrameAsync(
         int outputIndex,
         int frameNumber,
         PreviewRenderOptions? renderOptions,
         byte[]? reusablePixelBuffer = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool playback = false,
+        bool secondary = false)
     {
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -229,7 +255,9 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                 effectiveOptions.SeparateFields ? true : null,
                 effectiveOptions.LegalRangeAlert ? true : null,
                 Math.Abs(effectiveOptions.SubpixelOffsetX) >= 0.0001 ? effectiveOptions.SubpixelOffsetX : null,
-                Math.Abs(effectiveOptions.SubpixelOffsetY) >= 0.0001 ? effectiveOptions.SubpixelOffsetY : null);
+                Math.Abs(effectiveOptions.SubpixelOffsetY) >= 0.0001 ? effectiveOptions.SubpixelOffsetY : null,
+                playback ? true : null,
+                playback && secondary ? true : null);
             var commandJson = JsonSerializer.Serialize(command, JsonOptions);
             HostResponseDto response;
             try
@@ -1282,7 +1310,9 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         bool? SeparateFields = null,
         bool? LegalRangeAlert = null,
         double? SubpixelOffsetX = null,
-        double? SubpixelOffsetY = null);
+        double? SubpixelOffsetY = null,
+        bool? Playback = null,
+        bool? Secondary = null);
 
     private sealed record TemporalAlignCommandDto(
         string Command,
