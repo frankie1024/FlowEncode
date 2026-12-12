@@ -22,7 +22,7 @@ public sealed partial class VapourSynthEditorPaneView : UserControl, IDisposable
     private bool _isDisposed;
     private long _launchVersion;
     private string? _assetsRootPath;
-    private string? _userDataFolderPath;
+    private Func<Task<CoreWebView2Environment>>? _getEnvironment;
 
     public VapourSynthEditorPaneView()
     {
@@ -57,10 +57,11 @@ public sealed partial class VapourSynthEditorPaneView : UserControl, IDisposable
 
     public event EventHandler<string>? BridgeFailed;
 
-    public async Task InitializeEditorAsync(string assetsRootPath, string userDataFolderPath, bool forceReload = false)
+    public async Task InitializeEditorAsync(
+        string assetsRootPath, Func<Task<CoreWebView2Environment>> getEnvironment, bool forceReload = false)
     {
         _assetsRootPath = assetsRootPath;
-        _userDataFolderPath = userDataFolderPath;
+        _getEnvironment = getEnvironment;
 
         await _initializationLock.WaitAsync();
         try
@@ -71,8 +72,7 @@ public sealed partial class VapourSynthEditorPaneView : UserControl, IDisposable
 
             if (!_isCoreInitialized)
             {
-                Directory.CreateDirectory(userDataFolderPath);
-                var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, userDataFolderPath, null);
+                var environment = await getEnvironment();
                 await EditorWebView.EnsureCoreWebView2Async(environment);
                 ConfigureEditorWebView(Path.GetFullPath(assetsRootPath));
                 _isCoreInitialized = true;
@@ -473,9 +473,9 @@ public sealed partial class VapourSynthEditorPaneView : UserControl, IDisposable
 
     private void RetryEditorButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(_assetsRootPath) && !string.IsNullOrWhiteSpace(_userDataFolderPath))
+        if (!string.IsNullOrWhiteSpace(_assetsRootPath) && _getEnvironment is not null)
         {
-            _ = InitializeEditorAsync(_assetsRootPath, _userDataFolderPath, forceReload: true);
+            _ = InitializeEditorAsync(_assetsRootPath, _getEnvironment, forceReload: true);
         }
     }
 

@@ -32,8 +32,19 @@
   <ItemGroup>
     <Content Remove="Assets\VapourSynthEditor\**\*" />
     <None Remove="Assets\VapourSynthEditor\**\*" />
-    <None Include="Assets\VapourSynthEditor\**\*"
-          Exclude="Assets\VapourSynthEditor\**\__pycache__\**\*;Assets\VapourSynthEditor\**\*.pyc;Assets\VapourSynthEditor\**\*.pyo">
+    <!-- The Python editor uses Monaco's AMD entry point and its eager contributions. -->
+    <_EditorAsset Include="Assets\VapourSynthEditor\**\*"
+                      Exclude="Assets\VapourSynthEditor\vendor\monaco\vs\**\*;Assets\VapourSynthEditor\**\__pycache__\**\*;Assets\VapourSynthEditor\**\*.pyc;Assets\VapourSynthEditor\**\*.pyo" />
+    <None Include="@(_EditorAsset);
+                   Assets\VapourSynthEditor\vendor\monaco\vs\loader.js;
+                   Assets\VapourSynthEditor\vendor\monaco\vs\nls.messages-loader.js;
+                   Assets\VapourSynthEditor\vendor\monaco\vs\editor\editor.main.*;
+                   Assets\VapourSynthEditor\vendor\monaco\vs\editor.api-*.js;
+                   Assets\VapourSynthEditor\vendor\monaco\vs\workers-*.js;
+                   Assets\VapourSynthEditor\vendor\monaco\vs\assets\editor.worker-*.js;
+                   Assets\VapourSynthEditor\vendor\monaco\vs\python-*.js;
+                   Assets\VapourSynthEditor\vendor\monaco\vs\monaco.contribution-*.js;
+                   Assets\VapourSynthEditor\vendor\monaco\vs\basic-languages\monaco.contribution.js">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </None>

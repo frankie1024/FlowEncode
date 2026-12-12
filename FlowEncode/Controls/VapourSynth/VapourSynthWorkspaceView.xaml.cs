@@ -14,6 +14,7 @@ using FlowEncode.Domain;
 using FlowEncode.Infrastructure;
 using FlowEncode.ViewModels;
 using Microsoft.UI.Input;
+using Microsoft.Web.WebView2.Core;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -38,6 +39,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
     private readonly IVapourSynthPreviewService _previewService;
     private readonly IAppSettingsService _settingsService;
     private readonly string _editorWebViewUserDataFolderPath;
+    private Task<CoreWebView2Environment>? _editorEnvironment;
     private readonly string _userLibraryPath;
     private readonly ConcurrentDictionary<(VapourSynthWorkspacePaneKind Pane, string RequestId), CancellationTokenSource> _inFlightLanguageRequests = new();
     private VapourSynthPreviewWindow? _previewWindow;
@@ -64,7 +66,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         _previewService = App.GetService<IVapourSynthPreviewService>();
         _settingsService = App.GetService<IAppSettingsService>();
         var appPaths = App.GetService<LocalAppPaths>();
-        _editorWebViewUserDataFolderPath = Path.Combine(appPaths.DataRootPath, "vapoursynth-workspace", "webview2");
+        _editorWebViewUserDataFolderPath = Path.Combine(appPaths.DataRootPath, "vapoursynth-workspace", "webview2", "left");
         _userLibraryPath = appPaths.VapourSynthUserLibraryPath;
         InitializeComponent();
         SizeChanged += (_, _) => UpdateWorkspaceDensity();
@@ -191,8 +193,20 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
 
         await pane.InitializeEditorAsync(
             ViewModel.EditorAssetsRootPath,
-            Path.Combine(_editorWebViewUserDataFolderPath, pane.PaneKind.ToString().ToLowerInvariant()),
+            GetEditorEnvironmentAsync,
             forceReload);
+    }
+
+    // Both panes and their retry buttons run on the workspace dispatcher.
+    private Task<CoreWebView2Environment> GetEditorEnvironmentAsync()
+    {
+        if (_editorEnvironment is null or { IsFaulted: true } or { IsCanceled: true })
+        {
+            Directory.CreateDirectory(_editorWebViewUserDataFolderPath);
+            _editorEnvironment = CoreWebView2Environment.CreateWithOptionsAsync(
+                null, _editorWebViewUserDataFolderPath, null).AsTask();
+        }
+        return _editorEnvironment;
     }
 
     private void AttachEditorPane(VapourSynthEditorPaneView pane)
