@@ -852,6 +852,13 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         }
     }
 
+    private bool _allowIndependentNonVideoConcurrency;
+    internal bool AllowIndependentNonVideoConcurrency
+    {
+        get => _allowIndependentNonVideoConcurrency;
+        set => SetProperty(ref _allowIndependentNonVideoConcurrency, value);
+    }
+
     internal double MaxConcurrentEncodingJobs
     {
         get => _maxConcurrentEncodingJobs;
@@ -1501,6 +1508,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 WorkspaceRootPath = workspaceRootPathToSave,
                 ManualToolPaths = new Dictionary<string, string>(_manualToolPaths, StringComparer.OrdinalIgnoreCase),
                 MaxConcurrentEncodingJobs = GetMaxConcurrentEncodingJobCount(),
+                AllowIndependentNonVideoConcurrency = AllowIndependentNonVideoConcurrency,
                 QueueCompletionAction = QueueCompletionAction,
                 EnableMcpAutomation = EnableMcpAutomation,
                 DeewOptions = pendingDeew ?? currentSettings.DeewOptions
@@ -1800,7 +1808,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         var startedCount = 0;
         foreach (var job in startableJobs)
         {
-            if (startedCount >= availableSlots)
+            if (startedCount >= availableSlots || MustWaitForExclusiveVideo(job))
             {
                 break;
             }
@@ -1989,6 +1997,9 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             return Texts.ConcurrentEncodingLimitReached(GetMaxConcurrentEncodingJobCount());
         }
 
+        if (MustWaitForExclusiveVideo(job))
+            return Texts.ExclusiveVideoWait;
+
         SelectedJob = job;
         StatusText = Texts.JobStartedManuallyStatus(job.SourceFileName);
         _ = RunJobAsync(job);
@@ -2019,7 +2030,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 }
 
                 var nextJob = Jobs.FirstOrDefault(static job => job.State == EncodingJobState.Queued);
-                if (nextJob is null)
+                if (nextJob is null || MustWaitForExclusiveVideo(nextJob))
                 {
                     break;
                 }
@@ -2044,6 +2055,17 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         await Task.Yield();
         await Task.Delay(50);
         await ProcessQueueAsync();
+    }
+
+    // RunJobAsync marks a desktop job as running before handing it to the coordinator.
+    private bool MustWaitForExclusiveVideo(EncodingJobItemViewModel job)
+    {
+        if (Jobs.Any(other => other.State == EncodingJobState.Running && other.Request.UseAv1anParallelVideoEncoding))
+            return true;
+
+        return HasRunningJobs && (job.Request.UseAv1anParallelVideoEncoding ||
+            Jobs.TakeWhile(other => other != job).Any(other =>
+                other.State == EncodingJobState.Queued && other.Request.UseAv1anParallelVideoEncoding));
     }
 
     private int GetRunningEncodingJobCount()
@@ -3305,6 +3327,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         PreferSystemEncoders = settings.PreferSystemEncoders;
         AutoCheckUpdatesOnStartup = settings.AutoCheckUpdatesOnStartup;
         EnableMcpAutomation = settings.EnableMcpAutomation;
+        AllowIndependentNonVideoConcurrency = settings.AllowIndependentNonVideoConcurrency;
         MaxConcurrentEncodingJobs = settings.MaxConcurrentEncodingJobs;
         QueueCompletionAction = settings.QueueCompletionAction;
         WorkspaceRootPath = configuredWorkspaceRootPath;

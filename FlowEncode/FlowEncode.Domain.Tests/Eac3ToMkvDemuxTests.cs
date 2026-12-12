@@ -124,6 +124,91 @@ public sealed class Eac3ToMkvDemuxTests
     }
 
     [TestMethod]
+    public void ScanCache_EvictsLeastRecentlyUsedOf64Entries()
+    {
+        var cache = new Eac3ToBackendAdapter.ScanCache<int>(64);
+        for (int i = 0; i < 64; i++) cache.Store($"file{i}", i);
+        Assert.IsTrue(cache.TryGet("FILE0", out _));
+        cache.Store("file64", 64);
+        Assert.IsTrue(cache.TryGet("file0", out _));
+        Assert.IsFalse(cache.TryGet("file1", out _));
+        Assert.IsTrue(cache.TryGet("file64", out var latest));
+        Assert.AreEqual(64, latest);
+    }
+
+    [TestMethod]
+    public async Task MkvCache_ReusesMultipleFilesAndInvalidatesOnLengthTimestampOrToolChange()
+    {
+        using var fixture = new BusinessExecutionSafetyTests.Fixture("mkv-demux");
+        var first = Path.Combine(fixture.Root, "first.mkv");
+        var second = Path.Combine(fixture.Root, "second.mkv");
+        File.WriteAllText(first, "first");
+        File.WriteAllText(second, "second");
+        var adapter = new Eac3ToBackendAdapter(fixture.Probes, fixture.Paths);
+        int Calls() => File.ReadAllLines(Path.Combine(fixture.Root, "eac3to-calls.log")).Length;
+        var playlist = (await adapter.ScanDiscAsync(first)).Single();
+        await adapter.ScanDiscAsync(second);
+        await adapter.ScanPlaylistAsync(first, playlist);
+        await adapter.ScanDiscAsync(first);
+        Assert.AreEqual(2, Calls());
+
+        var stamp = File.GetLastWriteTimeUtc(first);
+        File.AppendAllText(first, "x");
+        File.SetLastWriteTimeUtc(first, stamp);
+        await adapter.ScanPlaylistAsync(first, playlist);
+        Assert.AreEqual(3, Calls());
+        File.SetLastWriteTimeUtc(first, stamp.AddMinutes(1));
+        await adapter.ScanDiscAsync(first);
+        Assert.AreEqual(4, Calls());
+        File.SetLastWriteTimeUtc(Path.Combine(fixture.Root, "eac3to.exe"), stamp.AddMinutes(2));
+        await adapter.ScanDiscAsync(first);
+        Assert.AreEqual(5, Calls());
+    }
+
+    [TestMethod]
+    [DataRow("disc-scan", 1)]
+    [DataRow("disc-scan-legacy", 2)]
+    public async Task DiscAndPlaylistCache_ExpireAndRecheckOptionsWhenToolChanges(string scenario, int initialCalls)
+    {
+        using var fixture = new BusinessExecutionSafetyTests.Fixture(scenario);
+        var request = fixture.DemuxRequest(BluRayDemuxBackend.Eac3To);
+        var clock = new ScanClock();
+        var adapter = new Eac3ToBackendAdapter(fixture.Probes, fixture.Paths, clock);
+        string[] Calls() => File.ReadAllLines(Path.Combine(fixture.Root, "eac3to-calls.log"));
+        var item = (await adapter.ScanDiscAsync(request.DiscPath)).Single();
+        await adapter.ScanDiscAsync(request.DiscPath);
+        Assert.HasCount(initialCalls, Calls());
+        var tracks = await adapter.ScanPlaylistAsync(request.DiscPath, item);
+        Assert.HasCount(1, tracks.Tracks);
+        await adapter.ScanPlaylistAsync(request.DiscPath, item);
+        Assert.HasCount(initialCalls + 1, Calls());
+
+        clock.Advance(TimeSpan.FromSeconds(31));
+        await adapter.ScanDiscAsync(request.DiscPath);
+        await adapter.ScanPlaylistAsync(request.DiscPath, item);
+        Assert.HasCount(initialCalls + 3, Calls());
+        Assert.AreEqual(initialCalls == 1, Calls()[initialCalls + 1].Contains("-minDuration=0"));
+
+        File.AppendAllText(item.SourcePath, "changed");
+        await adapter.ScanPlaylistAsync(request.DiscPath, item);
+        await adapter.ScanDiscAsync(request.DiscPath);
+        Assert.HasCount(initialCalls + 5, Calls());
+        var tool = Path.Combine(fixture.Root, "eac3to.exe");
+        File.SetLastWriteTimeUtc(tool, File.GetLastWriteTimeUtc(tool).AddMinutes(1));
+        await adapter.ScanDiscAsync(request.DiscPath);
+        Assert.HasCount(2 * initialCalls + 5, Calls());
+        StringAssert.Contains(Calls()[initialCalls + 5], "-minDuration=0");
+    }
+
+    private sealed class ScanClock : TimeProvider
+    {
+        private long _ticks;
+        public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+        public override long GetTimestamp() => _ticks;
+        public void Advance(TimeSpan duration) => _ticks += duration.Ticks;
+    }
+
+    [TestMethod]
     public async Task Eac3To_ScanAndDemuxMkv_ReusesScanCacheOmitsSelectionTokenAndPublishesOutputs()
     {
         using var fixture = new BusinessExecutionSafetyTests.Fixture("mkv-demux");

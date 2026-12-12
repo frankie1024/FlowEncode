@@ -148,10 +148,16 @@ public sealed class TaskPlanningServiceTests
     }
 
     [TestMethod]
-    public async Task Retry_CreatesNewTaskAndKeyCannotBeReusedForDifferentOriginal()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Retry_CreatesNewTaskAndKeyCannotBeReusedForDifferentOriginal(bool independent)
     {
         using var fixture = new Deew5ExecutionTests.Fixture();
-        var settings = new SharedTaskCoordinatorTests.Settings(); var tasks = new TaskCoordinator(settings);
+        var settings = new SharedTaskCoordinatorTests.Settings
+        {
+            Value = AppSettings.Default with { AllowIndependentNonVideoConcurrency = independent }
+        };
+        var tasks = new TaskCoordinator(settings);
         var runner = new CoordinatedAudioRunner(fixture.Runner, tasks);
         var plans = new TaskPlanningService(tasks, settings, fixture.Probes, null!, new DeewPlanningService(fixture.Probes), null!, runner, null!, null!);
         var original = new TaskWorkload(TaskKind.Audio, Audio: fixture.Request(new(Dialnorm: -27)));

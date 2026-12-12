@@ -14,9 +14,12 @@ public sealed class DgDemuxBackendAdapter : CliBluRayDemuxBackendAdapterBase
     private static readonly Regex LanguageRegex = new(@"\[(?<lang>[^\]]+)\]\s*$", RegexOptions.Compiled);
     private static readonly Regex ProgressRegex = new(@"(?<value>\d{1,3}(?:\.\d+)?)\s*%\s*$", RegexOptions.Compiled);
 
-    public DgDemuxBackendAdapter(IToolProbeService toolProbeService)
+    private readonly IAppDiagnostics? _diagnostics;
+
+    public DgDemuxBackendAdapter(IToolProbeService toolProbeService, IAppDiagnostics? diagnostics = null)
         : base(toolProbeService)
     {
+        _diagnostics = diagnostics;
     }
 
     public override BluRayDemuxBackend Backend => BluRayDemuxBackend.DgDemux;
@@ -344,11 +347,11 @@ public sealed class DgDemuxBackendAdapter : CliBluRayDemuxBackendAdapterBase
         };
     }
 
-    private static void FinalizeStagedOutputDirectory(string stagedOutputDirectory, string finalOutputDirectory, bool overwrite)
+    private void FinalizeStagedOutputDirectory(string stagedOutputDirectory, string finalOutputDirectory, bool overwrite)
     {
         try
         {
-            ExecutionOutputStaging.FinalizeDirectory(stagedOutputDirectory, finalOutputDirectory, overwrite);
+            ExecutionOutputStaging.FinalizeDirectory(stagedOutputDirectory, finalOutputDirectory, overwrite, _diagnostics);
         }
         catch (IOException ex)
         {

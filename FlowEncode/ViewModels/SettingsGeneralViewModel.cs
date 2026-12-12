@@ -55,6 +55,12 @@ public sealed class SettingsGeneralViewModel : ModuleViewModelBase
     }
 
     public string WorkspaceRootPath => Owner.WorkspaceRootPath;
+    public bool AllowIndependentNonVideoConcurrency
+    {
+        get => Owner.AllowIndependentNonVideoConcurrency;
+        set => Owner.AllowIndependentNonVideoConcurrency = value;
+    }
+
     public bool EnableMcpAutomation { get => Owner.EnableMcpAutomation; set => Owner.EnableMcpAutomation = value; }
     public string McpConnectionConfig => Owner.McpConnectionConfig;
 

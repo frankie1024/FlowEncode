@@ -30,7 +30,8 @@ public sealed record AppSettings(
     DeewOptions? DeewOptions = null,
     bool EnableMcpAutomation = false,
     bool VapourSynthAutoReloadPreviewOnSave = true,
-    SlowPicsPreferences? SlowPicsPreferences = null)
+    SlowPicsPreferences? SlowPicsPreferences = null,
+    bool AllowIndependentNonVideoConcurrency = false)
 {
     public static AppSettings Default { get; } = new(
         PreferSystemEncoders: true,

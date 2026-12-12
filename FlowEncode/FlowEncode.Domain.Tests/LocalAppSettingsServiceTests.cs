@@ -26,6 +26,20 @@ public sealed class LocalAppSettingsServiceTests
     }
 
     [TestMethod]
+    public void IndependentConcurrency_DefaultsOffForLegacySettingsAndPersistsOptIn()
+    {
+        var paths = CreatePaths();
+        Directory.CreateDirectory(Path.GetDirectoryName(paths.SettingsPath)!);
+        File.WriteAllText(paths.SettingsPath, """{"maxConcurrentEncodingJobs":2}""");
+        var service = new LocalAppSettingsService(paths);
+        var legacy = service.Load();
+        Assert.AreEqual(2, legacy.MaxConcurrentEncodingJobs);
+        Assert.IsFalse(legacy.AllowIndependentNonVideoConcurrency);
+        service.Save(legacy with { AllowIndependentNonVideoConcurrency = true });
+        Assert.IsTrue(new LocalAppSettingsService(paths).Load().AllowIndependentNonVideoConcurrency);
+    }
+
+    [TestMethod]
     public void Save_WritesSettingsAtomicallyWithoutLeavingTempFile()
     {
         var paths = CreatePaths();

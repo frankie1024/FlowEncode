@@ -1189,6 +1189,14 @@ public sealed class AppText
     public string AutoCheckUpdatesTooltip => Pick(
         "每次启动 FlowEncode 时自动连接 GitHub 检查是否有新版本。关闭后仍可手动在设置页检查更新。",
         "Automatically checks GitHub for new FlowEncode versions on each startup. When off, you can still check manually from the Settings page.");
+    public string IndependentConcurrencyHeader => Pick("音频和蓝光解复用单独计数", "Separate audio and demux limits");
+    public string IndependentConcurrencyHint => Pick(
+        "默认所有任务共用并发上限。开启后，视频编码和自动压制仍共用这个上限，音频和蓝光解复用可各多跑 1 个任务。并发数设为 2 时，最多可同时运行 4 个任务。Av1an 并行编码期间，其他视频编码和自动压制任务会等待。",
+        "By default, all tasks share one limit. Turn this on to allow one audio and one Blu-ray demux task in addition to the video and Auto Encode limit. A limit of 2 then allows up to 4 tasks. Other video and Auto Encode tasks always wait while parallel Av1an encoding runs.");
+    public string ExclusiveVideoWait => Pick(
+        "Av1an 并行编码需要单独运行。请等当前视频编码完成后再启动。",
+        "Parallel Av1an encoding needs exclusive access. Wait for the current video jobs to finish.");
+
     public string MaxConcurrentEncodingJobsHeader => Pick("并发任务数", "Concurrent Jobs");
     public string QueueCompletionActionHeader => Pick("全部任务完成后", "After Queue Finishes");
     public string AppUpdateSectionTitle => Pick("程序更新", "App Updates");

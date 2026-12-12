@@ -42,15 +42,21 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
     ];
 
     private readonly LocalAppPaths _appPaths;
-    private readonly object _mkvScanCacheGate = new();
-    private MkvScanCacheEntry? _mkvScanCache;
+    private readonly ScanCache<BluRayPlaylistScanResult> _mkvScanCache = new(64);
+    private readonly ScanCache<IReadOnlyList<BluRayPlaylistItem>> _discScanCache;
+    private readonly ScanCache<BluRayPlaylistScanResult> _playlistScanCache;
+    private readonly ScanCache<bool> _minDurationSupport = new(8);
 
     public Eac3ToBackendAdapter(
         IToolProbeService toolProbeService,
-        LocalAppPaths appPaths)
+        LocalAppPaths appPaths,
+        TimeProvider? clock = null)
         : base(toolProbeService)
     {
         _appPaths = appPaths;
+        var lifetime = TimeSpan.FromSeconds(30);
+        _discScanCache = new(16, lifetime, clock);
+        _playlistScanCache = new(64, lifetime, clock);
     }
 
     public override BluRayDemuxBackend Backend => BluRayDemuxBackend.Eac3To;
@@ -59,10 +65,11 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
 
     public override async Task<IReadOnlyList<BluRayPlaylistItem>> ScanDiscAsync(string discPath, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (BluRayDemuxSourceSupport.IsMkvSourcePath(discPath))
         {
-            var mkvItem = await ScanMkvSourceAsync(discPath, cancellationToken);
-            return [mkvItem];
+            var mkv = await ScanMkvAsync(discPath, cancellationToken);
+            return [mkv.Playlist];
         }
 
         if (Directory.Exists(discPath) && !BluRayDemuxSourceSupport.IsBluRayDiscDirectory(discPath))
@@ -76,19 +83,31 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
         }
 
         var eac3ToPath = await ResolveToolPathAsync(RegisteredToolKind.Eac3To, cancellationToken);
-        Directory.CreateDirectory(_appPaths.LogsRootPath);
+        var toolStamp = TryBuildFileStamp(eac3ToPath);
+        var cacheKey = DiscStamp(discPath, toolStamp);
+        if (_discScanCache.TryGet(cacheKey, out var cached))
+            return cached;
 
-        var capture = await CaptureBluRayScanAsync(eac3ToPath, discPath, includeMinDuration: true, cancellationToken);
+        Directory.CreateDirectory(_appPaths.LogsRootPath);
+        var includeMinimum = !_minDurationSupport.TryGet(toolStamp, out var supported) || supported;
+        var capture = await CaptureBluRayScanAsync(eac3ToPath, discPath, includeMinimum, cancellationToken);
         var lines = NormalizeEac3ToOutputLines(capture.Output);
         var playlists = capture.ExitCode == 0 ? ParsePlaylists(discPath, lines) : [];
 
-        if (playlists.Count == 0)
+        if (includeMinimum && playlists.Count > 0)
+            _minDurationSupport.Store(toolStamp, true);
+
+        if (includeMinimum && playlists.Count == 0)
         {
             var fallbackCapture = await CaptureBluRayScanAsync(eac3ToPath, discPath, includeMinDuration: false, cancellationToken);
             var fallbackLines = NormalizeEac3ToOutputLines(fallbackCapture.Output);
             var fallbackPlaylists = fallbackCapture.ExitCode == 0 ? ParsePlaylists(discPath, fallbackLines) : [];
             if (fallbackPlaylists.Count > 0 || (capture.ExitCode != 0 && fallbackCapture.ExitCode == 0))
             {
+                // A damaged or empty disc does not establish a tool-wide capability.
+                if (fallbackPlaylists.Count > 0 && capture.Output.Contains("minDuration", StringComparison.OrdinalIgnoreCase)
+                    && Regex.IsMatch(capture.Output, @"unknown|invalid|unrecognized|unsupported|not (?:supported|recognized|valid)", RegexOptions.IgnoreCase))
+                    _minDurationSupport.Store(toolStamp, false);
                 capture = fallbackCapture;
                 lines = fallbackLines;
                 playlists = fallbackPlaylists;
@@ -108,19 +127,30 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
                 : $"eac3to 未返回可用播放列表（{detail}）。");
         }
 
-        return playlists;
+        var result = playlists.AsReadOnly();
+        _discScanCache.Store(cacheKey, result);
+        return result;
     }
 
     public override async Task<BluRayPlaylistScanResult> ScanPlaylistAsync(string discPath, BluRayPlaylistItem playlist, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var isMkvSource = BluRayDemuxSourceSupport.IsMkvSourcePath(playlist.SourcePath)
             || BluRayDemuxSourceSupport.IsMkvSourcePath(discPath);
         if (isMkvSource)
         {
-            return await ScanMkvPlaylistAsync(discPath, playlist, cancellationToken);
+            var path = BluRayDemuxSourceSupport.IsMkvSourcePath(playlist.SourcePath) ? playlist.SourcePath : discPath;
+            return WithPlaylist(await ScanMkvAsync(path, cancellationToken), discPath, playlist);
         }
 
         var eac3ToPath = await ResolveToolPathAsync(RegisteredToolKind.Eac3To, cancellationToken);
+        var discStamp = DiscStamp(discPath, TryBuildFileStamp(eac3ToPath));
+        var playlistStamp = TryBuildFileStamp(playlist.SourcePath);
+        var cacheKey = discStamp is null || playlistStamp is null
+            ? null : $"{discStamp}|{playlistStamp}|{playlist.SelectionToken}";
+        if (_playlistScanCache.TryGet(cacheKey, out var cached))
+            return WithPlaylist(cached, discPath, playlist);
+
         Directory.CreateDirectory(_appPaths.LogsRootPath);
         var startInfo = CreateStartInfo(eac3ToPath, _appPaths.LogsRootPath);
         startInfo.ArgumentList.Add(discPath);
@@ -142,13 +172,10 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
             throw new InvalidOperationException("eac3to 未解析出可选轨道。");
         }
 
-        return new BluRayPlaylistScanResult(
-            Backend,
-            discPath,
-            playlist,
-            tracks,
-            $"{playlist.DisplayName} · {tracks.Count} items",
-            capture.Output);
+        var result = new BluRayPlaylistScanResult(Backend, discPath, playlist, tracks.AsReadOnly(),
+            $"{playlist.DisplayName} · {tracks.Count} items", capture.Output);
+        _playlistScanCache.Store(cacheKey, result);
+        return result;
     }
 
     public override async Task<BluRayDemuxResult> RunAsync(
@@ -329,53 +356,23 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
         return items;
     }
 
-    private async Task<BluRayPlaylistItem> ScanMkvSourceAsync(string sourcePath, CancellationToken cancellationToken)
+    private static BluRayPlaylistScanResult WithPlaylist(
+        BluRayPlaylistScanResult scan, string discPath, BluRayPlaylistItem playlist) =>
+        scan with { DiscPath = discPath, Playlist = playlist, Summary = $"{playlist.DisplayName} · {scan.Tracks.Count} items" };
+
+    private async Task<BluRayPlaylistScanResult> ScanMkvAsync(string sourcePath, CancellationToken cancellationToken)
     {
-        var fullPath = Path.GetFullPath(sourcePath.Trim());
-        if (!File.Exists(fullPath))
-        {
-            throw new FileNotFoundException($"未找到 MKV 源文件：{fullPath}", fullPath);
-        }
+        var fullMkvPath = Path.GetFullPath(sourcePath.Trim());
+        if (!File.Exists(fullMkvPath))
+            throw new FileNotFoundException($"未找到 MKV 源文件：{fullMkvPath}", fullMkvPath);
 
-        var (playlist, scanResult) = await ProbeMkvCoreAsync(fullPath, existingPlaylist: null, cancellationToken);
-        StoreMkvScanCache(fullPath, scanResult);
-        return playlist;
-    }
-
-    private async Task<BluRayPlaylistScanResult> ScanMkvPlaylistAsync(
-        string discPath,
-        BluRayPlaylistItem playlist,
-        CancellationToken cancellationToken)
-    {
-        var rawPath = BluRayDemuxSourceSupport.IsMkvSourcePath(playlist.SourcePath)
-            ? playlist.SourcePath
-            : discPath;
-        var fullPath = Path.GetFullPath(rawPath.Trim());
-        if (!File.Exists(fullPath))
-        {
-            throw new FileNotFoundException($"未找到 MKV 源文件：{fullPath}", fullPath);
-        }
-
-        if (TryGetCachedMkvScan(fullPath, out var cachedResult))
-        {
-            return cachedResult with
-            {
-                DiscPath = discPath,
-                Playlist = playlist
-            };
-        }
-
-        var (_, scanResult) = await ProbeMkvCoreAsync(fullPath, playlist, cancellationToken);
-        StoreMkvScanCache(fullPath, scanResult);
-        return scanResult with { DiscPath = discPath };
-    }
-
-    private async Task<(BluRayPlaylistItem Playlist, BluRayPlaylistScanResult ScanResult)> ProbeMkvCoreAsync(
-        string fullMkvPath,
-        BluRayPlaylistItem? existingPlaylist,
-        CancellationToken cancellationToken)
-    {
         var eac3ToPath = await ResolveToolPathAsync(RegisteredToolKind.Eac3To, cancellationToken);
+        var toolStamp = TryBuildFileStamp(eac3ToPath);
+        var fileStamp = TryBuildFileStamp(fullMkvPath);
+        var cacheKey = toolStamp is null || fileStamp is null ? null : $"{toolStamp}|{fileStamp}";
+        if (_mkvScanCache.TryGet(cacheKey, out var cached))
+            return cached;
+
         Directory.CreateDirectory(_appPaths.LogsRootPath);
         var startInfo = CreateStartInfo(eac3ToPath, _appPaths.LogsRootPath);
         startInfo.ArgumentList.Add(fullMkvPath);
@@ -414,7 +411,7 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
         var durationText = TryExtractMkvDuration(headerLine);
         var chapterCount = TryExtractChapterCount(tracks);
         var fileName = Path.GetFileName(fullMkvPath);
-        var playlist = existingPlaylist ?? new BluRayPlaylistItem(
+        var playlist = new BluRayPlaylistItem(
             BluRayDemuxSourceSupport.SanitizeOutputStem(Path.GetFileNameWithoutExtension(fullMkvPath)),
             fileName,
             !string.IsNullOrWhiteSpace(headerLine)
@@ -430,53 +427,46 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
             Backend,
             fullMkvPath,
             playlist,
-            tracks,
+            tracks.AsReadOnly(),
             $"{playlist.DisplayName} · {tracks.Count} items",
             capture.Output);
 
-        return (playlist, scanResult);
+        _mkvScanCache.Store(cacheKey, scanResult);
+        return scanResult;
     }
 
-    private void StoreMkvScanCache(string fullMkvPath, BluRayPlaylistScanResult scanResult)
+    private static string? DiscStamp(string discPath, string? toolStamp)
     {
-        var cacheKey = TryBuildMkvFileStamp(fullMkvPath);
-        if (string.IsNullOrWhiteSpace(cacheKey))
+        if (toolStamp is null) return null;
+        try
         {
-            return;
-        }
-
-        lock (_mkvScanCacheGate)
-        {
-            _mkvScanCache = new MkvScanCacheEntry(cacheKey, scanResult);
-        }
-    }
-
-    private bool TryGetCachedMkvScan(string fullMkvPath, out BluRayPlaylistScanResult scanResult)
-    {
-        scanResult = null!;
-        var cacheKey = TryBuildMkvFileStamp(fullMkvPath);
-        if (string.IsNullOrWhiteSpace(cacheKey))
-        {
-            return false;
-        }
-
-        lock (_mkvScanCacheGate)
-        {
-            if (_mkvScanCache is not null && string.Equals(_mkvScanCache.FileStamp, cacheKey, StringComparison.OrdinalIgnoreCase))
+            var directory = new DirectoryInfo(discPath);
+            if (!directory.Exists) return null;
+            var playlists = new DirectoryInfo(Path.Combine(directory.FullName, "BDMV", "PLAYLIST"));
+            var stamp = new HashCode();
+            if (playlists.Exists)
             {
-                scanResult = _mkvScanCache.ScanResult;
-                return true;
+                stamp.Add(playlists.LastWriteTimeUtc);
+                foreach (var file in playlists.EnumerateFiles("*.mpls"))
+                {
+                    stamp.Add(file.Name);
+                    stamp.Add(file.Length);
+                    stamp.Add(file.LastWriteTimeUtc);
+                }
             }
+            return $"{toolStamp}|{directory.FullName}|{directory.LastWriteTimeUtc.Ticks}|{stamp.ToHashCode()}";
         }
-
-        return false;
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
-    private static string? TryBuildMkvFileStamp(string fullMkvPath)
+    private static string? TryBuildFileStamp(string path)
     {
         try
         {
-            var info = new FileInfo(fullMkvPath);
+            var info = new FileInfo(path);
             return info.Exists
                 ? $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}"
                 : null;
@@ -1101,7 +1091,49 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
             milliseconds);
     }
 
-    private sealed record MkvScanCacheEntry(string FileStamp, BluRayPlaylistScanResult ScanResult);
+    internal sealed class ScanCache<T>(int capacity, TimeSpan? lifetime = null, TimeProvider? clock = null)
+    {
+        private readonly TimeProvider _clock = clock ?? TimeProvider.System;
+        private readonly LinkedList<string> _recency = new();
+        private readonly Dictionary<string, (LinkedListNode<string> Node, long Created, T Value)> _entries =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        public bool TryGet(string? key, out T value)
+        {
+            lock (_entries)
+            {
+                if (key is not null && _entries.TryGetValue(key, out var entry))
+                {
+                    _recency.Remove(entry.Node);
+                    if (lifetime is null || _clock.GetElapsedTime(entry.Created) < lifetime)
+                    {
+                        _recency.AddFirst(entry.Node);
+                        value = entry.Value;
+                        return true;
+                    }
+                    _entries.Remove(key);
+                }
+                value = default!;
+                return false;
+            }
+        }
+
+        public void Store(string? key, T value)
+        {
+            if (key is null) return;
+            lock (_entries)
+            {
+                if (_entries.Remove(key, out var previous))
+                    _recency.Remove(previous.Node);
+                if (_entries.Count == capacity)
+                {
+                    _entries.Remove(_recency.Last!.Value);
+                    _recency.RemoveLast();
+                }
+                _entries.Add(key, (_recency.AddFirst(key), _clock.GetTimestamp(), value));
+            }
+        }
+    }
 
     internal sealed record MkvChapterEntry(long StartMilliseconds, string Title);
 }

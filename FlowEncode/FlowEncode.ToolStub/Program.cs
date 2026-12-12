@@ -181,6 +181,18 @@ if (businessScenario is not null && tool == "av1an")
     if (businessScenario == "complete-then-failure") Emit("run_failed");
     return 0;
 }
+if (businessScenario is "disc-scan" or "disc-scan-legacy" && tool == "eac3to")
+{
+    if (businessScenario == "disc-scan-legacy" && args.Contains("-minDuration=0"))
+    {
+        Console.Error.WriteLine("Unknown option: -minDuration=0");
+        return 1;
+    }
+    Console.WriteLine(args.Any(arg => arg.EndsWith(')'))
+        ? "1: h264/AVC, 1920x1080p24"
+        : "1) 00001.mpls, 00001.m2ts, 2:19:03");
+    return 0;
+}
 if (businessScenario is "mkv-demux" or "mkv-demux-no-chapters" && tool == "eac3to")
 {
     if (args.Length == 1 && args[0].EndsWith(".mkv", StringComparison.OrdinalIgnoreCase))

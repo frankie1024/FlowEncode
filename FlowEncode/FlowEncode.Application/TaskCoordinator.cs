@@ -13,7 +13,6 @@ public sealed class TaskCoordinator
     private readonly IAppSettingsService _settings;
     private readonly ITaskHistoryStore? _history;
     private readonly List<Entry>? _interruptedVideos;
-    private int _running;
     private bool _idleActionRunning;
     private bool _accepting;
     public event EventHandler? Changed;
@@ -184,20 +183,51 @@ public sealed class TaskCoordinator
     }
 
     public void RefreshConcurrency() => Pump();
+
+    private static bool IsExclusiveComputeWorkload(TaskWorkload workload) =>
+        workload.Kind == TaskKind.Video && workload.Video?.UseAv1anParallelVideoEncoding == true;
+
+    private static bool IsCompute(TaskKind kind) => kind is TaskKind.Video or TaskKind.AutoCompression;
+
     private void Pump()
     {
         List<Entry> start = [];
         lock (_gate)
         {
-            var maximum = RequestValidation.NormalizeConcurrentEncodingJobs(_settings.Load().MaxConcurrentEncodingJobs);
-            foreach (var entry in _entries.Values.OrderBy(e => e.Snapshot.CreatedAt))
+            var settings = _settings.Load();
+            var maximum = RequestValidation.NormalizeConcurrentEncodingJobs(settings.MaxConcurrentEncodingJobs);
+            var running = _entries.Values.Where(e => e.Snapshot.State == EncodingJobState.Running).ToArray();
+            var runningKinds = running.Select(e => e.Workload.Kind).ToHashSet();
+            var computeCount = running.Count(e => IsCompute(e.Workload.Kind));
+            var computeBlocked = running.Any(e => IsExclusiveComputeWorkload(e.Workload));
+
+            // A reservation without a runner may be intentionally parked in the desktop queue.
+            var ready = _entries.Values.Where(e => e.Snapshot.State == EncodingJobState.Queued && e.Work is not null);
+            foreach (var entry in ready.OrderBy(e => e.Snapshot.CreatedAt))
             {
-                if (_running >= maximum) break;
-                if (entry.Snapshot.State != EncodingJobState.Queued || entry.Work is null) continue;
-                // The existing module runners each support one foreground module operation.
-                if (entry.Workload.Kind != TaskKind.Video && _entries.Values.Any(e => e.Snapshot.State == EncodingJobState.Running && e.Workload.Kind == entry.Workload.Kind)) continue;
+                if (!settings.AllowIndependentNonVideoConcurrency && running.Length + start.Count >= maximum)
+                    break;
+
+                var kind = entry.Workload.Kind;
+                if (kind != TaskKind.Video && runningKinds.Contains(kind))
+                    continue;
+
+                if (IsCompute(kind))
+                {
+                    if (computeBlocked || computeCount >= maximum)
+                        continue;
+                    if (IsExclusiveComputeWorkload(entry.Workload))
+                    {
+                        // Block later compute jobs even while Av1an waits for the current jobs to drain.
+                        computeBlocked = true;
+                        if (computeCount != 0)
+                            continue;
+                    }
+                    computeCount++;
+                }
+
+                runningKinds.Add(kind);
                 entry.Snapshot = entry.Snapshot with { State = EncodingJobState.Running, StartedAt = DateTimeOffset.UtcNow, Summary = "Starting", Stage = "starting" };
-                _running++;
                 start.Add(entry);
             }
         }
@@ -235,7 +265,6 @@ public sealed class TaskCoordinator
                 AudioTelemetry = outcome.AudioTelemetry };
             entry.Preflight = null;
             entry.Work = null;
-            _running--;
         }
         PersistLatest(entry);
         if (failure is OperationCanceledException) entry.Completion.TrySetCanceled(entry.Cancellation.Token);

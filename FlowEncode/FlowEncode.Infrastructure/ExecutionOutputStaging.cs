@@ -1,3 +1,4 @@
+using FlowEncode.Application;
 using FlowEncode.Domain;
 
 namespace FlowEncode.Infrastructure;
@@ -161,7 +162,8 @@ internal static class ExecutionOutputStaging
         }
     }
 
-    public static void FinalizeDirectory(string stagedDirectory, string finalDirectory, bool overwrite = true)
+    public static void FinalizeDirectory(string stagedDirectory, string finalDirectory, bool overwrite = true,
+        IAppDiagnostics? diagnostics = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(stagedDirectory);
         ArgumentException.ThrowIfNullOrWhiteSpace(finalDirectory);
@@ -176,22 +178,36 @@ internal static class ExecutionOutputStaging
             var files = Directory.GetFiles(stagedDirectory, "*", SearchOption.AllDirectories)
                 .Select(file => (Source: file, Target: Path.Combine(finalDirectory, Path.GetRelativePath(stagedDirectory, file))))
                 .ToArray();
-            Directory.CreateDirectory(finalDirectory);
+            EnsurePublishDirectory(stagedDirectory, finalDirectory);
 
             foreach (var sourceDirectory in Directory.EnumerateDirectories(stagedDirectory, "*", SearchOption.AllDirectories))
             {
                 var relativePath = Path.GetRelativePath(stagedDirectory, sourceDirectory);
-                Directory.CreateDirectory(Path.Combine(finalDirectory, relativePath));
+                EnsurePublishDirectory(sourceDirectory, Path.Combine(finalDirectory, relativePath));
             }
 
             FinalizeFiles(files, overwrite);
         }
         catch (Exception ex)
         {
-            throw new IOException($"Failed to finalize output directory '{finalDirectory}'. Staged output: '{stagedDirectory}'. {ex.Message}", ex);
+            var message = $"Failed to finalize output directory '{finalDirectory}'. Staged output: '{stagedDirectory}'. {ex.Message}";
+            diagnostics?.WriteException(nameof(ExecutionOutputStaging), message, ex);
+            throw new IOException(message, ex);
         }
 
         CleanupStagedDirectory(stagedDirectory);
+    }
+
+    private static void EnsurePublishDirectory(string source, string target)
+    {
+        try
+        {
+            Directory.CreateDirectory(target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new IOException($"Move '{source}' -> '{target}' failed. {ex.Message}", ex);
+        }
     }
 
     internal static void FinalizeFiles(IReadOnlyList<(string Source, string Target)> files, bool overwrite)
@@ -201,17 +217,20 @@ internal static class ExecutionOutputStaging
             if (!File.Exists(file.Source))
                 throw new FileNotFoundException("Temporary output was not produced.", file.Source);
             if (Directory.Exists(file.Target) || !overwrite && File.Exists(file.Target))
-                throw new IOException($"An output path already exists: {file.Target}");
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(file.Target))!);
+                throw new IOException($"Move '{file.Source}' -> '{file.Target}' failed. An output path already exists.");
+            EnsurePublishDirectory(file.Source, Path.GetDirectoryName(Path.GetFullPath(file.Target))!);
         }
 
         var published = new Stack<(string Source, string Target, string? Backup, PublishedOutputFile? File)>();
+        string? operation = null;
         try
         {
             foreach (var (source, target) in files)
             {
+                var replace = overwrite && File.Exists(target);
+                operation = $"{(replace ? "Replace" : "Move")} '{source}' -> '{target}'";
                 var file = PublishedOutputFile.Capture(source);
-                if (overwrite && File.Exists(target))
+                if (replace)
                 {
                     var backup = CreateUniqueBackupPath(target);
                     try
@@ -238,20 +257,24 @@ internal static class ExecutionOutputStaging
             var rollbackErrors = new List<string>();
             foreach (var (source, target, backup, file) in published)
             {
+                var rollback = $"Rollback '{target}' -> '{source}'";
                 try
                 {
                     file?.MoveBack(target, source);
                     if (backup is not null)
+                    {
+                        rollback = $"Rollback '{backup}' -> '{target}'";
                         File.Move(backup, target);
+                    }
                 }
                 catch (Exception rollbackError)
                 {
-                    rollbackErrors.Add($"Could not roll back '{target}' (staging: '{source}', backup: '{backup}'). {rollbackError.Message}");
+                    rollbackErrors.Add($"{rollback} failed (backup: '{backup}'). {rollbackError.Message}");
                 }
             }
 
-            if (rollbackErrors.Count > 0)
-                throw new IOException($"{ex.Message} {string.Join(" ", rollbackErrors)}", ex);
+            if (rollbackErrors.Count > 0 || ex is IOException or UnauthorizedAccessException)
+                throw new IOException($"{operation} failed. {ex.Message} {string.Join(" ", rollbackErrors)}".TrimEnd(), ex);
             throw;
         }
 

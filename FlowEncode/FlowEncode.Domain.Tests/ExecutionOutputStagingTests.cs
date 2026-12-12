@@ -66,6 +66,33 @@ public sealed class ExecutionOutputStagingTests
     }
 
     [TestMethod]
+    [DataRow(false, "Move")]
+    [DataRow(true, "Replace")]
+    public void FinalizeDirectory_SharingConflictReportsBothPathsAndPhase(bool existing, string phase)
+    {
+        if (!OperatingSystem.IsWindows())
+            Assert.Inconclusive("This test requires Windows file sharing.");
+
+        var stage = Directory.CreateDirectory(Path.Combine(_testRoot, "stage")).FullName;
+        var final = Directory.CreateDirectory(Path.Combine(_testRoot, "final")).FullName;
+        var source = Path.Combine(stage, "locked.sup");
+        var target = Path.Combine(final, "locked.sup");
+        var paths = new LocalAppPaths(Path.Combine(_testRoot, "state"), _testRoot, [Path.Combine(_testRoot, "workspace")]);
+        File.WriteAllText(source, "new");
+        if (existing) File.WriteAllText(target, "old");
+        using var handle = File.Open(existing ? target : source, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        var error = Assert.ThrowsExactly<IOException>(() =>
+            ExecutionOutputStaging.FinalizeDirectory(stage, final, diagnostics: new LocalAppDiagnostics(paths)));
+
+        var detail = $"{phase} '{source}' -> '{target}'";
+        StringAssert.Contains(error.Message, detail);
+        StringAssert.Contains(File.ReadAllText(Path.Combine(paths.LogsRootPath, "diagnostics.log")), detail);
+        Assert.AreEqual("new", File.ReadAllText(source));
+        if (existing) Assert.AreEqual("old", File.ReadAllText(target));
+    }
+
+    [TestMethod]
     public void FinalizeFiles_WhenALaterReplacementFails_RestoresPreviousFilesAndStaging()
     {
         if (!OperatingSystem.IsWindows())
