@@ -68,8 +68,8 @@ public sealed class TaskCoordinatorLogTests
         {
             store.Continue.TrySetResult();
         }
-        var receipt = await reserve;
-        Assert.AreEqual(receipt.TaskId, tasks.Reserve(job).TaskId);
+        Assert.IsTrue(await reserve);
+        Assert.IsFalse(tasks.Reserve(job));
         Assert.AreEqual(1, tasks.List().Count);
     }
 
@@ -84,7 +84,7 @@ public sealed class TaskCoordinatorLogTests
         Assert.ThrowsExactly<IOException>(() => tasks.Reserve(job));
         Assert.IsTrue(await tasks.TryRunWhenIdleAsync(() => Task.CompletedTask));
         store.Fail = false;
-        Assert.IsFalse(tasks.Reserve(job).AlreadyAccepted);
+        Assert.IsTrue(tasks.Reserve(job));
     }
 
     [TestMethod]
@@ -97,7 +97,7 @@ public sealed class TaskCoordinatorLogTests
         var runs = jobs.Select(job => Task.Run(async () =>
         {
             tasks.Reserve(job);
-            Assert.IsTrue(tasks.Reserve(job).AlreadyAccepted);
+            Assert.IsFalse(tasks.Reserve(job));
             await tasks.RunAsync(job, (_, _) => Task.FromResult(1),
                 _ => new(EncodingJobState.Completed, "done", "final", []));
             store.PruneExcessTerminalRecords(12);

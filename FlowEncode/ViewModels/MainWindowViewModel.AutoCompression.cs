@@ -488,6 +488,7 @@ public partial class MainWindowViewModel
         }
         catch (OperationCanceledException) when (_autoCompressionCancellationTokenSource?.IsCancellationRequested == true)
         {
+            RecordUnattendedFailure();
             SetAutoCompressionRunningState(false, null);
             DisposeAutoCompressionCancellation();
             SetAutoCompressionDisplayState(EncodingJobState.Cancelled);
@@ -498,6 +499,7 @@ public partial class MainWindowViewModel
         }
         catch (Exception ex)
         {
+            RecordUnattendedFailure();
             SetAutoCompressionRunningState(false, null);
             DisposeAutoCompressionCancellation();
             ClampAutoCompressionProgressForTerminalState(EncodingJobState.Failed);
@@ -509,6 +511,8 @@ public partial class MainWindowViewModel
         }
 
         DisposeAutoCompressionCancellation();
+        if (result.State != EncodingJobState.Completed)
+            RecordUnattendedFailure();
         SetAutoCompressionRunningState(false, null);
 
         if (string.IsNullOrWhiteSpace(AutoCompressionLog))

@@ -59,6 +59,67 @@ public sealed class TaskConcurrencyTests
     }
 
     [TestMethod]
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public async Task DesktopAv1anWaitingForVideoBlocksLaterAutoCompression(bool independent, bool cancel)
+    {
+        using var root = new TestRoot();
+        var tasks = Create(independent);
+        var first = new Job(tasks, root.Video());
+        await first.Started;
+        var exclusive = Video(root, true);
+        tasks.Reserve(exclusive);
+        var later = new Job(tasks, Auto(root));
+        later.AssertQueued();
+
+        if (cancel)
+        {
+            Assert.IsTrue(tasks.Cancel(exclusive.TaskId));
+            await later.Started;
+            await first.Finish();
+        }
+        else
+        {
+            await first.Finish();
+            later.AssertQueued();
+            var runner = new Job(tasks, exclusive);
+            await runner.Started;
+            later.AssertQueued();
+            await runner.Finish();
+            await later.Started;
+        }
+        await later.Finish();
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ParkedAv1anOnlyBlocksAutoCompressionOnceVideoQueueStarts(bool independent)
+    {
+        using var root = new TestRoot();
+        var tasks = Create(independent);
+        var exclusive = Video(root, true);
+        tasks.Reserve(exclusive, deferUntilVideoQueueStarts: true);
+        var auto = new Job(tasks, Auto(root));
+        await auto.Started;
+        await auto.Finish();
+
+        var manual = new Job(tasks, root.Video());
+        await manual.Started;
+        var next = new Job(tasks, Auto(root));
+        next.AssertQueued();
+        await manual.Finish();
+        var runner = new Job(tasks, exclusive);
+        await runner.Started;
+        next.AssertQueued();
+        await runner.Finish();
+        await next.Started;
+        await next.Finish();
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task CancellingWaitingAv1anReleasesFollowingVideo(bool independent)

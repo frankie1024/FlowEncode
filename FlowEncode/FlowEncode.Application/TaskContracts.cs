@@ -51,7 +51,6 @@ public sealed record TaskUpdate(double? ProgressFraction, string Summary, string
     AudioProcessingTelemetry? AudioTelemetry = null);
 public sealed record TaskCompletion(EncodingJobState State, string Summary, string Log, IReadOnlyList<OutputArtifact> Artifacts,
     AudioProcessingTelemetry? AudioTelemetry = null);
-public sealed record TaskSubmission(Guid TaskId, bool AlreadyAccepted);
 public sealed record TaskHistoryRecord(TaskSnapshot Snapshot, TaskWorkload Workload);
 
 public interface ITaskHistoryStore

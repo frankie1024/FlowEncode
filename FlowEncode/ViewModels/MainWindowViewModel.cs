@@ -1651,7 +1651,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 Texts.Pick("正在生成实际执行命令...", "Resolving the actual command..."),
                 CurrentLanguagePreference);
 
-            _tasks.Reserve(new(TaskKind.Video, Video: request));
+            _tasks.Reserve(new(TaskKind.Video, Video: request),
+                deferUntilVideoQueueStarts: !startImmediately && !HasRunningJobs);
             Jobs.Add(job);
             SelectedJob = job;
             RaiseJobSummaryPropertyChanges();

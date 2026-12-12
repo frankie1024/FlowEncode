@@ -29,7 +29,6 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     private double _secondaryPreviewImageHeight;
     private int _currentFrame;
     private int _totalFrames;
-    private int _stepSize;
     private double _frameSliderMaximum;
     private bool _isFramePropsVisible;
     private bool _isCropPanelVisible;
@@ -40,7 +39,6 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     private double _displayScale = 1.0;
     private double _viewportWidth;
     private double _viewportHeight;
-    private double _timeStepSeconds;
     private int _sourceFrameWidth;
     private int _sourceFrameHeight;
     private int _secondaryFrameWidth;
@@ -136,9 +134,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         _fpsText = "-";
         _frameTypeText = "-";
         _framePropsText = _texts.VapourSynthPreviewFramePropsPlaceholder;
-        _stepSize = 1;
         _zoomRatio = 1.0;
-        _timeStepSeconds = 1.0;
         _snapshotTemplate = "{scriptName}-out{output}-frame{frame}";
         Outputs = [];
         ZoomModes = [];
@@ -211,6 +207,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         {
             if (SetProperty(ref _currentTimeText, value))
             {
+                OnPropertyChanged(nameof(TimeProgressText));
                 RaiseTimelinePropertyChanges();
             }
         }
@@ -223,6 +220,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         {
             if (SetProperty(ref _totalTimeText, value))
             {
+                OnPropertyChanged(nameof(TimeProgressText));
                 RaiseTimelinePropertyChanges();
             }
         }
@@ -312,11 +310,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         }
     }
 
-    public int StepSize
-    {
-        get => _stepSize;
-        set => SetProperty(ref _stepSize, Math.Max(1, value));
-    }
+    internal PreviewStepSize StepSize { get; } = new();
 
     public double FrameSliderMaximum
     {
@@ -439,12 +433,6 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
                 RecomputeImageLayout();
             }
         }
-    }
-
-    public double TimeStepSeconds
-    {
-        get => _timeStepSeconds;
-        set => SetProperty(ref _timeStepSeconds, Math.Clamp(value, 0.001, 3600));
     }
 
     public bool SilentSnapshotEnabled
@@ -1296,6 +1284,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         {
             if (SetProperty(ref _selectedTimelineMode, value))
             {
+                RaiseStepLabelChanges();
                 RaiseTimelinePropertyChanges();
             }
         }
@@ -1341,11 +1330,22 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
 
     public bool IsTimelineTimeMode => string.Equals(_selectedTimelineMode?.Value, "time", StringComparison.OrdinalIgnoreCase);
 
-    public Visibility TimelineTimeStepVisibility => IsTimelineTimeMode ? Visibility.Visible : Visibility.Collapsed;
+    public string TimelineStepHeader => IsTimelineTimeMode ? Texts.VapourSynthPreviewTimeStepHeader : Texts.VapourSynthPreviewStepHeader;
+    public string StepBackHint => IsTimelineTimeMode ? Texts.VapourSynthPreviewTimeStepBackButton : Texts.VapourSynthPreviewFrameStepBackButton;
+    public string StepForwardHint => IsTimelineTimeMode ? Texts.VapourSynthPreviewTimeStepForwardButton : Texts.VapourSynthPreviewFrameStepForwardButton;
+
+    private void RaiseStepLabelChanges()
+    {
+        OnPropertyChanged(nameof(TimelineStepHeader));
+        OnPropertyChanged(nameof(StepBackHint));
+        OnPropertyChanged(nameof(StepForwardHint));
+    }
 
     public string FrameProgressText => _totalFrames <= 0
         ? "0 / 0"
         : $"{_currentFrame} / {Math.Max(0, _totalFrames - 1)}";
+
+    public string TimeProgressText => $"{CurrentTimeText} / {TotalTimeText}";
 
     public string TimelinePositionText => IsTimelineTimeMode
         ? _currentTimeText
@@ -1356,10 +1356,11 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         : Math.Max(0, _totalFrames - 1).ToString();
 
     public string TimelineSummaryText => IsTimelineTimeMode
-        ? $"{_currentTimeText} / {_totalTimeText}"
+        ? TimeProgressText
         : FrameProgressText;
 
     public bool HasChapters => Chapters.Count > 0;
+    public string ChapterPlaceholder => HasChapters ? Texts.VapourSynthPreviewSelectChapter : Texts.VapourSynthPreviewNoChapters;
 
     public bool HasCambi
     {
@@ -1398,6 +1399,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         }
 
         Texts = new AppText(language);
+        RaiseStepLabelChanges();
         RebuildChoiceLists();
         WindowTitle = Texts.VapourSynthPreviewWindowTitle(WindowTitleDocumentName);
 
@@ -1413,6 +1415,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         RaiseCompareStatePropertyChanges();
         UpdateCompareBadges();
         RebuildChapterLabels();
+        OnPropertyChanged(nameof(ChapterPlaceholder));
         RebuildFormattedFrameProps();
     }
 
@@ -1503,11 +1506,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasChapters));
-    }
-
-    public void NotifyChaptersChanged()
-    {
-        OnPropertyChanged(nameof(HasChapters));
+        OnPropertyChanged(nameof(ChapterPlaceholder));
     }
 
     public void UpdateForOutput(VapourSynthPreviewOutputInfo outputInfo)
@@ -1799,7 +1798,10 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         FormatText = outputInfo.FormatName;
         BitDepthText = FormatBitDepth(outputInfo.BitsPerSample);
         FpsText = FormatFps(outputInfo.FpsNumerator, outputInfo.FpsDenominator);
-        TotalTimeText = FormatTimestamp(outputInfo.TotalFrames - 1, outputInfo.FpsNumerator, outputInfo.FpsDenominator);
+        // Frame N - 1 starts one frame before the end of an N-frame clip.
+        TotalTimeText = outputInfo.TotalFrames > 0
+            ? FormatTimestamp(outputInfo.TotalFrames, outputInfo.FpsNumerator, outputInfo.FpsDenominator)
+            : Texts.VapourSynthPreviewUnknownTime;
     }
 
     public void SaveScalingAlgorithmPreference()
@@ -2075,7 +2077,6 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(FrameProgressText));
         OnPropertyChanged(nameof(IsTimelineTimeMode));
-        OnPropertyChanged(nameof(TimelineTimeStepVisibility));
         OnPropertyChanged(nameof(TimelinePositionText));
         OnPropertyChanged(nameof(TimelineTotalText));
         OnPropertyChanged(nameof(TimelineSummaryText));

@@ -292,6 +292,19 @@ clean.std.ModifyFrame(clips=clean, selector=paint_clean).set_output(1)
             reference = measure_blocks("ffmpeg", gray, [index], lambda: None)
             self.assertEqual(scores[index], reference[0])
 
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg is unavailable.")
+    def test_flat_frame_does_not_discard_block_scores_for_the_rest_of_the_scan(self):
+        def paint(n, pixels):
+            if n == 0:
+                pixels.fill(16)
+            else:
+                pixels[:] = np.random.default_rng(n).integers(0, 256, pixels.shape, np.uint8)
+
+        gray = make_clip(vs.GRAY8, paint, length=12)
+        scores = measure_blocks("ffmpeg", gray, list(range(12)), lambda: None)
+        self.assertEqual(len(scores), 12)
+        self.assertTrue(all(np.isfinite(score) for score, _ in scores[1:]))
+
     def test_block_graph_budget_scales_with_resolution(self):
         self.assertEqual(block_group_limit(3840, 2160), 4)
         self.assertEqual(block_group_limit(7680, 4320), 1)

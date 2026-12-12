@@ -59,7 +59,7 @@ public sealed class SharedTaskCoordinatorTests
         }
 
         Assert.IsTrue(await idleAction);
-        Assert.AreEqual(incoming.TaskId, tasks.Reserve(incoming).TaskId);
+        Assert.IsTrue(tasks.Reserve(incoming));
     }
 
     [TestMethod]
@@ -106,7 +106,7 @@ public sealed class SharedTaskCoordinatorTests
 
         Assert.IsTrue(await action.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.AreEqual("Windows cancelled shutdown.", error);
-        Assert.AreEqual(incoming.TaskId, tasks.Reserve(incoming).TaskId);
+        Assert.IsTrue(tasks.Reserve(incoming));
     }
 
     [TestMethod]
@@ -189,7 +189,7 @@ public sealed class SharedTaskCoordinatorTests
             catch (InvalidOperationException ex) { StringAssert.Contains(ex.Message, "already owns this output"); }
         }))).WaitAsync(TimeSpan.FromSeconds(15));
         Assert.HasCount(1, accepted);
-        Assert.IsTrue(tasks.Reserve(accepted.Single()).AlreadyAccepted);
+        Assert.IsFalse(tasks.Reserve(accepted.Single()));
     }
 
     [TestMethod]
@@ -202,7 +202,7 @@ public sealed class SharedTaskCoordinatorTests
         var request = root.Video();
         first.Reserve(request);
         var restarted = new TaskCoordinator(new Settings(), store);
-        Assert.IsTrue(restarted.Reserve(request).AlreadyAccepted);
+        Assert.IsFalse(restarted.Reserve(request));
         Assert.AreEqual(EncodingJobState.Failed, restarted.Get(request.TaskId).State);
         Assert.IsFalse(restarted.HasActiveTasks);
     }
@@ -235,19 +235,18 @@ public sealed class SharedTaskCoordinatorTests
         tasks.Reserve(video);
 
         var deewDdp = root.Audio() with { Audio = root.Audio().Audio! with { Mode = AudioProcessingMode.Ddp, OutputPath = projectDir, Deew = new DeewOptions(Format: "ddp") } };
-        var ddpReceipt = tasks.Reserve(deewDdp);
-        Assert.AreEqual(deewDdp.TaskId, ddpReceipt.TaskId);
+        Assert.IsTrue(tasks.Reserve(deewDdp));
 
         // A different DEEW format (TrueHD -> .thd) and a measure-only DEEW task in the same directory also do not collide.
         var deewThd = root.Audio() with { Audio = root.Audio().Audio! with { Mode = AudioProcessingMode.Ddp, OutputPath = projectDir, Deew = new DeewOptions(Format: "thd") } };
-        Assert.AreEqual(deewThd.TaskId, tasks.Reserve(deewThd).TaskId);
+        Assert.IsTrue(tasks.Reserve(deewThd));
 
         var deewMeasure = root.Audio() with { Audio = root.Audio().Audio! with { Mode = AudioProcessingMode.Ddp, OutputPath = projectDir, Deew = new DeewOptions(MeasureOnly: true) } };
-        Assert.AreEqual(deewMeasure.TaskId, tasks.Reserve(deewMeasure).TaskId);
+        Assert.IsTrue(tasks.Reserve(deewMeasure));
 
         // Conversely, starting another video encode (different filename) while DEEW is active in the same folder is allowed.
         var video2 = root.Video(Path.Combine(projectDir, "movie_av1.ivf"));
-        Assert.AreEqual(video2.TaskId, tasks.Reserve(video2).TaskId);
+        Assert.IsTrue(tasks.Reserve(video2));
     }
 
     [TestMethod]
@@ -282,7 +281,7 @@ public sealed class SharedTaskCoordinatorTests
         Assert.ThrowsExactly<InvalidOperationException>(() => tasks.Reserve(collidingDeew));
 
         var nonCollidingVideo = root.Video(Path.Combine(outDir, "00001 PID 4114.265"));
-        Assert.AreEqual(nonCollidingVideo.TaskId, tasks.Reserve(nonCollidingVideo).TaskId);
+        Assert.IsTrue(tasks.Reserve(nonCollidingVideo));
     }
 
     [TestMethod]

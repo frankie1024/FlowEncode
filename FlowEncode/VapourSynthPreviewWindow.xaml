@@ -1492,7 +1492,6 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="108" />
-                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
@@ -1558,50 +1557,10 @@
                         DisplayMemberPath="Label"
                         ItemsSource="{Binding TimelineModes}"
                         SelectedItem="{Binding SelectedTimelineMode, Mode=TwoWay}"
-                        SelectionChanged="TimelineModeComboBox_SelectionChanged"
                         VerticalAlignment="Center" />
 
-                    <StackPanel
-                        Grid.Column="9"
-                        Orientation="Horizontal"
-                        Spacing="6"
-                        VerticalAlignment="Center"
-                        Visibility="{Binding TimelineTimeStepVisibility}">
-                        <TextBlock VerticalAlignment="Center" Text="{Binding Texts.VapourSynthPreviewTimeStepHeader}" />
-                        <NumberBox
-                            x:Name="TimeStepSecondsBox"
-                            AcceptsExpression="False"
-                            AutomationProperties.Name="{Binding Texts.VapourSynthPreviewTimeStepHeader}"
-                            Minimum="0.001"
-                            SmallChange="0.1"
-                            SpinButtonPlacementMode="Hidden"
-                            Width="108"
-                            ValueChanged="TimeStepSecondsBox_ValueChanged"
-                            VerticalAlignment="Center" />
-                        <Button
-                            x:Name="TimeStepBackButton"
-                            AutomationProperties.Name="{Binding Texts.VapourSynthPreviewTimeStepBackButton}"
-                            Click="TimeStepBackButton_Click"
-                            MinWidth="32"
-                            Padding="8,4"
-                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewTimeStepBackButton}"
-                            VerticalAlignment="Center">
-                            <SymbolIcon Symbol="Back" />
-                        </Button>
-                        <Button
-                            x:Name="TimeStepForwardButton"
-                            AutomationProperties.Name="{Binding Texts.VapourSynthPreviewTimeStepForwardButton}"
-                            Click="TimeStepForwardButton_Click"
-                            MinWidth="32"
-                            Padding="8,4"
-                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewTimeStepForwardButton}"
-                            VerticalAlignment="Center">
-                            <SymbolIcon Symbol="Forward" />
-                        </Button>
-                    </StackPanel>
-
                     <CommandBar
-                        Grid.Column="10"
+                        Grid.Column="9"
                         Background="Transparent"
                         DefaultLabelPosition="Collapsed"
                         HorizontalAlignment="Stretch"
@@ -1723,7 +1682,7 @@
                     </CommandBar>
 
                     <CommandBar
-                        Grid.Column="11"
+                        Grid.Column="10"
                         Background="Transparent"
                         DefaultLabelPosition="Collapsed"
                         HorizontalAlignment="Right"
@@ -1771,7 +1730,7 @@
                         MaxLines="1"
                         TextTrimming="CharacterEllipsis" />
                     <TextBlock Grid.Column="1" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding FrameProgressText}" />
-                    <TextBlock Grid.Column="2" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding CurrentTimeText}" />
+                    <TextBlock Grid.Column="2" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding TimeProgressText}" />
                     <TextBlock Grid.Column="3" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding ResolutionText}" />
                     <TextBlock Grid.Column="4" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding FormatText}" />
                     <TextBlock Grid.Column="5" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding BitDepthText}" />
@@ -1810,9 +1769,9 @@
                     <Button
                         x:Name="StepBackButton"
                         Grid.Column="1"
-                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewPreviousFrameButton}"
+                        AutomationProperties.Name="{Binding StepBackHint}"
                         Click="StepBackButton_Click"
-                        ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewPreviousFrameButton}"
+                        ToolTipService.ToolTip="{Binding StepBackHint}"
                         VerticalAlignment="Center">
                         <SymbolIcon Symbol="Back" />
                     </Button>
@@ -1828,9 +1787,9 @@
                     <Button
                         x:Name="StepForwardButton"
                         Grid.Column="3"
-                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewNextFrameButton}"
+                        AutomationProperties.Name="{Binding StepForwardHint}"
                         Click="StepForwardButton_Click"
-                        ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewNextFrameButton}"
+                        ToolTipService.ToolTip="{Binding StepForwardHint}"
                         VerticalAlignment="Center">
                         <SymbolIcon Symbol="Forward" />
                     </Button>
@@ -1851,12 +1810,12 @@
                         Grid.Column="5"
                         Margin="6,0,2,0"
                         VerticalAlignment="Center"
-                        Text="{Binding Texts.VapourSynthPreviewStepHeader}" />
+                        Text="{Binding TimelineStepHeader}" />
                     <NumberBox
                         x:Name="StepSizeBox"
                         Grid.Column="6"
                         AcceptsExpression="False"
-                        AutomationProperties.Name="{Binding Texts.VapourSynthPreviewStepHeader}"
+                        AutomationProperties.Name="{Binding TimelineStepHeader}"
                         Minimum="1"
                         SmallChange="1"
                         SpinButtonPlacementMode="Hidden"
@@ -1877,6 +1836,8 @@
                             AutomationProperties.Name="{Binding Texts.VapourSynthPreviewChapterDialogTitle}"
                             DisplayMemberPath="Label"
                             ItemsSource="{Binding Chapters}"
+                            IsEnabled="{Binding HasChapters}"
+                            PlaceholderText="{Binding ChapterPlaceholder}"
                             MaxWidth="220"
                             MinWidth="120"
                             SelectionChanged="ChapterSelectorComboBox_SelectionChanged"

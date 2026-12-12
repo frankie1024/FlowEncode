@@ -31,6 +31,20 @@ public sealed class QueueCompletionBatchTests
     }
 
     [TestMethod]
+    [DataRow(QueueCompletionAction.Sleep)]
+    [DataRow(QueueCompletionAction.Shutdown)]
+    public void FailureInLastNonVideoLanePreventsIdleAction(QueueCompletionAction action)
+    {
+        var batch = new QueueCompletionBatch();
+        batch.JobStarted(action);
+        batch.JobFinished();
+        Assert.IsFalse(batch.TryComplete(hasActiveWork: true));
+        batch.RecordFailure();
+        Assert.IsFalse(batch.TryComplete(hasActiveWork: false));
+        Assert.IsFalse(batch.IsArmed);
+    }
+
+    [TestMethod]
     public void CoordinatorDrainWaitsForOutstandingUiResults()
     {
         var batch = new QueueCompletionBatch();

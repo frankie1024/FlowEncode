@@ -604,6 +604,7 @@ public partial class MainWindowViewModel
         }
         catch (OperationCanceledException) when (_audioProcessingCancellationTokenSource?.IsCancellationRequested == true)
         {
+            RecordUnattendedFailure();
             SetAudioProcessingRunningState(false, null);
             DisposeAudioProcessingCancellation();
             ClampAudioProcessingProgressForTerminalState(EncodingJobState.Cancelled);
@@ -616,6 +617,7 @@ public partial class MainWindowViewModel
         }
         catch (Exception ex)
         {
+            RecordUnattendedFailure();
             SetAudioProcessingRunningState(false, null);
             DisposeAudioProcessingCancellation();
             ClampAudioProcessingProgressForTerminalState(EncodingJobState.Failed);
@@ -629,6 +631,8 @@ public partial class MainWindowViewModel
         }
 
         DisposeAudioProcessingCancellation();
+        if (result.State != EncodingJobState.Completed)
+            RecordUnattendedFailure();
         SetAudioProcessingRunningState(false, null);
         _lastAudioResult = result;
         OnPropertyChanged(nameof(AudioResultPaths));

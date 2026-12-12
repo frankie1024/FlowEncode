@@ -312,8 +312,10 @@ def measure_blocks(ffmpeg, gray, frames, progress, group_starts=None):
         grids = []
         result = stream_gray(ffmpeg, gray, frames[start:stop], "gray", filters, progress,
                              inspect=lambda pixels: grids.append(grid_block_ratio(pixels)))
-        scores = {int(pts): float(value) for pts, value in re.findall(
-            rb"pts:\s*(\d+)[^\n]*\nlavfi.block=([0-9.]+)", result)}
+        # Flat frames have no edges. FFmpeg reports nan, not a missing frame.
+        scores = {int(pts): (None if value.lower().endswith(b"nan") else float(value))
+                  for pts, value in re.findall(
+                      rb"pts:\s*(\d+)[^\n]*\nlavfi.block=([+-]?(?:nan|[0-9.]+(?:e[+-]?\d+)?))", result, re.I)}
         if scores.keys() != set(range(stop - start)):
             raise RuntimeError("FFmpeg did not report a block score for every frame.")
         measurements.extend((scores[i], grid) for i, grid in enumerate(grids))
@@ -321,6 +323,8 @@ def measure_blocks(ffmpeg, gray, frames, progress, group_starts=None):
 
 
 def block_strength(value, grid, baseline):
+    if value is None:
+        return 0
     relative = value / baseline if value - baseline >= 5 else 0
     return max(relative, grid) if (relative >= 1.9 and grid >= 1.35) or (grid >= 2.0 and value >= 10) else 0
 
@@ -338,7 +342,8 @@ def block_findings(ffmpeg, luma, frames, windows, progress):
     bounds = {middle: (start, end) for start, end, middle in windows}
     for position, (value, grid) in enumerate(measurements):
         nearby = measurements[max(0, position - 3):position] + measurements[position + 1:position + 4]
-        baseline = max(1.0, float(np.median([item[0] for item in nearby])))
+        values = [score for score, _ in nearby if score is not None]
+        baseline = max(1.0, float(np.median(values))) if values else 1.0
         strength = block_strength(value, grid, baseline)
         if strength:
             index = frames[position]

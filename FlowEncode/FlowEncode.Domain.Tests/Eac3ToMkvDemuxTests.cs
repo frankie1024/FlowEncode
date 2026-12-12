@@ -360,6 +360,9 @@ public sealed class Eac3ToMkvDemuxTests
         var selected = items[1];
         var scanResult = await adapter.ScanPlaylistAsync(folder, selected);
         Assert.AreEqual(5, scanResult.Tracks.Count);
+        Assert.AreEqual(selected.Id, scanResult.Playlist.Id);
+        Assert.AreEqual("0:00:02", scanResult.Playlist.DurationText);
+        Assert.AreEqual(12, scanResult.Playlist.ChapterCount);
 
         var outputDirectory = Path.Combine(fixture.Root, "season_demux");
         var selections = scanResult.Tracks

@@ -1414,7 +1414,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
             UpdateActiveChapter(activeFrame);
             RedrawChapterMarkers();
-            StepSizeBox.Value = ViewModel.StepSize;
+            SyncStepSizeBox();
             ZoomRatioBox.Value = Math.Round(ViewModel.ZoomRatio * 100);
             ZoomRatioBox.Visibility = ViewModel.CustomZoomVisibility;
             FramePropsPanel.Visibility = ViewModel.IsFramePropsVisible ? Visibility.Visible : Visibility.Collapsed;
@@ -1422,7 +1422,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
             FramePropsToggleButton.IsChecked = ViewModel.IsFramePropsVisible;
             CropToggleButton.IsChecked = ViewModel.IsCropPanelVisible;
             TimelineModeComboBox.SelectedItem = ViewModel.SelectedTimelineMode;
-            TimeStepSecondsBox.Value = ViewModel.TimeStepSeconds;
             CropModeComboBox.SelectedItem = ViewModel.SelectedCropMode;
             ChapterSelectorComboBox.SelectedItem = _activeChapterIndex >= 0 && _activeChapterIndex < ViewModel.Chapters.Count
                 ? ViewModel.Chapters[_activeChapterIndex]
@@ -2094,38 +2093,23 @@ public sealed partial class VapourSynthPreviewWindow : Window
         SaveCurrentOutputState();
     }
 
-    private void TimelineModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void SyncStepSizeBox()
     {
-        if (_isInternalControlUpdate)
+        // Changing the limits can coerce Value. Never save that temporary value in the new unit.
+        var wasInternal = _isInternalControlUpdate;
+        _isInternalControlUpdate = true;
+        try
         {
-            return;
+            var byTime = ViewModel.IsTimelineTimeMode;
+            StepSizeBox.Minimum = byTime ? PreviewStepSize.MinimumSeconds : 1;
+            StepSizeBox.Maximum = byTime ? PreviewStepSize.MaximumSeconds : int.MaxValue;
+            StepSizeBox.SmallChange = byTime ? 0.1 : 1;
+            StepSizeBox.Value = ViewModel.StepSize.GetValue(byTime);
         }
-
-        SyncControls();
-    }
-
-    private void TimeStepSecondsBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
-    {
-        if (_isInternalControlUpdate || double.IsNaN(sender.Value))
+        finally
         {
-            return;
+            _isInternalControlUpdate = wasInternal;
         }
-
-        ViewModel.TimeStepSeconds = Math.Max(0.001, sender.Value);
-    }
-
-    private async void TimeStepBackButton_Click(object sender, RoutedEventArgs e)
-    {
-        await RunWindowEventHandlerAsync(
-            nameof(TimeStepBackButton_Click),
-            () => StepByTimeAsync(-ViewModel.TimeStepSeconds));
-    }
-
-    private async void TimeStepForwardButton_Click(object sender, RoutedEventArgs e)
-    {
-        await RunWindowEventHandlerAsync(
-            nameof(TimeStepForwardButton_Click),
-            () => StepByTimeAsync(ViewModel.TimeStepSeconds));
     }
 
     private void CropModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -2594,7 +2578,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
     {
         await RunWindowEventHandlerAsync(
             nameof(StepBackButton_Click),
-            () => RequestFrameAsync(Math.Max(0, ViewModel.CurrentFrame - ViewModel.StepSize)));
+            () => StepPreviewAsync(-1));
     }
 
     private void PlayPauseButton_Click(object sender, RoutedEventArgs e)
@@ -2629,7 +2613,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
     {
         await RunWindowEventHandlerAsync(
             nameof(StepForwardButton_Click),
-            () => RequestFrameAsync(Math.Min(Math.Max(0, ViewModel.TotalFrames - 1), ViewModel.CurrentFrame + ViewModel.StepSize)));
+            () => StepPreviewAsync(1));
     }
 
     private async void LastFrameButton_Click(object sender, RoutedEventArgs e)
@@ -2641,12 +2625,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private void StepSizeBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
-        if (_isInternalControlUpdate || double.IsNaN(sender.Value))
-        {
-            return;
-        }
+        if (_isInternalControlUpdate) return;
 
-        ViewModel.StepSize = (int)Math.Max(1, Math.Round(sender.Value));
+        ViewModel.StepSize.SetValue(ViewModel.IsTimelineTimeMode, sender.Value);
+        if (sender.Value != ViewModel.StepSize.GetValue(ViewModel.IsTimelineTimeMode))
+            SyncStepSizeBox();
     }
 
     private async void FrameSlider_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
@@ -3147,6 +3130,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
     {
         switch (e.PropertyName)
         {
+            case nameof(ViewModel.SelectedTimelineMode):
+                SyncStepSizeBox();
+                break;
             case nameof(ViewModel.WindowTitle):
                 Title = ViewModel.WindowTitle;
                 break;
@@ -3253,21 +3239,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         SyncControls();
         RefreshDisplayedFrame();
         await ScrollToCropBoundaryAsync(field);
-    }
-
-    private async Task StepByTimeAsync(double deltaSeconds)
-    {
-        if (_selectedOutputInfo is null)
-        {
-            return;
-        }
-
-        var fps = GetOutputFps(_selectedOutputInfo);
-        var frameDelta = Math.Max(1, (int)Math.Round(Math.Abs(deltaSeconds) * fps));
-        var targetFrame = deltaSeconds < 0
-            ? ViewModel.CurrentFrame - frameDelta
-            : ViewModel.CurrentFrame + frameDelta;
-        await RequestFrameAsync(targetFrame);
     }
 
     private void SaveCurrentOutputState()
@@ -4199,7 +4170,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         DeleteChapterButton.IsEnabled = hasChapters;
         PreviousChapterButton.IsEnabled = hasChapters;
         NextChapterButton.IsEnabled = hasChapters;
-        ViewModel.NotifyChaptersChanged();
     }
 
     private int ResolveActiveChapterIndex()
@@ -4737,8 +4707,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         FrameNumberBox.ValueChanged -= FrameNumberBox_ValueChanged;
         ZoomModeComboBox.SelectionChanged -= ZoomModeComboBox_SelectionChanged;
         ZoomRatioBox.ValueChanged -= ZoomRatioBox_ValueChanged;
-        TimelineModeComboBox.SelectionChanged -= TimelineModeComboBox_SelectionChanged;
-        TimeStepSecondsBox.ValueChanged -= TimeStepSecondsBox_ValueChanged;
         CropModeComboBox.SelectionChanged -= CropModeComboBox_SelectionChanged;
         CropLeftBox.ValueChanged -= CropLeftBox_ValueChanged;
         CropTopBox.ValueChanged -= CropTopBox_ValueChanged;
@@ -4767,8 +4735,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         FrameNumberBox.ValueChanged -= FrameNumberBox_ValueChanged;
         ZoomModeComboBox.SelectionChanged -= ZoomModeComboBox_SelectionChanged;
         ZoomRatioBox.ValueChanged -= ZoomRatioBox_ValueChanged;
-        TimelineModeComboBox.SelectionChanged -= TimelineModeComboBox_SelectionChanged;
-        TimeStepSecondsBox.ValueChanged -= TimeStepSecondsBox_ValueChanged;
         CropModeComboBox.SelectionChanged -= CropModeComboBox_SelectionChanged;
         CropLeftBox.ValueChanged -= CropLeftBox_ValueChanged;
         CropTopBox.ValueChanged -= CropTopBox_ValueChanged;
@@ -4794,8 +4760,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         FrameNumberBox.ValueChanged += FrameNumberBox_ValueChanged;
         ZoomModeComboBox.SelectionChanged += ZoomModeComboBox_SelectionChanged;
         ZoomRatioBox.ValueChanged += ZoomRatioBox_ValueChanged;
-        TimelineModeComboBox.SelectionChanged += TimelineModeComboBox_SelectionChanged;
-        TimeStepSecondsBox.ValueChanged += TimeStepSecondsBox_ValueChanged;
         CropModeComboBox.SelectionChanged += CropModeComboBox_SelectionChanged;
         CropLeftBox.ValueChanged += CropLeftBox_ValueChanged;
         CropTopBox.ValueChanged += CropTopBox_ValueChanged;
@@ -8951,8 +8915,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 if (TryGetFrameNavigationDelta(e.Key, out var frameDelta))
                 {
                     e.Handled = true;
-                    var step = IsControlKeyPressed() ? 100 : (IsKeyPressed(VirtualKey.Shift) ? 10 : ViewModel.StepSize);
-                    await RequestRelativeFrameAsync(frameDelta * step);
+                    await StepPreviewAsync(frameDelta, fromKeyboard: true);
                     return;
                 }
 
@@ -8983,8 +8946,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 }
 
                 e.Handled = true;
-                var step = IsControlKeyPressed() ? 100 : (IsKeyPressed(VirtualKey.Shift) ? 10 : ViewModel.StepSize);
-                await RequestRelativeFrameAsync(frameDelta * step);
+                await StepPreviewAsync(frameDelta, fromKeyboard: true);
             });
     }
 
@@ -9079,15 +9041,19 @@ public sealed partial class VapourSynthPreviewWindow : Window
         RootLayout.DispatcherQueue.TryEnqueue(() => _ = FocusPreviewSurface());
     }
 
-    private Task RequestRelativeFrameAsync(int frameDelta)
+    private Task StepPreviewAsync(int direction, bool fromKeyboard = false)
     {
         if (_selectedOutputInfo is null)
         {
             return Task.CompletedTask;
         }
 
-        var targetFrame = Math.Clamp(
-            (_pendingNavigationFrame ?? ViewModel.CurrentFrame) + frameDelta,
+        // Modified arrow shortcuts always jump a fixed number of frames.
+        var frames = fromKeyboard && IsControlKeyPressed() ? 100
+            : fromKeyboard && IsKeyPressed(VirtualKey.Shift) ? 10
+            : ViewModel.StepSize.FrameCount(ViewModel.IsTimelineTimeMode, GetOutputFps(_selectedOutputInfo));
+        var targetFrame = (int)Math.Clamp(
+            (long)(_pendingNavigationFrame ?? ViewModel.CurrentFrame) + direction * frames,
             0,
             Math.Max(0, _selectedOutputInfo.TotalFrames - 1));
         _pendingNavigationFrame = targetFrame;
@@ -9271,7 +9237,6 @@ public sealed partial class VapourSynthPreviewWindow : Window
         yield return FrameNumberBox;
         yield return ZoomRatioBox;
         yield return StepSizeBox;
-        yield return TimeStepSecondsBox;
         yield return CropLeftBox;
         yield return CropTopBox;
         yield return CropWidthBox;

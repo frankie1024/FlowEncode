@@ -43,9 +43,9 @@ public sealed partial class SettingsView : UserControl
         SettingsControlsGrid.ColumnSpacing = compactLayout ? 0 : UiTokens.SpacingL;
         SettingsControlsGrid.RowSpacing = compactLayout ? UiTokens.SpacingM : 0;
         ConfigureAutoRows(SettingsOverviewGrid, compactLayout ? 3 : 2);
-        ConfigureAutoRows(SettingsControlsGrid, compactLayout ? 3 : 1);
+        ConfigureAutoRows(SettingsControlsGrid, compactLayout ? 2 : 1);
         // The host applies layout before this view is measured on first navigation.
-        var stackDependencyHeader = compactLayout || availableWidth < 1000;
+        var stackDependencyHeader = compactLayout || availableWidth < 860;
         ConfigureAutoRows(SettingsDependencyHeaderGrid, stackDependencyHeader ? 2 : 1);
         SettingsDependencyHeaderGrid.RowSpacing = stackDependencyHeader ? UiTokens.SpacingM : 0;
 
@@ -65,17 +65,8 @@ public sealed partial class SettingsView : UserControl
         Grid.SetColumn(SettingsControlsGrid, 0);
         Grid.SetColumnSpan(SettingsControlsGrid, 2);
 
-        Grid.SetColumn(SettingsSelectorsPanel, 0);
-        Grid.SetRow(SettingsSelectorsPanel, 0);
-        Grid.SetRowSpan(SettingsSelectorsPanel, 1);
-
         Grid.SetColumn(SettingsTogglePanel, compactLayout ? 0 : 1);
         Grid.SetRow(SettingsTogglePanel, compactLayout ? 1 : 0);
-        Grid.SetRowSpan(SettingsTogglePanel, 1);
-        SettingsControlsTertiaryColumn.Width = compactLayout ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        Grid.SetColumn(SettingsWorkspacePanel, compactLayout ? 0 : 2);
-        Grid.SetColumnSpan(SettingsWorkspacePanel, 1);
-        Grid.SetRow(SettingsWorkspacePanel, compactLayout ? 2 : 0);
         Grid.SetRow(SettingsDependencyActions, stackDependencyHeader ? 1 : 0);
         Grid.SetColumn(SettingsDependencyActions, stackDependencyHeader ? 0 : 1);
         Grid.SetColumnSpan(SettingsDependencyActions, stackDependencyHeader ? 2 : 1);
@@ -122,57 +113,30 @@ public sealed partial class SettingsView : UserControl
             return;
         }
 
-        const double baseSectionSpacing = 16;
-        const double baseHeaderGap = 12;
-        const double baseHeaderPadY = 11;
-        const double baseRowGap = 12;
-        const double baseRowHeight = 56;
+        // Measure the fixed content independently of the spacing applied on the last pass.
+        // Side-by-side panels share three gaps. Stacked panels each need their own set.
+        var formGaps = SettingsControlsGrid.RowDefinitions.Count * (SettingsGeneralRows.RowDefinitions.Count - 1);
+        var fixedOverview = SettingsOverviewCard.ActualHeight - formGaps * SettingsGeneralRows.RowSpacing;
+        var available = viewportHeight - ContentStack.Padding.Top - ContentStack.Padding.Bottom
+            - ContentStack.Spacing - fixedOverview;
+        var fixedDependencies = SettingsDependencyCard.Padding.Top + SettingsDependencyCard.Padding.Bottom
+            + SettingsDependencyCard.BorderThickness.Top + SettingsDependencyCard.BorderThickness.Bottom
+            + SettingsDependencyHeaderGrid.ActualHeight + SettingsDependencyCardStack.Spacing;
+        if (SettingsPathStatusText.Visibility == Visibility.Visible)
+            fixedDependencies += SettingsPathStatusText.ActualHeight + SettingsDependencyCardStack.Spacing;
 
-        var contentPaddingV = ContentStack.Padding.Top + ContentStack.Padding.Bottom;
-        var overviewHeight = SettingsOverviewCard.ActualHeight;
-        var cardPaddingV = SettingsDependencyCard.Padding.Top
-            + SettingsDependencyCard.Padding.Bottom
-            + SettingsDependencyCard.BorderThickness.Top
-            + SettingsDependencyCard.BorderThickness.Bottom;
-        var headerHeight = SettingsDependencyHeaderGrid.ActualHeight;
-        var isStatusVisible = SettingsPathStatusText.Visibility == Visibility.Visible;
-        var statusHeight = isStatusVisible
-            ? SettingsPathStatusText.ActualHeight + baseHeaderGap
-            : 0;
-        var stackGapCount = isStatusVisible ? 2 : 1;
-
-        var availableCardHeight = viewportHeight - contentPaddingV - overviewHeight - baseSectionSpacing;
-        var baseRowsHeight = (expanders.Count * baseRowHeight) + (Math.Max(0, expanders.Count - 1) * baseRowGap);
-        var extra = availableCardHeight - cardPaddingV - headerHeight - statusHeight - baseHeaderGap - baseRowsHeight;
-
-        double sectionSpacing = baseSectionSpacing;
-        double headerGap = baseHeaderGap;
-        double headerPadY = baseHeaderPadY;
-        double rowGap = baseRowGap;
-
-        if (extra > 8)
+        // Only the collapsed headers count towards the single-page layout. Expanded content can scroll.
+        foreach (var expander in expanders)
         {
-            var sectionAdd = Math.Min(8, Math.Floor(extra * 0.05));
-            var headerGapAdd = Math.Min(12, Math.Floor((extra * 0.08) / stackGapCount));
-            sectionSpacing = baseSectionSpacing + sectionAdd;
-            headerGap = baseHeaderGap + headerGapAdd;
-
-            var remaining = Math.Max(0, extra - sectionAdd - (headerGapAdd * stackGapCount));
-            var padAddPerSide = Math.Min(17, Math.Floor((remaining * 0.55) / (expanders.Count * 2)));
-            headerPadY = baseHeaderPadY + padAddPerSide;
-
-            var afterPad = Math.Max(0, remaining - (padAddPerSide * expanders.Count * 2));
-            if (expanders.Count > 1)
-            {
-                var gapAdd = Math.Min(44, Math.Floor(afterPad / (expanders.Count - 1)));
-                rowGap = baseRowGap + gapAdd;
-            }
+            var labelHeight = (expander.HeaderContent as FrameworkElement)?.ActualHeight ?? 0;
+            fixedDependencies += Math.Max(32, labelHeight) + 2; // Chevron and border.
         }
 
-        ContentStack.Spacing = sectionSpacing;
-        SettingsDependencyCardStack.Spacing = headerGap;
-        var targetMinCardHeight = Math.Max(0, Math.Floor(viewportHeight - contentPaddingV - overviewHeight - sectionSpacing));
-        SettingsDependencyCard.MinHeight = targetMinCardHeight;
+        var (formGap, rowGap, headerPadY) = CalculateSpacing(available - fixedDependencies, formGaps, expanders.Count);
+        SettingsGeneralRows.RowSpacing = formGap;
+        SettingsBehaviorRows.RowSpacing = formGap;
+        // Each row gap can round up by half a pixel before the next measure pass.
+        SettingsDependencyCard.MinHeight = Math.Max(0, Math.Floor(available - (formGap + 0.5) * formGaps));
 
         var headerPadding = new Thickness(16, headerPadY, 12, headerPadY);
         for (var i = 0; i < expanders.Count; i++)
@@ -183,6 +147,27 @@ public sealed partial class SettingsView : UserControl
                 ? new Thickness(0, 0, 0, rowGap)
                 : new Thickness(0);
         }
+    }
+
+    private static (double FormGap, double RowGap, double HeaderPadding) CalculateSpacing(
+        double space, int formGaps, int groups)
+    {
+        const double minGap = 4, minPadding = 2;
+        const double preferredFormGap = 16, preferredRowGap = 10, preferredPadding = 14;
+        var rowGaps = groups - 1;
+        // Keep room for rounding the header borders and padding at fractional display scales.
+        var minimum = (formGaps + rowGaps) * minGap + groups * (2 * minPadding + 2);
+        var extra = Math.Max(0, space - minimum);
+
+        // Compress both sets of gaps together on short windows, keeping the two forms aligned.
+        var preferredExtra = (preferredFormGap - minGap) * formGaps
+            + (preferredRowGap - minGap) * rowGaps + (preferredPadding - minPadding) * 2 * groups;
+        var scale = Math.Min(1, extra / preferredExtra);
+        var formGap = minGap + Math.Floor((preferredFormGap - minGap) * scale);
+        var rowGap = minGap + Math.Floor((preferredRowGap - minGap) * scale);
+        var remaining = extra - (formGap - minGap) * formGaps - (rowGap - minGap) * rowGaps;
+        var padding = Math.Min(24, minPadding + Math.Floor(remaining / (2 * groups)));
+        return (formGap, rowGap, padding);
     }
 
     private List<AnimatedExpander> CollectSetupGuideExpanders()

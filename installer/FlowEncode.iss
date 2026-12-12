@@ -90,16 +90,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "associatevpy"; Description: "Associate .vpy files with {#AppDisplayName}"; GroupDescription: "Additional tasks:"; Flags: checkedonce
 
-[InstallDelete]
-; Remove only the retired bridge entry points during an in-place upgrade.
-Type: files; Name: "{app}\mcp\FlowEncode.Mcp.exe"
-Type: files; Name: "{app}\mcp\FlowEncode.Mcp.dll"
-Type: files; Name: "{app}\mcp\FlowEncode.Mcp.deps.json"
-Type: files; Name: "{app}\mcp\FlowEncode.Mcp.runtimeconfig.json"
-Type: files; Name: "{app}\mcp\FlowEncode.Mcp.pdb"
-
 [Files]
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "\mcp\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 #if WebView2BootstrapperFile != ""
 Source: "{#WebView2BootstrapperFile}"; Flags: dontcopy
 #endif
@@ -175,10 +167,80 @@ begin
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\VapourSynthScript');
 end;
 
+function IsPlainDirectory(const Path: String): Boolean;
+var
+  Entry: TFindRec;
+begin
+  Result := False;
+  if FindFirst(Path, Entry) then
+  begin
+    { Do not follow a junction or directory symlink when cleaning an old installation. }
+    Result := ((Entry.Attributes and $10) <> 0) and ((Entry.Attributes and $400) = 0);
+    FindClose(Entry);
+  end;
+end;
+
+procedure RemoveLegacyBridge();
+var
+  Root, Assets, Editor, Python, Manifest, Name: String;
+  Content: AnsiString;
+  Entry: TFindRec;
+begin
+  Root := ExpandConstant('{app}\mcp');
+  if not IsPlainDirectory(Root) then Exit;
+
+  { Only remove dependencies shipped with this installation. Never recurse into user files. }
+  if LoadStringFromFile(Root + '\FlowEncode.Mcp.deps.json', Content) then
+  begin
+    Manifest := String(Content);
+    if Pos('"FlowEncode.Mcp/', Manifest) > 0 then
+    begin
+      if FindFirst(Root + '\*.dll', Entry) then
+      begin
+        repeat
+          Name := Entry.Name;
+          if (Pos('"' + Name + '":', Manifest) > 0) or (Pos('/' + Name + '":', Manifest) > 0) then
+            DeleteFile(Root + '\' + Name);
+        until not FindNext(Entry);
+        FindClose(Entry);
+      end;
+      if Pos('"createdump.exe":', Manifest) > 0 then DeleteFile(Root + '\createdump.exe');
+      DeleteFile(Root + '\FlowEncode.Application.pdb');
+      DeleteFile(Root + '\FlowEncode.Domain.pdb');
+      DeleteFile(Root + '\FlowEncode.Infrastructure.pdb');
+      Assets := Root + '\Assets';
+      Editor := Assets + '\VapourSynthEditor';
+      Python := Editor + '\python';
+      if IsPlainDirectory(Assets) and IsPlainDirectory(Editor) and IsPlainDirectory(Python) then
+      begin
+        DeleteFile(Python + '\comparison_sampling.py');
+        DeleteFile(Python + '\diagnose_script.py');
+        DeleteFile(Python + '\introspect_runtime.py');
+        DeleteFile(Python + '\preview_host.py');
+        DeleteFile(Python + '\repair_analysis.py');
+        DeleteFile(Python + '\repair_scan.py');
+        DeleteFile(Python + '\video_source_loader.py');
+        RemoveDir(Python);
+        RemoveDir(Editor);
+        RemoveDir(Assets);
+      end;
+    end;
+  end;
+  DeleteFile(Root + '\FlowEncode.Mcp.exe');
+  DeleteFile(Root + '\FlowEncode.Mcp.dll');
+  DeleteFile(Root + '\FlowEncode.Mcp.pdb');
+  DeleteFile(Root + '\FlowEncode.Mcp.runtimeconfig.json');
+  DeleteFile(Root + '\FlowEncode.Mcp.deps.json');
+  RemoveDir(Root);
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
+  begin
     RemoveLegacyShellNewRegistration();
+    RemoveLegacyBridge();
+  end;
 end;
 
 function GetWebView2MachineClientKeyPath(): string;

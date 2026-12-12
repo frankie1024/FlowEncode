@@ -2,6 +2,7 @@ function Get-ReleaseTransientTopLevelDirectories {
     return @(
         "data",
         "downloads",
+        "mcp",
         "encoders",
         "tools",
         "toolset"

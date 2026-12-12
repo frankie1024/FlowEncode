@@ -344,7 +344,10 @@ public partial class MainWindowViewModel
             return;
         }
 
-        if (TryRestoreCachedBluRayPlaylistState(SelectedBluRayPlaylist, updateStatus: !_isBluRayDemuxRunning))
+        // Let the adapter recheck MKV file/tool stamps and retry a failed chapter probe.
+        // The UI cache only preserves selection when returning to a file.
+        var refreshMkv = !_isBluRayDemuxRunning && BluRayDemuxSourceSupport.IsMkvSourcePath(SelectedBluRayPlaylist.SourcePath);
+        if (!refreshMkv && TryRestoreCachedBluRayPlaylistState(SelectedBluRayPlaylist, updateStatus: !_isBluRayDemuxRunning))
         {
             RefreshBluRayTrackOutputPreviews();
             RaiseBluRayDemuxInputPropertyChanges();
@@ -375,6 +378,14 @@ public partial class MainWindowViewModel
             }
 
             var trackItems = result.Tracks.Select(static track => new BluRayTrackItemViewModel(track)).ToList();
+            if (refreshMkv && TryCreateBluRayPlaylistCacheKey(selectedPlaylist) is { } cacheKey &&
+                _bluRayPlaylistTrackCache.TryGetValue(cacheKey, out var previous))
+            {
+                var selected = previous.TrackItems.ToDictionary(item => item.Track, item => item.IsSelected);
+                foreach (var item in trackItems)
+                    if (selected.TryGetValue(item.Track, out var wasSelected))
+                        item.IsSelected = wasSelected;
+            }
             StoreBluRayPlaylistCache(selectedPlaylist, result.Summary, trackItems);
             ReplaceBluRayTrackItems(trackItems);
             _bluRayPlaylistSummaryText = result.Summary;
@@ -392,6 +403,8 @@ public partial class MainWindowViewModel
         }
         catch (Exception ex)
         {
+            if (requestVersion != Volatile.Read(ref _bluRayPlaylistLoadVersion) || !ReferenceEquals(selectedPlaylist, SelectedBluRayPlaylist))
+                return;
             _bluRayPlaylistSummaryText = ex.Message;
             BluRayDemuxStatusText = Texts.BluRayPlaylistLoadFailedStatus(ex.Message);
             StatusText = BluRayDemuxStatusText;
@@ -399,7 +412,8 @@ public partial class MainWindowViewModel
         }
         finally
         {
-            SetBluRayPlaylistLoadingState(false);
+            if (_bluRayProbeCancellationTokenSource is null || ReferenceEquals(_bluRayProbeCancellationTokenSource, cancellationTokenSource))
+                SetBluRayPlaylistLoadingState(false);
         }
     }
 
@@ -435,6 +449,7 @@ public partial class MainWindowViewModel
         }
         catch (OperationCanceledException) when (_bluRayDemuxCancellationTokenSource?.IsCancellationRequested == true)
         {
+            RecordUnattendedFailure();
             SetBluRayDemuxRunningState(false, null);
             DisposeBluRayDemuxCancellation();
             SetBluRayDemuxDisplayState(EncodingJobState.Cancelled);
@@ -445,6 +460,7 @@ public partial class MainWindowViewModel
         }
         catch (Exception ex)
         {
+            RecordUnattendedFailure();
             SetBluRayDemuxRunningState(false, null);
             DisposeBluRayDemuxCancellation();
             ClampBluRayDemuxProgressForTerminalState(EncodingJobState.Failed);
@@ -456,6 +472,8 @@ public partial class MainWindowViewModel
         }
 
         DisposeBluRayDemuxCancellation();
+        if (result.State != EncodingJobState.Completed)
+            RecordUnattendedFailure();
         SetBluRayDemuxRunningState(false, null);
         if (string.IsNullOrWhiteSpace(BluRayDemuxLog) && !string.IsNullOrWhiteSpace(result.Log))
         {
@@ -825,7 +843,7 @@ public partial class MainWindowViewModel
             return null;
         }
 
-        return $"{backend.Value}|{ResolveBluRayDiscPathForCache()}|{playlist.Id}";
+        return $"{backend.Value}|{ResolveBluRayDiscPathForCache()}|{playlist.SourcePath}|{playlist.Id}";
     }
 
     private string ResolveBluRayDiscPathForCache()

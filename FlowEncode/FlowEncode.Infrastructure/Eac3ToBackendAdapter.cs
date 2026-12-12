@@ -143,7 +143,7 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
         {
             var path = BluRayDemuxSourceSupport.IsMkvSourcePath(playlist.SourcePath) ? playlist.SourcePath : discPath;
             var scan = await ScanMkvAsync(path, cancellationToken);
-            return WithPlaylist(scan, discPath, playlist with { ChapterCount = scan.Playlist.ChapterCount });
+            return WithPlaylist(scan, discPath, scan.Playlist with { Id = playlist.Id, DisplayName = playlist.DisplayName });
         }
 
         var eac3ToPath = await ResolveToolPathAsync(RegisteredToolKind.Eac3To, cancellationToken);

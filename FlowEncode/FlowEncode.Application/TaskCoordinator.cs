@@ -73,7 +73,8 @@ public sealed class TaskCoordinator
         }
     }
 
-    public TaskSubmission Reserve(TaskWorkload workload)
+    // Returns false for a repeat reservation of the same request.
+    public bool Reserve(TaskWorkload workload, bool deferUntilVideoQueueStarts = false)
     {
         workload.Validate();
         // All writers take the persistence lock first. Readers remain available while the
@@ -86,14 +87,14 @@ public sealed class TaskCoordinator
                 if (_entries.TryGetValue(workload.TaskId, out var prior))
                 {
                     if (Serialize(prior.Workload) != Serialize(workload)) throw new InvalidOperationException("The task ID is already bound to another request.");
-                    return new(workload.TaskId, true);
+                    return false;
                 }
                 if (_idleActionRunning)
                     throw new InvalidOperationException("The queue completion action is in progress. Try again after it finishes.");
                 EnsureOutputAvailable(workload);
                 var snapshot = new TaskSnapshot(workload.TaskId, workload.Kind, EncodingJobState.Queued,
                     DateTimeOffset.UtcNow, null, null, workload.SourcePath, workload.OutputPath, null, "Queued", "queued", "", []);
-                created = new(Clone(workload), snapshot);
+                created = new(Clone(workload), snapshot) { Deferred = deferUntilVideoQueueStarts };
                 _accepting = true;
             }
 
@@ -113,7 +114,7 @@ public sealed class TaskCoordinator
             }
         }
         Notify();
-        return new(workload.TaskId, false);
+        return true;
     }
 
     public async Task<T> RunAsync<T>(TaskWorkload workload, Func<IProgress<TaskUpdate>, CancellationToken, Task<T>> run,
@@ -126,6 +127,11 @@ public sealed class TaskCoordinator
             entry = Find(workload.TaskId);
             if (entry.Work is null && entry.Snapshot.State == EncodingJobState.Queued)
             {
+                // Starting a desktop video also starts draining the rest of its queue.
+                if (workload.Kind == TaskKind.Video)
+                    foreach (var pending in _entries.Values)
+                        if (pending.Deferred) pending.Deferred = false;
+
                 entry.Work = async () =>
                 {
                     var result = await run(new InlineProgress(update => Update(entry, update)), entry.Cancellation.Token).ConfigureAwait(false);
@@ -181,14 +187,24 @@ public sealed class TaskCoordinator
             var computeCount = running.Count(e => IsCompute(e.Workload.Kind));
             var computeBlocked = running.Any(e => IsExclusiveComputeWorkload(e.Workload));
 
-            // A reservation without a runner may be intentionally parked in the desktop queue.
-            var ready = _entries.Values.Where(e => e.Snapshot.State == EncodingJobState.Queued && e.Work is not null);
-            foreach (var entry in ready.OrderBy(e => e.Snapshot.CreatedAt))
+            // The desktop decides video order (including explicit reordering). Auto-compression
+            // enters here directly, even before the desktop can attach a waiting Av1an runner.
+            var waitingForDesktopAv1an = false;
+            var queued = _entries.Values.Where(e => e.Snapshot.State == EncodingJobState.Queued);
+            foreach (var entry in queued.OrderBy(e => e.Snapshot.CreatedAt))
             {
                 if (!settings.AllowIndependentNonVideoConcurrency && running.Length + start.Count >= maximum)
                     break;
 
                 var kind = entry.Workload.Kind;
+                if (entry.Work is null)
+                {
+                    if (!entry.Deferred && IsExclusiveComputeWorkload(entry.Workload))
+                        waitingForDesktopAv1an = true;
+                    continue;
+                }
+                if (kind == TaskKind.AutoCompression && waitingForDesktopAv1an)
+                    continue;
                 if (kind != TaskKind.Video && runningKinds.Contains(kind))
                     continue;
 
@@ -538,6 +554,7 @@ public sealed class TaskCoordinator
             };
         }
 
+        public bool Deferred { get; set; }
         public TaskWorkload Workload { get; } = workload;
         public TaskSnapshot Snapshot { get; set; } = snapshot;
         public CancellationTokenSource Cancellation { get; } = new();
