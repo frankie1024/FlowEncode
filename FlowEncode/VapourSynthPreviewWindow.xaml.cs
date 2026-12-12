@@ -88,6 +88,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private InsetClip? _wipeVisualBClip;
     private CanvasBitmap? _cachedBitmapA;
     private CanvasBitmap? _cachedBitmapB;
+    private bool _primarySurfaceDirty;
+    private bool _secondarySurfaceDirty;
+
+    private bool HideSourceSurfaces => ViewModel.IsDifferenceMode && !ViewModel.IsTemporaryFlipToB;
     private bool _hasManualSizeAlignmentOverride;
     private int _previewDrawingSurfaceHeight;
     private int _previewDrawingSurfaceWidth;
@@ -1216,28 +1220,37 @@ public sealed partial class VapourSynthPreviewWindow : Window
             secondaryDisplayPayload?.Width ?? 0,
             secondaryDisplayPayload?.Height ?? 0);
 
-        var surfaceUpdateElapsed = UpdatePreviewDrawingSurface(
-            displayPayload.Pixels,
-            displayPayload.Width,
-            displayPayload.Height,
-            _previewFilter);
-
-        if (ViewModel.IsCompareModeActive
-            && secondaryDisplayPayload is not null)
+        TimeSpan surfaceUpdateElapsed;
+        try
         {
-            surfaceUpdateElapsed += UpdateSecondaryPreviewDrawingSurface(
-                secondaryDisplayPayload.Pixels,
-                secondaryDisplayPayload.Width,
-                secondaryDisplayPayload.Height,
+            surfaceUpdateElapsed = UpdatePreviewDrawingSurface(
+                displayPayload.Pixels,
+                displayPayload.Width,
+                displayPayload.Height,
                 _previewFilter);
 
-            if (ViewModel.IsDifferenceMode)
+            if (ViewModel.IsCompareModeActive
+                && secondaryDisplayPayload is not null)
             {
-                surfaceUpdateElapsed += RedrawDifferenceSurface();
-            }
-        }
+                surfaceUpdateElapsed += UpdateSecondaryPreviewDrawingSurface(
+                    secondaryDisplayPayload.Pixels,
+                    secondaryDisplayPayload.Width,
+                    secondaryDisplayPayload.Height,
+                    _previewFilter);
 
-        UpdateCompareVisualPresentation();
+                if (ViewModel.IsDifferenceMode)
+                {
+                    surfaceUpdateElapsed += RedrawDifferenceSurface();
+                }
+            }
+
+            UpdateCompareVisualPresentation();
+        }
+        catch (Exception ex) when (_previewCanvasDevice is not null && _previewCanvasDevice.IsDeviceLost(ex.HResult))
+        {
+            RecreatePreviewSurfaces();
+            surfaceUpdateElapsed = TimeSpan.Zero;
+        }
         UpdatePreviewImageVisualSize();
         UpdateWipeClipAndOverlay();
         UpdateCropOverlays();
@@ -5272,82 +5285,94 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private void DisposeCachedBitmaps()
     {
+        _primarySurfaceDirty = _secondarySurfaceDirty = false;
         _cachedBitmapA?.Dispose();
         _cachedBitmapA = null;
         _cachedBitmapB?.Dispose();
         _cachedBitmapB = null;
     }
 
-    private TimeSpan UpdatePreviewDrawingSurface(byte[] pixels, int width, int height, PreviewDisplayFilter filter)
+    private void UploadBitmap(ref CanvasBitmap? bitmap, byte[] pixels, int width, int height)
     {
-        EnsurePreviewImageVisual();
-        if (_previewCanvasDevice is null || _previewGraphicsDevice is null || _previewImageBrush is null)
+        if (pixels.Length != checked(width * height * 4))
         {
-            return TimeSpan.Zero;
+            throw new ArgumentException("Invalid BGRA preview frame length.", nameof(pixels));
         }
 
-        if (width <= 0 || height <= 0 || pixels.Length == 0)
+        if (bitmap is not null && bitmap.Device == _previewCanvasDevice
+            && bitmap.SizeInPixels.Width == width && bitmap.SizeInPixels.Height == height)
         {
-            _cachedBitmapA?.Dispose();
-            _cachedBitmapA = null;
-            ClearPrimaryPreviewDrawingSurface();
-            return TimeSpan.Zero;
+            bitmap.SetPixelBytes(pixels);
+            return;
         }
 
-        var surfaceStopwatch = Stopwatch.StartNew();
-        var nextBitmap = CanvasBitmap.CreateFromBytes(
-            _previewCanvasDevice,
-            pixels,
-            width,
-            height,
-            Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized,
-            96,
-            CanvasAlphaMode.Ignore);
-        _cachedBitmapA?.Dispose();
-        _cachedBitmapA = nextBitmap;
-
-        RedrawPrimarySurfaceFromCachedBitmap(filter);
-        surfaceStopwatch.Stop();
-        return surfaceStopwatch.Elapsed;
+        var next = CanvasBitmap.CreateFromBytes(
+            _previewCanvasDevice, pixels, width, height,
+            Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized, 96, CanvasAlphaMode.Ignore);
+        bitmap?.Dispose();
+        bitmap = next;
     }
 
+    private TimeSpan UpdatePreviewDrawingSurface(byte[] pixels, int width, int height, PreviewDisplayFilter filter)
+        => UpdateSourceSurface(pixels, width, height, filter, secondary: false);
+
     private TimeSpan UpdateSecondaryPreviewDrawingSurface(byte[] pixels, int width, int height, PreviewDisplayFilter filter)
+        => UpdateSourceSurface(pixels, width, height, filter, secondary: true);
+
+    private TimeSpan UpdateSourceSurface(byte[] pixels, int width, int height, PreviewDisplayFilter filter, bool secondary)
     {
+        var start = Stopwatch.GetTimestamp();
         EnsurePreviewImageVisual();
-        if (_previewCanvasDevice is null || _previewGraphicsDevice is null || _previewImageBrushB is null)
+        if (_previewCanvasDevice is null || _previewGraphicsDevice is null)
         {
             return TimeSpan.Zero;
         }
 
+        ref var bitmap = ref (secondary ? ref _cachedBitmapB : ref _cachedBitmapA);
         if (width <= 0 || height <= 0 || pixels.Length == 0)
         {
-            _cachedBitmapB?.Dispose();
-            _cachedBitmapB = null;
-            ClearSecondaryPreviewDrawingSurface();
+            bitmap?.Dispose();
+            bitmap = null;
+            if (secondary) ClearSecondaryPreviewDrawingSurface();
+            else ClearPrimaryPreviewDrawingSurface();
             return TimeSpan.Zero;
         }
 
-        var surfaceStopwatch = Stopwatch.StartNew();
-        var nextBitmap = CanvasBitmap.CreateFromBytes(
-            _previewCanvasDevice,
-            pixels,
-            width,
-            height,
-            Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized,
-            96,
-            CanvasAlphaMode.Ignore);
-        _cachedBitmapB?.Dispose();
-        _cachedBitmapB = nextBitmap;
+        UploadBitmap(ref bitmap, pixels, width, height);
+        if (secondary) RedrawSecondarySurfaceFromCachedBitmap(filter);
+        else RedrawPrimarySurfaceFromCachedBitmap(filter);
+        return Stopwatch.GetElapsedTime(start);
+    }
 
-        RedrawSecondarySurfaceFromCachedBitmap(filter);
-        surfaceStopwatch.Stop();
-        return surfaceStopwatch.Elapsed;
+    private void RecreatePreviewSurfaces()
+    {
+        // Device loss invalidates both textures, even if only one upload failed.
+        DetachPreviewImageVisual();
+        EnsurePreviewImageVisual();
+        if (_displayedFramePixels is not null)
+        {
+            UpdatePreviewDrawingSurface(_displayedFramePixels, _displayedFrameWidth, _displayedFrameHeight, _previewFilter);
+        }
+        if (_secondaryDisplayedFramePixels is not null)
+        {
+            UpdateSecondaryPreviewDrawingSurface(_secondaryDisplayedFramePixels, _secondaryDisplayedFrameWidth,
+                _secondaryDisplayedFrameHeight, _previewFilter);
+        }
+        if (ViewModel.IsDifferenceMode) RedrawDifferenceSurface();
+        UpdateCompareVisualPresentation();
+        UpdatePreviewImageVisualSize();
     }
 
     private void RedrawPrimarySurfaceFromCachedBitmap(PreviewDisplayFilter filter)
     {
         if (_cachedBitmapA is null || _previewGraphicsDevice is null || _previewImageBrush is null)
         {
+            return;
+        }
+
+        if (HideSourceSurfaces)
+        {
+            _primarySurfaceDirty = true;
             return;
         }
 
@@ -5361,12 +5386,19 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         using var drawingSession = CanvasComposition.CreateDrawingSession(_previewDrawingSurface);
         PreviewDisplayFilters.Draw(drawingSession, _cachedBitmapA, filter, _lastFrameData?.Properties);
+        _primarySurfaceDirty = false;
     }
 
     private void RedrawSecondarySurfaceFromCachedBitmap(PreviewDisplayFilter filter)
     {
         if (_cachedBitmapB is null || _previewGraphicsDevice is null || _previewImageBrushB is null)
         {
+            return;
+        }
+
+        if (HideSourceSurfaces)
+        {
+            _secondarySurfaceDirty = true;
             return;
         }
 
@@ -5380,6 +5412,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         using var drawingSession = CanvasComposition.CreateDrawingSession(_previewDrawingSurfaceB);
         PreviewDisplayFilters.Draw(drawingSession, _cachedBitmapB, filter, _secondaryLastFrameData?.Properties);
+        _secondarySurfaceDirty = false;
     }
 
     private TimeSpan RedrawDifferenceSurface()
@@ -5431,7 +5464,12 @@ public sealed partial class VapourSynthPreviewWindow : Window
             || ViewModel.IsTemporaryFlipToB;
         var showingBFull = isFullFlipActive && ViewModel.IsShowingSecondaryInFlip;
         var isWipeActive = ViewModel.IsWipeMode && !ViewModel.IsTemporaryFlipToB;
-        var isDiffActive = ViewModel.IsDifferenceMode && !ViewModel.IsTemporaryFlipToB;
+        var isDiffActive = HideSourceSurfaces;
+        if (!isDiffActive)
+        {
+            if (_primarySurfaceDirty) RedrawPrimarySurfaceFromCachedBitmap(_previewFilter);
+            if (_secondarySurfaceDirty) RedrawSecondarySurfaceFromCachedBitmap(_previewFilter);
+        }
 
         if (_wipeLayerAContainerVisual is not null)
         {
@@ -5754,7 +5792,14 @@ public sealed partial class VapourSynthPreviewWindow : Window
                         payloadB.Width,
                         payloadB.Height);
                 }
-                UpdateSecondaryPreviewDrawingSurface(payloadB.Pixels, payloadB.Width, payloadB.Height, _previewFilter);
+                try
+                {
+                    UpdateSecondaryPreviewDrawingSurface(payloadB.Pixels, payloadB.Width, payloadB.Height, _previewFilter);
+                }
+                catch (Exception ex) when (_previewCanvasDevice is not null && _previewCanvasDevice.IsDeviceLost(ex.HResult))
+                {
+                    RecreatePreviewSurfaces();
+                }
             }
             catch
             {
@@ -8259,6 +8304,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     RedrawDifferenceSurface();
                 }
             }
+        }
+        catch (Exception ex) when (_previewCanvasDevice is not null && _previewCanvasDevice.IsDeviceLost(ex.HResult))
+        {
+            RecreatePreviewSurfaces();
         }
         finally
         {

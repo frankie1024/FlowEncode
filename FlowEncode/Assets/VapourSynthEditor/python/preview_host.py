@@ -147,24 +147,36 @@ def primaries_prop_to_string(value):
     }.get(code)
 
 
-def write_frame_to_shared_memory(shared_memory_name, shared_memory_capacity, bgra):
-    if not shared_memory_name:
-        raise RuntimeError("Shared memory transport name is missing.")
+class SharedFrameBuffer:
+    def __init__(self):
+        self.mapping = None
+        self.key = None
 
-    pixel_bytes = int(bgra.nbytes)
-    shared_memory_capacity = int(shared_memory_capacity or 0)
-    if shared_memory_capacity < pixel_bytes:
-        raise RuntimeError(
-            f"Shared memory transport capacity is too small. required={pixel_bytes} capacity={shared_memory_capacity}"
-        )
+    def close(self):
+        if self.mapping is not None:
+            self.mapping.close()
+            self.mapping = self.key = None
 
-    flat_pixels = np.ascontiguousarray(bgra, dtype=np.uint8).reshape(-1)
-    with mmap.mmap(-1, shared_memory_capacity, tagname=shared_memory_name, access=mmap.ACCESS_WRITE) as shared_buffer:
-        shared_buffer.seek(0)
-        shared_buffer.write(memoryview(flat_pixels))
-        shared_buffer.flush()
+    def write(self, name, capacity, blue, green, red, separate_fields):
+        height, width = red.shape
+        size = height * width * 4
+        capacity = int(capacity or 0)
+        if not name or capacity < size:
+            raise RuntimeError(f"Invalid shared memory transport. required={size} capacity={capacity}")
+        if self.key != (name, capacity):
+            self.close()
+            self.mapping = mmap.mmap(-1, capacity, tagname=name, access=mmap.ACCESS_WRITE)
+            np.frombuffer(self.mapping, dtype=np.uint8)[3::4] = 255
+            self.key = (name, capacity)
 
-    return pixel_bytes
+        bgra = np.frombuffer(self.mapping, dtype=np.uint8, count=size).reshape(height, width, 4)
+        bgra[:, :, 0] = blue
+        bgra[:, :, 1] = green
+        bgra[:, :, 2] = red
+        if separate_fields and height >= 4:
+            mid = height // 2
+            bgra[mid - 1:mid + 1, :, :3] = 220
+        return size
 
 
 def _compute_luma_feature(gray_2d):
@@ -299,6 +311,7 @@ class PreviewSession:
         self.content = startup.get("content") or ""
         self.working_directory = startup.get("workingDirectory") or os.getcwd()
         self.namespace = {}
+        self.shared_buffer = SharedFrameBuffer()
         self.video_outputs = OrderedDict()
         self.render_clips = OrderedDict()
         self.align_luma_clips = {}
@@ -694,18 +707,16 @@ class PreviewSession:
             green = np.asarray(frame[1])
             blue = np.asarray(frame[2])
 
-        alpha = np.full(red.shape, 255, dtype=np.uint8)
-        bgra = np.dstack((blue, green, red, alpha))
-        if separate_fields and bgra.shape[0] >= 4:
-            mid = bgra.shape[0] // 2
-            bgra[mid - 1 : mid + 1, :, 0] = 220
-            bgra[mid - 1 : mid + 1, :, 1] = 220
-            bgra[mid - 1 : mid + 1, :, 2] = 220
-        pixel_bytes = int(bgra.nbytes)
-
         if transport_kind == "sharedMemory":
-            pixel_bytes = write_frame_to_shared_memory(shared_memory_name, shared_memory_capacity, bgra)
+            pixel_bytes = self.shared_buffer.write(
+                shared_memory_name, shared_memory_capacity, blue, green, red, separate_fields)
         elif raw_path:
+            alpha = np.full(red.shape, 255, dtype=np.uint8)
+            bgra = np.dstack((blue, green, red, alpha))
+            if separate_fields and bgra.shape[0] >= 4:
+                mid = bgra.shape[0] // 2
+                bgra[mid - 1:mid + 1, :, :3] = 220
+            pixel_bytes = int(bgra.nbytes)
             os.makedirs(os.path.dirname(raw_path), exist_ok=True)
             bgra.tofile(raw_path)
         else:
@@ -1599,6 +1610,13 @@ def main():
         emit({"type": "error", "message": str(error)})
         return 1
 
+    try:
+        return serve(session)
+    finally:
+        session.shared_buffer.close()
+
+
+def serve(session):
     for line in sys.stdin:
         if not line:
             break

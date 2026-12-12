@@ -24,7 +24,7 @@ internal sealed record PreviewFrameTransportDescriptor(
     string SharedMemoryName,
     int CapacityBytes);
 
- [SupportedOSPlatform("windows")]
+[SupportedOSPlatform("windows")]
 internal sealed class SharedMemoryPreviewFrameTransportFactory : IPreviewFrameTransportFactory
 {
     public IPreviewFrameTransportSession CreateSession(int capacityBytes)
@@ -37,6 +37,7 @@ internal sealed class SharedMemoryPreviewFrameTransportFactory : IPreviewFrameTr
 internal sealed class SharedMemoryPreviewFrameTransportSession : IPreviewFrameTransportSession
 {
     private readonly MemoryMappedFile _memoryMappedFile;
+    private readonly MemoryMappedViewAccessor _accessor;
     private readonly int _capacityBytes;
     private bool _disposed;
 
@@ -48,6 +49,15 @@ internal sealed class SharedMemoryPreviewFrameTransportSession : IPreviewFrameTr
             sharedMemoryName,
             _capacityBytes,
             MemoryMappedFileAccess.ReadWrite);
+        try
+        {
+            _accessor = _memoryMappedFile.CreateViewAccessor(0, _capacityBytes, MemoryMappedFileAccess.Read);
+        }
+        catch
+        {
+            _memoryMappedFile.Dispose();
+            throw;
+        }
         Descriptor = new PreviewFrameTransportDescriptor(
             "sharedMemory",
             sharedMemoryName,
@@ -75,11 +85,10 @@ internal sealed class SharedMemoryPreviewFrameTransportSession : IPreviewFrameTr
             ? reusableBuffer
             : GC.AllocateUninitializedArray<byte>(byteLength);
 
-        using var stream = _memoryMappedFile.CreateViewStream(
-            0,
-            byteLength,
-            MemoryMappedFileAccess.Read);
-        stream.ReadExactly(pixels, 0, byteLength);
+        if (_accessor.ReadArray(0, pixels, 0, byteLength) != byteLength)
+        {
+            throw new EndOfStreamException("Incomplete shared preview frame.");
+        }
         return Task.FromResult(pixels);
     }
 
@@ -91,6 +100,7 @@ internal sealed class SharedMemoryPreviewFrameTransportSession : IPreviewFrameTr
         }
 
         _disposed = true;
+        _accessor.Dispose();
         _memoryMappedFile.Dispose();
     }
 }
