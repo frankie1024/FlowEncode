@@ -1,0 +1,4 @@
+interface:
+  display_name: "FlowEncode 发布说明"
+  short_description: "核对仍保留的上一正式版，按功能、修复和视觉更新整理中英双语发布说明"
+  default_prompt: "使用 $flowencode-release-notes 根据实际版本差异编写并核对 FlowEncode 双语发布说明。"
