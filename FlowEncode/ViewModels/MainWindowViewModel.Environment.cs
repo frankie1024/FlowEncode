@@ -33,6 +33,7 @@ public partial class MainWindowViewModel
         {
             _toolProbeService.InvalidateCache();
             _encoderDiscoveryService.InvalidateCache();
+            RuntimeChanged?.Invoke();
             var readiness = await _environmentReadinessService.CheckAsync();
             var result = await Task.Run(() => _cliEnvironmentIntegrationService.RegisterSystemPath(readiness));
             SystemPathStatusText = Texts.SystemPathWrittenStatus(result.Directories.Count, result.Changed)

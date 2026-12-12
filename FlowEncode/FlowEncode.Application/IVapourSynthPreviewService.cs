@@ -29,7 +29,8 @@ public interface IVapourSynthPreviewService : IDisposable
         byte[]? reusablePixelBuffer = null,
         CancellationToken cancellationToken = default,
         bool playback = false,
-        bool secondary = false) =>
+        bool secondary = false,
+        bool includeProperties = true) =>
         RenderFrameAsync(outputIndex, frameNumber, reusablePixelBuffer, cancellationToken);
 
     Task StopPlaybackAsync();

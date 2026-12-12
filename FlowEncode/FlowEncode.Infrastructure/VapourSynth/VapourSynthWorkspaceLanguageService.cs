@@ -86,10 +86,11 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
 
     private async Task<VapourSynthLanguageFeaturesSnapshot> GetFeaturesLockedAsync(string path, CancellationToken token)
     {
-        while (!HasFreshIndex(path))
+        var activePath = path;
+        while (!HasFreshIndex(activePath))
         {
             var version = Interlocked.Increment(ref _generation);
-            var json = await RunHelperAsync<JsonElement>(GetHelperPath("introspect_runtime.py"), null, token, path);
+            var json = await RunHelperAsync<JsonElement>(GetHelperPath("introspect_runtime.py"), null, token, activePath);
             var snapshot = json.Deserialize<VapourSynthLanguageFeaturesSnapshot>(JsonOptions)
                 ?? throw new InvalidDataException("Missing runtime snapshot.");
             if (snapshot.IsRuntimeReady)
@@ -97,13 +98,29 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
                 TryRefreshRuntimeStubFile(snapshot);
             }
 
-            _index = json.TryGetProperty("diagnosticsIndex", out var index) ? index : null;
-            _languageFeaturesPythonPath = path;
+            _index = json.TryGetProperty("diagnosticsIndex", out var index)
+                ? index
+                : CreateUnavailableDiagnosticsIndex(snapshot.RuntimeSummary);
+            _languageFeaturesPythonPath = activePath;
             _cachedLanguageFeatures = snapshot;
             _cachedLanguageFeaturesAt = DateTimeOffset.UtcNow;
             _indexVersion = version;
+
+            if (!HasFreshIndex(activePath))
+            {
+                activePath = await ResolvePythonPathAsync(token);
+            }
         }
         return _cachedLanguageFeatures!;
+    }
+
+    private static JsonElement CreateUnavailableDiagnosticsIndex(string? summary)
+    {
+        return JsonSerializer.SerializeToElement(new
+        {
+            schemaVersion = 1,
+            unavailableSummary = string.IsNullOrWhiteSpace(summary) ? "VapourSynth runtime unavailable." : summary
+        });
     }
 
     public async Task<VapourSynthScriptDiagnosticResult> DiagnoseScriptAsync(
@@ -135,6 +152,7 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
                     if (result is null && !fresh)
                     {
                         await GetFeaturesLockedAsync(path, cancellationToken);
+                        path = _languageFeaturesPythonPath ?? path;
                         if (_index is null)
                         {
                             break;
@@ -159,7 +177,18 @@ public sealed class VapourSynthWorkspaceLanguageService : IVapourSynthWorkspaceL
                 }
             }
 
-            return await RunHelperAsync<VapourSynthScriptDiagnosticResult>(helper, payload, cancellationToken, path);
+            if (_disposed)
+            {
+                return new VapourSynthScriptDiagnosticResult(false, "Language service disposed.", []);
+            }
+
+            var fallback = await RunHelperAsync<VapourSynthScriptDiagnosticResult>(helper, payload, cancellationToken, path);
+            if (HasFreshIndex(path))
+            {
+                _lastKey = (payload.FilePath, hash, _indexVersion);
+                _lastResult = fallback;
+            }
+            return fallback;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

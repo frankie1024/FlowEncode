@@ -55,6 +55,27 @@ queue.get(clip, 1).close()
 queue.get(clip, 2).close()
 assert clip.sync[-1] == 2 and not queue.pending
 
+# A failing prefetched future must raise without synchronously re-decoding the same frame.
+class FailingClip(Clip):
+    def get_frame_async(self, n):
+        future = self.frames[n] = Future()
+        if n == 2:
+            future.set_exception(RuntimeError("decode boom"))
+        else:
+            future.set_result(Frame())
+        return future
+
+fclip = FailingClip()
+fqueue = PlaybackPrefetch()
+fqueue.get(fclip, 0).close()
+fqueue.get(fclip, 1).close()
+try:
+    fqueue.get(fclip, 2)
+    raise AssertionError("Expected decode boom")
+except RuntimeError as exc:
+    assert "decode boom" in str(exc)
+assert fclip.sync == [0, 1] and not fqueue.pending
+
 source = """
 import vapoursynth as vs
 c = vs.core

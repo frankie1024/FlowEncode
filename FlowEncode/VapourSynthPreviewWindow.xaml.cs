@@ -90,6 +90,8 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private CanvasBitmap? _cachedBitmapB;
     private bool _primarySurfaceDirty;
     private bool _secondarySurfaceDirty;
+    private bool _isRecreatingSurfaces;
+    private bool _lastFrameIncludedAllProperties = true;
 
     private bool HideSourceSurfaces => ViewModel.IsDifferenceMode && !ViewModel.IsTemporaryFlipToB;
     private bool _hasManualSizeAlignmentOverride;
@@ -875,12 +877,16 @@ public sealed partial class VapourSynthPreviewWindow : Window
             }
             else
             {
+                var includeProperties = !(request.Playback.CanBeCanceled && !ViewModel.IsFramePropsVisible);
                 frameData = await _previewService.RenderFrameAsync(
                     request.OutputInfo.Index,
                     request.FrameNumber,
                     request.RenderOptions,
                     ConsumeReusableSourcePixels(),
-                    _previewLifetimeToken, playback: request.Playback.CanBeCanceled);
+                    _previewLifetimeToken,
+                    playback: request.Playback.CanBeCanceled,
+                    includeProperties: includeProperties);
+                _lastFrameIncludedAllProperties = includeProperties;
                 helperRenderElapsed += frameData.HelperRenderElapsed;
                 transportReadElapsed += frameData.TransportReadElapsed;
                 loadedSourcePixels = frameData.Pixels;
@@ -922,12 +928,16 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 }
                 else
                 {
+                    var includeProperties = !(request.Playback.CanBeCanceled && !ViewModel.IsFramePropsVisible);
                     secondaryFrameData = await _previewService.RenderFrameAsync(
                         secondaryOutput.Index,
                         secondaryFrameNumber,
                         request.SecondaryRenderOptions,
                         ConsumeReusableSecondarySourcePixels(),
-                        _previewLifetimeToken, playback: request.Playback.CanBeCanceled, secondary: true);
+                        _previewLifetimeToken,
+                        playback: request.Playback.CanBeCanceled,
+                        secondary: true,
+                        includeProperties: includeProperties);
                     helperRenderElapsed += secondaryFrameData.HelperRenderElapsed;
                     transportReadElapsed += secondaryFrameData.TransportReadElapsed;
                     loadedSecondarySourcePixels = secondaryFrameData.Pixels;
@@ -3054,8 +3064,9 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     break;
                 }
 
-                // Keep phase across timer jitter, but never accumulate a long catch-up burst.
-                deadline = Math.Max(deadline + period, Stopwatch.GetTimestamp());
+                // Keep phase across timer jitter, but never accumulate a catch-up burst after a stall.
+                var now = Stopwatch.GetTimestamp();
+                deadline = deadline + period <= now ? now + period : deadline + period;
                 await RequestFrameAsync(_selectedOutputInfo, ViewModel.CurrentFrame + 1, playback: token);
             }
         }
@@ -3163,6 +3174,12 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         ViewModel.IsFramePropsVisible = isVisible;
         SyncControls();
+        if (isVisible && !_lastFrameIncludedAllProperties && !_isPlaying && _selectedOutputInfo is not null)
+        {
+            _lastFrameData = null;
+            _secondaryLastFrameData = null;
+            _ = RequestFrameAsync(_selectedOutputInfo, ViewModel.CurrentFrame);
+        }
     }
 
     private async Task UpdateCropPanelVisibilityAsync(bool isVisible)
@@ -5375,21 +5392,34 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private void RecreatePreviewSurfaces()
     {
-        // Device loss invalidates both textures, even if only one upload failed.
-        DetachPreviewImageVisual();
-        EnsurePreviewImageVisual();
-        if (_displayedFramePixels is not null)
+        if (_isRecreatingSurfaces)
         {
-            UpdatePreviewDrawingSurface(_displayedFramePixels, _displayedFrameWidth, _displayedFrameHeight, _previewFilter);
+            return;
         }
-        if (_secondaryDisplayedFramePixels is not null)
+
+        _isRecreatingSurfaces = true;
+        try
         {
-            UpdateSecondaryPreviewDrawingSurface(_secondaryDisplayedFramePixels, _secondaryDisplayedFrameWidth,
-                _secondaryDisplayedFrameHeight, _previewFilter);
+            // Device loss invalidates both textures, even if only one upload failed.
+            DetachPreviewImageVisual();
+            EnsurePreviewImageVisual();
+            if (_displayedFramePixels is not null)
+            {
+                UpdatePreviewDrawingSurface(_displayedFramePixels, _displayedFrameWidth, _displayedFrameHeight, _previewFilter);
+            }
+            if (ViewModel.IsCompareModeActive && _secondaryDisplayedFramePixels is not null)
+            {
+                UpdateSecondaryPreviewDrawingSurface(_secondaryDisplayedFramePixels, _secondaryDisplayedFrameWidth,
+                    _secondaryDisplayedFrameHeight, _previewFilter);
+            }
+            if (ViewModel.IsDifferenceMode) RedrawDifferenceSurface();
+            UpdateCompareVisualPresentation();
+            UpdatePreviewImageVisualSize();
         }
-        if (ViewModel.IsDifferenceMode) RedrawDifferenceSurface();
-        UpdateCompareVisualPresentation();
-        UpdatePreviewImageVisualSize();
+        finally
+        {
+            _isRecreatingSurfaces = false;
+        }
     }
 
     private void RedrawPrimarySurfaceFromCachedBitmap(PreviewDisplayFilter filter)
@@ -5494,10 +5524,18 @@ public sealed partial class VapourSynthPreviewWindow : Window
         var showingBFull = isFullFlipActive && ViewModel.IsShowingSecondaryInFlip;
         var isWipeActive = ViewModel.IsWipeMode && !ViewModel.IsTemporaryFlipToB;
         var isDiffActive = HideSourceSurfaces;
-        if (!isDiffActive)
+        if (!isDiffActive && (_primarySurfaceDirty || _secondarySurfaceDirty))
         {
-            if (_primarySurfaceDirty) RedrawPrimarySurfaceFromCachedBitmap(_previewFilter);
-            if (_secondarySurfaceDirty) RedrawSecondarySurfaceFromCachedBitmap(_previewFilter);
+            try
+            {
+                if (_primarySurfaceDirty) RedrawPrimarySurfaceFromCachedBitmap(_previewFilter);
+                if (_secondarySurfaceDirty) RedrawSecondarySurfaceFromCachedBitmap(_previewFilter);
+            }
+            catch (Exception ex) when (!_isRecreatingSurfaces && _previewCanvasDevice is not null && _previewCanvasDevice.IsDeviceLost(ex.HResult))
+            {
+                RecreatePreviewSurfaces();
+                return;
+            }
         }
 
         if (_wipeLayerAContainerVisual is not null)
@@ -7726,6 +7764,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
         if (normalized == PreviewCompareMode.Single)
         {
+            if (_isPlaying)
+            {
+                StopPlayback();
+            }
+
             if (_lastFrameData is not null)
             {
                 RefreshDisplayedFrame();
@@ -7834,6 +7877,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
             || _selectedOutputInfo.Index == _secondaryOutputInfo.Index)
         {
             return;
+        }
+
+        if (_isPlaying)
+        {
+            StopPlayback();
         }
 
         var previousA = _selectedOutputInfo;

@@ -40,6 +40,7 @@ public class VapourSynthDiagnosticsWorkerTests
             service.InvalidateCaches();
             var changed = await service.DiagnoseScriptAsync(null, "b");
             Assert.AreNotEqual(refreshed.RuntimeSummary, changed.RuntimeSummary);
+            Assert.AreEqual(pid, service.WorkerId, "Cache invalidation should clear the worker index in-place without respawning the process.");
             foreach (var file in Directory.GetFiles(Path.GetDirectoryName(stub)!))
             {
                 File.Copy(file, Path.Combine(root.FullName, Path.GetFileName(file)));

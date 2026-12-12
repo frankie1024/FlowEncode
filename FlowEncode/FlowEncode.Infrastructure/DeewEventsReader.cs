@@ -81,7 +81,18 @@ internal sealed class DeewEventsReader : IDisposable
     private FileStream? GetStream(string path)
     {
         var info = new FileInfo(path);
-        if (!info.Exists) return null;
+        if (!info.Exists)
+        {
+            if (_stream is not null)
+            {
+                // Release the handle immediately so Windows does not keep the path in STATUS_DELETE_PENDING.
+                Dispose();
+                _decoder.Reset();
+                _partial.Clear();
+                _offset = 0;
+            }
+            return null;
+        }
         if (_stream is not null)
         {
             var samePath = string.Equals(info.FullName, _stream.Name, StringComparison.OrdinalIgnoreCase);

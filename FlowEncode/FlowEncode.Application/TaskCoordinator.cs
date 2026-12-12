@@ -38,7 +38,7 @@ public sealed class TaskCoordinator
     }
 
     public bool HasActiveTasks { get { lock (_gate) return _accepting || _entries.Values.Any(e => IsActive(e.Snapshot.State)); } }
-    public int ActiveTaskCount { get { lock (_gate) return _entries.Values.Count(e => IsActive(e.Snapshot.State)); } }
+    public int ActiveTaskCount { get { lock (_gate) return (_accepting ? 1 : 0) + _entries.Values.Count(e => IsActive(e.Snapshot.State)); } }
     public IReadOnlyList<TaskSnapshot> List() { lock (_gate) return _entries.Values.Select(e => e.ReadSnapshot()).OrderByDescending(s => s.CreatedAt).ToArray(); }
     public TaskSnapshot Get(Guid id) { lock (_gate) return Find(id).ReadSnapshot(); }
     public TaskWorkload GetRequest(Guid id) { lock (_gate) return Clone(Find(id).Workload); }
@@ -495,13 +495,11 @@ public sealed class TaskCoordinator
 
         public string FinishLog(string terminalLog)
         {
-            if (_log is not null && !terminalLog.Contains('\n'))
-            {
-                if (terminalLog != _log.LastMeaningfulLine) _log.Append(terminalLog);
-                terminalLog = _log.Text;
-            }
+            var resolved = string.IsNullOrWhiteSpace(terminalLog)
+                ? (_log?.Text ?? string.Empty)
+                : terminalLog;
             _log = null;
-            return terminalLog;
+            return resolved;
         }
 
         private void AppendLines(BoundedLog log, string text)

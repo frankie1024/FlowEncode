@@ -176,6 +176,9 @@ def probe_template_symbols():
 
 def build_runtime_snapshot():
     import vapoursynth as vs
+    script_dir = os.path.dirname(os.path.abspath(__file__))
+    if script_dir and script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
     from diagnose_script import build_runtime_index, serialize_index
 
     core = vs.core

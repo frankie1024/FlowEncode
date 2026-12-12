@@ -1544,6 +1544,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             {
                 _encoderDiscoveryService.InvalidateCache();
                 _toolProbeService.InvalidateCache();
+                RuntimeChanged?.Invoke();
             }
             WorkspaceRootPath = workspaceRootPathToSave;
             if (updateStatusText)

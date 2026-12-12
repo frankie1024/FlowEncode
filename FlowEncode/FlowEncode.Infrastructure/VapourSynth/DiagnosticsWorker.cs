@@ -15,14 +15,31 @@ internal sealed class DiagnosticsWorker : IDisposable
     private long _version = -1;
     private long _request;
 
-    internal int? ProcessId => _process?.Id;
+    internal int? ProcessId
+    {
+        get
+        {
+            lock (_gate)
+            {
+                try
+                {
+                    return _process is { HasExited: false } process ? process.Id : null;
+                }
+                catch (Exception)
+                {
+                    return null;
+                }
+            }
+        }
+    }
 
     private Process EnsureStarted(string path, string helper)
     {
         lock (_gate)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (_process is { HasExited: false } && _process.StartInfo.FileName == path)
+            if (_process is { HasExited: false }
+                && string.Equals(_process.StartInfo.FileName, path, StringComparison.OrdinalIgnoreCase))
             {
                 return _process;
             }
@@ -38,6 +55,7 @@ internal sealed class DiagnosticsWorker : IDisposable
                 CreateNoWindow = true,
                 ArgumentList = { "-I", "-S", "-X", "utf8", "-u", helper, "--worker" }
             };
+            using var _ = ErrorDialogSuppression.Enter();
             return _process = Process.Start(start) ?? throw new IOException("Cannot start diagnostics worker.");
         }
     }
@@ -45,15 +63,16 @@ internal sealed class DiagnosticsWorker : IDisposable
     internal async Task<VapourSynthScriptDiagnosticResult?> DiagnoseAsync(
         string path, string helper, string filePath, string source, JsonElement? index, long version, CancellationToken token)
     {
-        if (index is null && _version != -1)
-        {
-            Reset();
-        }
         var process = EnsureStarted(path, helper);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(10));
         try
         {
+            if (index is null && _version != -1)
+            {
+                await ExchangeAsync(process, new { type = "clearIndex" }, deadline.Token);
+                _version = -1;
+            }
             if (index.HasValue && version != _version)
             {
                 var ack = await ExchangeAsync(process, new { type = "setIndex", indexVersion = version, index }, deadline.Token);
@@ -107,7 +126,7 @@ internal sealed class DiagnosticsWorker : IDisposable
                     process.WaitForExit(1000);
                 }
             }
-            catch (InvalidOperationException) { }
+            catch (Exception) { }
         }
     }
 

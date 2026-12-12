@@ -757,6 +757,7 @@ def build_variable_flow_diagnostics(tree, source):
 
 
 def _acquire_protocol_stdout():
+    saved_fd = None
     try:
         import os
         saved_fd = os.dup(1)
@@ -764,6 +765,11 @@ def _acquire_protocol_stdout():
         sys.stdout = sys.stderr
         return os.fdopen(saved_fd, "w", encoding="utf-8", errors="backslashreplace")
     except Exception:
+        if saved_fd is not None:
+            try:
+                os.close(saved_fd)
+            except Exception:
+                pass
         return sys.stdout
 
 
@@ -783,6 +789,11 @@ def serialize_index(index):
 def deserialize_index(index):
     if index["schemaVersion"] != 1:
         raise ValueError("Unsupported diagnostics index")
+    if "unavailableSummary" in index:
+        return {
+            "schemaVersion": 1,
+            "unavailableSummary": str(index["unavailableSummary"] or "VapourSynth runtime unavailable"),
+        }
     return {
         **index,
         "namespaces": {ns: set(names) for ns, names in index["namespaces"].items()},
@@ -808,12 +819,28 @@ def diagnose(payload, load_index):
         }
         return result
 
-    flow_diagnostics = build_variable_flow_diagnostics(tree, content)
-
     try:
         runtime_index = load_index()
         if runtime_index is None:
             return {"needsIndex": True}
+    except Exception as ex:
+        flow_diagnostics = build_variable_flow_diagnostics(tree, content)
+        return {
+            "isRuntimeReady": False,
+            "runtimeSummary": str(ex),
+            "diagnostics": flow_diagnostics
+        }
+
+    flow_diagnostics = build_variable_flow_diagnostics(tree, content)
+
+    if "unavailableSummary" in runtime_index:
+        return {
+            "isRuntimeReady": False,
+            "runtimeSummary": runtime_index["unavailableSummary"],
+            "diagnostics": flow_diagnostics
+        }
+
+    try:
         diagnostics = build_static_diagnostics(tree, content, runtime_index) + flow_diagnostics
         diagnostics.sort(key=lambda item: (item["startLine"], item["startColumn"], item["code"]))
         result = {
@@ -837,10 +864,14 @@ def run_worker(output):
         request = {}
         try:
             request = json.loads(line)
-            if request["type"] == "setIndex":
+            req_type = request["type"]
+            if req_type == "setIndex":
                 index = deserialize_index(request["index"])
                 result = {"indexVersion": request["indexVersion"]}
-            elif request["type"] == "diagnose":
+            elif req_type == "clearIndex":
+                index = None
+                result = {"cleared": True}
+            elif req_type == "diagnose":
                 result = diagnose(request, lambda: index)
             else:
                 raise ValueError("Unknown diagnostics request")

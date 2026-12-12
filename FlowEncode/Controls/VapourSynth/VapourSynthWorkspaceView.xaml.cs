@@ -1946,6 +1946,11 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
 
     internal void RefreshRuntime()
     {
+        if (_isDisposed)
+        {
+            return;
+        }
+
         CancelPendingDiagnostics();
         _latestLanguageFeatures = null;
         _ = RunUiActionAsync(async () =>

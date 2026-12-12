@@ -1345,6 +1345,9 @@ function collectModelClipVariables(model, cursorLine = 0) {
     let hasCore = false;
     let shadowsVs = false;
     let shadowsCore = false;
+    let pendingHeaderKind = null; // "def" | "from"
+    let pendingHeaderDepth = 0;
+    let pendingFromCanonical = false;
     let lastImportLine = 0;
     let outputVar = "";
     let outputLine = 0;
@@ -1354,6 +1357,188 @@ function collectModelClipVariables(model, cursorLine = 0) {
     let lastPipelineVarBeforeCursor = "";
     let firstDownstreamPipelineLine = 0;
     const lineCount = model.getLineCount();
+
+    const stripStringsAndComment = (text) => {
+        let out = "";
+        let quote = null;
+        for (let i = 0; i < text.length; i++) {
+            const ch = text[i];
+            if (quote) {
+                if (ch === "\\" && i + 1 < text.length) {
+                    i++;
+                } else if (ch === quote) {
+                    quote = null;
+                }
+            } else if (ch === "#" ) {
+                break;
+            } else if (ch === "'" || ch === "\"") {
+                quote = ch;
+                out += " ";
+            } else {
+                out += ch;
+            }
+        }
+        return out;
+    };
+
+    const markShadowId = (name) => {
+        if (name === "vs") shadowsVs = true;
+        else if (name === "core") shadowsCore = true;
+    };
+
+    const markShadowFromTargetList = (targetExpr) => {
+        const cleaned = targetExpr.replace(/\.[A-Za-z_][A-Za-z0-9_]*/g, "");
+        for (const match of cleaned.matchAll(/\b(vs|core)\b/g)) {
+            markShadowId(match[1]);
+        }
+    };
+
+    const markShadowFromParamSegment = (segment) => {
+        for (const rawParam of segment.split(",")) {
+            const param = rawParam.trim().replace(/^\*{1,2}/, "").trim();
+            const match = /^([A-Za-z_][A-Za-z0-9_]*)\b/.exec(param);
+            if (match) markShadowId(match[1]);
+        }
+    };
+
+    const markShadowFromImportSegment = (segment, isCanonicalCoreSource) => {
+        for (const rawItem of segment.replace(/[()]/g, "").split(",")) {
+            const item = rawItem.trim();
+            if (!item) continue;
+            const aliasMatch = /^([A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?/.exec(item);
+            if (!aliasMatch) continue;
+            const orig = aliasMatch[1];
+            const bound = aliasMatch[2] || orig;
+            if (bound === "vs") shadowsVs = true;
+            if (bound === "core" && !(isCanonicalCoreSource && orig === "core")) shadowsCore = true;
+        }
+    };
+
+    const countParens = (text) => {
+        let delta = 0;
+        for (const ch of text) {
+            if (ch === "(") delta++;
+            else if (ch === ")") delta--;
+        }
+        return delta;
+    };
+
+    const inspectCodeForShadowing = (code) => {
+        if (!code) return;
+        if (pendingHeaderKind) {
+            if (pendingHeaderKind === "def") {
+                const closeIdx = code.indexOf(")");
+                markShadowFromParamSegment(closeIdx >= 0 ? code.slice(0, closeIdx) : code);
+            } else if (pendingHeaderKind === "from") {
+                markShadowFromImportSegment(code, pendingFromCanonical);
+            }
+            pendingHeaderDepth += countParens(code);
+            if (pendingHeaderDepth <= 0) {
+                pendingHeaderKind = null;
+                pendingHeaderDepth = 0;
+                pendingFromCanonical = false;
+            }
+            return;
+        }
+
+        for (const part of code.split(";")) {
+            const stmt = part.trim();
+            if (!stmt) continue;
+
+            // import ...
+            const impMatch = /^import\s+(.+)$/.exec(stmt);
+            if (impMatch) {
+                for (const rawItem of impMatch[1].split(",")) {
+                    const item = rawItem.trim();
+                    const m = /^([A-Za-z_][A-Za-z0-9_.]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?$/.exec(item);
+                    if (!m) continue;
+                    const mod = m[1];
+                    const bound = m[2] || mod.split(".")[0];
+                    if (bound === "vs" && mod !== "vapoursynth") shadowsVs = true;
+                    if (bound === "core") shadowsCore = true;
+                }
+                continue;
+            }
+
+            // from ... import ...
+            const frmMatch = /^from\s+([A-Za-z_][A-Za-z0-9_.]*)\s+import\s+(.+)$/.exec(stmt);
+            if (frmMatch) {
+                const mod = frmMatch[1];
+                const rhs = frmMatch[2];
+                const isCanonical = mod === "vapoursynth" || mod === "vstools";
+                markShadowFromImportSegment(rhs, isCanonical);
+                const parenDelta = countParens(rhs);
+                if (parenDelta > 0) {
+                    pendingHeaderKind = "from";
+                    pendingHeaderDepth = parenDelta;
+                    pendingFromCanonical = isCanonical;
+                }
+                continue;
+            }
+
+            // def / async def
+            const defHeader = /^(?:async\s+)?def\s+([A-Za-z_][A-Za-z0-9_]*)\s*\((.*)$/.exec(stmt);
+            if (defHeader) {
+                markShadowId(defHeader[1]);
+                const rest = defHeader[2];
+                const parenDelta = 1 + countParens(rest);
+                const closeIdx = rest.lastIndexOf(")");
+                markShadowFromParamSegment(parenDelta <= 0 && closeIdx >= 0 ? rest.slice(0, closeIdx) : rest);
+                if (parenDelta > 0) {
+                    pendingHeaderKind = "def";
+                    pendingHeaderDepth = parenDelta;
+                }
+                continue;
+            }
+
+            // class
+            const clsHeader = /^class\s+([A-Za-z_][A-Za-z0-9_]*)\b/.exec(stmt);
+            if (clsHeader) {
+                markShadowId(clsHeader[1]);
+                continue;
+            }
+
+            // for <targets> in <iter>:
+            const forHeader = /^(?:async\s+)?for\s+(.+?)\s+in\b/.exec(stmt);
+            if (forHeader) {
+                markShadowFromTargetList(forHeader[1]);
+                continue;
+            }
+
+            // with ... as <target> / except ... as <target>
+            for (const asMatch of stmt.matchAll(/\bas\s+([^,:]+)/g)) {
+                markShadowFromTargetList(asMatch[1]);
+            }
+
+            // lambda <params>:
+            for (const lamMatch of stmt.matchAll(/\blambda\b([^:]*):/g)) {
+                markShadowFromParamSegment(lamMatch[1]);
+            }
+
+            // walrus (core := ...) / (vs := ...)
+            for (const walrusMatch of stmt.matchAll(/\b(vs|core)\s*:=/g)) {
+                markShadowId(walrusMatch[1]);
+            }
+
+            // annotated variable without assignment: core: dict
+            const annOnly = /^\s*(vs|core)\s*:[^=]/.exec(stmt);
+            if (annOnly && !stmt.includes("=")) {
+                markShadowId(annOnly[1]);
+                continue;
+            }
+
+            // single or chained assignments: x = core = {}, (a, core) = ..., a, *core = ...
+            if (!/^core\s*=\s*vs\.core\s*$/.test(stmt)) {
+                const assignParts = stmt.split(/(?<![=!<>:+\-*/%&|^])=(?!=)/);
+                if (assignParts.length > 1) {
+                    for (let i = 0; i < assignParts.length - 1; i++) {
+                        const lhs = assignParts[i].replace(/:[^=]*$/, "");
+                        markShadowFromTargetList(lhs);
+                    }
+                }
+            }
+        }
+    };
 
     const parseOutputIndex = (rawArgs) => {
         const trimmedArgs = (rawArgs || "").trim();
@@ -1372,19 +1557,7 @@ function collectModelClipVariables(model, cursorLine = 0) {
         }
 
         if (lineNum <= cursorLine) {
-            // Ambiguous bindings must keep Jedi in the completion path.
-            for (const part of trimmed.split(";")) {
-                const code = part.trim();
-                if (/^vs\s*(?::|=(?!=))|^(?:from|import)\b.*\b(?:as|import)\s+vs\b/.test(code)
-                    && !/^import\s+vapoursynth\s+as\s+vs\s*(?:#.*)?$/.test(code)) shadowsVs = true;
-                if (/^core\s*(?::|=(?!=))|^(?:from|import)\b.*\b(?:as|import)\s+core\b/.test(code)
-                    && !/^core\s*=\s*vs\.core\s*(?:#.*)?$|^from\s+vapoursynth\s+import\s+core\s*(?:#.*)?$/.test(code)) shadowsCore = true;
-                if (/^(?:async\s+)?(?:def|class|for)\b|^import\s+|^with\s+/.test(code)
-                    && !/^(?:import\s+vapoursynth\s+as\s+vs|from\s+vapoursynth\s+import\s+core)\s*(?:#.*)?$/.test(code)) {
-                    shadowsVs ||= /\bvs\b/.test(code);
-                    shadowsCore ||= /\bcore\b/.test(code);
-                }
-            }
+            inspectCodeForShadowing(stripStringsAndComment(trimmed));
         }
 
         const importMatch = /^import\s+([A-Za-z_][A-Za-z0-9_\.]*)(?:\s+as\s+([A-Za-z_][A-Za-z0-9_]*))?/.exec(trimmed);

@@ -214,7 +214,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         byte[]? reusablePixelBuffer = null,
         CancellationToken cancellationToken = default,
         bool playback = false,
-        bool secondary = false)
+        bool secondary = false,
+        bool includeProperties = true)
     {
         await _stateLock.WaitAsync(cancellationToken).ConfigureAwait(false);
 
@@ -257,7 +258,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                 Math.Abs(effectiveOptions.SubpixelOffsetX) >= 0.0001 ? effectiveOptions.SubpixelOffsetX : null,
                 Math.Abs(effectiveOptions.SubpixelOffsetY) >= 0.0001 ? effectiveOptions.SubpixelOffsetY : null,
                 playback ? true : null,
-                playback && secondary ? true : null);
+                playback && secondary ? true : null,
+                includeProperties ? null : false);
             var commandJson = JsonSerializer.Serialize(command, JsonOptions);
             HostResponseDto response;
             try
@@ -1312,7 +1314,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         double? SubpixelOffsetX = null,
         double? SubpixelOffsetY = null,
         bool? Playback = null,
-        bool? Secondary = null);
+        bool? Secondary = null,
+        bool? IncludeProperties = null);
 
     private sealed record TemporalAlignCommandDto(
         string Command,

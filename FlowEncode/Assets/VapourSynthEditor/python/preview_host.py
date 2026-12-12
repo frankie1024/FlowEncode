@@ -337,12 +337,18 @@ class PlaybackPrefetch:
             for target in range(n + 1, min(clip.num_frames, n + 3)):
                 if target not in self.pending:
                     self.pending[target] = clip.get_frame_async(target)
-            if future is not None:
-                return future.result()
         except Exception:
             if future is not None:
                 future.add_done_callback(self._release)
             self.clear()
+            return clip.get_frame(n)
+
+        if future is not None:
+            try:
+                return future.result()
+            except Exception:
+                self.clear()
+                raise
         return clip.get_frame(n)
 
 

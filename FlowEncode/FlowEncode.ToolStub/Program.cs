@@ -30,7 +30,12 @@ if (args.Contains("--worker") && args.Any(arg => arg.EndsWith("diagnose_script.p
     {
         using var request = JsonDocument.Parse(line);
         var root = request.RootElement;
-        if (root.TryGetProperty("indexVersion", out var indexVersion))
+        if (root.TryGetProperty("type", out var typeElement) && typeElement.GetString() == "clearIndex")
+        {
+            version = -1;
+            Console.WriteLine(JsonSerializer.Serialize(new { cleared = true }));
+        }
+        else if (root.TryGetProperty("indexVersion", out var indexVersion))
         {
             version = indexVersion.GetInt64();
             Console.WriteLine(JsonSerializer.Serialize(new { indexVersion = version }));

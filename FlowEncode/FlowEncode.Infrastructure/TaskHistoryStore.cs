@@ -90,7 +90,9 @@ public sealed class TaskHistoryStore : ITaskHistoryStore
                 }
                 catch (Exception ex)
                 {
-                    if (ex is FileNotFoundException or JsonException or InvalidDataException) _terminal.Remove(path);
+                    if (ex is FileNotFoundException or JsonException or InvalidDataException
+                        or ArgumentException or InvalidOperationException or NullReferenceException)
+                        _terminal.Remove(path);
                     Debug.WriteLine("Task history prune skipped: " + path + " — " + ex.Message);
                 }
             }

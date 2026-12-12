@@ -363,6 +363,11 @@ public sealed class EncodingJobItemViewModel : ObservableObject
         OnPropertyChanged(nameof(ProgressTelemetryLabel));
         OnPropertyChanged(nameof(ProgressTelemetryPrimaryLine));
         OnPropertyChanged(nameof(ProgressTelemetrySecondaryLine));
+        if (_log.Truncated)
+        {
+            _visibleLog = null;
+            OnPropertyChanged(nameof(Log));
+        }
     }
 
     internal void AttachCancellation(CancellationTokenSource cancellationTokenSource)
@@ -504,7 +509,12 @@ public sealed class EncodingJobItemViewModel : ObservableObject
         Eta = null;
         Summary = summary;
         DetailLine = detail;
+        var hadPendingLogFlush = _visibleLog is null || _logNotificationPending;
         AppendLogLine(detail);
+        if (hadPendingLogFlush && _visibleLog is null)
+        {
+            OnPropertyChanged(nameof(Log));
+        }
     }
 
     public void MarkFailed(string summary, string detail)
@@ -552,16 +562,29 @@ public sealed class EncodingJobItemViewModel : ObservableObject
     private async Task NotifyLogAfterDelayAsync()
     {
         _logNotificationPending = true;
-        await Task.Delay(150);
-        _logNotificationPending = false;
-        if (State == EncodingJobState.Running) OnPropertyChanged(nameof(Log));
+        try
+        {
+            await Task.Delay(150);
+            _logNotificationPending = false;
+            if (State == EncodingJobState.Running)
+            {
+                OnPropertyChanged(nameof(Log));
+            }
+        }
+        catch (Exception)
+        {
+            _logNotificationPending = false;
+        }
     }
 
     private void ReplaceLog(string log)
     {
         if (string.IsNullOrWhiteSpace(log))
         {
-            OnPropertyChanged(nameof(Log));
+            if (_visibleLog is null || _logNotificationPending)
+            {
+                OnPropertyChanged(nameof(Log));
+            }
             return;
         }
         _log.Clear();
