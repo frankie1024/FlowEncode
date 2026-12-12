@@ -5,4 +5,6 @@ public sealed record AutoCompressionSearchProfile(
     string? ProbingStatistic,
     string? ProbeResolution,
     int ProbingRate,
-    bool ScoutEnabled);
+    bool ScoutEnabled,
+    string? QuantizerRange = null,
+    bool CopyVideoParameters = false);

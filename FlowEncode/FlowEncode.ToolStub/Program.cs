@@ -90,6 +90,10 @@ if (tool == "vspipe" && args.Contains("--info"))
     return 0;
 }
 if (tool == "x264") return 0;
+if (businessScenario is not null && tool == "ffmpeg" && args.Contains("-thread_queue_size"))
+{
+    return 0;
+}
 if (businessScenario is not null && tool == "ffmpeg" && args.Contains("-muxers"))
 {
     Console.WriteLine("yuv4mpegpipe");
@@ -164,6 +168,14 @@ if (businessScenario is not null && tool == "ffprobe")
 
     if (Option("-show_entries") == "stream=codec_name,pix_fmt,nb_read_packets")
     {
+        if (businessScenario == "broken-output") return 1;
+        if (Path.GetFileName(args[^1]) == "output.mkv")
+        {
+            var codec = businessScenario == "wrong-codec" ? "hevc" : "h264";
+            var pix_fmt = businessScenario == "wrong-depth" ? "yuv420p10le" : "yuv420p";
+            Console.WriteLine(JsonSerializer.Serialize(new { streams = new[] { new { codec_name = codec, pix_fmt } } }));
+            return 0;
+        }
         Console.WriteLine("{\"streams\":[{\"codec_name\":\"av1\",\"pix_fmt\":\"yuv420p10le\",\"nb_read_packets\":\"1\"}]}");
         return 0;
     }

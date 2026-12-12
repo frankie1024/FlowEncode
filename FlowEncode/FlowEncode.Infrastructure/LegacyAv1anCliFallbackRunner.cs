@@ -171,6 +171,7 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         try
         {
             process = CreateProcess(av1anPath, arguments, GetWorkingDirectory(request, av1anPath));
+            await ConfigureAutoEncodeToolsAsync(process.StartInfo, request, cancellationToken);
             process.Start();
             activeExecution = new ManagedProcessExecution(
                 message => WriteDiagnostic($"Auto compression job {request.JobId}: {message}"),
@@ -190,7 +191,7 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
             var log = logBuilder.ToString();
             if (finalExitCode == 0)
             {
-                new ParallelVideoEncodingOutputVerifier(_toolLocator).VerifyVideoOutput(stagedOutputPath, language, cancellationToken);
+                VerifyAutoEncodeOutput(request, sourceInfo, stagedOutputPath, cancellationToken);
                 if (!AutoCompressionOutputFinalizer.TryFinalizeOutput(
                         request.JobId,
                         stagedOutputPath,
@@ -227,13 +228,14 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
                     T(language, "Auto encode completed", "自动压制完成"),
                     LastMeaningfulLine(log)));
 
-                return new AutoCompressionResult(
+                var completed = new AutoCompressionResult(
                     request.JobId,
                     EncodingJobState.Completed,
                     0,
                     T(language, "Auto encode completed", "自动压制完成"),
                     log,
                     displayCommand);
+                return AutoCompressionProbeReport.Attach(completed, tempDirectory, request.Metric, language);
             }
 
             progress?.Report(new AutoCompressionProgress(
@@ -319,7 +321,7 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
             "-y",
             "--keep",
             "--temp",
-            tempDirectory,
+            Path.Combine(tempDirectory, "work"),
             "--encoder",
             MapEncoder(request.EncoderKind, language),
             "--target-metric",
@@ -367,6 +369,18 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
             args.Add(searchProfile.ProbingRate.ToString(CultureInfo.InvariantCulture));
         }
 
+        if (request.SearchProfile is { QuantizerRange: { Length: > 0 } range })
+        {
+            args.Add("--qp-range");
+            args.Add(range);
+        }
+
+        if (request.SearchProfile?.CopyVideoParameters == true)
+        {
+            args.Add("--probe-video-params");
+            args.Add("copy");
+        }
+
         if (!useStructuredProgress && request.SearchProfile?.ScoutEnabled == true)
         {
             // Placeholder until the fork implements scout explicitly.
@@ -376,6 +390,7 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         var backendTokens = string.IsNullOrWhiteSpace(request.BackendArguments)
             ? []
             : CommandArgumentTokenizer.Tokenize(request.BackendArguments, throwOnUnclosedQuote: true).ToList();
+        AutoCompressionProbeReport.AddLoggingArguments(args, backendTokens, tempDirectory);
         var mergedBackendVideoParams = TryMergeColorMetadataIntoBackendVideoParams(request, sourceInfo, backendTokens);
         if (!mergedBackendVideoParams)
         {
@@ -462,6 +477,43 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
             AutoCompressionMetric.XpsnrWeighted => "xpsnr-weighted",
             _ => throw new ArgumentOutOfRangeException(nameof(metric), metric, null)
         };
+    }
+
+    internal async Task ConfigureAutoEncodeToolsAsync(ProcessStartInfo start, AutoCompressionRequest request, CancellationToken token)
+    {
+        var ffmpeg = _toolLocator.ResolveFfmpeg();
+        var encoder = new LocalEncoderDiscoveryService(_appPaths, _settingsService)
+            .ResolveEncoder(request.EncoderKind, EncoderArchitecture.X64, _settingsService.Load().PreferSystemEncoders);
+        var directories = new List<string?> { Path.GetDirectoryName(ffmpeg), Path.GetDirectoryName(_toolLocator.ResolveFfprobe()),
+            Path.GetDirectoryName(encoder?.ExecutablePath) };
+
+        if (OperatingSystem.IsWindows() &&
+            request.Metric is AutoCompressionMetric.Vmaf or AutoCompressionMetric.Xpsnr or AutoCompressionMetric.XpsnrWeighted &&
+            await RejectsInputQueueSizeAsync(ffmpeg, token))
+        {
+            var adapter = Path.Combine(AppContext.BaseDirectory, "Av1anCompat");
+            if (!File.Exists(Path.Combine(adapter, "ffmpeg.exe")))
+                throw new FileNotFoundException("Restore Av1anCompat from the FlowEncode package. / 请从 FlowEncode 安装包恢复 Av1anCompat 文件夹。");
+            start.Environment[Av1anFfmpegAdapter.ExecutableVariable] = Path.GetFullPath(ffmpeg);
+            directories.Insert(0, adapter);
+        }
+
+        start.Environment.TryGetValue("PATH", out var inheritedPath);
+        start.Environment["PATH"] = string.Join(Path.PathSeparator, directories
+            .Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase).Append(inheritedPath));
+    }
+
+    private static async Task<bool> RejectsInputQueueSizeAsync(string ffmpeg, CancellationToken token)
+    {
+        // Test the CLI itself so compatible builds and older versions keep their original buffering.
+        var probe = new ProcessStartInfo(ffmpeg)
+        {
+            UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+            ArgumentList = { "-nostdin", "-loglevel", "error", "-thread_queue_size", "1024", "-f", "lavfi",
+                "-i", "color=s=16x16:d=0.01", "-f", "null", "-" }
+        };
+        var result = await ProcessProbeRunner.RunAsync(probe, TimeSpan.FromSeconds(10), "FFmpeg probe timed out.", token);
+        return result.ExitCode != 0 && result.StandardError.Contains("thread_queue_size", StringComparison.Ordinal);
     }
 
     internal static Process CreateProcess(
@@ -842,6 +894,15 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
     private static string MergeVideoParametersWithColorMetadata(EncoderKind encoderKind, string? videoParameters, SourceVideoInfo? sourceInfo)
     {
         var userVideoParameters = videoParameters?.Trim() ?? string.Empty;
+        if (sourceInfo is not null && encoderKind is EncoderKind.X264 or EncoderKind.X265)
+        {
+            var contract = VideoOutputContract.ForAutoEncode(encoderKind, userVideoParameters, sourceInfo);
+            var options = EncoderCliParameters.Read(userVideoParameters);
+            if (!options.ContainsKey("--output-depth") && !(encoderKind == EncoderKind.X265 && options.ContainsKey("-D")))
+            {
+                userVideoParameters = $"--output-depth {contract.BitDepth} {userVideoParameters}".TrimEnd();
+            }
+        }
         var colorMetadataArguments = EncodingCommandBuilder.BuildEncoderColorMetadataArguments(
             encoderKind,
             sourceInfo,
@@ -856,6 +917,14 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         return string.IsNullOrWhiteSpace(userVideoParameters)
             ? colorMetadataArguments
             : $"{colorMetadataArguments} {userVideoParameters}";
+    }
+
+    internal void VerifyAutoEncodeOutput(AutoCompressionRequest request, SourceVideoInfo source, string stagedPath, CancellationToken token)
+    {
+        var videoParameters = AutoCompressionParameterValidation.ReadBackendOptions(request)
+            .GetValueOrDefault("--video-params", request.VideoParameters);
+        var contract = VideoOutputContract.ForAutoEncode(request.EncoderKind, videoParameters, source);
+        EncodedMediaVerifier.VerifyVideo(_toolLocator.ResolveFfprobe(), stagedPath, contract, token);
     }
 
     internal SourceVideoInfo? TryGetCachedSourceInfo(AutoCompressionRequest request)

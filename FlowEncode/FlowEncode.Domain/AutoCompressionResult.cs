@@ -7,4 +7,7 @@ public sealed record AutoCompressionResult(
     string Summary,
     string Log,
     string DisplayCommand,
-    AutoCompressionBackendCapabilities? BackendCapabilities = null);
+    AutoCompressionBackendCapabilities? BackendCapabilities = null)
+{
+    public string? ProbeSummary { get; init; }
+}

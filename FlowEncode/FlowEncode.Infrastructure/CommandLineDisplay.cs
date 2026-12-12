@@ -1,6 +1,6 @@
 namespace FlowEncode.Infrastructure;
 
-internal static class CommandLineDisplay
+internal static partial class CommandLineDisplay
 {
     private static readonly char[] QuotedArgumentCharacters =
     [
@@ -27,46 +27,6 @@ internal static class CommandLineDisplay
         return ShouldQuote(value)
             ? Quote(value)
             : value;
-    }
-
-    public static string Quote(string value)
-    {
-        var builder = new System.Text.StringBuilder(value.Length + 2);
-        builder.Append('"');
-
-        var backslashCount = 0;
-        foreach (var character in value)
-        {
-            if (character == '\\')
-            {
-                backslashCount++;
-                continue;
-            }
-
-            if (character == '"')
-            {
-                builder.Append('\\', backslashCount * 2 + 1);
-                builder.Append('"');
-                backslashCount = 0;
-                continue;
-            }
-
-            if (backslashCount > 0)
-            {
-                builder.Append('\\', backslashCount);
-                backslashCount = 0;
-            }
-
-            builder.Append(character);
-        }
-
-        if (backslashCount > 0)
-        {
-            builder.Append('\\', backslashCount * 2);
-        }
-
-        builder.Append('"');
-        return builder.ToString();
     }
 
     private static bool ShouldQuote(string value)

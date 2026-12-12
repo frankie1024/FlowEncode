@@ -20,13 +20,14 @@ public partial class MainWindowViewModel
     private string? _autoCompressionCompletedOutputDirectory;
     private string _autoCompressionVideoParameters = string.Empty;
     private string _autoCompressionBackendArguments = string.Empty;
-    private double _autoCompressionTargetVmaf = 95.0;
+    private readonly Dictionary<AutoCompressionMetric, double> _autoCompressionTargets = [];
     private AutoCompressionMetric _autoCompressionMetric = AutoCompressionMetric.Vmaf;
     private double _autoCompressionProbes = 4;
     private double _autoCompressionWorkers;
     private double _autoCompressionProbingRate = 1;
     private string _autoCompressionProbeResolution = string.Empty;
-    private string _autoCompressionInterpolationMethod = string.Empty;
+    private string _autoCompressionQuantizerRange = string.Empty;
+    private bool _autoCompressionCopyVideoParameters;
     private EncoderOption? _selectedAutoEncoder;
     private string _autoCompressionStatusText = string.Empty;
     private string _autoCompressionCommandLine = string.Empty;
@@ -112,12 +113,14 @@ public partial class MainWindowViewModel
 
     internal double AutoCompressionTargetVmaf
     {
-        get => _autoCompressionTargetVmaf;
+        get => _autoCompressionTargets.GetValueOrDefault(AutoCompressionMetric, AutoCompressionMetricSelection.InitialTarget(AutoCompressionMetric));
         set
         {
             var normalized = NormalizeBoundedDouble(value, AutoCompressionTargetScoreMinimum, AutoCompressionTargetScoreMaximum);
-            if (SetProperty(ref _autoCompressionTargetVmaf, normalized))
+            if (AutoCompressionTargetVmaf != normalized)
             {
+                _autoCompressionTargets[AutoCompressionMetric] = normalized;
+                OnPropertyChanged();
                 OnPropertyChanged(nameof(CanStartAutoCompression));
                 OnPropertyChanged(nameof(AutoCompressionSuggestedOutputFileName));
                 OnPropertyChanged(nameof(AutoCompressionOutputPreviewText));
@@ -169,7 +172,8 @@ public partial class MainWindowViewModel
                 OnPropertyChanged(nameof(AutoCompressionMetricGuidanceText));
                 OnPropertyChanged(nameof(AutoCompressionTargetScoreMinimum));
                 OnPropertyChanged(nameof(AutoCompressionTargetScoreMaximum));
-                AutoCompressionTargetVmaf = _autoCompressionTargetVmaf;
+                OnPropertyChanged(nameof(AutoCompressionTargetVmaf));
+                OnPropertyChanged(nameof(AutoCompressionTargetScoreStep));
                 RefreshAutoCompressionCommandPreview();
             }
         }
@@ -180,9 +184,10 @@ public partial class MainWindowViewModel
         get => _autoCompressionProbes;
         set
         {
-            var normalized = NormalizeBoundedDouble(value, 1, int.MaxValue);
+            var normalized = NormalizeBoundedDouble(value, 1, 50);
             if (SetProperty(ref _autoCompressionProbes, normalized))
             {
+                OnPropertyChanged(nameof(AutoCompressionMetricGuidanceText));
                 OnPropertyChanged(nameof(CanStartAutoCompression));
                 RefreshAutoCompressionCommandPreview();
             }
@@ -208,9 +213,10 @@ public partial class MainWindowViewModel
         get => _autoCompressionProbingRate;
         set
         {
-            var normalized = NormalizeBoundedDouble(value, 1, int.MaxValue);
+            var normalized = NormalizeBoundedDouble(value, 1, 4);
             if (SetProperty(ref _autoCompressionProbingRate, normalized))
             {
+                OnPropertyChanged(nameof(AutoCompressionMetricGuidanceText));
                 OnPropertyChanged(nameof(CanStartAutoCompression));
                 RefreshAutoCompressionCommandPreview();
             }
@@ -222,10 +228,34 @@ public partial class MainWindowViewModel
         get => _autoCompressionProbeResolution;
         set
         {
-            var normalized = value.Trim();
+            var normalized = value.Trim().Replace('×', 'x').Replace('X', 'x');
             if (SetProperty(ref _autoCompressionProbeResolution, normalized))
             {
                 OnPropertyChanged(nameof(CanStartAutoCompression));
+                RefreshAutoCompressionCommandPreview();
+            }
+        }
+    }
+
+    internal string AutoCompressionQuantizerRange
+    {
+        get => _autoCompressionQuantizerRange;
+        set
+        {
+            if (SetProperty(ref _autoCompressionQuantizerRange, value.Trim()))
+            {
+                RefreshAutoCompressionCommandPreview();
+            }
+        }
+    }
+
+    internal bool AutoCompressionCopyVideoParameters
+    {
+        get => _autoCompressionCopyVideoParameters;
+        set
+        {
+            if (SetProperty(ref _autoCompressionCopyVideoParameters, value))
+            {
                 RefreshAutoCompressionCommandPreview();
             }
         }
@@ -236,29 +266,16 @@ public partial class MainWindowViewModel
         get => _selectedAutoCompressionProbingStatisticOption;
         set
         {
-            if (SetProperty(ref _selectedAutoCompressionProbingStatisticOption, value) && value is not null)
+            if (SetProperty(ref _selectedAutoCompressionProbingStatisticOption, value))
             {
-                AutoCompressionProbingStatistic = value.Value;
-            }
-        }
-    }
-
-    internal string AutoCompressionProbingStatistic
-    {
-        get => _selectedAutoCompressionProbingStatisticOption?.Value ?? "auto";
-        set
-        {
-            var selectedOption = AutoCompressionProbingStatisticOptions.FirstOrDefault(option =>
-                    string.Equals(option.Value, value, StringComparison.OrdinalIgnoreCase))
-                ?? AutoCompressionProbingStatisticOptions.FirstOrDefault();
-            if (SetProperty(ref _selectedAutoCompressionProbingStatisticOption, selectedOption))
-            {
-                OnPropertyChanged(nameof(SelectedAutoCompressionProbingStatisticOption));
+                OnPropertyChanged(nameof(AutoCompressionMetricGuidanceText));
                 OnPropertyChanged(nameof(CanStartAutoCompression));
                 RefreshAutoCompressionCommandPreview();
             }
         }
     }
+
+    internal string AutoCompressionProbingStatistic => _selectedAutoCompressionProbingStatisticOption?.Value ?? "auto";
 
     internal string AutoCompressionInterpolationMethod
     {
@@ -348,14 +365,14 @@ public partial class MainWindowViewModel
         ? Texts.OutputPreviewUpdating
         : BuildOutputPreviewText(TryResolveAutoCompressionOutputPreviewPath());
 
-    internal string AutoCompressionMetricGuidanceText => Texts.AutoCompressionMetricGuidance(AutoCompressionMetric);
+    internal string AutoCompressionMetricGuidanceText => Texts.AutoCompressionMetricGuidance(
+        AutoCompressionMetric, AutoCompressionProbingStatistic, AutoCompressionProbingRate > 1, AutoCompressionProbes < 4);
 
-    internal double AutoCompressionTargetScoreMinimum => 0;
+    internal double AutoCompressionTargetScoreMinimum => 0.001;
 
-    internal double AutoCompressionTargetScoreMaximum =>
-        AutoCompressionMetric is AutoCompressionMetric.Vmaf or AutoCompressionMetric.Ssimulacra2
-            ? 100
-            : 1000000;
+    internal double AutoCompressionTargetScoreMaximum => Math.Min(1_000_000, AutoCompressionMetricSelection.MaximumTarget(AutoCompressionMetric));
+
+    internal double AutoCompressionTargetScoreStep => AutoCompressionMetricSelection.LowerIsBetter(AutoCompressionMetric) ? 0.1 : 0.5;
 
     internal bool IsAutoCompressionRunning => _isAutoCompressionRunning;
 
@@ -416,6 +433,7 @@ public partial class MainWindowViewModel
 
     private void ApplyAutoCompressionLanguageState()
     {
+        OnPropertyChanged(nameof(AutoCompressionMetricGuidanceText));
         if (!_isAutoCompressionRunning)
         {
             SetAutoCompressionDisplayState(null);
@@ -518,6 +536,10 @@ public partial class MainWindowViewModel
         if (string.IsNullOrWhiteSpace(AutoCompressionLog))
         {
             AutoCompressionLog = result.Log;
+        }
+        else if (result.ProbeSummary is { } summary)
+        {
+            AppendAutoCompressionLogLine(summary);
         }
 
         switch (result.State)
@@ -633,13 +655,15 @@ public partial class MainWindowViewModel
     private AutoCompressionSearchProfile? BuildAutoCompressionSearchProfile()
     {
         var interpolationMethod = AutoCompressionInterpolationMethod.Trim();
-        var probingStatistic = AutoCompressionProbingStatistic.Trim();
+        var probingStatistic = AutoCompressionMetricSelection.ResolveStatistic(AutoCompressionMetric, AutoCompressionProbingStatistic);
         var probeResolution = AutoCompressionProbeResolution.Trim();
         var probingRate = Math.Max(1, (int)Math.Round(AutoCompressionProbingRate, MidpointRounding.AwayFromZero));
 
         if (string.IsNullOrWhiteSpace(interpolationMethod)
-            && string.Equals(probingStatistic, "auto", StringComparison.OrdinalIgnoreCase)
+            && probingStatistic is null
             && string.IsNullOrWhiteSpace(probeResolution)
+            && AutoCompressionQuantizerRange.Length == 0
+            && !AutoCompressionCopyVideoParameters
             && probingRate == 1)
         {
             return null;
@@ -647,10 +671,12 @@ public partial class MainWindowViewModel
 
         return new AutoCompressionSearchProfile(
             string.IsNullOrWhiteSpace(interpolationMethod) ? null : interpolationMethod,
-            string.Equals(probingStatistic, "auto", StringComparison.OrdinalIgnoreCase) ? null : probingStatistic,
+            probingStatistic,
             string.IsNullOrWhiteSpace(probeResolution) ? null : probeResolution,
             probingRate,
-            ScoutEnabled: false);
+            ScoutEnabled: false,
+            QuantizerRange: AutoCompressionQuantizerRange.Length == 0 ? null : AutoCompressionQuantizerRange,
+            CopyVideoParameters: AutoCompressionCopyVideoParameters);
     }
 
     private bool TryCreateAutoCompressionRequest(
@@ -679,9 +705,19 @@ public partial class MainWindowViewModel
             return;
         }
 
-        AutoCompressionCommandLine = TryCreateAutoCompressionRequest(requireSourceExists: false, out var request, out _)
-            ? _autoCompressionRunner.BuildDisplayCommand(request!)
-            : string.Empty;
+        if (!TryCreateAutoCompressionRequest(requireSourceExists: false, out var request, out var error))
+        {
+            AutoCompressionCommandLine = CanStartAutoCompression ? error ?? string.Empty : string.Empty;
+            return;
+        }
+        try
+        {
+            AutoCompressionCommandLine = _autoCompressionRunner.BuildDisplayCommand(request!);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException)
+        {
+            AutoCompressionCommandLine = ex.Message;
+        }
     }
 
     private static string ResolveAutoCompressionOutputPath(

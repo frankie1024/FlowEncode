@@ -223,6 +223,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                 av1anPath,
                 arguments,
                 LegacyAv1anCliFallbackRunner.GetWorkingDirectory(request, av1anPath));
+            await _legacyRunner.ConfigureAutoEncodeToolsAsync(process.StartInfo, request, cancellationToken);
             process.Start();
             activeExecution = new ManagedProcessExecution(
                 message => WriteDiagnostic($"Structured auto compression job {request.JobId}: {message}"),
@@ -249,7 +250,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
             }
             if (finalExitCode == 0 && !reportedFailure)
             {
-                new ParallelVideoEncodingOutputVerifier(_toolLocator).VerifyVideoOutput(stagedOutputPath, language, cancellationToken);
+                _legacyRunner.VerifyAutoEncodeOutput(request, sourceInfo, stagedOutputPath, cancellationToken);
                 if (!AutoCompressionOutputFinalizer.TryFinalizeOutput(
                         request.JobId,
                         stagedOutputPath,
@@ -297,7 +298,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                         T(language, "run completed", "任务完成")));
                 }
 
-                return new AutoCompressionResult(
+                var completed = new AutoCompressionResult(
                     request.JobId,
                     EncodingJobState.Completed,
                     0,
@@ -305,6 +306,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                     log,
                     displayCommand,
                     backendCapabilities);
+                return AutoCompressionProbeReport.Attach(completed, tempDirectory, request.Metric, language);
             }
 
             if (currentState != EncodingJobState.Failed)

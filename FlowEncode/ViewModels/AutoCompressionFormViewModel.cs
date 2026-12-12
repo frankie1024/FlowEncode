@@ -63,6 +63,8 @@ public sealed class AutoCompressionFormViewModel : ModuleViewModelBase
 
     public double AutoCompressionTargetScoreMaximum => Owner.AutoCompressionTargetScoreMaximum;
 
+    public double AutoCompressionTargetScoreStep => Owner.AutoCompressionTargetScoreStep;
+
     public AutoCompressionMetric AutoCompressionMetric
     {
         get => Owner.AutoCompressionMetric;
@@ -91,6 +93,18 @@ public sealed class AutoCompressionFormViewModel : ModuleViewModelBase
     {
         get => Owner.AutoCompressionProbeResolution;
         set => Owner.AutoCompressionProbeResolution = value;
+    }
+
+    public string AutoCompressionQuantizerRange
+    {
+        get => Owner.AutoCompressionQuantizerRange;
+        set => Owner.AutoCompressionQuantizerRange = value;
+    }
+
+    public bool AutoCompressionCopyVideoParameters
+    {
+        get => Owner.AutoCompressionCopyVideoParameters;
+        set => Owner.AutoCompressionCopyVideoParameters = value;
     }
 
     public ObservableCollection<StringChoiceOption> AutoCompressionProbingStatisticOptions => Owner.AutoCompressionProbingStatisticOptions;

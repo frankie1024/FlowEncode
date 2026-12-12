@@ -21,4 +21,23 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <!-- Build the small Av1an adapter against Windows' in-box CLR so it can run
+       from its own PATH directory even in a self-contained portable install. -->
+  <ItemGroup Condition="'$(OS)' == 'Windows_NT'">
+    <None Include="$(IntermediateOutputPath)Av1anCompat\ffmpeg.exe" Link="Av1anCompat\ffmpeg.exe"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <Target Name="BuildAv1anFfmpegAdapter" BeforeTargets="CoreCompile" Condition="'$(OS)' == 'Windows_NT'"
+          Inputs="Av1anFfmpegAdapter.cs;CommandLineQuoting.cs;$(MSBuildProjectFullPath)"
+          Outputs="$(IntermediateOutputPath)Av1anCompat\ffmpeg.exe">
+    <PropertyGroup>
+      <ClrDirectory>$(SystemRoot)\Microsoft.NET\Framework64\v4.0.30319</ClrDirectory>
+    </PropertyGroup>
+    <MakeDir Directories="$(IntermediateOutputPath)Av1anCompat" />
+    <Csc Sources="Av1anFfmpegAdapter.cs;CommandLineQuoting.cs" TargetType="exe" Platform="x64"
+         NoStandardLib="true" NoConfig="true" Optimize="true" Deterministic="true"
+         References="$(ClrDirectory)\mscorlib.dll;$(ClrDirectory)\System.dll;$(ClrDirectory)\System.Core.dll"
+         OutputAssembly="$(IntermediateOutputPath)Av1anCompat\ffmpeg.exe" />
+  </Target>
+
 </Project>

@@ -162,33 +162,50 @@ public sealed class AppText
     public string AudioProcessingProgressActiveLabel => Pick("处理中...", "Working...");
     public string AudioProcessingDdpWarmupHint => Pick("ffmpeg 处理中，请稍后...", "FFmpeg is preparing the source. Please wait...");
     public string AudioProcessingProgressIndeterminateHint => Pick("当前阶段暂时无法准确计算进度，任务仍在运行。", "This stage has no reliable percentage yet. The task is still running.");
-    public string AutoCompressionMetricHeader => "Target Metric";
+    public string AutoCompressionMetricHeader => Pick("画质指标", "Target Metric");
     public string BluRayDemuxScanStepTitle => Pick("1. 扫描与播放列表", "1. Scan and playlists");
     public string BluRayDemuxExportStepTitle => Pick("2. 选择轨道与导出", "2. Choose tracks and export");
-    public string AutoCompressionTargetVmafHeader => "Target Score";
-    public string AutoCompressionProbesHeader => "Probes";
-    public string AutoCompressionWorkersHeader => "Workers (0 = Auto)";
-    public string AutoCompressionSmallParametersHeader => "Encoder Args (--video-params)";
+    public string AutoCompressionTargetVmafHeader => Pick("目标分数", "Target Score");
+    public string AutoCompressionProbesHeader => Pick("每段最多试压次数", "Max probes per chunk");
+    public string AutoCompressionWorkersHeader => Pick("并发数（0 为自动）", "Workers (0 = Auto)");
+    public string AutoCompressionSmallParametersHeader => Pick("编码器参数 (--video-params)", "Encoder Args (--video-params)");
+    public string AutoCompressionVideoPlaceholder => Pick("可填写预设等参数。Av1an 会按场景选择 CRF。", "Enter preset or tuning options. Av1an selects CRF per scene.");
     public string AutoCompressionAdvancedHeader => Pick("高级探测 / 后端参数", "Advanced Probing / Backend Args");
-    public string AutoCompressionBackendArgumentsHeader => "Extra Backend Args (passed to Av1an)";
+    public string AutoCompressionBackendArgumentsHeader => Pick("Av1an 附加参数", "Extra Backend Args (passed to Av1an)");
     public string AutoCompressionBackendArgumentsPlaceholder => "--chunk-method lsmash --concat mkvmerge";
-    public string AutoCompressionProbingRateHeader => "Probing Rate (--probing-rate)";
-    public string AutoCompressionProbeResolutionHeader => "Probe Resolution (--probe-res)";
-    public string AutoCompressionProbeResolutionPlaceholder => "Example: 1280x720";
-    public string AutoCompressionProbingStatisticHeader => "Probing Statistic (--probing-stat)";
-    public string AutoCompressionInterpolationMethodHeader => "Interpolation Method (--interp-method)";
-    public string AutoCompressionMetricGuidance(AutoCompressionMetric metric)
+    public string AutoCompressionProbingRateHeader => Pick("每几帧测一次 (--probing-rate)", "Probing Rate (--probing-rate)");
+    public string AutoCompressionProbeResolutionHeader => Pick("评分分辨率 (--probe-res)", "Probe Resolution (--probe-res)");
+    public string AutoCompressionProbeResolutionPlaceholder => Pick("如 1280x720，仅用于评分", "e.g. 1280x720, scoring only");
+    public string AutoCompressionProbingStatisticHeader => Pick("帧分数统计 (--probing-stat)", "Probing Statistic (--probing-stat)");
+    public string AutoCompressionInterpolationMethodHeader => Pick("插值方法 (--interp-method)", "Interpolation Method (--interp-method)");
+    public string AutoCompressionQuantizerRangeHeader => Pick("CRF 搜索范围 (--qp-range)", "CRF search range (--qp-range)");
+    public string AutoCompressionQuantizerRangePlaceholder => Pick("如 16-28，留空用后端默认值", "e.g. 16-28, blank for backend defaults");
+    public string AutoCompressionCopyVideoParameters => Pick("试压时使用正式编码参数", "Use final encoder arguments for probes");
+    public string AutoCompressionCopyHint => Pick("试压可能更慢。启用颗粒合成时，分数可能受影响。", "Probes may take longer. Grain synthesis can affect scores.");
+    public string AutoCompressionMetricGuidance(AutoCompressionMetric metric, string statistic, bool subsampled, bool fewProbes)
     {
-        return metric switch
+        var inverse = AutoCompressionMetricSelection.LowerIsBetter(metric);
+        var hint = metric switch
         {
-            AutoCompressionMetric.Vmaf => Pick("VMAF：0-100，越大越好。", "VMAF: 0-100, higher is better."),
-            AutoCompressionMetric.Ssimulacra2 => Pick("SSIMULACRA2：0-100，越大越好。", "SSIMULACRA2: 0-100, higher is better."),
-            AutoCompressionMetric.Xpsnr => Pick("XPSNR：≥ 0，越大越好。", "XPSNR: >= 0, higher is better."),
-            AutoCompressionMetric.XpsnrWeighted => Pick("XPSNR-Weighted：≥ 0，越大越好。", "XPSNR-Weighted: >= 0, higher is better."),
-            AutoCompressionMetric.ButteraugliInf => Pick("Butteraugli-INF：≥ 0，越小越好。", "Butteraugli-INF: >= 0, lower is better."),
-            AutoCompressionMetric.Butteraugli3 => Pick("Butteraugli-3：≥ 0，越小越好。", "Butteraugli-3: >= 0, lower is better."),
+            AutoCompressionMetric.Vmaf => Pick("分数越高越好，最高 100。建议对照原片检查暗场和颗粒。", "Higher is better, up to 100. Compare dark scenes and grain with the source."),
+            AutoCompressionMetric.Ssimulacra2 => Pick("分数越高越好，目标最高 100。需要 VSHIP 或 VSZip。", "Higher is better, up to a target of 100. Requires VSHIP or VSZip."),
+            AutoCompressionMetric.Xpsnr or AutoCompressionMetric.XpsnrWeighted => subsampled
+                ? Pick("分数越高越好。抽帧需要 VSZip R7 或更新版。", "Higher is better. Subsampling needs VSZip R7 or newer.")
+                : Pick("分数越高越好。逐帧评分需要 FFmpeg 的 xpsnr 滤镜。", "Higher is better. Full-frame scoring requires the FFmpeg xpsnr filter."),
+            AutoCompressionMetric.ButteraugliInf => Pick("分数越低越好。需要 VSHIP 或 Julek 插件。", "Lower is better. Requires VSHIP or Julek."),
+            AutoCompressionMetric.Butteraugli3 => Pick("分数越低越好。需要 VSHIP。", "Lower is better. Requires VSHIP."),
             _ => string.Empty
         };
+        hint += statistic switch
+        {
+            "percentile" => inverse ? Pick(" 按第 95 百分位评分。", " Uses the 95th percentile.") : Pick(" 按第 5 百分位评分。", " Uses the 5th percentile."),
+            "standard-deviation" => inverse ? Pick(" 按均值加一个标准差评分。", " Uses mean + 1σ.") : Pick(" 按均值减一个标准差评分。", " Uses mean − 1σ."),
+            "harmonic" when inverse || metric == AutoCompressionMetric.Ssimulacra2 => Pick(" 调和平均可能低估画质损失，建议选 Auto。", "Harmonic mean can understate quality loss. Consider Auto."),
+            _ => string.Empty
+        };
+        if (subsampled) hint += Pick(" 抽帧可能漏掉短暂的画质下降。", " Subsampling can miss brief quality drops.");
+        if (fewProbes) hint += Pick(" 建议每段至少允许试压 4 次。", " Allow at least 4 probes per chunk.");
+        return hint;
     }
     public string AutoCompressionStartButton => Pick("开始自动压制", "Start Auto Encode");
     public string AutoCompressionCancelButton => Pick("取消自动压制", "Cancel Auto Encode");

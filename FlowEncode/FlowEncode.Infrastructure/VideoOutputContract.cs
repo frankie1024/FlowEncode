@@ -5,6 +5,22 @@ namespace FlowEncode.Infrastructure;
 
 internal sealed record VideoOutputContract(EncoderKind Kind, int BitDepth, string? Chroma, long? Frames)
 {
+    internal static VideoOutputContract ForAutoEncode(EncoderKind kind, string parameters, SourceVideoInfo source)
+    {
+        var options = EncoderCliParameters.Read(parameters);
+        if (kind == EncoderKind.X265 && options.TryGetValue("-D", out var shortDepth) && !options.ContainsKey("--output-depth"))
+        {
+            parameters += $" --output-depth {shortDepth}";
+        }
+        var profile = new EncodingProfile(kind, "", "", "", "", "", RateControlMode.Crf, 0, null, "mkv", parameters, "");
+        // The managed backend defaults to 10-bit HEVC. x264 otherwise defaults to 8-bit even on 10-bit sources.
+        var defaultDepth = kind == EncoderKind.X264 && source.BitDepth < 10 ? 8 : 10;
+        var depth = EncoderCliParameters.ResolveOutputDepth(profile, defaultDepth) ?? defaultDepth;
+        var frames = source.IsFrameCountEstimated || source.TotalFrames is not > 0 ? null : source.TotalFrames;
+        // Av1an can convert chroma independently of the source with --pix-format.
+        return new VideoOutputContract(kind, depth, null, frames);
+    }
+
     internal static VideoOutputContract Resolve(EncodingProfile profile, SourceVideoInfo? source)
     {
         var options = EncoderCliParameters.Read(profile.AdditionalArguments,

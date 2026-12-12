@@ -52,6 +52,8 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 ## Common Workflows
 
 - **Start an encode or transcode.** Drop a video, audio file, or script onto the main window, choose the output and settings, then run the job or add it to the queue.
+- **Try Auto Encode.** Start with a short clip containing dark scenes, motion, and fine textures. Each metric keeps its own target for the current session. Scores are on different scales. Lower is better for Butteraugli.
+- **Check weaker frames.** In Advanced Probing, choose **Weak frames (P5 / P95)** to use the 5th percentile per chunk, or the 95th for Butteraugli. Optionally limit the CRF search range, for example to `16-28`. A narrow range can prevent the encoder from reaching the target. When probe records are available, the log identifies up to three chunks with the largest quality shortfalls. Compare the export with the source at the listed starting frames. Probe scores can differ from final quality.
 - **Extract tracks and chapters.** Open a Blu-ray folder with `DGDemux` or `eac3to`. For folders containing `.mkv` files, use `eac3to`.
 - **Compare results.** Drop two videos or scripts onto the main window. In the preview, use `F` / `Shift+F` to cycle filters and press `B` to save the current frame. The comparison basket can also sample frames by brightness and picture type (I, P, or B) and export offline HTML or PNGs.
 - **Run jobs together.** All jobs share one concurrency limit by default. Enable **Separate audio and demux limits** under **Settings → Behavior** to run one additional audio transcode and one additional Blu-ray demux job. Other video encodes and auto-encodes wait while Av1an parallel encoding runs.
@@ -61,7 +63,7 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 | Category | Components |
 | --- | --- |
 | Video encoders | `x264`, `x265`, `SVT-AV1` |
-| Auto encoding | `Av1an`, `VMAF` |
+| Auto encoding | `Av1an`, `FFmpeg` and `FFprobe`. The default VMAF metric requires FFmpeg with `libvmaf`. |
 | Quality metrics | `VMAF`, `SSIMULACRA2`, `XPSNR` / `XPSNR-Weighted`, `Butteraugli-INF` / `Butteraugli-3` (subject to the active `Av1an` backend) |
 | Blu-ray / MKV demuxing | `DGDemux`, `eac3to` |
 | Audio processing | `eac3to`, `deew`, `opusenc` / `Opus Encoder`, `FFmpeg`; DDP, AC4, TrueHD, and DEE AAC tasks require a user-supplied, properly licensed `Dolby Encoding Engine` / `DEE` |

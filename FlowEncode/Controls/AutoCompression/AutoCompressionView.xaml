@@ -189,8 +189,9 @@
 
                                     <ComboBox x:Name="AutoCompressionEncoderComboBox" Header="{Binding Texts.EncoderHeader}" DisplayMemberPath="Label" ItemsSource="{Binding EncoderOptions}" SelectedItem="{Binding SelectedAutoEncoder, Mode=TwoWay}" />
                                     <ComboBox x:Name="AutoCompressionMetricComboBox" Grid.Column="1" Header="{Binding Texts.AutoCompressionMetricHeader}" DisplayMemberPath="Label" ItemsSource="{Binding AutoCompressionMetricOptions}" SelectedItem="{Binding SelectedAutoCompressionMetricOption, Mode=TwoWay}" ToolTipService.ToolTip="{Binding AutoCompressionMetricGuidanceText}" />
-                                    <NumberBox x:Name="AutoCompressionTargetVmafBox" Grid.Column="2" Header="{Binding Texts.AutoCompressionTargetVmafHeader}" Minimum="{Binding AutoCompressionTargetScoreMinimum}" Maximum="{Binding AutoCompressionTargetScoreMaximum}" SmallChange="0.5" SpinButtonPlacementMode="Inline" Value="{Binding AutoCompressionTargetVmaf, Mode=TwoWay}" />
+                                    <NumberBox x:Name="AutoCompressionTargetVmafBox" Grid.Column="2" Header="{Binding Texts.AutoCompressionTargetVmafHeader}" Minimum="{Binding AutoCompressionTargetScoreMinimum}" Maximum="{Binding AutoCompressionTargetScoreMaximum}" SmallChange="{Binding AutoCompressionTargetScoreStep}" SpinButtonPlacementMode="Inline" Value="{Binding AutoCompressionTargetVmaf, Mode=TwoWay}" />
                                 </Grid>
+                                <TextBlock Text="{Binding AutoCompressionMetricGuidanceText}" TextWrapping="Wrap" FontSize="{StaticResource AppCaptionFontSize}" Foreground="{ThemeResource SubtleTextBrush}" />
 
                                 <!-- Row 2: Probes / Workers -->
                                 <Grid x:Name="AutoCompressionBudgetGrid" ColumnSpacing="{StaticResource AppSpacingS}" RowSpacing="{StaticResource AppSpacingS}">
@@ -211,7 +212,7 @@
                                 <TextBox
                                     x:Name="AutoCompressionVideoParametersTextBox"
                                     Header="{Binding Texts.AutoCompressionSmallParametersHeader}"
-                                    PlaceholderText="--preset 6 --film-grain 8"
+                                    PlaceholderText="{Binding Texts.AutoCompressionVideoPlaceholder}"
                                     Text="{Binding AutoCompressionVideoParameters, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
                                 <!-- Collapsible Advanced Probing / Backend Args -->
@@ -231,12 +232,18 @@
                                                     <ColumnDefinition x:Name="AutoCompressionAdvancedColumn1" Width="*" />
                                                 </Grid.ColumnDefinitions>
 
-                                                <NumberBox x:Name="AutoCompressionProbingRateBox" Header="{Binding Texts.AutoCompressionProbingRateHeader}" Minimum="1" Maximum="64" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{Binding AutoCompressionProbingRate, Mode=TwoWay}" />
+                                                <NumberBox x:Name="AutoCompressionProbingRateBox" Header="{Binding Texts.AutoCompressionProbingRateHeader}" Minimum="1" Maximum="4" SmallChange="1" SpinButtonPlacementMode="Inline" Value="{Binding AutoCompressionProbingRate, Mode=TwoWay}" />
                                                 <ComboBox x:Name="AutoCompressionProbingStatisticComboBox" Grid.Column="1" Header="{Binding Texts.AutoCompressionProbingStatisticHeader}" DisplayMemberPath="Label" ItemsSource="{Binding AutoCompressionProbingStatisticOptions}" SelectedItem="{Binding SelectedAutoCompressionProbingStatisticOption, Mode=TwoWay}" />
                                                 <TextBox x:Name="AutoCompressionProbeResolutionTextBox" Grid.Row="1" Header="{Binding Texts.AutoCompressionProbeResolutionHeader}" PlaceholderText="{Binding Texts.AutoCompressionProbeResolutionPlaceholder}" Text="{Binding AutoCompressionProbeResolution, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                                 <ComboBox x:Name="AutoCompressionInterpolationMethodComboBox" Grid.Row="1" Grid.Column="1" Header="{Binding Texts.AutoCompressionInterpolationMethodHeader}" DisplayMemberPath="Label" ItemsSource="{Binding AutoCompressionInterpolationMethodOptions}" SelectedItem="{Binding SelectedAutoCompressionInterpolationMethodOption, Mode=TwoWay}" />
                                             </Grid>
 
+                                            <TextBox Header="{Binding Texts.AutoCompressionQuantizerRangeHeader}"
+                                                     PlaceholderText="{Binding Texts.AutoCompressionQuantizerRangePlaceholder}"
+                                                     Text="{Binding AutoCompressionQuantizerRange, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                            <CheckBox Content="{Binding Texts.AutoCompressionCopyVideoParameters}"
+                                                      ToolTipService.ToolTip="{Binding Texts.AutoCompressionCopyHint}"
+                                                      IsChecked="{Binding AutoCompressionCopyVideoParameters, Mode=TwoWay}" />
                                             <TextBox
                                                 x:Name="AutoCompressionBackendArgumentsTextBox"
                                                 Header="{Binding Texts.AutoCompressionBackendArgumentsHeader}"

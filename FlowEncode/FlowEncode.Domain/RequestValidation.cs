@@ -60,9 +60,11 @@ public static class RequestValidation
         RequirePath(request.SourcePath, "Auto compression source path is required.");
         RequirePath(request.OutputPath, "Auto compression output path is required.");
 
-        if (!IsFinite(request.TargetQuality) || request.TargetQuality <= 0)
+        if (!IsFinite(request.TargetQuality) || request.TargetQuality < 0.001 ||
+            request.TargetQuality > AutoCompressionMetricSelection.MaximumTarget(request.Metric))
         {
-            throw new ArgumentOutOfRangeException(nameof(request.TargetQuality), request.TargetQuality, "Target quality must be a finite positive value.");
+            throw new ArgumentOutOfRangeException(nameof(request.TargetQuality), request.TargetQuality,
+                "Set a target of at least 0.001 and at most 100 for VMAF or SSIMULACRA2. / 目标值至少为 0.001，VMAF 和 SSIMULACRA2 最高为 100。");
         }
 
         if (request.Probes <= 0)
@@ -85,10 +87,7 @@ public static class RequestValidation
             throw new ArgumentOutOfRangeException(nameof(request.Workers), request.Workers, "Worker count must be greater than 0 when specified.");
         }
 
-        if (request.SearchProfile is { ProbingRate: <= 0 })
-        {
-            throw new ArgumentOutOfRangeException(nameof(request.SearchProfile), request.SearchProfile, "Probing rate must be greater than 0 when specified.");
-        }
+        AutoCompressionParameterValidation.Validate(request);
 
         if (request.EncoderKind == EncoderKind.SvtAv1)
         {

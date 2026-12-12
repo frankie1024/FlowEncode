@@ -2891,9 +2891,10 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             && av1an.Av1anCapabilities is { InterpolationMethods.Count: > 0 } interpolationCapabilities
                 ? BuildAutoCompressionInterpolationMethodOptions(interpolationCapabilities.InterpolationMethods)
                 : BuildAutoCompressionInterpolationMethodOptions();
+        var previousMethod = AutoCompressionInterpolationMethod;
         ReplaceItems(AutoCompressionInterpolationMethodOptions, interpolationMethodOptions);
         _selectedAutoCompressionInterpolationMethodOption = AutoCompressionInterpolationMethodOptions.FirstOrDefault(option =>
-                string.Equals(option.Value, AutoCompressionInterpolationMethod, StringComparison.OrdinalIgnoreCase))
+                string.Equals(option.Value, previousMethod, StringComparison.OrdinalIgnoreCase))
             ?? AutoCompressionInterpolationMethodOptions.FirstOrDefault();
         OnPropertyChanged(nameof(AutoCompressionInterpolationMethodOptions));
         OnPropertyChanged(nameof(SelectedAutoCompressionInterpolationMethodOption));
@@ -2902,12 +2903,15 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             && av1an.Av1anCapabilities is { ProbingStatistics.Count: > 0 } probingCapabilities
                 ? BuildAutoCompressionProbingStatisticOptions(probingCapabilities.ProbingStatistics)
                 : BuildAutoCompressionProbingStatisticOptions();
+        var previousStatistic = AutoCompressionProbingStatistic;
         ReplaceItems(AutoCompressionProbingStatisticOptions, probingStatisticOptions);
         _selectedAutoCompressionProbingStatisticOption = AutoCompressionProbingStatisticOptions.FirstOrDefault(option =>
-                string.Equals(option.Value, AutoCompressionProbingStatistic, StringComparison.OrdinalIgnoreCase))
+                string.Equals(option.Value, previousStatistic, StringComparison.OrdinalIgnoreCase))
             ?? AutoCompressionProbingStatisticOptions.FirstOrDefault();
         OnPropertyChanged(nameof(AutoCompressionProbingStatisticOptions));
         OnPropertyChanged(nameof(SelectedAutoCompressionProbingStatisticOption));
+        OnPropertyChanged(nameof(AutoCompressionMetricGuidanceText));
+        RefreshAutoCompressionCommandPreview();
     }
 
     private string BuildRequirementLabel(CapabilityRequirementReadiness requirement)
@@ -4034,7 +4038,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             }));
     }
 
-    private static IEnumerable<StringChoiceOption> BuildAutoCompressionProbingStatisticOptions()
+    private IEnumerable<StringChoiceOption> BuildAutoCompressionProbingStatisticOptions()
     {
         return BuildAutoCompressionProbingStatisticOptions(
         [
@@ -4051,30 +4055,30 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         ]);
     }
 
-    private static IEnumerable<StringChoiceOption> BuildAutoCompressionProbingStatisticOptions(IEnumerable<string> values)
+    private IEnumerable<StringChoiceOption> BuildAutoCompressionProbingStatisticOptions(IEnumerable<string> values)
     {
-        static string ToLabel(string value)
+        string ToLabel(string value)
         {
+            var en = Texts.Language == AppLanguage.English;
             return value switch
             {
                 "auto" => "Auto",
-                "mean" => "Mean",
-                "median" => "Median",
-                "harmonic" => "Harmonic",
-                "percentile" => "Percentile",
-                "standard-deviation" => "Standard Deviation",
-                "mode" => "Mode",
-                "minimum" => "Minimum",
-                "maximum" => "Maximum",
-                "root-mean-square" => "Root Mean Square",
+                "mean" => en ? "Mean" : "平均值",
+                "median" => en ? "Median" : "中位数",
+                "harmonic" => en ? "Harmonic" : "调和平均值",
+                "percentile" => en ? "Weak frames (P5 / P95)" : "较差帧（P5 / P95）",
+                "standard-deviation" => en ? "Weak frames (1σ)" : "较差帧（1 个标准差）",
+                "mode" => en ? "Mode" : "众数",
+                "minimum" => en ? "Minimum" : "最低分",
+                "maximum" => en ? "Maximum" : "最高分",
+                "root-mean-square" => en ? "Root Mean Square" : "均方根",
                 _ => value
             };
         }
 
         return values
             .Where(static value => !string.IsNullOrWhiteSpace(value))
-            .Where(static value => !string.Equals(value, "percentile", StringComparison.OrdinalIgnoreCase)
-                && !string.Equals(value, "standard-deviation", StringComparison.OrdinalIgnoreCase))
+            .Select(static value => value.ToLowerInvariant())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Select(value => new StringChoiceOption(value, ToLabel(value)));
     }
@@ -4157,6 +4161,10 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     private void ApplyLanguage(AppLanguage language)
     {
         Texts = new AppText(language);
+        var statistic = AutoCompressionProbingStatistic;
+        var statistics = AutoCompressionProbingStatisticOptions.Select(option => option.Value).ToArray();
+        ReplaceItems(AutoCompressionProbingStatisticOptions, BuildAutoCompressionProbingStatisticOptions(statistics));
+        SelectedAutoCompressionProbingStatisticOption = AutoCompressionProbingStatisticOptions.FirstOrDefault(option => option.Value == statistic);
 
         var themePreference = CurrentThemePreference;
         ReplaceItems(ThemeOptions, BuildThemeOptions());

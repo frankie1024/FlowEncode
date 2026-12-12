@@ -183,6 +183,10 @@ public sealed class BusinessExecutionSafetyTests
     [DataRow(true, "empty-output")]
     [DataRow(false, "broken-output")]
     [DataRow(true, "broken-output")]
+    [DataRow(false, "wrong-codec")]
+    [DataRow(true, "wrong-codec")]
+    [DataRow(false, "wrong-depth")]
+    [DataRow(true, "wrong-depth")]
     public async Task AutoEncode_InvalidOutputIsNeverPublished(bool structured, string scenario)
     {
         using var f = new Fixture(scenario, structured);
@@ -357,6 +361,7 @@ public sealed class BusinessExecutionSafetyTests
                 ManualToolPaths = new Dictionary<string, string>
                 {
                     [ManualToolPathKeys.ForRegisteredTool(RegisteredToolKind.Av1an)] = Path.Combine(Root, "av1an.exe"),
+                    [ManualToolPathKeys.ForRegisteredTool(RegisteredToolKind.Ffmpeg)] = Path.Combine(Root, "ffmpeg.exe"),
                     [ManualToolPathKeys.ForRegisteredTool(RegisteredToolKind.Vspipe)] = Path.Combine(Root, "vspipe.exe"),
                     [ManualToolPathKeys.ForRegisteredTool(RegisteredToolKind.Ffprobe)] = Path.Combine(Root, "ffprobe.exe")
                 }
@@ -367,6 +372,8 @@ public sealed class BusinessExecutionSafetyTests
             ? new StructuredAv1anRunner(Paths, Settings, Probes) : new LegacyAv1anCliFallbackRunner(Paths, Settings);
         public AutoCompressionRequest AutoRequest()
         {
+            var ffmpeg = Path.Combine(Root, "ffmpeg.exe");
+            if (!File.Exists(ffmpeg)) File.Copy(Path.Combine(Root, "FlowEncode.ToolStub.exe"), ffmpeg);
             var source = Path.Combine(Root, "source.y4m");
             File.WriteAllText(source, "YUV4MPEG2 W16 H16 F24:1 C420\n");
             return new(Guid.NewGuid(), source, Path.Combine(Root, "output.mkv"), EncoderKind.X264, AutoCompressionMetric.Vmaf, 95, 4, "", "", 1);
