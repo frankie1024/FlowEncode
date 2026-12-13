@@ -25,17 +25,17 @@ git diff 7f9afa2..HEAD -- FlowEncode README.md README.en.md
 
 | 顺序 | 优先级 | 任务 | 前置 | 完成标志 |
 | --- | --- | --- | --- | --- |
-| [ ] A0 | P0 | 复现基线，建立可重放样片 | 无 | 收集版本、能力、基线命令与异常复现 |
-| [ ] A1 | P0 | 统一参数解析和执行计划 | A0 | 预览、启动、校验使用同一组有效参数 |
-| [ ] A2 | P0 | 核对后端、插件和实际运行环境 | A1 | 六种指标能解释可用性，工具路径可追踪 |
-| [ ] A3 | P0 | 固定脚本输入，明确位深、色度和色彩 | A1、A2 | 试压与编码使用相同输入，保留明确的用户选择 |
-| [ ] A4 | P0 | 校验成片，保护旧文件和取消流程 | A3 | 两条执行路径都通过失败注入与覆盖测试 |
-| [ ] A5 | P0 | 补齐 FFmpeg 兼容层的自动化验证 | A2 | 兼容与不兼容的构建、发布包、取消均有验证 |
-| [ ] B1 | P1 | 完善目标分数与搜索控制 | A1、A2 | 切换指标、语言和工具不误改目标或统计方向 |
-| [ ] B2 | P1 | 将试压日志整理成可核查的分段结果 | A1、A4 | 能区分达标、未达标、数据缺失和未知位置 |
-| [ ] B3 | P1 | 从报告打开原片和成片对比 | A3、B2 | 可定位可靠帧号，源变化或无法对齐时有说明 |
-| [ ] B4 | P1 | 根据素材做抽样对照，校准提示 | B1–B3 | 有可复现的对照结果，说明实际代价与限制 |
-| [ ] C1 | 验收 | 全量回归、便携版检查、双语文档 | A0–B4 | 第 9 节通过，未验证项逐条列明 |
+| [~] A0 | P0 | 复现基线，建立可重放样片 | 无 | 已完成 8.1 工具探测与队列复现；转入策略一精简止血后不再展开 `v0` 全量对照 |
+| [–] A1 | P0（冻结） | 统一参数解析和执行计划 | A0 | 高度绑定 `v0` CLI，已冻结；见 [项目开发计划](../docs/DEVELOPMENT_PLAN.md) |
+| [~] A2 | P0（已完成最小止血） | 核对后端、插件和实际运行环境 | A1 | 已落地 Condor 1.0+ 二进制识别与拦截（`127158a`）；其余 `v0` 协议细化项随策略一冻结 |
+| [~] A3 | P0（已完成脚本快照） | 固定脚本输入，明确位深、色度和色彩 | A1、A2 | 已在两条自动压制 runner 接入 `VapourSynthEncodingInput.Capture`（含 `.vpy`/`.py`）并验证清理（`127158a`） |
+| [x] A4 | P0（止血完成） | 校验成片，保护旧文件和取消流程 | A3 | 覆盖确认绑定冻结请求、移除预存零字节误删、落盘等待可取消，双 runner 回归通过（`127158a`） |
+| [–] A5 | P0（冻结） | 补齐 FFmpeg 兼容层的自动化验证 | A2 | 属 `v0` 历史债务（Condor 1.0 已原生化），暂冻结 |
+| [~] B1 | P1（已完成切换防护） | 完善目标分数与搜索控制 | A1、A2 | 已落地 `AutoCompressionTargetScoreState` 防切换指标重入写回（`127158a`）；其余随 Condor 1.0 重设计 |
+| [–] B2 | P1（冻结） | 将试压日志整理成可核查的分段结果 | A1、A4 | 高度绑定 `v0` 文本 `probes.log`，后续直接基于 Condor 1.0 结构化状态实现 |
+| [ ] B3 | P1（转入 Phase 3） | 从报告打开原片和成片对比 | A3、B2 | 转入 [项目开发计划](../docs/DEVELOPMENT_PLAN.md) Phase 3，对接 Condor `quality-check` |
+| [–] B4 | P1（冻结） | 根据素材做抽样对照，校准提示 | B1–B3 | 避免在 `v0` 策略上重复投入，待 Condor 1.0 接入后统一验证 |
+| [ ] C1 | 验收 | 全量回归、便携版检查、双语文档 | A0–B4 | 策略一已完成 x64 Release 0 警告编译与 1017/1017 全量测试；完整 R01–R18 随 Condor 1.0 节点验收 |
 
 ## 2. 已提交的功能和实际边界
 
@@ -75,6 +75,36 @@ git diff 7f9afa2..HEAD -- FlowEncode README.md README.en.md
 - 已复现 FFmpeg 9.1 拒绝输入前的 `-thread_queue_size 1024`，也复现过 10 位片源经 x264 输出 8 位。修复后样片读回 72 帧。测试片人工加入的暗场从帧 24 开始，部分试压报告将它列为偏差最大的片段。不同构建的切分和分数可能不同。
 - 未做 Butteraugli 两条路径的真实评分、本轮 WinUI 完整交互回归、长片稳定性或真实 HDR 保真度验证。不能由短片测试推断画质、压缩率或速度全面提升。临时测试工程不属于仓库，接手后按第 8 节重建。
 
+### 上游 Av1an 现状与路线分叉（2026-12-13 核对）
+
+本轮已核对 `rust-av/Av1an` 上游与项目维护分支 `frankie1024/Av1an` 的提交、分支与发布状态：
+
+| 仓库与分支 | 核对状态（截至 2026-12-13） | 对本轮自动压制补强的影响 |
+| --- | --- | --- |
+| `rust-av/Av1an` `v0`（原 `master`） | 停留在 `v0.6.0`（`641ce62`，2026-10-25），其后无维护提交 | `v0` 线未修复 FFmpeg 9.1 输入端 `-thread_queue_size 1024` 报错，也未新增结构化试压事件 |
+| `frankie1024/Av1an` `main` | 正式版 `v0.6.0-flowencode.1`（本机 `rev 566b717`，2026-11-12）已完整合入上游 `0.6.0`；其后仅 3 个 CI/Clippy 提交至 `c617514`，无行为变更 | 当前托管基线仍是唯一同时支持 `v0` 参数与 FlowEncode 协议 1 的发行版；A5 适配层与 B2 日志解析兜底在本轮依然必需 |
+| `rust-av/Av1an` `main`（Condor 1.0.0） | 2026-11-17 起切换为默认分支（`d1a318c`），持续更新至 `2026-12-07`（`e74c3e2`），重构为 `andean-condor` + `california-condor`（版本 `1.0.0`）+ `av-metrics-{vmaf,vship,fmetrics}`；尚未发布 crates.io 包或 Windows 预构建压缩包 | 可执行文件名仍为 `av1an.exe`，但改为单 JSON 配置 + 子命令（`init`/`detect-scenes`/`target-quality`/`encode`/`concatenate`/`quality-check` 等）+ TUI，**与 `v0` CLI 和协议完全不兼容**。A2 必须识别并阻断误回退；Condor 适配单列为第 7 节 D7，不混入本轮 P0/P1 |
+
+上游 Condor 1.0 中值得本轮设计对照（但不改变本轮 `v0` 后端边界）的工程语义：
+
+- 目标画质未命中目标区间时，选择最接近目标中点的实测量化值作为回退，但明确不宣称达标；B2 报告同样不得将未达标或缺失分块包装成全片达标。
+- 上游新增了独立 `quality-check` 子命令与已校验分块 checkpoint 恢复（`519be48`），分别对应第 7 节 D2（成片独立评分）和 D4（失败段重试）的长期演进方向。
+
+### 7f9afa2 代码基线审计缺口（施工前已核实）
+
+按第 3 节入口逐项复核 `7f9afa2` 代码后，确认下列具体缺口须在对应步骤中关闭：
+
+| 归属 | 核实位置 | 已确认缺口 |
+| --- | --- | --- |
+| A1 | `AutoCompressionParameterValidation.cs`、`LegacyAv1anCliFallbackRunner.cs`、`AutoCompressionProbeReport.cs`、`MainWindowViewModel.AutoCompression.cs` | `ReadBackendOptions` 仅拦 `-i`/`-o`，漏拦 `--input`/`--output` 及 `-y`/`--yes`/`--keep`/`-r`/`--resume`/`-p`/`--passes`；手写 `--workers`/`--probing-stat`/`--interp-method` 未校验值合法性；手写 `--probe-res` 未对 `×`/`X` 归一化；`ValidateRateControl` 未按编码器核对短参（如 x264 `-B`/`-p`）；`AddLoggingArguments` 以 `StartsWith("-l")` 粗判自定义日志；`AutoCompressionQuantizerRange` 未触发 `CanStartAutoCompression`；`Probes`/`Workers`/`ProbingRate` 在 UI 接受小数但提交前被 `Math.Round`；校验/合并/成片校验各自重复拆词 |
+| A2 | `MainWindowViewModel.cs`、`StructuredAv1anRunner.cs`、`LegacyAv1anCliFallbackRunner.cs`、`FfmpegCapabilityProbe.cs`、`ProcessToolProbeService.cs` | `RefreshAutoCompressionMetricOptionsFromEnvironment` 只看 Av1an 声明的指标，未联动 FFmpeg `libvmaf`/`xpsnr` 与 VapourSynth 插件实测；`FfmpegCapabilityProbe` 未探 `libvmaf`/`xpsnr`，自动压制未调用 `ValidatePair`；`EnsureProtocolSupportsRequest` 未检查 `ProbingStatistics` 与 `InterpolationMethods`；`!IsProtocolCompatible` 时直接回退 CLI 且 `EnsureAv1anRuntimeReadyAsync` 仅看 `--version` 退出码 0，无法拦截 Condor 1.0+ 二进制；非结构化路径残留 `ScoutEnabled -> --probe-slow` 占位；`ConfigureAutoEncodeToolsAsync` 未校验非标准文件名，且抽帧 XPSNR（`ProbingRate > 1` 走 VSZip）仍会触发 FFmpeg 队列探测 |
+| A3 | `StructuredAv1anRunner.cs`、`LegacyAv1anCliFallbackRunner.cs`、`VideoOutputContract.cs`、`AutoCompressionView.xaml.cs` | 自动压制两条 runner 均未接入 `VapourSynthEncodingInput.Capture`，运行中改写 `.vpy` 会导致探测/试压/编码输入不一致；`ResolveAutoCompressionPipeline` 未识别 `.py`，也未前置拦截不支持的 `.avs`；选择器复用主界面 `InputSourceSupport.PreferredPickerPattern`；`VideoOutputContract.ForAutoEncode` 固定 `Chroma = null`，未解析 `--pix-format`、`--output-csp` 与 profile 色度冲突 |
+| A4 | `AutoCompressionView.xaml.cs`、`MainWindowViewModel.AutoCompression.cs`、`LegacyAv1anCliFallbackRunner.cs`、`AutoCompressionOutputFinalizer.cs`、`EncodedMediaVerifier.cs` | 存在确认与启动间的 TOCTOU：`ValidateAutoCompressionForStart` 与 `StartAutoCompressionAsync` 分别构造请求，且 `OverwriteOutput` 默认 `true`，弹窗期间表单变动或原先不存在的目标在等待期出现都会被覆盖；`CleanupPartialOutputFile` 在失败/取消时可能误删目标路径上**预先存在的零字节文件**；`WaitForStagedOutput` 使用不可取消的 `Thread.Sleep`（最长 10 秒）；`EncodedMediaVerifier.ValidateVideo` 位深正则与严格包数校验在特殊像素格式或 VFR/改帧率场景存在误判风险 |
+| A5 | `Av1anFfmpegAdapter.cs`、`LegacyAv1anCliFallbackRunner.cs`、`AutoCompressionQualityTests.cs` | 仅有 `AdjustArguments` 纯函数单测，缺真实启动 `Av1anCompat/ffmpeg.exe` 的 Windows 进程集成测试（二进制管道、中文/空格/引号/尾反斜杠、防自递归、父进程取消）；`RejectsInputQueueSizeAsync` 未把缺 `lavfi` 或超时与队列不兼容明确区分；抽帧 XPSNR 走 VS 时无需触发适配 |
+| B1 | `MainWindowViewModel.AutoCompression.cs`、`MainWindowViewModel.cs`、`AutoCompressionView.xaml` | 切换指标时先通知 `AutoCompressionTargetScoreMaximum` 再通知 `AutoCompressionTargetVmaf`，从 XPSNR（>100）切回 VMAF 时存在 `NumberBox` TwoWay 先夹紧并覆盖目标的风险；`AutoCompressionMetricGuidanceText` 未反映手写 `BackendArguments`；统计项文案静态显示「P5 / P95」「1 个标准差」而非当前指标方向；右侧摘要条未展示统计规则、搜索范围与参数来源 |
+| B2 | `AutoCompressionProbeReport.cs`、`MainWindowViewModel.AutoCompression.cs` | `Summarize` 耦合解析与文案，且依赖相邻 3 行连续匹配，多 worker 交错写入 `probes.log` 时会丢段；未结合计划分块总数（如 `chunk_plan`/`scenes.json`），缺段时可能误报全部达标；`Attach` 写入 `result.Log` 与 ViewModel 再次 `AppendAutoCompressionLogLine` 存在重复追加路径；缺结构化分段记录和触底/停止原因诊断 |
+| B3 | `AutoCompressionView.xaml`、`MainWindowViewModel.AutoCompression.cs` | 完成区仅保留打开输出目录，尚未保存已完成任务快照（源/输出/参数身份）、展示分段报告或接入现有 `VapourSynthPreviewOpenRequest` 对比跳转 |
+
 ## 3. 代码入口与调用关系
 
 以下路径相对仓库根目录。主线为表单 → 创建请求 → 任务协调 → 后端探测及分流 → 试压与编码 → 临时文件校验 → 替换或移动 → 试压摘要。先读两条 runner 对取消、失败和清理的处理。
@@ -110,9 +140,9 @@ git diff 7f9afa2..HEAD -- FlowEncode README.md README.en.md
 
 1. 用表格测试锁定现有行为，再提取一份只读的有效参数结果。至少区分来自界面的选项、用户手写的 Av1an 选项、内嵌编码器参数、试压编码器参数及后端默认项。保留原始 token 顺序和未知扩展参数。校验、计划展示、实际执行和预期输出复用这份结果。
 2. 覆盖 `--flag value`、`--flag=value`、`-v "..."`、`-v=...`、`-m`、`-e`、`-w` 和后端确实接受的紧凑短写。按参数语义读值。引号内的 `--preset`、负数、带空格的模型路径不能误判为外层选项。未闭合引号、缺值、重复别名在启动前指出具体字段。验证颜色参数的合并只发生一次。
-3. 明确参数归属。输入、输出、临时目录、后端协议、编码器、指标、目标及试压次数由程序管理。界面未设置的高级选项允许手写，已有同名项时提示用户删掉一处。不要吞掉手写参数或生成第二个 `--video-params`。检查 `--keep`、`-y`、`--passes`、`--log-file`、`--resume` 等与临时文件、目标模式的冲突，按实际帮助和可复现结果处理。
-4. 固定 CRF、QP、目标码率、无损或多遍控制与自动搜索冲突时，在编码器参数和嵌套参数中均能拦截。保留 `--rc 0` 和合法的 AQ、psy、VBV 限制。对不同编码器分别核对同一短选项的含义，避免拒绝合法参数。用户设置滤镜、代理或分区时保留其语义，不自动替换为项目预设。
-5. 统一分数精度、整数步进和十进制分隔符。测试 `0`、`0.0001`、`0.001`、`95.125`、`100`、`100.1`、NaN、无穷大、浮点步进累积、逗号小数区域设置。整数输入不得界面显示 1.5、后端执行 2。选择统一的舍入或拒绝策略，并让输入框、摘要、文件名和命令一致。
+3. 明确参数归属。输入、输出、临时目录、后端协议、编码器、指标、目标及试压次数由程序管理（必须同时覆盖 `-i`/`--input`、`-o`/`--output`）。界面未设置的高级选项允许手写，已有同名项时提示用户删掉一处。手写 `--workers`、`--probing-stat`、`--interp-method`、`--probe-res`（含 `×`/`X` 归一化）须在启动前校验值合法性。不要吞掉手写参数或生成第二个 `--video-params`。检查 `--keep`、`-y`/`--yes`、`-p`/`--passes`、`-l`/`--log-file`/`--log-level`、`-r`/`--resume` 等与临时文件、目标模式的冲突，按实际帮助和可复现结果处理，并修正 `AutoCompressionProbeReport.AddLoggingArguments` 仅用 `StartsWith("-l")` 判重的问题。
+4. 固定 CRF、QP、目标码率、无损或多遍控制与自动搜索冲突时，在编码器参数和嵌套参数中均能拦截。保留 `--rc 0` 和合法的 AQ、psy、VBV 限制。对不同编码器分别核对同一短选项的含义（例如 x264 `-B`/`-p`、SVT-AV1 `-q` 等），避免漏拦或拒绝合法参数。用户设置滤镜、代理或分区时保留其语义，不自动替换为项目预设。
+5. 统一分数精度、整数步进和十进制分隔符。测试 `0`、`0.0001`、`0.001`、`95.125`、`100`、`100.1`、NaN、无穷大、浮点步进累积、逗号小数区域设置。整数输入（`Probes`、`Workers`、`ProbingRate`）不得界面显示 1.5、后端执行 2。`AutoCompressionQuantizerRange` 变更需同步校验状态。选择统一的舍入或拒绝策略，并让输入框、摘要、文件名和命令一致。
 6. 验证 `--probe-res` 两边都是正整数。UI 已支持 `×`、`X` 归一化。测试 `1280x0`、缺一维、溢出、多分隔符和错误宽高比。`--qp-range` 的端点须为升序整数，当前项目对 x264/x265 使用 0–51，SVT-AV1 使用 1–70。不同版本需验证编码器上限，不能凭示例更改。手写 `--probing-stat` 与 `--interp-method` 也要检查格式及可用性。
 7. 执行计划和真实命令允许因临时路径、脚本快照、源探测结果与协议分流不同而变化。正式启动后以运行时解析结果更新计划，记录选择的后端，避免展示一条实际不能执行的旧预览。
 
@@ -120,10 +150,10 @@ git diff 7f9afa2..HEAD -- FlowEncode README.md README.en.md
 
 ### A2　让能力检测反映当前机器
 
-1. 合并三层证据。第一层读取 Av1an 协议、支持列表、插值及统计方法。第二层核对本次任务实际解析出的编码器、FFmpeg、FFprobe、VapourSynth 和插件。第三层根据输入、指标、抽帧间隔及分块方式判断组合是否可用。为每个不可用项说明缺什么、如何恢复。未探测或探测超时要单独标记。
+1. 合并三层证据。第一层读取 Av1an 协议、支持列表、插值及统计方法。第二层核对本次任务实际解析出的编码器、FFmpeg（扩展 `FfmpegCapabilityProbe` 覆盖 `libvmaf`/`xpsnr` 并接入 `ValidatePair`）、FFprobe、VapourSynth 和插件（含 `vszip` 版本与 `vship`/`julek`/解码插件）。第三层根据输入、指标、抽帧间隔及分块方式判断组合是否可用。为每个不可用项说明缺什么、如何恢复。未探测或探测超时要单独标记。
 2. 对第 2 节六行逐项生成表驱动测试。验证 `--chunk-method select/segment/hybrid` 对 VS 评分路径的冲突。XPSNR 从间隔 1 切至 2 时，依赖提示要同步变为 VSZip 路径。检查手写 `--probing-rate` 也会更新提示。VMAF 不能因无关的 VSHIP 缺失被禁用。
-3. 检查 `EnsureProtocolSupportsRequest` 对统计和插值的约束。能力名称是 `percentile`，传参是 `percentile=5`。插值按第 4、5 轮解读，保留 `cubic-polynomial` 到 `cubicpolynomial` 的映射。不能简单按所有连字符分割。当前 `ScoutEnabled` 只有占位行为，未验证时不开放新的 UI 开关。
-4. 检查结构化运行和回退 CLI。缺少协议时允许走已验证的 CLI 路径，明确不支持所选指标时说明原因。已经开始编码后不要因失败自动切后端重跑。能力刷新优先保留已选指标、统计方法及插值。必须切换时展示原因，并载入新指标自己的目标值。
+3. 检查 `EnsureProtocolSupportsRequest` 对统计和插值的约束（当前仅核对了指标与编码器）。能力名称是 `percentile`，传参是 `percentile=5`。插值按第 4、5 轮解读，保留 `cubic-polynomial` 到 `cubicpolynomial` 的映射。不能简单按所有连字符分割。当前 `ScoutEnabled` 在非结构化路径仍有 `--probe-slow` 占位，未验证时不开放新 UI 开关并移除误触发风险。
+4. 检查结构化运行、回退 CLI 与**上游 Condor 1.0+ 不兼容二进制识别**。缺少协议时仅允许回退到已确认支持 `v0` CLI（如 `--target-quality` / `-i` / `-o`）的旧版 Av1an；若探测到上游 California Condor `1.0+`（子命令/JSON 模式，不兼容 `v0` 参数），必须在启动前明确拦截并提示更换受支持的 `v0.6.x` 后端，不能仅凭 `--version` 退出码为 0 就回退执行。明确不支持所选指标时说明原因。已经开始编码后不要因失败自动切后端重跑。能力刷新优先保留已选指标、统计方法及插值。必须切换时展示原因，并载入新指标自己的目标值。
 5. 复用现有工具定位和探测缓存。工具替换、路径变化、插件升级或用户重新检测时能刷新。探测可取消、有超时，不能在 UI 每次输入时启动外部工具。模拟 A、B 两次异步探测乱序返回，旧结果不得覆盖新选择。
 6. 对比用户手选的文件和 Av1an 通过 PATH 启动的真实程序。特别测试不同目录存在同名 EXE、手选非标准文件名、FFmpeg 与 FFprobe 来自不同包、系统工具优先开关。若后端只接受固定文件名且无法使用选择的工具，要在启动前说明。只修改本任务的子进程环境。
 
@@ -145,8 +175,8 @@ git diff 7f9afa2..HEAD -- FlowEncode README.md README.en.md
 1. 逐段检查 `ValidateAutoCompressionForStart`、覆盖确认、`StartAutoCompressionAsync` 与最终落盘。基线在确认前后分别创建请求，`OverwriteOutput` 默认 true。用测试复现弹窗期间表单变化、输出原先不存在但等待期间被创建、同路径文件被替换三种情况。将同意覆盖绑定到实际确认的请求和目标，未授权覆盖时保留已有文件。
 2. 校验必须发生在移动到正式路径之前。确认输出存在、非空、能读取视频流、编码正确、位深一致。色度和帧数只在可确定时硬校验。测试 VFR、B 帧、AV1、裁剪或改变帧率的自定义处理。若包数无法等价为目标帧数，采用有依据的替代验证或标记未知，不能按时长乘平均帧率硬判。
 3. 对两条 runner 注入无输出、空文件、FFprobe 非零、畸形 JSON、缺字段、错误编码、静默降位深、错误色度、缺帧、锁定目标、磁盘写入失败。结构化路径增加 `run_failed`、`run_cancelled`、`run_completed` 乱序和退出码相互冲突用例。后端完成事件只进入校验阶段，用户可见的成功事件在发布完成后只发一次。
-4. 分别在工具探测、分段、试压、正式编码、合并、FFprobe 校验、最终移动前发起取消。检查主进程、适配器、FFmpeg、编码器和脚本进程是否退出。检查任务配额、输出路径锁、临时目录和快照。落盘已经成功时，迟到的取消不能把已发布文件当成临时文件删除。
-5. 只清理此任务创建的临时文件。重点检查 `CleanupPartialOutputFile` 处理预先存在的零字节文件的行为。发布失败但临时成片完整时保留可恢复路径。测试同名并发任务和网络路径失败，不要删除其他任务的工作目录。
+4. 分别在工具探测、分段、试压、正式编码、合并、FFprobe 校验、最终移动前发起取消（包括让 `AutoCompressionOutputFinalizer.WaitForStagedOutput` 响应 `CancellationToken` 而不是同步 `Thread.Sleep` 阻塞最多 10 秒）。检查主进程、适配器、FFmpeg、编码器和脚本进程是否退出。检查任务配额、输出路径锁、临时目录和快照。落盘已经成功时，迟到的取消不能把已发布文件当成临时文件删除。
+5. 只清理此任务创建的临时文件。重点修复 `CleanupPartialOutputFile` 在 `outputFinalized == false` 时对目标路径调用 `DeleteFileIfZeroLength` 从而误删预先存在零字节文件的缺陷。发布失败但临时成片完整时保留可恢复路径。测试同名并发任务和网络路径失败，不要删除其他任务的工作目录。
 
 **验收**　所有异常用例对照旧文件 SHA256 和存在状态。无误报完成、无遗留运行进程、无静默覆盖。保留可恢复文件的情况有明确提示。扩充 `BusinessExecutionSafetyTests`、`AutoCompressionOutputFinalizerTests`、`JsonlEventParserTests`、`TaskConcurrencyTests`，使用 [ToolStub](../FlowEncode/FlowEncode.ToolStub/Program.cs) 做故障注入。
 
@@ -163,7 +193,7 @@ git diff 7f9afa2..HEAD -- FlowEncode README.md README.en.md
 
 ### B1　让用户看懂搜索方式
 
-1. 检查 `AutoCompressionTargetVmaf` 这个历史属性的所有绑定。对外显示统一称为目标分数，内部若重命名必须同步表单、摘要、命令预览和通知。切换指标前先保存当前编辑，防止 NumberBox 更新最大值时把上一个分数写入新指标。测试键盘直接输入后立即开始、清空、失焦、步进和输入小数。
+1. 检查 `AutoCompressionTargetVmaf` 这个历史属性的所有绑定。对外显示统一称为目标分数，内部若重命名必须同步表单、摘要、命令预览和通知。切换指标前先保存当前编辑并加切换保护，修复 `MainWindowViewModel.AutoCompression.cs` 先通知 `AutoCompressionTargetScoreMaximum` 再通知 `AutoCompressionTargetVmaf` 导致 `NumberBox` TwoWay 把高上限旧值（如 XPSNR > 100）夹紧写回新指标的风险。测试键盘直接输入后立即开始、清空、失焦、步进和输入小数。
 2. 手动将 VMAF 改为 96.5，切到 Butteraugli-3 应先显示 1.5，改成 1.7，再切回 VMAF 必须恢复 96.5。反复切换语言、刷新工具列表、收起高级区后复查。覆盖原先的 XPSNR 分数高于 100 再切回 VMAF 的边界。
 3. 让用户随时看到当前实际统计规则。P5/P95 选择显示对应百分位，标准差选项显示加或减。Auto 只表明后端决定。当前管理版 VMAF 的 Auto 采用第 1 百分位，别将第 5 百分位宣传成必然更严格。提示反向指标不宜直接照搬调和平均，SSIMULACRA2 可能出现负帧分。
 4. 区分每段最多试压次数、抽帧间隔、评分分辨率和正式输出分辨率。少于 4 次时说明搜索余量有限，抽帧时提醒可能漏掉瞬间损失。插值只对相应轮次有意义。试压复用 `--probe-video-params copy` 时说明复用了用户编码参数，后端默认值、滤镜、代理及颗粒合成仍会影响分数。不得承诺每段都能达到目标。
@@ -175,7 +205,7 @@ git diff 7f9afa2..HEAD -- FlowEncode README.md README.en.md
 ### B2　把试压摘要变成可追查的分段报告
 
 1. 从 `AutoCompressionProbeReport.Summarize` 分离解析、排序和本地化文案。建议新增不可变的分段记录，包含任务 ID、分块序号、可选起止帧、帧数、指标、目标上下界、抽帧间隔、最终试压 CRF、试压分数、质量差距和可选停止原因。保持 `AutoCompressionResult.ProbeSummary` 向后兼容。
-2. 优先使用经过验证的结构化数据。当前托管版的 JSONL 不能假定含每段最终评分，现有 `probes.log` 是兜底来源。逐行处理，检查同一条记录的头、探测历史和结果。遇到截断、交错、重试、负分、非有限值、格式变化时跳过不可靠记录，不能把一段的分数配到另一段。最后一次完整记录覆盖同编号早期记录。
+2. 优先使用经过验证的结构化数据。当前托管版的 JSONL 不能假定含每段最终评分，现有 `probes.log` 是兜底来源。重构 `AutoCompressionProbeReport.Summarize` 当前仅匹配严格相邻 3 行（`Header` → `TQ-Probes:` → `Final Q=...`）的实现：逐行处理并容忍多 worker 并发交错写入，检查同一条记录的头、探测历史和结果；遇到截断、重试、负分、非有限值、格式变化时跳过不可靠记录，不能把一段的分数配到另一段。最后一次完整记录覆盖同编号早期记录。
 3. 目标取每段实际记录的区间，不能用 UI 中心值重新判定。正向指标差距为 `max(0, 下界 - 分数)`，Butteraugli 为 `max(0, 分数 - 上界)`。优于目标的片段不算失败。分数用 invariant culture 解析，显示时本地化。后端只打印两位小数时，边界附近注明基于日志精度判断。
 4. 有可靠的分段映射时用真实起止帧，统一零基、左闭右开。若使用 `scenes.json`，先核对 `split_scenes`、额外切分、区间和实际 chunk ID。只能累计时，要求从 0 连续、帧数有效、顺序经验证。缺块、分区重排、代理长度不同属于未知位置，只显示分块号。VFR 不用平均 fps 推算精确时间。
 5. 报告至少区分「成功解析数 / 计划分块数」「未达标数」「缺少记录数」。计划数未知时直接写已读数量。只对完整覆盖声称全部片段达到目标。默认按偏差降序列前三段，同差距按原顺序。混合指标按指标分组，不能用原始分值跨指标排序。
@@ -253,6 +283,7 @@ git diff 7f9afa2..HEAD -- FlowEncode README.md README.en.md
 | D4 失败段重试 | A4、B2、D2。先验证后端能稳定复用相同切分 | 默认关闭。固定分段映射，限定总次数与资源预算。验证单段重试前后帧数、时间戳、音画同步和合并边界。任何映射不可靠或校验失败时保留原成片，报告原因 |
 | D5 模板与批量 | A1、A2、B1。复用现有模板和队列模型 | 只保存可移植的搜索偏好与用户参数，排除临时路径、任务 ID、机器探测结果和源色彩。测试旧设置迁移、跨机器能力差异、同名目标、取消和队列恢复。逐文件重新探测并生成请求 |
 | D6 结构化试压事件 | B2。扩展能力快照、事件解析和 ToolStub | 先以固定 JSONL 样本验证新旧协议混用、未知字段、重复事件、缺字段和日志回退。没有版本声明或事件不完整时继续使用经过验证的数据源，同一分段只计一次 |
+| D7 上游 Condor 1.0 后端评估与适配 | A2、B2。待上游 `rust-av/Av1an` 发布稳定 Condor 发行包后独立立项 | 评估独立 runner 生成 JSON 配置并驱动子命令（`init`/`detect-scenes`/`target-quality`/`encode`/`concatenate`/`quality-check`），不复用 `v0` 参数拼接器；核对 Windows 运行时 DLL、取消机制、事件回传及与 `0.6.0-flowencode.1` 的共存策略 |
 
 ## 8. 可复制的验证命令
 
@@ -401,7 +432,8 @@ Get-Item -LiteralPath (Join-Path $publish 'FlowEncode.exe'), (Join-Path $publish
 | --- | --- | --- | --- | --- | --- |
 | 基线 | 已提交 | `7f9afa2` | 第 2 节 | 997 项通过，真实短片覆盖四种指标 | 两种 Butteraugli 尚需真实插件 |
 | 手册自检 | 已验证 | 代码基线 `7f9afa2` | 第 8 节样片和隔离测试 | 两份样片各 72 帧。定向 184 项通过，全量 997 项通过，两个计数有重叠 | 下次接手仍需用当时的工具版本重跑 |
-| A0 | 待执行 | — | 第 8 节 | — | 先对照当前工具链和仓库状态 |
+| 施工前档案完善 | 已核对（未改代码） | `26fa5b0`（基线 `7f9afa2`） | 只读查询 `rust-av/Av1an`、`frankie1024/Av1an`、第 8.1 节工具探测与第 3 节源码逐项审计 | 上游 `v0` 停在 `0.6.0`，`main` 为尚未发包的 Condor 1.0.0（不兼容 `v0` CLI，且 Windows Release CI 连续失败）；本机实测 `dotnet 9.0.320`、`av1an 0.6.0-flowencode.1 (566b717)`、`FFmpeg/FFprobe 9.1`（已复现 `-thread_queue_size 1024` 退出码 `-22`，含 `libvmaf`/`xpsnr`）、`x264 0.165.3222`、`x265 4.3 (8+10-bit)`、`SVT-AV1 4.3.0`、`VS R82`、`Python 3.14.10`、`vszip 24.0` + `lsmas`/`ffms2`/`bs`；定位 A1–B3 具体代码缺口并更新第 2、4、7、11 节 | 本机缺 `vship`、`julek`、`dgdecnv`（R05/R06 真实插件通过用例当前受阻）；决定采用策略一精简止血，将 `v0` 专属重改冻结并转入项目开发计划 |
+| 策略一（精简止血版：A4 + A3 快照 + A2 Condor 拦截 + B1 切换保护） | 已完成 | `127158a` | `scripts/build.ps1 -Configuration Release -Platform x64` 与第 8.3 节隔离测试目录（定向 + 全量） | Windows x64 Release 构建 0 警告、0 错误；定向测试 204/204 通过；全量测试 1017/1017 通过（新增 20 项用例覆盖覆盖保护与恢复文件、预存零字节不误删、落盘等待取消、`.vpy` 快照冻结与清理、Condor 1.0+ 探测/执行拦截、指标切换防重入写回） | 其余 `v0` 重活冻结，后续路线已写入 [docs/DEVELOPMENT_PLAN.md](../docs/DEVELOPMENT_PLAN.md)，待上游 Condor 1.0 Windows 正式发行包稳定后启动 Phase 1（D7） |
 
 单次画质对照记录建议用以下字段。
 
@@ -428,6 +460,7 @@ Get-Item -LiteralPath (Join-Path $publish 'FlowEncode.exe'), (Join-Path $publish
 | [项目使用的 Av1an 命令行定义](https://github.com/frankie1024/Av1an/blob/566b71727de2981ae26ad8f3683c8b091587b489/av1an/src/main.rs) 和 [目标搜索实现](https://github.com/frankie1024/Av1an/blob/566b71727de2981ae26ad8f3683c8b091587b489/av1an-core/src/target_quality.rs) | 确认参数格式、目标容差、统计方向、搜索停止及日志字段。命令行语法以安装的版本为准 |
 | [分块与插件检查](https://github.com/frankie1024/Av1an/blob/566b71727de2981ae26ad8f3683c8b091587b489/av1an-core/src/settings.rs)、[编码器默认值](https://github.com/frankie1024/Av1an/blob/566b71727de2981ae26ad8f3683c8b091587b489/av1an-core/src/encoder/mod.rs)、[试压复用条件](https://github.com/frankie1024/Av1an/blob/566b71727de2981ae26ad8f3683c8b091587b489/av1an-core/src/broker.rs) | 对照后端依赖、默认位深和参数复用的条件 |
 | [Av1an 目标画质说明](https://rust-av.github.io/Av1an/Cli/target_quality.html)、[SSIMULACRA2 说明](https://github.com/cloudinary/ssimulacra2) | 理解分数量纲，选择试压起点。上游文档的参数拼写可能与项目分支不同，示例分值不能视为通用等效画质 |
+| [上游 Av1an `v0` 分支](https://github.com/rust-av/Av1an/tree/v0) 与 [`main`（California Condor 1.0）](https://github.com/rust-av/Av1an/tree/main)（含 [target-quality](https://github.com/rust-av/Av1an/blob/main/california-condor/docs/commands/target-quality.md)、[quality-check](https://github.com/rust-av/Av1an/blob/main/california-condor/docs/commands/quality-check.md)、提交 `519be48` / `e74c3e2`） | 核对上游路线分叉（`v0` 止于 `0.6.0`，`main` 为尚无预构建发行包且 CLI 不兼容的 1.0 重写）、A2 不兼容后端拦截依据，以及 D2/D4/D7 的长期演进参考 |
 | [JET 画面对比指南](https://jaded-encoding-thaumaturgy.github.io/JET-guide/master/misc/comparison/)、[VCB-Studio 视频编码器基础](https://guides.vcb-s.com/basic-guide-07/) | 对照同一帧，观察暗场、线条、纹理，明确速度、体积和画质之间的取舍 |
 | [OpusGang/vstest](https://github.com/OpusGang/vstest)、[Beatrice-Raws 编码脚本](https://github.com/Beatrice-Raws/encode-scripts) | 参考试压比较方法和真实素材的处理差异。不要整套照搬参数或将外部脚本直接加入默认执行链 |
 | [Doom9 的 x265 设置讨论](https://forum.doom9.org/archive/index.php/t-186827.html) 和 [4K 画质讨论](https://forum.doom9.org/archive/index.php/t-186479.html) | 上一轮只读到搜索摘要，未核实全文。仅作为暗场和高分段复核的线索，不据此设置强制阈值 |
