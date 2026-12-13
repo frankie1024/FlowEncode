@@ -14,17 +14,20 @@ internal static class AutoCompressionOutputFinalizer
         AppLanguage language,
         Action<string>? writeDiagnostic,
         out string failureSummary,
-        bool overwrite = true)
+        bool overwrite = true,
+        CancellationToken cancellationToken = default)
     {
         failureSummary = string.Empty;
 
-        if (!WaitForStagedOutput(stagedOutputPath))
+        if (!WaitForStagedOutput(stagedOutputPath, cancellationToken))
         {
             failureSummary = BuildFailureSummary(language, finalOutputPath);
             writeDiagnostic?.Invoke(
                 $"Auto compression finished without producing final output '{finalOutputPath}'. Staged path: '{stagedOutputPath}'.");
             return false;
         }
+
+        cancellationToken.ThrowIfCancellationRequested();
 
         if (new FileInfo(stagedOutputPath).Length == 0)
         {
@@ -50,21 +53,30 @@ internal static class AutoCompressionOutputFinalizer
         return false;
     }
 
-    private static bool WaitForStagedOutput(string stagedOutputPath)
+    private static bool WaitForStagedOutput(string stagedOutputPath, CancellationToken cancellationToken)
     {
         var deadline = DateTimeOffset.UtcNow + StagedOutputWaitTimeout;
 
-        while (DateTimeOffset.UtcNow < deadline)
+        while (true)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (File.Exists(stagedOutputPath))
             {
                 return true;
             }
 
-            Thread.Sleep(StagedOutputPollInterval);
-        }
+            var remaining = deadline - DateTimeOffset.UtcNow;
+            if (remaining <= TimeSpan.Zero)
+            {
+                return File.Exists(stagedOutputPath);
+            }
 
-        return File.Exists(stagedOutputPath);
+            var delay = remaining < StagedOutputPollInterval ? remaining : StagedOutputPollInterval;
+            if (cancellationToken.WaitHandle.WaitOne(delay))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+        }
     }
 
     private static string BuildFailureSummary(

@@ -205,18 +205,19 @@ public sealed partial class AutoCompressionView : UserControl
             return;
         }
 
-        var validationError = formViewModel.ValidateAutoCompressionForStart(out var existingOutputPath);
-        if (!string.IsNullOrWhiteSpace(validationError))
+        var validationError = formViewModel.PrepareAutoCompressionStart(out var preparedRequest, out var existingOutputPath);
+        if (!string.IsNullOrWhiteSpace(validationError) || preparedRequest is null)
         {
             await WindowInteractionHelper.ShowMessageAsync(
                 XamlRoot,
                 ActualTheme,
                 formViewModel.Texts.OkButton,
                 formViewModel.Texts.ErrorCannotStartAutoCompressionTitle,
-                validationError);
+                validationError ?? formViewModel.Texts.ErrorCannotStartAutoCompressionTitle);
             return;
         }
 
+        var allowOverwrite = false;
         if (!string.IsNullOrWhiteSpace(existingOutputPath))
         {
             var overwriteConfirmed = await WindowInteractionHelper.ShowConfirmationAsync(
@@ -232,9 +233,11 @@ public sealed partial class AutoCompressionView : UserControl
             {
                 return;
             }
+
+            allowOverwrite = true;
         }
 
-        var error = await formViewModel.StartAutoCompressionAsync();
+        var error = await formViewModel.StartAutoCompressionAsync(preparedRequest with { OverwriteOutput = allowOverwrite });
         if (!string.IsNullOrWhiteSpace(error))
         {
             await WindowInteractionHelper.ShowMessageAsync(

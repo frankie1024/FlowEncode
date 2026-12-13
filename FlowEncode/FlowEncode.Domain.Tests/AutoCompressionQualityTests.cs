@@ -164,4 +164,59 @@ public sealed class AutoCompressionQualityTests
         var args = LegacyAv1anCliFallbackRunner.BuildArgumentParts(Request with { BackendArguments = backend }, "temp", AppLanguage.English);
         Assert.IsFalse(args.Any(arg => arg.EndsWith("probes.log")));
     }
+
+    [TestMethod]
+    [DataRow("1.0.0-unstable (rev e74c3e2) (Release)\n\nVapourSynth Plugins Installed\nEncoders Installed\nQuality Metric Libraries", true)]
+    [DataRow("\u001b[0;32m✓\u001b[0m Quality Metric Libraries", true)]
+    [DataRow("1.0.0", true)]
+    [DataRow("av1an 1.0.0", true)]
+    [DataRow("california-condor 1.0.0", true)]
+    [DataRow("av1an 0.6.0-flowencode.1 (rev 566b717) (Release) | rustc 1.101.0-nightly", false)]
+    [DataRow("av1an 0.6.0", false)]
+    [DataRow("av1an 0.5.2", false)]
+    [DataRow("av1an version 1.0.0", false)]
+    public void CondorDetection_IdentifiesCondorOneAndKeepsV0AndToolStubCompatible(string versionOutput, bool expectedCondor)
+    {
+        Assert.AreEqual(expectedCondor, Av1anBackendCompatibility.IsIncompatibleCondorOutput(versionOutput));
+    }
+
+    [TestMethod]
+    public void TargetScoreState_PreservesPerMetricTargetsAndIgnoresReEntrantWriteBackDuringSwitch()
+    {
+        var state = new AutoCompressionTargetScoreState();
+        Assert.IsTrue(state.TrySetTarget(96.5));
+        Assert.AreEqual(96.5, state.CurrentTarget);
+
+        var expandFlags = new List<bool>();
+        Assert.IsTrue(state.SwitchMetric(AutoCompressionMetric.Xpsnr, expandFirst =>
+        {
+            expandFlags.Add(expandFirst);
+            // Simulate a TwoWay NumberBox write-back firing during metric transition.
+            Assert.IsFalse(state.TrySetTarget(96.5));
+        }));
+        Assert.IsTrue(expandFlags[^1]);
+        Assert.AreEqual(40, state.CurrentTarget);
+        Assert.IsTrue(state.TrySetTarget(120));
+        Assert.AreEqual(120, state.CurrentTarget);
+
+        Assert.IsTrue(state.SwitchMetric(AutoCompressionMetric.Vmaf, expandFirst =>
+        {
+            expandFlags.Add(expandFirst);
+            // Simulate WinUI clamping the old XPSNR score (120) to VMAF's Maximum (100) during switch.
+            Assert.IsFalse(state.TrySetTarget(100));
+        }));
+        Assert.IsFalse(expandFlags[^1]);
+        Assert.AreEqual(96.5, state.CurrentTarget);
+
+        Assert.IsTrue(state.SwitchMetric(AutoCompressionMetric.Butteraugli3, _ => { }));
+        Assert.AreEqual(1.5, state.CurrentTarget);
+        Assert.IsTrue(state.TrySetTarget(1.7));
+
+        Assert.IsTrue(state.SwitchMetric(AutoCompressionMetric.Xpsnr, _ => { }));
+        Assert.AreEqual(120, state.CurrentTarget);
+        Assert.IsTrue(state.SwitchMetric(AutoCompressionMetric.Butteraugli3, _ => { }));
+        Assert.AreEqual(1.7, state.CurrentTarget);
+        Assert.IsTrue(state.SwitchMetric(AutoCompressionMetric.Vmaf, _ => { }));
+        Assert.AreEqual(96.5, state.CurrentTarget);
+    }
 }

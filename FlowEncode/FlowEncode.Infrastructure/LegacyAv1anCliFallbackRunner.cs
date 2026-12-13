@@ -55,18 +55,23 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         CancellationToken cancellationToken = default)
     {
         var language = GetLanguage();
-        var sourceInfo = ValidateSource(request, cancellationToken);
+        RequestValidation.ValidateAutoCompressionRequest(request);
         if (!File.Exists(request.SourcePath))
         {
             throw new FileNotFoundException(T(language, "Auto encode source file was not found.", "未找到自动压制输入源文件。"), request.SourcePath);
         }
+
+        var pipeline = ResolveAutoCompressionPipeline(request.SourcePath);
+        using var frozenInput = VapourSynthEncodingInput.Capture(request.SourcePath, pipeline, WriteDiagnostic);
+        var effectiveSourcePath = frozenInput?.ScriptPath ?? request.SourcePath;
+        var sourceInfo = ValidateSource(request with { SourcePath = effectiveSourcePath }, cancellationToken);
 
         var av1anPath = _toolLocator.ResolveAv1an();
         await EnsureAv1anRuntimeReadyAsync(av1anPath, language, cancellationToken);
         var tempDirectory = GetTempDirectory(request);
         ExecutionOutputStaging.EnsureFreshDirectory(tempDirectory);
         var stagedOutputPath = CreateStagedOutputPath(request, tempDirectory);
-        var executionRequest = request with { OutputPath = stagedOutputPath };
+        var executionRequest = request with { SourcePath = effectiveSourcePath, OutputPath = stagedOutputPath };
         var arguments = BuildArgumentParts(executionRequest, tempDirectory, language, sourceInfo: sourceInfo);
         var displayCommand = $"{Quote(av1anPath)} {CommandLineDisplay.JoinArguments(BuildArgumentParts(request, tempDirectory, language, sourceInfo: sourceInfo))}";
         var logBuilder = new StringBuilder();
@@ -165,7 +170,6 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         Task pumpOutput = Task.CompletedTask;
         Task pumpError = Task.CompletedTask;
         var finalExitCode = -1;
-        var outputFinalized = false;
         var preserveStagedOutput = false;
 
         try
@@ -199,7 +203,8 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
                         language,
                         WriteDiagnostic,
                         out var failureSummary,
-                        request.OverwriteOutput))
+                        request.OverwriteOutput,
+                        cancellationToken))
                 {
                     preserveStagedOutput = File.Exists(stagedOutputPath);
                     progress?.Report(new AutoCompressionProgress(
@@ -219,7 +224,6 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
                         displayCommand);
                 }
 
-                outputFinalized = true;
                 progress?.Report(new AutoCompressionProgress(
                     request.JobId,
                     EncodingJobState.Completed,
@@ -289,7 +293,6 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
             _activeExecutions.TryRemove(request.JobId, out _);
             activeExecution?.Dispose();
             if (!preserveStagedOutput) ExecutionOutputStaging.CleanupStagedFile(stagedOutputPath, request.OutputPath, request.JobId, WriteDiagnostic);
-            CleanupPartialOutputFile(request, outputFinalized, WriteDiagnostic);
             if (!preserveStagedOutput) CleanupJobTempDirectory(request, WriteDiagnostic);
         }
     }
@@ -434,19 +437,6 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
             writeDiagnostic);
         BestEffortCleanup.DeleteDirectoryIfEmpty(Path.GetDirectoryName(jobTempDirectory), writeDiagnostic);
         BestEffortCleanup.DeleteDirectoryIfEmpty(Path.GetDirectoryName(Path.GetDirectoryName(jobTempDirectory)), writeDiagnostic);
-    }
-
-    internal static void CleanupPartialOutputFile(AutoCompressionRequest request, bool preserveOutput, Action<string> writeDiagnostic)
-    {
-        if (preserveOutput)
-        {
-            return;
-        }
-
-        BestEffortCleanup.DeleteFileIfZeroLength(
-            request.OutputPath,
-            $"auto compression partial output '{request.OutputPath}'",
-            writeDiagnostic);
     }
 
     private void WriteDiagnostic(string message)
@@ -825,6 +815,12 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
             T(language, "Av1an preflight timed out.", "Av1an 启动检查超时。"), cancellationToken);
         if (result.ExitCode == 0)
         {
+            var versionOutput = string.Concat(result.StandardOutput, Environment.NewLine, result.StandardError);
+            if (Av1anBackendCompatibility.IsIncompatibleCondorOutput(versionOutput))
+            {
+                throw new InvalidOperationException(Av1anBackendCompatibility.BuildIncompatibleCondorMessage(language));
+            }
+
             if (cacheKey is not null)
             {
                 VerifiedAv1anRuntimeCache[cacheKey] = 0;
@@ -932,10 +928,10 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         return _sourceInfoProbe.TryGetCached(request.SourcePath, ResolveAutoCompressionPipeline(request.SourcePath));
     }
 
-    private static InputPipelineKind ResolveAutoCompressionPipeline(string sourcePath) =>
+    internal static InputPipelineKind ResolveAutoCompressionPipeline(string sourcePath) =>
         Path.GetExtension(sourcePath).ToLowerInvariant() switch
         {
-            ".vpy" => InputPipelineKind.VapourSynth,
+            ".vpy" or ".py" => InputPipelineKind.VapourSynth,
             ".avs" => InputPipelineKind.AviSynth,
             ".y4m" => InputPipelineKind.Y4mFile,
             _ => InputPipelineKind.FfmpegPipe

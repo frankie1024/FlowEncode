@@ -60,6 +60,20 @@ if (tool == "python" && args.Contains("-c"))
 if (args.Contains("--hold-child")) { await Task.Delay(TimeSpan.FromMinutes(1)); return 0; }
 var deewVersionFile = Path.Combine(AppContext.BaseDirectory, "deew-version.txt");
 var deewVersion = File.Exists(deewVersionFile) ? File.ReadAllText(deewVersionFile).Trim() : "5.7.3";
+if (businessScenario == "condor-1.0" && tool == "av1an")
+{
+    if (args.Contains("--version"))
+    {
+        Console.WriteLine("1.0.0-unstable (rev e74c3e2) (Release)");
+        Console.WriteLine("VapourSynth Plugins Installed");
+        Console.WriteLine("Encoders Installed");
+        Console.WriteLine("Quality Metric Libraries");
+        return 0;
+    }
+
+    Console.Error.WriteLine("error: unexpected argument found");
+    return 2;
+}
 if (args.Contains("--version") || args.Contains("-version") || args.Contains("--help"))
 {
     var deeVersion = businessScenario == "legacy-dee" ? "6.6.0" : "6.7.0+test";
@@ -173,7 +187,7 @@ if (businessScenario is not null && tool == "ffprobe")
         {
             var codec = businessScenario == "wrong-codec" ? "hevc" : "h264";
             var pix_fmt = businessScenario == "wrong-depth" ? "yuv420p10le" : "yuv420p";
-            Console.WriteLine(JsonSerializer.Serialize(new { streams = new[] { new { codec_name = codec, pix_fmt } } }));
+            Console.WriteLine(JsonSerializer.Serialize(new { streams = new[] { new { codec_name = codec, pix_fmt, nb_read_packets = "24" } } }));
             return 0;
         }
         Console.WriteLine("{\"streams\":[{\"codec_name\":\"av1\",\"pix_fmt\":\"yuv420p10le\",\"nb_read_packets\":\"1\"}]}");

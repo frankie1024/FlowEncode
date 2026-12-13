@@ -35,20 +35,25 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
         RequestValidation.ValidateAutoCompressionRequest(request);
         if (!File.Exists(request.SourcePath))
             throw new FileNotFoundException("Auto encode source file not found / 未找到自动压制输入文件。", request.SourcePath);
+        var language = GetLanguage();
         var probe = await ProbeAv1anAsync(cancellationToken);
+        if (probe.State == ReadinessState.Misconfigured
+            && (Av1anBackendCompatibility.IsIncompatibleCondorOutput(probe.DetectedVersion)
+                || Av1anBackendCompatibility.IsIncompatibleCondorOutput(probe.FailureReason)
+                || Av1anBackendCompatibility.IsIncompatibleCondorOutput(probe.BackendCompatibilityDetail)))
+        {
+            throw new InvalidOperationException(Av1anBackendCompatibility.BuildIncompatibleCondorMessage(language));
+        }
+
         if (probe.State != ReadinessState.Ready || !probe.IsProtocolCompatible)
         {
             return await _legacyRunner.RunAsync(request, progress, cancellationToken);
         }
 
-        var language = GetLanguage();
-        var sourceInfo = _legacyRunner.ValidateSource(request, cancellationToken);
-        if (!File.Exists(request.SourcePath))
-        {
-            throw new FileNotFoundException(
-                T(language, "Auto encode source file was not found.", "未找到自动压制输入源文件。"),
-                request.SourcePath);
-        }
+        var pipeline = LegacyAv1anCliFallbackRunner.ResolveAutoCompressionPipeline(request.SourcePath);
+        using var frozenInput = VapourSynthEncodingInput.Capture(request.SourcePath, pipeline, WriteDiagnostic);
+        var effectiveSourcePath = frozenInput?.ScriptPath ?? request.SourcePath;
+        var sourceInfo = _legacyRunner.ValidateSource(request with { SourcePath = effectiveSourcePath }, cancellationToken);
 
         EnsureProtocolSupportsRequest(probe.Av1anCapabilities, request, language);
 
@@ -63,7 +68,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
         var tempDirectory = LegacyAv1anCliFallbackRunner.GetTempDirectory(request);
         ExecutionOutputStaging.EnsureFreshDirectory(tempDirectory);
         var stagedOutputPath = LegacyAv1anCliFallbackRunner.CreateStagedOutputPath(request, tempDirectory);
-        var executionRequest = request with { OutputPath = stagedOutputPath };
+        var executionRequest = request with { SourcePath = effectiveSourcePath, OutputPath = stagedOutputPath };
         var arguments = LegacyAv1anCliFallbackRunner.BuildArgumentParts(
             executionRequest,
             tempDirectory,
@@ -214,7 +219,6 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
         Task pumpOutput = Task.CompletedTask;
         Task pumpError = Task.CompletedTask;
         var finalExitCode = -1;
-        var outputFinalized = false;
         var preserveStagedOutput = false;
 
         try
@@ -258,7 +262,8 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                         language,
                         WriteDiagnostic,
                         out var finalizationFailureSummary,
-                        request.OverwriteOutput))
+                        request.OverwriteOutput,
+                        cancellationToken))
                 {
                     preserveStagedOutput = File.Exists(stagedOutputPath);
                     currentState = EncodingJobState.Failed;
@@ -282,7 +287,6 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                         backendCapabilities);
                 }
 
-                outputFinalized = true;
                 if (currentState != EncodingJobState.Completed)
                 {
                     currentState = EncodingJobState.Completed;
@@ -384,7 +388,6 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
             _activeExecutions.TryRemove(request.JobId, out _);
             activeExecution?.Dispose();
             if (!preserveStagedOutput) ExecutionOutputStaging.CleanupStagedFile(stagedOutputPath, request.OutputPath, request.JobId, WriteDiagnostic);
-            LegacyAv1anCliFallbackRunner.CleanupPartialOutputFile(request, outputFinalized, WriteDiagnostic);
             if (!preserveStagedOutput) LegacyAv1anCliFallbackRunner.CleanupJobTempDirectory(request, WriteDiagnostic);
         }
     }

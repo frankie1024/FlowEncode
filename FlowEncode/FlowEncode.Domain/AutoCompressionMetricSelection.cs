@@ -47,3 +47,65 @@ internal static class AutoCompressionMetricSelection
             : supported[0];
     }
 }
+
+internal sealed class AutoCompressionTargetScoreState
+{
+    public const double MinimumValue = 0.001;
+    public const double UiMaximumCap = 1_000_000;
+
+    private readonly Dictionary<AutoCompressionMetric, double> _targets = [];
+    private bool _isSwitchingMetric;
+
+    public AutoCompressionMetric CurrentMetric { get; private set; } = AutoCompressionMetric.Vmaf;
+
+    public double CurrentTarget =>
+        _targets.GetValueOrDefault(CurrentMetric, AutoCompressionMetricSelection.InitialTarget(CurrentMetric));
+
+    public double Minimum => MinimumValue;
+
+    public double Maximum => Math.Min(UiMaximumCap, AutoCompressionMetricSelection.MaximumTarget(CurrentMetric));
+
+    public double Step => AutoCompressionMetricSelection.LowerIsBetter(CurrentMetric) ? 0.1 : 0.5;
+
+    public bool TrySetTarget(double value)
+    {
+        if (_isSwitchingMetric)
+        {
+            return false;
+        }
+
+        var normalized = double.IsNaN(value) || double.IsInfinity(value)
+            ? Minimum
+            : Math.Clamp(value, Minimum, Maximum);
+        if (CurrentTarget == normalized)
+        {
+            return false;
+        }
+
+        _targets[CurrentMetric] = normalized;
+        return true;
+    }
+
+    public bool SwitchMetric(AutoCompressionMetric nextMetric, Action<bool> onSwitched)
+    {
+        if (CurrentMetric == nextMetric)
+        {
+            return false;
+        }
+
+        var previousMaximum = Maximum;
+        CurrentMetric = nextMetric;
+        var expandBoundsFirst = Maximum > previousMaximum;
+        _isSwitchingMetric = true;
+        try
+        {
+            onSwitched(expandBoundsFirst);
+        }
+        finally
+        {
+            _isSwitchingMetric = false;
+        }
+
+        return true;
+    }
+}

@@ -220,6 +220,98 @@ public sealed class BusinessExecutionSafetyTests
     }
 
     [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task AutoEncode_FailureNeverDeletesPreExistingZeroByteOutput(bool structured)
+    {
+        using var f = new Fixture("empty-output", structured);
+        var request = f.AutoRequest() with { OverwriteOutput = false };
+        File.WriteAllBytes(request.OutputPath, []);
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => f.AutoRunner(structured).RunAsync(request));
+
+        Assert.IsTrue(File.Exists(request.OutputPath), "A failed auto-encode must not delete a pre-existing zero-byte destination file.");
+        Assert.AreEqual(0L, new FileInfo(request.OutputPath).Length);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task AutoEncode_OverwriteDisabledPreservesExistingFileAndRetainsRecoveredOutput(bool structured)
+    {
+        using var f = new Fixture("success", structured);
+        var request = f.AutoRequest() with { OverwriteOutput = false };
+        File.WriteAllText(request.OutputPath, "protected existing file");
+
+        var result = await f.AutoRunner(structured).RunAsync(request);
+
+        Assert.AreEqual(EncodingJobState.Failed, result.State, result.Log);
+        Assert.AreEqual("protected existing file", File.ReadAllText(request.OutputPath));
+        var recoveredPath = Path.Combine(f.Root, $"output.{request.JobId:N}.recovered.mkv");
+        Assert.IsTrue(File.Exists(recoveredPath));
+        Assert.AreEqual("encoded video", File.ReadAllText(recoveredPath));
+        StringAssert.Contains(result.Summary, recoveredPath);
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task AutoEncode_VapourSynthInputFreezesScriptSnapshotForProbeAndEncodeAndCleansUp(bool structured)
+    {
+        using var f = new Fixture("success", structured);
+        var media = Path.Combine(f.Root, "clip.avc");
+        File.WriteAllText(media, "media");
+        var source = Path.Combine(f.Root, "script.vpy");
+        File.WriteAllText(source, JsonSerializer.Serialize(new { source = media, bits = 8 }));
+        var request = f.AutoRequest() with { SourcePath = source };
+
+        var result = await f.AutoRunner(structured).RunAsync(request);
+
+        Assert.AreEqual(EncodingJobState.Completed, result.State, result.Log);
+        var vspipeCalls = File.ReadAllLines(Path.Combine(f.Root, "vspipe-calls.log"));
+        var av1anCalls = File.ReadAllLines(Path.Combine(f.Root, "av1an-calls.log"));
+        var probedScript = vspipeCalls.Last().Split(' ').Last();
+        var encodeLine = av1anCalls.Last(line => line.Contains("--encoder", StringComparison.Ordinal));
+        var tokens = CommandArgumentTokenizer.Tokenize(encodeLine);
+        var encodedScript = tokens[tokens.ToList().IndexOf("-i") + 1];
+
+        Assert.AreNotEqual(source, probedScript);
+        Assert.AreEqual(probedScript, encodedScript);
+        StringAssert.Contains(Path.GetFileName(encodedScript), "flowencode-vpy-");
+        Assert.IsFalse(File.Exists(encodedScript), "The temporary frozen script snapshot must be deleted after the job finishes.");
+    }
+
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task AutoEncode_IncompatibleCondorBinaryIsBlockedBeforeLaunchAndMarkedMisconfigured(bool structured)
+    {
+        using var f = new Fixture("condor-1.0", structured);
+        var av1anPath = Path.Combine(f.Root, "av1an.exe");
+        var registry = new DefaultToolRegistryService();
+        var probeService = new ProcessToolProbeService(
+            registry,
+            f.Paths,
+            new LocalEncoderDiscoveryService(f.Paths, f.Settings),
+            f.Settings);
+
+        var probe = await probeService.ProbeAsync(RegisteredToolKind.Av1an);
+        Assert.AreEqual(ReadinessState.Misconfigured, probe.State);
+        StringAssert.Contains(probe.FailureReason, "Condor");
+
+        var request = f.AutoRequest();
+        IAutoCompressionRunner runner = structured
+            ? new StructuredAv1anRunner(f.Paths, f.Settings, probeService)
+            : new LegacyAv1anCliFallbackRunner(f.Paths, f.Settings);
+
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => runner.RunAsync(request));
+        StringAssert.Contains(error.Message, "Condor");
+        var calls = File.ReadAllLines(Path.Combine(f.Root, "av1an-calls.log"));
+        Assert.IsFalse(calls.Any(line => line.Contains("--encoder", StringComparison.Ordinal) || line.Contains("-i ", StringComparison.Ordinal)));
+        Assert.IsFalse(File.Exists(request.OutputPath));
+    }
+
+    [TestMethod]
     [DataRow(BluRayDemuxBackend.DgDemux)]
     [DataRow(BluRayDemuxBackend.Eac3To)]
     public async Task BluRay_MissingPlaylistIsRejectedBeforeToolLaunch(BluRayDemuxBackend backend)

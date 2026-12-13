@@ -172,6 +172,13 @@ public sealed class ProcessToolProbeService : IToolProbeService
                 return result;
             }
 
+            if (definition.Kind == RegisteredToolKind.Av1an
+                && candidate.Source == ToolDetectionSource.ManualSelection
+                && result.State == ReadinessState.Misconfigured)
+            {
+                return result;
+            }
+
             fallbackFailure ??= result;
         }
 
@@ -233,9 +240,24 @@ public sealed class ProcessToolProbeService : IToolProbeService
                     return CreateMisconfiguredResult(definition, candidate, $"FlowEncode requires deew >={DeewArguments.MinimumVersion}. Upgrade deew.exe in the writable portable directory.");
                 return ready with { BackendCompatibilityDetail = $"deew {DeewArguments.RecommendedVersion} recommended. Each request checks the required DEE >=6.7.0 components and the writable adjacent config." };
             }
-            return definition.Kind == RegisteredToolKind.Av1an
-                ? EnrichAv1anBackendCompatibility(ready, candidate.Path)
-                : ready;
+            if (definition.Kind == RegisteredToolKind.Av1an)
+            {
+                if (Av1anBackendCompatibility.IsIncompatibleCondorOutput(output))
+                {
+                    return CreateMisconfiguredResult(
+                            definition,
+                            candidate,
+                            Av1anBackendCompatibility.BuildIncompatibleCondorMessage(AppLanguage.English)) with
+                    {
+                        DetectedVersion = version,
+                        BackendCompatibilityDetail = "Incompatible Av1an 1.0 (Condor) backend"
+                    };
+                }
+
+                return EnrichAv1anBackendCompatibility(ready, candidate.Path);
+            }
+
+            return ready;
         }
         catch (Exception ex)
         {

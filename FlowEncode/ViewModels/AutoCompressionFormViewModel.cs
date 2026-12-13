@@ -142,9 +142,21 @@ public sealed class AutoCompressionFormViewModel : ModuleViewModelBase
         return Owner.ValidateAutoCompressionForStart(out existingOutputPath);
     }
 
+    public string? PrepareAutoCompressionStart(
+        out AutoCompressionRequest? preparedRequest,
+        out string? existingOutputPath)
+    {
+        return Owner.PrepareAutoCompressionStart(out preparedRequest, out existingOutputPath);
+    }
+
     public Task<string?> StartAutoCompressionAsync()
     {
         return Owner.StartAutoCompressionAsync();
+    }
+
+    public Task<string?> StartAutoCompressionAsync(AutoCompressionRequest preparedRequest)
+    {
+        return Owner.StartAutoCompressionAsync(preparedRequest);
     }
 
     public void CancelAutoCompression()
