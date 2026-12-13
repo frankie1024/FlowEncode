@@ -541,10 +541,25 @@
                                         ToolTipService.ToolTip="{Binding SelectedJobSourcePreparationText, FallbackValue=''}"
                                         VerticalAlignment="Center"
                                         Visibility="{Binding SelectedJobSourcePreparationVisibility}" />
-                                    <shared:OpenOutputFolderButton
+                                    <StackPanel
                                         Grid.Column="1"
-                                        FolderPath="{Binding SelectedJobOutputDirectory}"
-                                        Texts="{Binding Texts}" />
+                                        Orientation="Horizontal"
+                                        Spacing="{StaticResource AppSpacingXS}"
+                                        VerticalAlignment="Center">
+                                        <HyperlinkButton
+                                            x:Name="SelectedJobGpuQualityCheckButton"
+                                            AutomationProperties.Name="{Binding Texts.JobMenuGpuQualityCheck}"
+                                            Click="SelectedJobGpuQualityCheckButton_Click"
+                                            Content="{Binding Texts.GpuQualityCheckButton}"
+                                            FontSize="{StaticResource AppSmallFontSize}"
+                                            MinHeight="24"
+                                            Padding="8,4,8,4"
+                                            Visibility="{Binding SelectedJobGpuQualityCheckVisibility}"
+                                            ToolTipService.ToolTip="{Binding Texts.JobMenuGpuQualityCheck}" />
+                                        <shared:OpenOutputFolderButton
+                                            FolderPath="{Binding SelectedJobOutputDirectory}"
+                                            Texts="{Binding Texts}" />
+                                    </StackPanel>
                                 </Grid>
 
                                 <Border

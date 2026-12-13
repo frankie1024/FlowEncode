@@ -232,7 +232,9 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             SetupDependencyKind.Eac3To or
             SetupDependencyKind.Deew or
             SetupDependencyKind.Dee or
-            SetupDependencyKind.OpusExt => UninstallManualDependencyAsync(kind, progress, cancellationToken),
+            SetupDependencyKind.OpusExt or
+            SetupDependencyKind.Ffvship => UninstallManualDependencyAsync(kind, progress, cancellationToken),
+            SetupDependencyKind.VshipPlugin => UninstallVshipPluginAsync(progress, cancellationToken),
             _ => Task.FromException(new InvalidOperationException("This dependency does not support uninstall in the setup guide."))
         };
     }
@@ -242,6 +244,11 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         if (kind == SetupDependencyKind.PythonLsp)
         {
             return PythonLspBootstrapper.HasManagedPackage;
+        }
+
+        if (kind == SetupDependencyKind.VshipPlugin)
+        {
+            return VshipPluginPackage.HasManagedInstallation(_paths.SettingsRootPath);
         }
 
         var componentKey = kind switch
@@ -339,12 +346,14 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             BuildAwsmfuncStatus(readiness, localContext.AwsmfuncVersion, pypiVersions, localContext.CompatiblePythonReady),
             BuildVsjetpackStatus(readiness, localContext.CompatiblePythonReady),
             BuildVapourSynthUtilityPluginsStatus(readiness, localContext.CompatiblePythonReady),
+            BuildToolStatus(readiness, SetupDependencyKind.VshipPlugin, RegisteredToolKind.VapourSynthVshipPlugin),
             BuildPythonLspStatus(readiness, localContext.CompatiblePythonReady),
             BuildFfmpegBundleStatus(readiness, toolUpdates),
             BuildEncoderStatus(readiness, RegisteredToolKind.X264, encoderUpdates),
             BuildEncoderStatus(readiness, RegisteredToolKind.X265, encoderUpdates),
             BuildEncoderStatus(readiness, RegisteredToolKind.SvtAv1, encoderUpdates),
             BuildAv1anBackendStatus(readiness, toolUpdates),
+            BuildToolStatus(readiness, SetupDependencyKind.Ffvship, RegisteredToolKind.Ffvship),
             BuildToolStatus(readiness, SetupDependencyKind.Avs2PipeMod, RegisteredToolKind.Avs2PipeMod),
             BuildToolStatus(readiness, SetupDependencyKind.DgDemux, RegisteredToolKind.DgDemux),
             BuildToolStatus(readiness, SetupDependencyKind.Eac3To, RegisteredToolKind.Eac3To),
@@ -1143,6 +1152,19 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             }
 
             ReportProgress(progress, kind, 100, "App-managed binary was removed.");
+        }, cancellationToken);
+    }
+
+    private Task UninstallVshipPluginAsync(
+        IProgress<SetupInstallProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        return Task.Run(() =>
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            ReportProgress(progress, SetupDependencyKind.VshipPlugin, 25, "Removing imported Vship plugin files...");
+            VshipPluginPackage.Uninstall(_paths.SettingsRootPath);
+            ReportProgress(progress, SetupDependencyKind.VshipPlugin, 100, "Imported Vship plugin files were removed.");
         }, cancellationToken);
     }
 

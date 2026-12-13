@@ -131,6 +131,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IEncodingJobRunner, CoordinatedEncodingRunner>();
         services.AddSingleton<StructuredAv1anRunner>();
         services.AddSingleton<IAutoCompressionRunner, CoordinatedAutoCompressionRunner>();
+        services.AddSingleton<IGpuQualitySpotCheckRunner, FfvshipQualitySpotCheckRunner>();
         services.AddSingleton<IEncoderUpdateService, GitHubReleaseEncoderUpdateService>();
         services.AddSingleton<IVapourSynthWorkspaceService, VapourSynthWorkspaceService>();
         services.AddSingleton<IVapourSynthWorkspaceLanguageService, VapourSynthWorkspaceLanguageService>();

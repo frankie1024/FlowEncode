@@ -26,6 +26,8 @@ public static class RegisteredToolKindExtensions
             RegisteredToolKind.Deew => "deew",
             RegisteredToolKind.Dee => "DEE",
             RegisteredToolKind.OpusExt => "Opus Encoder",
+            RegisteredToolKind.VapourSynthVshipPlugin => "Vship (VapourSynth)",
+            RegisteredToolKind.Ffvship => "FFVship",
             _ => kind.ToString()
         };
     }

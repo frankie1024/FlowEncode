@@ -1303,6 +1303,27 @@ public sealed class AppText
     public string JobMenuRestart => Pick("重启任务", "Restart Job");
     public string JobMenuDelete => Pick("删除任务", "Delete Job");
     public string JobMenuCompareWithSource => Pick("与源文件对比", "Compare with Source");
+    public string JobMenuGpuQualityCheck => Pick("GPU 画质抽检 (FFVship)", "GPU Quality Check (FFVship)");
+    public string GpuQualityCheckButton => Pick("GPU 质检", "GPU QC");
+    public string GpuQualityCheckTitle => Pick("GPU 成片画质抽检", "GPU Encoded Quality Check");
+    public string GpuQualityCheckMetricHeader => Pick("评分指标", "Metric");
+    public string GpuQualityCheckSamplingHeader => Pick("抽帧间隔", "Frame Sampling");
+    public string GpuQualityCheckStartButton => Pick("开始抽检", "Start Check");
+    public string GpuQualityCheckCompareWorstButton => Pick("定位最差帧对比", "Compare Worst Frame");
+    public string GpuQualityCheckCompareFrameButton => Pick("对比", "Compare");
+    public string GpuQualityCheckRunningTitle => Pick("GPU 画质抽检中", "Running GPU Quality Check");
+    public string GpuQualityCheckResultTitle => Pick("GPU 画质抽检结果", "GPU Quality Check Result");
+    public string GpuQualityCheckFailedTitle => Pick("GPU 画质抽检失败", "GPU Quality Check Failed");
+    public string GpuQualityCheckSourceMissingMessage => Pick(
+        "未找到原片视频文件，请确认原片仍在原路径且可读。",
+        "Source video was not found. Make sure the original file is still accessible.");
+    public string GpuQualityCheckMissingToolMessage => Pick(
+        "未检测到 FFVship。请在「设置 → 环境与依赖」中导入 FFVship，或将其加入系统 PATH 后重试。",
+        "FFVship was not found. Import FFVship under Settings → Environment & Dependencies or add it to PATH, then try again.");
+    public string GpuQualityCheckCvvdpNote => Pick(
+        "CVVDP 是时域指标，FFVship 会固定逐帧顺序评分。",
+        "CVVDP is a temporal metric, so FFVship always scores sequentially frame by frame.");
+    public string GpuQualityCheckWorstFramesHeader => Pick("最差帧（点击可打开 A/B 对比）", "Worst frames (click Compare for A/B preview)");
     public string JobMenuCompareWithSourceBusy => Pick("与源文件对比（正在处理中）", "Compare with Source (Busy)");
     public string JobMenuCompareWithSourceBusyToolTip => Pick(
         "已有预览或对比任务正在处理，请等待完成后再操作。",

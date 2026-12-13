@@ -391,16 +391,21 @@ internal static class SetupDependencyInteractionHelper
     {
         var texts = viewModel.Texts;
         var name = viewModel.GetSetupDependencyDisplayName(kind);
+        var isVshipPlugin = kind == SetupDependencyKind.VshipPlugin;
         var dialog = new ContentDialog
         {
             XamlRoot = owner.XamlRoot,
             RequestedTheme = owner.ActualTheme,
             Title = texts.Pick($"导入 {name}", $"Import {name}"),
-            Content = texts.Pick(
-                "工具带有 DLL 或其他配套文件时，请选择完整的解压目录。独立版工具可直接选择 EXE。",
-                "For tools with DLLs or other required files, select the full extracted folder. For standalone tools, select the EXE."),
+            Content = isVshipPlugin
+                ? texts.Pick(
+                    "NVIDIA 版带有配套 DLL，请选择解压后的完整文件夹；Vulkan 单文件版可直接选择 libvship_VULKAN.dll。",
+                    "For the NVIDIA build with companion DLLs, select the full extracted folder. For the standalone Vulkan build, select libvship_VULKAN.dll.")
+                : texts.Pick(
+                    "工具带有 DLL 或其他配套文件时，请选择完整的解压目录。独立版工具可直接选择 EXE。",
+                    "For tools with DLLs or other required files, select the full extracted folder. For standalone tools, select the EXE."),
             PrimaryButtonText = texts.Pick("选择文件夹", "Select folder"),
-            SecondaryButtonText = texts.Pick("选择 EXE", "Select EXE"),
+            SecondaryButtonText = isVshipPlugin ? texts.Pick("选择 DLL", "Select DLL") : texts.Pick("选择 EXE", "Select EXE"),
             CloseButtonText = texts.CancelButton,
             DefaultButton = ContentDialogButton.Primary
         };
@@ -412,9 +417,29 @@ internal static class SetupDependencyInteractionHelper
                 texts.Pick($"选择解压后的 {name} 文件夹", $"Select the extracted {name} folder"),
                 viewModel.GetSetupDependencyCurrentPath(kind),
                 useSharedRecentDirectory: false),
-            ContentDialogResult.Secondary => PickExecutableFilePath(viewModel, kind),
+            ContentDialogResult.Secondary => isVshipPlugin
+                ? PickPluginDllFilePath(viewModel, kind)
+                : PickExecutableFilePath(viewModel, kind),
             _ => null
         };
+    }
+
+    private static string? PickPluginDllFilePath(ISetupDependencyModuleViewModel viewModel, SetupDependencyKind kind)
+    {
+        try
+        {
+            return WindowInteractionHelper.PickOpenFilePath(
+                WindowInteractionHelper.GetMainWindowHandle(),
+                viewModel.GetSetupDependencyDisplayName(kind),
+                viewModel.GetSetupDependencyCurrentPath(kind),
+                false,
+                new NativeFileDialogHelper.FileDialogFilter("DLL (*.dll)", "*.dll"));
+        }
+        catch (Exception ex)
+        {
+            TryWriteDiagnostic(nameof(SetupDependencyInteractionHelper), $"Failed to pick plugin DLL file. {ex.GetType().Name}: {ex.Message}");
+            return null;
+        }
     }
 
     private static string? PickExecutableFilePath(ISetupDependencyModuleViewModel viewModel, SetupDependencyKind kind)

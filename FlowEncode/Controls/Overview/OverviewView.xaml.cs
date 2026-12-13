@@ -2,12 +2,15 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using FlowEncode.Application;
 using FlowEncode.Controls.Shared;
 using FlowEncode.Domain;
+using FlowEncode.Infrastructure;
 using FlowEncode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -27,6 +30,7 @@ public sealed partial class OverviewView : UserControl
     private bool _hasAppliedLayout;
     private bool _lastStackedWorkspace;
     private bool _compactForms;
+    private bool _isGpuQualitySpotCheckRunning;
     private OverviewQueueViewModel? _subscribedQueueViewModel;
     private VapourSynthWorkspaceViewModel? _subscribedWorkspaceViewModel;
 
@@ -992,6 +996,17 @@ public sealed partial class OverviewView : UserControl
             ToolTipService.SetToolTip(compareMenuItem, texts.JobMenuCompareWithSourceBusyToolTip);
         }
         flyout.Items.Add(compareMenuItem);
+        var jobCanGpuQualityCheck = job.State == EncodingJobState.Completed
+            && !string.IsNullOrWhiteSpace(job.SourcePath)
+            && File.Exists(job.SourcePath)
+            && !string.IsNullOrWhiteSpace(job.OutputPath)
+            && File.Exists(job.OutputPath);
+        flyout.Items.Add(CreateMenuItem(
+            texts.JobMenuGpuQualityCheck,
+            Symbol.Scan,
+            GpuQualityCheckMenuItem_Click,
+            job,
+            jobCanGpuQualityCheck));
         flyout.Items.Add(new MenuFlyoutSeparator());
         flyout.Items.Add(CreateMenuItem(texts.JobMenuRestart, Symbol.Refresh, RestartJobMenuItem_Click, job, job.CanRestart));
         flyout.Items.Add(CreateMenuItem(texts.JobMenuDelete, Symbol.Delete, DeleteJobMenuItem_Click, job, job.CanRemove));
@@ -1006,6 +1021,32 @@ public sealed partial class OverviewView : UserControl
             return;
         }
 
+        await OpenJobComparePreviewAsync(job, initialFrameNumber: null);
+    }
+
+    private async void SelectedJobGpuQualityCheckButton_Click(object sender, RoutedEventArgs e)
+    {
+        var job = QueueViewModel?.SelectedJob;
+        if (job is null)
+        {
+            return;
+        }
+
+        await RunGuardedAsync(nameof(SelectedJobGpuQualityCheckButton_Click), () => RunGpuQualitySpotCheckAsync(job));
+    }
+
+    private async void GpuQualityCheckMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuFlyoutItem { CommandParameter: EncodingJobItemViewModel job })
+        {
+            return;
+        }
+
+        await RunGuardedAsync(nameof(GpuQualityCheckMenuItem_Click), () => RunGpuQualitySpotCheckAsync(job));
+    }
+
+    private async Task OpenJobComparePreviewAsync(EncodingJobItemViewModel job, int? initialFrameNumber)
+    {
         var hasSourceForCompare = !string.IsNullOrWhiteSpace(job.SourcePath)
             && (job.EncodedSourceScriptSnapshot is not null || File.Exists(job.SourcePath));
         if (!hasSourceForCompare
@@ -1036,7 +1077,315 @@ public sealed partial class OverviewView : UserControl
             sourceAScriptSnapshot: job.EncodedSourceScriptSnapshot,
             preferredOutputIndexA: 0,
             labelFiltered: isVapourSynthSource ? texts.CompareFilteredOutputLabel(sourceFileName) : null,
-            encodingProfile: job.Request.Profile);
+            encodingProfile: job.Request.Profile,
+            initialFrameNumber: initialFrameNumber);
+    }
+
+    private async Task RunGpuQualitySpotCheckAsync(EncodingJobItemViewModel job)
+    {
+        if (_isGpuQualitySpotCheckRunning)
+        {
+            return;
+        }
+
+        _isGpuQualitySpotCheckRunning = true;
+        try
+        {
+            await RunGpuQualitySpotCheckCoreAsync(job);
+        }
+        finally
+        {
+            _isGpuQualitySpotCheckRunning = false;
+        }
+    }
+
+    private async Task RunGpuQualitySpotCheckCoreAsync(EncodingJobItemViewModel job)
+    {
+        var texts = ViewModel?.Texts ?? App.GetService<MainWindow>().ViewModel.Texts;
+        if (job.State != EncodingJobState.Completed
+            || string.IsNullOrWhiteSpace(job.OutputPath)
+            || !File.Exists(job.OutputPath))
+        {
+            return;
+        }
+
+        var runner = App.GetService<IGpuQualitySpotCheckRunner>();
+        if (runner.GetUnsupportedSourceReason(job.SourcePath, texts.Language) is { } unsupportedReason)
+        {
+            await ShowMessageAsync(texts.GpuQualityCheckTitle, unsupportedReason);
+            return;
+        }
+
+        if (!File.Exists(job.SourcePath))
+        {
+            await ShowMessageAsync(texts.GpuQualityCheckTitle, texts.GpuQualityCheckSourceMissingMessage);
+            return;
+        }
+
+        if (!runner.IsFfvshipAvailable())
+        {
+            await ShowMessageAsync(texts.GpuQualityCheckTitle, texts.GpuQualityCheckMissingToolMessage);
+            return;
+        }
+
+        var metricBox = new ComboBox
+        {
+            Header = texts.GpuQualityCheckMetricHeader,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new[]
+            {
+                new KeyValuePair<GpuQualityMetric, string>(GpuQualityMetric.Ssimulacra2, texts.Pick("SSIMULACRA2（推荐）", "SSIMULACRA2 (Recommended)")),
+                new KeyValuePair<GpuQualityMetric, string>(GpuQualityMetric.Butteraugli, "Butteraugli (INF / 3-Norm)"),
+                new KeyValuePair<GpuQualityMetric, string>(GpuQualityMetric.Cvvdp, texts.Pick("CVVDP（时域逐帧）", "CVVDP (Temporal, frame-by-frame)"))
+            },
+            DisplayMemberPath = "Value",
+            SelectedIndex = 0
+        };
+
+        var samplingBox = new ComboBox
+        {
+            Header = texts.GpuQualityCheckSamplingHeader,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new[]
+            {
+                new KeyValuePair<int, string>(12, texts.Pick("每 12 帧（快速抽检）", "Every 12 frames (Fast)")),
+                new KeyValuePair<int, string>(24, texts.Pick("每 24 帧（更快）", "Every 24 frames (Faster)")),
+                new KeyValuePair<int, string>(4, texts.Pick("每 4 帧（细致）", "Every 4 frames (Detailed)")),
+                new KeyValuePair<int, string>(1, texts.Pick("逐帧（全部帧）", "Every frame (Full)"))
+            },
+            DisplayMemberPath = "Value",
+            SelectedIndex = 0
+        };
+
+        var cvvdpNote = new TextBlock
+        {
+            Text = texts.GpuQualityCheckCvvdpNote,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 12,
+            Opacity = 0.78,
+            Visibility = Visibility.Collapsed
+        };
+
+        metricBox.SelectionChanged += (_, _) =>
+        {
+            var isCvvdp = metricBox.SelectedItem is KeyValuePair<GpuQualityMetric, string> selected
+                && selected.Key == GpuQualityMetric.Cvvdp;
+            samplingBox.IsEnabled = !isCvvdp;
+            if (isCvvdp)
+            {
+                samplingBox.SelectedIndex = 3;
+            }
+            cvvdpNote.Visibility = isCvvdp ? Visibility.Visible : Visibility.Collapsed;
+        };
+
+        var setupPanel = new StackPanel { Spacing = 12, MinWidth = 340 };
+        setupPanel.Children.Add(new TextBlock
+        {
+            Text = $"{Path.GetFileName(job.SourcePath)} → {Path.GetFileName(job.OutputPath)}",
+            TextWrapping = TextWrapping.Wrap,
+            Opacity = 0.8
+        });
+        setupPanel.Children.Add(metricBox);
+        setupPanel.Children.Add(samplingBox);
+        setupPanel.Children.Add(cvvdpNote);
+
+        var configDialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = texts.GpuQualityCheckTitle,
+            Content = setupPanel,
+            PrimaryButtonText = texts.GpuQualityCheckStartButton,
+            CloseButtonText = texts.CancelButton,
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        if (await WindowInteractionHelper.ShowContentDialogAsync(configDialog, nameof(OverviewView)) != ContentDialogResult.Primary)
+        {
+            return;
+        }
+
+        var selectedMetric = metricBox.SelectedItem is KeyValuePair<GpuQualityMetric, string> m ? m.Key : GpuQualityMetric.Ssimulacra2;
+        var selectedEvery = samplingBox.SelectedItem is KeyValuePair<int, string> s ? s.Key : 12;
+
+        using var cts = new CancellationTokenSource();
+        var progressBar = new ProgressBar { IsIndeterminate = true, Minimum = 0, Maximum = 100 };
+        var progressText = new TextBlock
+        {
+            Text = texts.Pick("正在启动 FFVship...", "Starting FFVship..."),
+            TextWrapping = TextWrapping.Wrap
+        };
+        var progressPanel = new StackPanel { Spacing = 10, MinWidth = 340 };
+        progressPanel.Children.Add(progressText);
+        progressPanel.Children.Add(progressBar);
+
+        var progressDialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = texts.GpuQualityCheckRunningTitle,
+            Content = progressPanel,
+            CloseButtonText = texts.CancelButton
+        };
+        var isFinishing = false;
+        progressDialog.CloseButtonClick += (_, _) =>
+        {
+            if (!cts.IsCancellationRequested)
+            {
+                cts.Cancel();
+            }
+        };
+        progressDialog.Closing += (_, _) =>
+        {
+            if (!isFinishing && !cts.IsCancellationRequested)
+            {
+                cts.Cancel();
+            }
+        };
+
+        var dialogTask = WindowInteractionHelper.ShowContentDialogAsync(progressDialog, nameof(OverviewView));
+        GpuQualitySpotCheckResult? result = null;
+        Exception? failure = null;
+
+        try
+        {
+            var progress = new Progress<GpuQualitySpotCheckProgress>(update =>
+            {
+                progressText.Text = update.StatusText;
+                if (update.ProgressFraction.HasValue)
+                {
+                    progressBar.IsIndeterminate = false;
+                    progressBar.Value = update.ProgressFraction.Value * 100.0;
+                }
+            });
+
+            var request = new GpuQualitySpotCheckRequest(
+                job.JobId,
+                job.SourcePath,
+                job.OutputPath,
+                selectedMetric,
+                selectedEvery);
+            result = await runner.RunAsync(request, progress, cts.Token);
+        }
+        catch (OperationCanceledException) when (cts.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            failure = ex;
+        }
+        finally
+        {
+            isFinishing = true;
+            try
+            {
+                progressDialog.Hide();
+            }
+            catch
+            {
+            }
+
+            try
+            {
+                await dialogTask;
+            }
+            catch
+            {
+            }
+        }
+
+        if (cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (failure is not null)
+        {
+            await ShowMessageAsync(texts.GpuQualityCheckFailedTitle, failure.Message);
+            return;
+        }
+
+        if (result is null)
+        {
+            return;
+        }
+
+        var summaryLine = FfvshipQualitySpotCheckRunner.FormatSummaryLine(result, texts.Language);
+        job.AppendDiagnosticLine(summaryLine);
+
+        int? frameToCompare = null;
+        var resultPanel = new StackPanel { Spacing = 10, MinWidth = 380 };
+        resultPanel.Children.Add(new TextBlock
+        {
+            Text = summaryLine,
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true
+        });
+        resultPanel.Children.Add(new TextBlock
+        {
+            Text = texts.GpuQualityCheckWorstFramesHeader,
+            FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+            Margin = new Thickness(0, 4, 0, 0)
+        });
+
+        ContentDialog? resultDialog = null;
+        foreach (var worst in result.WorstFrames)
+        {
+            var row = new Grid { ColumnSpacing = 12 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var scoreText = result.Metric == GpuQualityMetric.Butteraugli && worst.SecondaryScore.HasValue
+                ? string.Create(CultureInfo.InvariantCulture, $"INF {worst.PrimaryScore:0.##} · 3-Norm {worst.SecondaryScore.Value:0.##}")
+                : string.Create(CultureInfo.InvariantCulture, $"{worst.PrimaryScore:0.##}");
+            var label = texts.Language == AppLanguage.English
+                ? $"Frame {worst.FrameIndex}  ({scoreText})"
+                : $"帧 {worst.FrameIndex}（{scoreText}）";
+
+            row.Children.Add(new TextBlock
+            {
+                Text = label,
+                VerticalAlignment = VerticalAlignment.Center,
+                IsTextSelectionEnabled = true
+            });
+
+            var jumpButton = new Button
+            {
+                Content = texts.GpuQualityCheckCompareFrameButton,
+                Padding = new Thickness(10, 4, 10, 4)
+            };
+            var capturedFrame = worst.FrameIndex;
+            jumpButton.Click += (_, _) =>
+            {
+                frameToCompare = capturedFrame;
+                resultDialog?.Hide();
+            };
+            Grid.SetColumn(jumpButton, 1);
+            row.Children.Add(jumpButton);
+            resultPanel.Children.Add(row);
+        }
+
+        resultDialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot,
+            RequestedTheme = ActualTheme,
+            Title = texts.GpuQualityCheckResultTitle,
+            Content = resultPanel,
+            PrimaryButtonText = texts.GpuQualityCheckCompareWorstButton,
+            CloseButtonText = texts.OkButton,
+            DefaultButton = ContentDialogButton.Primary
+        };
+
+        var dialogResult = await WindowInteractionHelper.ShowContentDialogAsync(resultDialog, nameof(OverviewView));
+        if (dialogResult == ContentDialogResult.Primary)
+        {
+            frameToCompare = result.WorstFrameIndex;
+        }
+
+        if (frameToCompare is { } targetFrame)
+        {
+            await OpenJobComparePreviewAsync(job, targetFrame);
+        }
     }
 
     private static MenuFlyoutItem CreateMenuItem(string text, Symbol icon, RoutedEventHandler click, EncodingJobItemViewModel job, bool isEnabled = true)

@@ -1060,6 +1060,13 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         ? Path.GetDirectoryName(job.OutputPath)
         : null;
 
+    internal Visibility SelectedJobGpuQualityCheckVisibility => !IsQueueBatchSelectionActive
+        && SelectedJob is { State: EncodingJobState.Completed } job
+        && !string.IsNullOrWhiteSpace(job.OutputPath)
+        && File.Exists(job.OutputPath)
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
     internal double SelectedJobParticleProgress => !IsQueueBatchSelectionActive
         && SelectedJob is { State: EncodingJobState.Running, IsProgressIndeterminate: false } job
             ? job.ProgressValue
@@ -3825,6 +3832,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             case nameof(EncodingJobItemViewModel.State):
                 OnPropertyChanged(nameof(SelectedJobPresentationState));
                 OnPropertyChanged(nameof(SelectedJobOutputDirectory));
+                OnPropertyChanged(nameof(SelectedJobGpuQualityCheckVisibility));
                 OnPropertyChanged(nameof(SelectedJobParticleProgress));
                 break;
 
@@ -3934,6 +3942,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     {
         OnPropertyChanged(nameof(SelectedJobSummary));
         OnPropertyChanged(nameof(SelectedJobOutputDirectory));
+        OnPropertyChanged(nameof(SelectedJobGpuQualityCheckVisibility));
         RaiseSelectedJobProgressMetricPropertyChanges();
         OnPropertyChanged(nameof(SelectedJobCommandText));
         OnPropertyChanged(nameof(CanCopySelectedJobCommand));

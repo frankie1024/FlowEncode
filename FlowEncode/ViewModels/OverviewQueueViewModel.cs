@@ -66,6 +66,8 @@ public sealed class OverviewQueueViewModel : ModuleViewModelBase
 
     public string? SelectedJobOutputDirectory => Owner.SelectedJobOutputDirectory;
 
+    public Visibility SelectedJobGpuQualityCheckVisibility => Owner.SelectedJobGpuQualityCheckVisibility;
+
     public double SelectedJobParticleProgress => Owner.SelectedJobParticleProgress;
 
     public string SelectedJobProgressPercentText => Owner.SelectedJobProgressPercentText;

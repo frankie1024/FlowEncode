@@ -500,6 +500,11 @@ public sealed class EncodingJobItemViewModel : ObservableObject
         EncodedSourceScriptSnapshot = null;
     }
 
+    public void AppendDiagnosticLine(string line)
+    {
+        AppendLogLine(line);
+    }
+
     public void MarkCancelled(string summary, string detail)
     {
         EncodedSourceScriptSnapshot = null;

@@ -14,7 +14,8 @@ internal sealed record ManualToolPackage(
         new(SetupDependencyKind.Eac3To, RegisteredToolKind.Eac3To, ["eac3to.exe", "Eac3to.exe"]),
         new(SetupDependencyKind.Deew, RegisteredToolKind.Deew, ["deew.exe", "Deew.exe"]),
         new(SetupDependencyKind.Dee, RegisteredToolKind.Dee, ["dee.exe", "DEE.exe", "DolbyEncodingEngine.exe"]),
-        new(SetupDependencyKind.OpusExt, RegisteredToolKind.OpusExt, ["opusenc.exe", "OpusEnc.exe", "opusext.exe", "OpusExt.exe"])
+        new(SetupDependencyKind.OpusExt, RegisteredToolKind.OpusExt, ["opusenc.exe", "OpusEnc.exe", "opusext.exe", "OpusExt.exe"]),
+        new(SetupDependencyKind.Ffvship, RegisteredToolKind.Ffvship, ["FFVship.exe", "ffvship.exe"])
     ];
 
     public static ManualToolPackage? Find(SetupDependencyKind kind) => Packages.FirstOrDefault(package => package.DependencyKind == kind);

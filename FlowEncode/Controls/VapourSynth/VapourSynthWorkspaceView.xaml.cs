@@ -1637,7 +1637,8 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         VapourSynthScriptSnapshot? sourceAScriptSnapshot = null,
         int? preferredOutputIndexA = null,
         string? labelFiltered = null,
-        EncodingProfile? encodingProfile = null)
+        EncodingProfile? encodingProfile = null,
+        int? initialFrameNumber = null)
     {
         if (_isDisposed || string.IsNullOrWhiteSpace(sourceAPath) || string.IsNullOrWhiteSpace(sourceBPath))
         {
@@ -1696,6 +1697,7 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
                 mainWindow.ViewModel.SettingsModule.CurrentLanguagePreference,
                 mainWindow.ViewModel.SettingsModule.CurrentThemePreference,
                 initialCompareMode: PreviewCompareMode.Wipe,
+                repairFrameNumber: initialFrameNumber,
                 preferLastCompareOutput: true);
             return new QuickComparePreviewResult(
                 Opened: opened,

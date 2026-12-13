@@ -446,7 +446,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
 
     public bool RequiresSetupDependencyManualImport(SetupDependencyKind kind)
     {
-        return ManualToolPackage.Find(kind) is not null;
+        return ManualToolPackage.Find(kind) is not null || kind == SetupDependencyKind.VshipPlugin;
     }
 
     public bool CanManuallySelectSetupDependency(SetupDependencyKind kind)
@@ -593,7 +593,8 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
     {
         var selectedCardIndex = SelectedSetupGuideCardIndex;
         var package = ManualToolPackage.Find(kind);
-        if (package is null)
+        var isVshipPlugin = kind == SetupDependencyKind.VshipPlugin;
+        if (package is null && !isVshipPlugin)
         {
             return Texts.Pick("当前依赖不支持本地导入。", "This dependency does not support local import.");
         }
@@ -619,7 +620,20 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         {
             item.ReportProgress(new SetupInstallProgress(kind, 15, Texts.Pick("正在导入本地工具…", "Importing local tool…"), false));
             var toolsRoot = _appPaths.ToolsRootPath;
-            await Task.Run(() => package.Import(sourcePath, toolsRoot));
+            if (isVshipPlugin)
+            {
+                var pythonPath = GetToolResult(RegisteredToolKind.Python).ExecutablePath;
+                var settingsRoot = _appPaths.SettingsRootPath;
+                await Task.Run(() =>
+                {
+                    var pluginsDirectory = VshipPluginPackage.ResolvePluginsDirectory(pythonPath);
+                    VshipPluginPackage.Import(sourcePath, pluginsDirectory, settingsRoot);
+                });
+            }
+            else
+            {
+                await Task.Run(() => package!.Import(sourcePath, toolsRoot));
+            }
 
             item.ReportProgress(new SetupInstallProgress(kind, 100, Texts.Pick("本地工具已导入。", "Local tool imported."), false));
 
@@ -899,6 +913,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                     BuildSetupDependencyItem(SetupDependencyKind.Awsmfunc),
                     BuildSetupDependencyItem(SetupDependencyKind.Vsjetpack),
                     BuildSetupDependencyItem(SetupDependencyKind.VapourSynthUtilityPlugins),
+                    BuildSetupDependencyItem(SetupDependencyKind.VshipPlugin),
                     BuildSetupDependencyItem(SetupDependencyKind.PythonLsp)
                 ]),
             CreateCard(
@@ -911,7 +926,8 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                     BuildSetupDependencyItem(SetupDependencyKind.X264),
                     BuildSetupDependencyItem(SetupDependencyKind.X265),
                     BuildSetupDependencyItem(SetupDependencyKind.SvtAv1),
-                    BuildSetupDependencyItem(SetupDependencyKind.Av1an)
+                    BuildSetupDependencyItem(SetupDependencyKind.Av1an),
+                    BuildSetupDependencyItem(SetupDependencyKind.Ffvship)
                 ]),
             CreateCard(
                 3,
@@ -1075,11 +1091,13 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                 SetupDependencyKind.Awsmfunc => RegisteredToolKind.PythonModuleAwsmfunc,
                 SetupDependencyKind.Vsjetpack => RegisteredToolKind.PythonModuleVsjetpack,
                 SetupDependencyKind.PythonLsp => RegisteredToolKind.PythonModuleJediLsp,
+                SetupDependencyKind.VshipPlugin => RegisteredToolKind.VapourSynthVshipPlugin,
                 SetupDependencyKind.FfmpegBundle => RegisteredToolKind.Ffmpeg,
                 SetupDependencyKind.X264 => RegisteredToolKind.X264,
                 SetupDependencyKind.X265 => RegisteredToolKind.X265,
                 SetupDependencyKind.SvtAv1 => RegisteredToolKind.SvtAv1,
                 SetupDependencyKind.Av1an => RegisteredToolKind.Av1an,
+                SetupDependencyKind.Ffvship => RegisteredToolKind.Ffvship,
                 SetupDependencyKind.Avs2PipeMod => RegisteredToolKind.Avs2PipeMod,
                 SetupDependencyKind.DgDemux => RegisteredToolKind.DgDemux,
                 SetupDependencyKind.Eac3To => RegisteredToolKind.Eac3To,
@@ -1272,6 +1290,8 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             SetupDependencyKind.X265 => BuildFallbackToolStatus(kind, RegisteredToolKind.X265, true),
             SetupDependencyKind.SvtAv1 => BuildFallbackToolStatus(kind, RegisteredToolKind.SvtAv1, true),
             SetupDependencyKind.Av1an => BuildFallbackToolStatus(kind, RegisteredToolKind.Av1an, true),
+            SetupDependencyKind.Ffvship => BuildFallbackToolStatus(kind, RegisteredToolKind.Ffvship, true, installSupported: false),
+            SetupDependencyKind.VshipPlugin => BuildFallbackToolStatus(kind, RegisteredToolKind.VapourSynthVshipPlugin, true, installSupported: false),
             SetupDependencyKind.Avs2PipeMod => BuildFallbackToolStatus(kind, RegisteredToolKind.Avs2PipeMod, true, installSupported: false),
             SetupDependencyKind.DgDemux => BuildFallbackToolStatus(kind, RegisteredToolKind.DgDemux, true, installSupported: false),
             SetupDependencyKind.Eac3To => BuildFallbackToolStatus(kind, RegisteredToolKind.Eac3To, true, installSupported: false),
@@ -1374,11 +1394,13 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             SetupDependencyKind.Vsjetpack => "vsjetpack[full]",
             SetupDependencyKind.VapourSynthUtilityPlugins => Texts.OtherPluginsTitle,
             SetupDependencyKind.PythonLsp => "Python LSP (jedi-language-server)",
+            SetupDependencyKind.VshipPlugin => Texts.Pick("Vship（VapourSynth GPU 插件）", "Vship (VapourSynth GPU Plugin)"),
             SetupDependencyKind.FfmpegBundle => "FFmpeg / FFprobe",
             SetupDependencyKind.X264 => "x264",
             SetupDependencyKind.X265 => "x265",
             SetupDependencyKind.SvtAv1 => "SVT-AV1",
             SetupDependencyKind.Av1an => "Av1an",
+            SetupDependencyKind.Ffvship => Texts.Pick("FFVship（GPU 画质抽检）", "FFVship (GPU Quality Check)"),
             SetupDependencyKind.Avs2PipeMod => "Avs2Pipemod",
             SetupDependencyKind.DgDemux => "DGDemux",
             SetupDependencyKind.Eac3To => "eac3to",
@@ -1695,6 +1717,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             SetupDependencyKind.VapourSynth or
             SetupDependencyKind.Awsmfunc or
             SetupDependencyKind.Vsjetpack or
+            SetupDependencyKind.VshipPlugin or
             SetupDependencyKind.PythonLsp => status.State != ReadinessState.Missing
                 && (!string.IsNullOrWhiteSpace(status.InstalledVersion)
                     || !string.IsNullOrWhiteSpace(status.ExecutablePath)
@@ -1713,6 +1736,11 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         {
             var toolsRoot = _appPaths.ToolsRootPath;
             return Directory.Exists(package.GetDirectory(toolsRoot)) || package.GetLegacyPaths(toolsRoot).Any(File.Exists);
+        }
+
+        if (kind == SetupDependencyKind.VshipPlugin)
+        {
+            return VshipPluginPackage.HasManagedInstallation(_appPaths.SettingsRootPath);
         }
 
         if (!isInstalled)
@@ -1793,6 +1821,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             SetupDependencyKind.X265 => [ManualToolPathKeys.ForEncoder(EncoderKind.X265)],
             SetupDependencyKind.SvtAv1 => [ManualToolPathKeys.ForEncoder(EncoderKind.SvtAv1)],
             SetupDependencyKind.Av1an => [ManualToolPathKeys.ForRegisteredTool(RegisteredToolKind.Av1an)],
+            SetupDependencyKind.Ffvship => [ManualToolPathKeys.ForRegisteredTool(RegisteredToolKind.Ffvship)],
             SetupDependencyKind.Avs2PipeMod => [ManualToolPathKeys.ForRegisteredTool(RegisteredToolKind.Avs2PipeMod)],
             SetupDependencyKind.DgDemux => [ManualToolPathKeys.ForRegisteredTool(RegisteredToolKind.DgDemux)],
             SetupDependencyKind.Eac3To => [ManualToolPathKeys.ForRegisteredTool(RegisteredToolKind.Eac3To)],

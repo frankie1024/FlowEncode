@@ -9,7 +9,10 @@
   - **脚本输入一致性（A3）**：结构化与回退两条自动压制路径接入 `VapourSynthEncodingInput.Capture`，探测与编码共享同一 `.vpy`/`.py` 快照，任务结束、失败或取消后自动清理。
   - **不兼容后端拦截（A2 最小项）**：在工具探测和运行时预检阶段识别上游 Av1an 1.0（Condor）二进制，直接阻断并提示改用受支持的 `0.6.0-flowencode.1` 或兼容 `0.6.x` 版本，不再静默回退到旧 CLI 或覆盖手动选择。
   - **指标切换防护（B1 最小项）**：抽出 `AutoCompressionTargetScoreState`，切换指标时按范围扩张/收缩顺序通知绑定并拦截重入写回，避免 WinUI `NumberBox` 把高上限指标（如 XPSNR > 100）的旧值夹紧覆盖到 VMAF 等目标。
-- **验证状态**：Windows x64 Release 主程序编译 0 警告、0 错误；自动化测试 1017 项全部通过（含本次新增 20 项用例）。
+- **Vship 环境管理与 GPU 成片画质抽检已完成**：
+  - **工具链与环境管理**：将 **Vship（VapourSynth GPU 插件 `vs.core.vship`）** 与 **FFVship（独立 CLI）** 纳入工具注册表、离线环境诊断、向导与设置页面；支持手动导入目录（含 CUDA 配套 DLL）或单个 DLL/EXE、手动指定路径、版本与后端（Cuda / Vulkan / HIP）探测，以及仅清理 FlowEncode 导入文件的安全卸载。
+  - **普通/并行压制 GPU 画质抽检**：在总览页已完成视频任务的标题栏与右键菜单新增「GPU 画质抽检」入口，支持 `SSIMULACRA2`、`Butteraugli`、`CVVDP` 三项指标、抽样间隔配置、实时进度展示、进程树取消与结果写回任务日志；结果弹窗列出最差帧并可一键跳转到 `VapourSynthPreviewWindow` 的对应帧进行原片/成片 A/B 对比（暂对 `.vpy`/`.py`/`.avs`/`.yuv` 等脚本/裸流输入做前置拦截提示）。
+- **验证状态**：Windows x64 Release 主程序与测试工程均 0 警告、0 错误；自动化测试 1034 项全部通过（策略一新增 20 项 + Vship/FFVship 新增 17 项）。
 
 ## 2. 短期冻结项（`v0` 线停止重投入）
 

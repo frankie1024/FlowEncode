@@ -83,6 +83,7 @@ public sealed class ManualToolPackageTests
     [DataRow(SetupDependencyKind.Deew, "deew.exe")]
     [DataRow(SetupDependencyKind.Dee, "DolbyEncodingEngine.exe")]
     [DataRow(SetupDependencyKind.OpusExt, "opusenc.exe")]
+    [DataRow(SetupDependencyKind.Ffvship, "FFVship.exe")]
     public void Import_SupportsNestedPackageExecutablesAndStandaloneReplacements(SetupDependencyKind kind, string executableName)
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();

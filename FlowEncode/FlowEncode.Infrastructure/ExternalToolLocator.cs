@@ -78,6 +78,15 @@ internal sealed class ExternalToolLocator
             ?? throw CreateMissingToolException(RegisteredToolKind.Av1an);
     }
 
+    public string ResolveFfvship()
+    {
+        return ResolveManual(RegisteredToolKind.Ffvship)
+            ?? ResolveImportedManualTool(RegisteredToolKind.Ffvship)
+            ?? ResolveFromEnvironment(["FLOWENCODE_FFVSHIP", "FFVSHIP_PATH", "FFVSHIP_EXE", "FFVSHIP"], "FFVship.exe", "ffvship.exe")
+            ?? ResolveAny("FFVship.exe", "ffvship.exe")
+            ?? throw CreateMissingToolException(RegisteredToolKind.Ffvship);
+    }
+
     internal static string BuildMissingToolMessage(RegisteredToolKind kind, AppLanguage language)
     {
         return kind switch
@@ -102,6 +111,10 @@ internal sealed class ExternalToolLocator
                 language,
                 "av1an.exe was not found. Install Av1an and make sure it is available in PATH, or place av1an.exe in the tools folder.",
                 "未找到 av1an.exe。请先安装 Av1an 并确保它位于 PATH，或将 av1an.exe 放到 tools 目录。"),
+            RegisteredToolKind.Ffvship => T(
+                language,
+                "FFVship.exe was not found. Import FFVship under Settings → Environment & Dependencies, or add it to PATH.",
+                "未找到 FFVship.exe。请在「设置 → 环境与依赖」中导入 FFVship，或将其加入 PATH。"),
             _ => T(
                 language,
                 $"No usable {kind.ToDisplayName()} was found.",
@@ -120,6 +133,34 @@ internal sealed class ExternalToolLocator
 
         var normalized = value.Trim().Trim('"');
         return File.Exists(normalized) ? Path.GetFullPath(normalized) : null;
+    }
+
+    private string? ResolveImportedManualTool(RegisteredToolKind kind)
+    {
+        var package = ManualToolPackage.Find(kind);
+        return package?.FindExecutable(package.GetDirectory(_paths.ToolsRootPath));
+    }
+
+    private string? ResolveFromEnvironment(IReadOnlyList<string> variableNames, params string[] fileNames)
+    {
+        foreach (var variableName in variableNames)
+        {
+            var value = Environment.GetEnvironmentVariable(variableName, EnvironmentVariableTarget.Process)
+                ?? Environment.GetEnvironmentVariable(variableName, EnvironmentVariableTarget.User)
+                ?? Environment.GetEnvironmentVariable(variableName, EnvironmentVariableTarget.Machine);
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                continue;
+            }
+
+            var resolved = ExecutablePathResolver.ResolveFromInput(value, fileNames, GetSearchRoots());
+            if (!string.IsNullOrWhiteSpace(resolved) && File.Exists(resolved))
+            {
+                return resolved;
+            }
+        }
+
+        return null;
     }
 
     private static int _cacheGeneration;

@@ -302,6 +302,7 @@ public sealed class ProcessToolProbeService : IToolProbeService
             RegisteredToolKind.PythonModuleNumpy => NumpyProbeScript,
             RegisteredToolKind.PythonModuleJediLsp => JediLspProbeScript,
             RegisteredToolKind.VapourSynthUtilityPlugins => VapourSynthUtilityPluginsProbeScript,
+            RegisteredToolKind.VapourSynthVshipPlugin => VapourSynthVshipPluginProbeScript,
             _ => string.Join(
             "\n",
             "import importlib.metadata, importlib.util, sys",
@@ -462,6 +463,27 @@ public sealed class ProcessToolProbeService : IToolProbeService
                         version = dist.version
                         break
         print(version)
+        """;
+
+    internal const string VapourSynthVshipPluginProbeScript = """
+        import sys
+
+        try:
+            import vapoursynth as vs
+            core = vs.core
+        except (ImportError, OSError):
+            sys.exit(3)
+
+        namespace = getattr(core, 'vship', None)
+        if namespace is None or not callable(getattr(namespace, 'SSIMULACRA2', None)):
+            sys.exit(3)
+
+        plugin = next((item for item in core.plugins() if item.namespace == 'vship'), None)
+        version = getattr(plugin, 'version', None)
+        if version is not None and hasattr(version, 'major') and hasattr(version, 'minor'):
+            print(f'{version.major}.{version.minor}')
+        else:
+            print('Detected')
         """;
 
     internal const string VapourSynthUtilityPluginsProbeScript = """
@@ -1584,6 +1606,7 @@ public sealed class ProcessToolProbeService : IToolProbeService
             RegisteredToolKind.Vspipe => TryExtractVapourSynthCoreVersion(processOutput),
             RegisteredToolKind.OpusExt => TryExtractOpusEncoderVersion(processOutput),
             RegisteredToolKind.Deew => DeewToolchain.ReadReportedVersion(processOutput),
+            RegisteredToolKind.Ffvship => TryExtractFfvshipVersion(processOutput),
             _ => string.Empty
         };
     }
@@ -1620,6 +1643,64 @@ public sealed class ProcessToolProbeService : IToolProbeService
         }
 
         return string.Empty;
+    }
+
+    internal static string TryExtractFfvshipVersion(string output)
+    {
+        if (string.IsNullOrWhiteSpace(output))
+        {
+            return string.Empty;
+        }
+
+        string? linkedVersion = null;
+        string? cliVersion = null;
+        string? backend = null;
+        foreach (var line in EnumerateMeaningfulLines(output))
+        {
+            if (linkedVersion is null)
+            {
+                var linkedMatch = Regex.Match(line, @"\blibvship\s+version\s+(?<version>\d+(?:\.\d+)+)", RegexOptions.IgnoreCase);
+                if (linkedMatch.Success)
+                {
+                    linkedVersion = linkedMatch.Groups["version"].Value;
+                }
+            }
+
+            if (cliVersion is null)
+            {
+                var cliMatch = Regex.Match(line, @"\bFFVship\s+(?<version>\d+(?:\.\d+)+(?:-[^\s(]+)?)", RegexOptions.IgnoreCase);
+                if (cliMatch.Success)
+                {
+                    cliVersion = cliMatch.Groups["version"].Value;
+                }
+            }
+
+            if (backend is null)
+            {
+                var backendMatch = Regex.Match(line, @"\b(?<backend>Cuda|Vulkan|HIP|CPU)\s+version\b", RegexOptions.IgnoreCase);
+                if (backendMatch.Success)
+                {
+                    backend = backendMatch.Groups["backend"].Value;
+                }
+            }
+        }
+
+        var version = linkedVersion ?? cliVersion;
+
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            var generic = Regex.Match(output, @"\b(?<version>\d+(?:\.\d+)+)\b");
+            if (!generic.Success)
+            {
+                return string.Empty;
+            }
+
+            version = generic.Groups["version"].Value;
+        }
+
+        return string.IsNullOrWhiteSpace(backend)
+            ? version
+            : $"{version} ({backend})";
     }
 
     private sealed record ToolProbeCacheKey(RegisteredToolKind Kind, string Signature);

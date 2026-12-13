@@ -60,6 +60,62 @@ if (tool == "python" && args.Contains("-c"))
 if (args.Contains("--hold-child")) { await Task.Delay(TimeSpan.FromMinutes(1)); return 0; }
 var deewVersionFile = Path.Combine(AppContext.BaseDirectory, "deew-version.txt");
 var deewVersion = File.Exists(deewVersionFile) ? File.ReadAllText(deewVersionFile).Trim() : "5.7.3";
+if (tool.Equals("ffvship", StringComparison.OrdinalIgnoreCase))
+{
+    if (args.Contains("--version"))
+    {
+        Console.WriteLine("FFVship 5.1.2-a");
+        Console.WriteLine("Linked against libvship version 5.1.2");
+        Console.WriteLine("Vulkan version");
+        return 0;
+    }
+
+    if (businessScenario == "ffvship-hang")
+    {
+        await File.WriteAllTextAsync(Path.Combine(AppContext.BaseDirectory, "ffvship-pid.txt"), Environment.ProcessId.ToString());
+        Console.WriteLine("10");
+        Console.Out.Flush();
+        await Task.Delay(TimeSpan.FromMinutes(1));
+        return 0;
+    }
+
+    if (businessScenario == "ffvship-fail")
+    {
+        for (var i = 1; i <= 45; i++)
+        {
+            Console.Error.WriteLine($"[warning] decoder notice #{i}");
+        }
+
+        Console.Error.WriteLine("No compatible Vulkan GPU found");
+        return 1;
+    }
+
+    var metric = Option("-m") ?? "SSIMULACRA2";
+    Console.WriteLine("4");
+    if (metric.Equals("Butteraugli", StringComparison.OrdinalIgnoreCase))
+    {
+        // Out-of-order lines: subjectiveIndex NormQ Norm3 NormINF
+        Console.WriteLine("2 0.8 1.2 4.9");
+        Console.WriteLine("0 0.5 0.9 2.1");
+        Console.WriteLine("3 0.6 1.0 2.5");
+        Console.WriteLine("1 0.7 1.1 3.2");
+    }
+    else if (metric.Equals("CVVDP", StringComparison.OrdinalIgnoreCase))
+    {
+        Console.WriteLine("0 9.6");
+        Console.WriteLine("1 9.4");
+        Console.WriteLine("2 8.9");
+        Console.WriteLine("3 9.2");
+    }
+    else
+    {
+        Console.WriteLine("2 71.5");
+        Console.WriteLine("0 86.2");
+        Console.WriteLine("3 82.0");
+        Console.WriteLine("1 78.4");
+    }
+    return 0;
+}
 if (businessScenario == "condor-1.0" && tool == "av1an")
 {
     if (args.Contains("--version"))
