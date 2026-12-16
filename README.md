@@ -9,6 +9,7 @@
     <a href="./README.en.md">English</a> ·
     <a href="https://frankie1024.github.io/FlowEncode/">官网</a> ·
     <a href="https://github.com/frankie1024/FlowEncode/releases">下载</a> ·
+    <a href="https://github.com/frankie1024/FlowEncode/discussions">讨论区</a> ·
     <a href="https://github.com/frankie1024/FlowEncode/issues">问题反馈</a>
   </p>
 
@@ -107,10 +108,11 @@ VS 编辑器内置的滤镜模板使用 CPU 后端，无需另下载模型。安
 
 ## 开发与构建
 
-开发者资料见 [仓库脚本](./scripts/) 和 [发布约定](./.github/RELEASING.md)。
+开发者资料见 [参与贡献](./CONTRIBUTING.md)、[仓库脚本](./scripts/)、[工具链清单](./docs/TOOLS.md) 和 [发布约定](./.github/RELEASING.md)。
 
 ## 反馈与许可
 
+- 讨论与模板分享：[GitHub Discussions](https://github.com/frankie1024/FlowEncode/discussions)
 - 问题反馈：[GitHub Issues](https://github.com/frankie1024/FlowEncode/issues)
 - 版本下载：[GitHub Releases](https://github.com/frankie1024/FlowEncode/releases)
 - 项目官网：[GitHub Pages](https://frankie1024.github.io/FlowEncode/)

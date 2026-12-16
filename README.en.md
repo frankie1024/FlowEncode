@@ -9,6 +9,7 @@
     <a href="./README.md">中文</a> ·
     <a href="https://frankie1024.github.io/FlowEncode/">Website</a> ·
     <a href="https://github.com/frankie1024/FlowEncode/releases">Download</a> ·
+    <a href="https://github.com/frankie1024/FlowEncode/discussions">Discussions</a> ·
     <a href="https://github.com/frankie1024/FlowEncode/issues">Issues</a>
   </p>
 
@@ -107,10 +108,11 @@ Source and output files are processed locally by default. FlowEncode sends selec
 
 ## Development and Build
 
-Developer resources are available in the [repository scripts](./scripts/) and [release guide](./.github/RELEASING.md).
+Developer resources are available in [CONTRIBUTING.md](./CONTRIBUTING.md), [repository scripts](./scripts/), [toolchain manifest](./docs/TOOLS.md), and the [release guide](./.github/RELEASING.md).
 
 ## Feedback and License
 
+- Discussions & Templates: [GitHub Discussions](https://github.com/frankie1024/FlowEncode/discussions)
 - Issues: [GitHub Issues](https://github.com/frankie1024/FlowEncode/issues)
 - Releases: [GitHub Releases](https://github.com/frankie1024/FlowEncode/releases)
 - Website: [GitHub Pages](https://frankie1024.github.io/FlowEncode/)
