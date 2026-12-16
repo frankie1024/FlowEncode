@@ -23,12 +23,7 @@ if (-not (Test-Path $projectPath)) {
 
 & $versionSyncScript -Check
 
-$resolvedMsBuildPath = if ([string]::IsNullOrWhiteSpace($MsBuildPath)) {
-    Resolve-MsBuildPath
-}
-else {
-    $MsBuildPath
-}
+$buildTool = Resolve-BuildTool -MsBuildPath $MsBuildPath
 
 $buildTarget = if ($RestoreOnly) { "Restore" } else { $Target }
 
@@ -48,12 +43,13 @@ if (-not $RestoreOnly) {
     $buildArgs = @($projectPath, "/restore") + $buildArgs[1..($buildArgs.Count - 1)]
 }
 
-Write-Host "Using MSBuild: $resolvedMsBuildPath"
+$commandArgs = @($buildTool.PrefixArgs) + $buildArgs
+Write-Host "Using build tool: $($buildTool.DisplayName)"
 Write-Host "Build target: $buildTarget"
-& $resolvedMsBuildPath @buildArgs
+& $buildTool.Executable @commandArgs
 
 if ($LASTEXITCODE -ne 0) {
-    throw "MSBuild $buildTarget failed with exit code $LASTEXITCODE."
+    throw "Build $buildTarget failed with exit code $LASTEXITCODE."
 }
 
 if ($RunTests) {

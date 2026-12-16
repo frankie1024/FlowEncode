@@ -57,7 +57,16 @@ internal static class PackageIntegrityVerifier
 
         try
         {
-            using var certificate = new X509Certificate2(X509Certificate.CreateFromSignedFile(filePath));
+            if (X509Certificate2.GetCertContentType(filePath) != X509ContentType.Authenticode)
+            {
+                throw new InvalidOperationException($"{packageLabel} 缺少可验证的签名信息，已停止安装。");
+            }
+
+            // X509CertificateLoader does not parse Authenticode signatures embedded in PE binaries.
+#pragma warning disable SYSLIB0057
+            using var signedCertificate = X509Certificate.CreateFromSignedFile(filePath);
+            using var certificate = new X509Certificate2(signedCertificate);
+#pragma warning restore SYSLIB0057
             var simpleName = certificate.GetNameInfo(X509NameType.SimpleName, false);
             var publisherMatched = expectedPublishers.Count == 0
                 || expectedPublishers.Any(expectedPublisher =>

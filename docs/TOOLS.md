@@ -3,7 +3,7 @@
 面向维护者的依赖、运行环境与外部工具版本基线文档，用于日常核查上游更新、评估破坏性变更与同步构建基线。调整任意依赖版本、基线标签或 SHA256 摘要时，请同步更新本文档。
 
 - **最近核对日期**：2026-12-16
-- **适用分支**：`main`（`.NET 10 LTS` 与 `WindowsAppSDK 2.7.2` 升级见分支 `chore/upgrade-net10-wasdk2`）
+- **适用分支**：`chore/upgrade-net10-wasdk2`（`.NET 10 LTS` + `WindowsAppSDK 2.7.2`）
 
 ---
 
@@ -11,14 +11,14 @@
 
 | 项目 | 当前配置 / 版本 | 来源 / 锚点 | 说明与更新备注 |
 | --- | --- | --- | --- |
-| 目标框架（主程序） | `net8.0-windows10.0.26100.0`（最低 `10.0.17763.0`） | `FlowEncode/FlowEncode.csproj` | .NET 8 已于 2026-11-10 EOL；`.NET 10 LTS` 迁移已在 `chore/upgrade-net10-wasdk2` 分支完成验证 |
-| 目标框架（库与测试） | `net8.0` | `FlowEncode.Domain` / `Application` / `Infrastructure` / `ToolStub` / `Domain.Tests` | 与主程序保持一致 |
-| CI .NET SDK | `8.0.x` | `.github/workflows/build.yml`、`.github/workflows/release.yml` | — |
+| 目标框架（主程序） | `net10.0-windows10.0.26100.0`（最低 `10.0.17763.0`） | `FlowEncode/FlowEncode.csproj` | .NET 10 LTS 支持至 2028-11 |
+| 目标框架（库与测试） | `net10.0` | `FlowEncode.Domain` / `Application` / `Infrastructure` / `ToolStub` / `Domain.Tests` | 与主程序保持一致 |
+| CI .NET SDK | `10.0.x` | `.github/workflows/build.yml`、`.github/workflows/release.yml` | 本地开发仅需 .NET 10 SDK（`scripts/build.ps1` 在未安装 VS 时自动回退至 `dotnet msbuild`） |
 | CI Runner | `windows-latest`（`windows-2025-vs2026`） | `.github/workflows/*.yml` | 自带 VS 2026 MSBuild |
 | GitHub Actions | `actions/checkout@v7`、`actions/setup-dotnet@v6`、`microsoft/setup-msbuild@v3`、`actions/upload-artifact@v7`、`softprops/action-gh-release@v3` | `.github/workflows/*.yml` | Pages 部署使用 `configure-pages@v6`、`upload-pages-artifact@v5`、`deploy-pages@v5` |
 | 安装包打包器 | Inno Setup 6（`choco install innosetup`） | `installer/FlowEncode.iss`、`scripts/build-installer.ps1` | — |
 | Visual C++ Redistributable | x64（`https://aka.ms/vs/17/release/vc_redist.x64.exe`） | `installer/FlowEncode.iss` | 安装器先决条件 |
-| Windows App Runtime | `Microsoft.WindowsAppRuntime.1.8`（x64） | `installer/FlowEncode.iss` | 安装器地址：`https://download.microsoft.com/download/e28b236e-e201-409d-b045-f303907c5226/WindowsAppRuntimeInstall-x64.exe` |
+| Windows App Runtime | `Microsoft.WindowsAppRuntime.2`（`>= 2.7.2.0`，x64） | `installer/FlowEncode.iss` | 安装器地址：`https://download.microsoft.com/download/5ac018bb-e41f-46bc-a070-1d2b1672caf6/WindowsAppRuntimeInstall-x64.exe` |
 | Edge WebView2 Runtime | Evergreen Bootstrapper（`LinkId=2124703`） | `scripts/build-installer.ps1`、`installer/FlowEncode.iss` | 供内置 VapourSynth 编辑器使用 |
 
 ---
@@ -28,16 +28,16 @@
 | 包名 | 当前版本 | 作用范围 | 上游 / 说明与升级注意事项 |
 | --- | --- | --- | --- |
 | `CommunityToolkit.Mvvm` | `8.4.2` | `FlowEncode` | MVVM 基类与命令支持 |
-| `Microsoft.Extensions.Hosting` | `10.0.6` | `FlowEncode` | DI 容器与宿主（上游 .NET 10 维护版已至 `10.0.16`） |
+| `Microsoft.Extensions.Hosting` | `10.0.16` | `FlowEncode` | DI 容器与宿主，跟随 .NET 10 LTS 维护版 |
 | `Microsoft.Graphics.Win2D` | `1.4.0` | `FlowEncode` | GPU 预览渲染与滤镜；依赖 `Microsoft.WindowsAppSDK.WinUI >= 1.8.260204000` |
-| `Microsoft.Web.WebView2` | `1.0.3179.45` | `FlowEncode` | 依赖 `FlowEncode.csproj` 中 `NormalizeWebView2BuildOutput` 复制 `Microsoft.Web.WebView2.Core.dll` 与 `WebView2Loader.dll`（上游最新 `1.0.4402.50`） |
-| `Microsoft.Windows.SDK.BuildTools` | `10.0.28000.1721` | `FlowEncode` | Windows SDK 构建与 `makepri` 工具（上游最新 `10.0.28000.3231`） |
-| `Microsoft.WindowsAppSDK` | `1.8.260317003` | `FlowEncode` | WinUI 3 与 Windows App Runtime；上游 `2.7.2` 升级时须同步更新 `installer/FlowEncode.iss` 检测版本与安装器链接 |
+| `Microsoft.Web.WebView2` | `1.0.4402.50` | `FlowEncode` | 依赖 `FlowEncode.csproj` 中 `NormalizeWebView2BuildOutput` 复制 `Microsoft.Web.WebView2.Core.dll` 与 `WebView2Loader.dll` |
+| `Microsoft.Windows.SDK.BuildTools` | `10.0.28000.3231` | `FlowEncode` | Windows SDK 构建与 `makepri` 工具 |
+| `Microsoft.WindowsAppSDK` | `2.7.2` | `FlowEncode` | WinUI 3 与 Windows App Runtime 2.x；升级时须同步更新 `installer/FlowEncode.iss` 检测版本与安装器链接 |
 | `SharpCompress` | `0.50.12` | `FlowEncode.Infrastructure` | 解压 `.7z` 归档（`SevenZipArchive.OpenArchive`）。**注意**：NuGet 上存在 2026-01-08 的旧构建 `1.0.0`，缺少 2026-11 安全修复且移除了 `OpenArchive`，切勿升级到 `1.0.0` |
 | `Tomlyn` | `0.19.0` | `FlowEncode.Infrastructure` | 仅 `DeewConfigEditor.cs` 使用（按语法树区间原地改写 `deew` 的 `config.toml`）。上游 `1.0/2.x`（最新 `2.11.2`）移除了旧版 `Toml.*` 门面 API 且仅面向 TOML 1.1.0，与 `deew` 上游无关，暂维持 `0.19.0` |
-| `Microsoft.NET.Test.Sdk` | `18.5.1` | `FlowEncode.Domain.Tests` | 单元测试宿主（上游最新 `18.13.0`） |
-| `MSTest.TestAdapter` | `4.2.2` | `FlowEncode.Domain.Tests` | 测试适配器（上游最新 `4.5.3`） |
-| `MSTest.TestFramework` | `4.2.2` | `FlowEncode.Domain.Tests` | 测试框架（上游最新 `4.5.3`） |
+| `Microsoft.NET.Test.Sdk` | `18.13.0` | `FlowEncode.Domain.Tests` | 单元测试宿主 |
+| `MSTest.TestAdapter` | `4.5.3` | `FlowEncode.Domain.Tests` | 测试适配器 |
+| `MSTest.TestFramework` | `4.5.3` | `FlowEncode.Domain.Tests` | 测试框架 |
 
 > 修改 `Directory.Packages.props` 后必须执行还原更新所有 `packages.lock.json`，并在本地验证 `/p:RestoreLockedMode=true` 通过。
 

@@ -59,7 +59,7 @@ $projectPath = Join-Path $repoRoot "FlowEncode\FlowEncode.csproj"
 $commonScript = Join-Path $repoRoot "scripts\release-artifact-common.ps1"
 $installerBuildScript = Join-Path $repoRoot "scripts\build-installer.ps1"
 $versionSyncScript = Join-Path $repoRoot "scripts\sync-version-metadata.ps1"
-$msbuildPath = Resolve-MsBuildPath
+$buildTool = Resolve-BuildTool
 
 if (-not (Test-Path $projectPath)) {
     throw "Project was not found: $projectPath"
@@ -124,12 +124,13 @@ $buildArgs = @(
     "/m:1"
 )
 
-Write-Host "Using MSBuild: $msbuildPath"
+$commandArgs = @($buildTool.PrefixArgs) + $buildArgs
+Write-Host "Using build tool: $($buildTool.DisplayName)"
 Write-Host "Publishing version: $resolvedVersion"
-& $msbuildPath @buildArgs
+& $buildTool.Executable @commandArgs
 
 if ($LASTEXITCODE -ne 0) {
-    throw "MSBuild Publish failed with exit code $LASTEXITCODE."
+    throw "Publish failed with exit code $LASTEXITCODE."
 }
 
 if (-not (Test-Path (Join-Path $publishRoot "FlowEncode.exe"))) {
