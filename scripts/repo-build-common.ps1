@@ -80,7 +80,7 @@ function Get-FlowEncodeVersionInfo {
     }
 }
 
-function Resolve-MsBuildPath {
+function Try-ResolveMsBuildPath {
     $command = Get-Command MSBuild.exe -ErrorAction SilentlyContinue
     if ($null -ne $command) {
         return $command.Source
@@ -109,5 +109,48 @@ function Resolve-MsBuildPath {
         }
     }
 
-    throw "MSBuild.exe was not found. Use Visual Studio MSBuild for this WinUI project."
+    return $null
+}
+
+function Resolve-MsBuildPath {
+    $resolved = Try-ResolveMsBuildPath
+    if (-not [string]::IsNullOrWhiteSpace($resolved)) {
+        return $resolved
+    }
+
+    throw "MSBuild.exe was not found. Install Visual Studio MSBuild or use Resolve-BuildTool with .NET SDK."
+}
+
+function Resolve-BuildTool {
+    param(
+        [string]$MsBuildPath
+    )
+
+    if (-not [string]::IsNullOrWhiteSpace($MsBuildPath)) {
+        return [pscustomobject]@{
+            Executable = $MsBuildPath
+            PrefixArgs = @()
+            DisplayName = $MsBuildPath
+        }
+    }
+
+    $resolvedMsBuild = Try-ResolveMsBuildPath
+    if (-not [string]::IsNullOrWhiteSpace($resolvedMsBuild)) {
+        return [pscustomobject]@{
+            Executable = $resolvedMsBuild
+            PrefixArgs = @()
+            DisplayName = $resolvedMsBuild
+        }
+    }
+
+    $dotnetCommand = Get-Command dotnet.exe -ErrorAction SilentlyContinue
+    if ($null -ne $dotnetCommand) {
+        return [pscustomobject]@{
+            Executable = $dotnetCommand.Source
+            PrefixArgs = @("msbuild")
+            DisplayName = "$($dotnetCommand.Source) msbuild"
+        }
+    }
+
+    throw "Neither Visual Studio MSBuild.exe nor dotnet.exe was found. Install .NET 10 SDK or Visual Studio MSBuild."
 }

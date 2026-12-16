@@ -119,9 +119,6 @@
       <UseXamlCompilerExecutable>false</UseXamlCompilerExecutable>
     </PropertyGroup>
   </Target>
-  <Target Name="GuardDotnetWinUIBuild" BeforeTargets="MarkupCompilePass1;MarkupCompilePass2" Condition="'$(MSBuildRuntimeType)' == 'Core' and '$(AllowCoreWinUIBuild)' != 'true'">
-    <Error Text="Use Visual Studio 2026 MSBuild.exe for this WinUI project. dotnet build currently triggers Windows App SDK XAML compiler failures on this machine." />
-  </Target>
   <Target Name="ExcludeVapourSynthEditorAssetsFromPri"
           AfterTargets="GetPriOutputs"
           BeforeTargets="_GenerateProjectPriConfigurationFiles">

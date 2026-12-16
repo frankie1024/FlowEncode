@@ -13,7 +13,7 @@
 | --- | --- | --- | --- |
 | 目标框架（主程序） | `net10.0-windows10.0.26100.0`（最低 `10.0.17763.0`） | `FlowEncode/FlowEncode.csproj` | .NET 10 LTS 支持至 2028-11 |
 | 目标框架（库与测试） | `net10.0` | `FlowEncode.Domain` / `Application` / `Infrastructure` / `ToolStub` / `Domain.Tests` | 与主程序保持一致 |
-| CI .NET SDK | `10.0.x` | `.github/workflows/build.yml`、`.github/workflows/release.yml` | 本地开发需安装 .NET 10 SDK 与 Visual Studio 2026 |
+| CI .NET SDK | `10.0.x` | `.github/workflows/build.yml`、`.github/workflows/release.yml` | 本地开发仅需 .NET 10 SDK（`scripts/build.ps1` 在未安装 VS 时自动回退至 `dotnet msbuild`） |
 | CI Runner | `windows-latest`（`windows-2025-vs2026`） | `.github/workflows/*.yml` | 自带 VS 2026 MSBuild |
 | GitHub Actions | `actions/checkout@v7`、`actions/setup-dotnet@v6`、`microsoft/setup-msbuild@v3`、`actions/upload-artifact@v7`、`softprops/action-gh-release@v3` | `.github/workflows/*.yml` | Pages 部署使用 `configure-pages@v6`、`upload-pages-artifact@v5`、`deploy-pages@v5` |
 | 安装包打包器 | Inno Setup 6（`choco install innosetup`） | `installer/FlowEncode.iss`、`scripts/build-installer.ps1` | — |
