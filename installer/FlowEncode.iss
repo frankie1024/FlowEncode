@@ -35,7 +35,7 @@
   #define VisualCppRedistUrl "https://aka.ms/vs/17/release/vc_redist.x64.exe"
 #endif
 #ifndef WindowsAppRuntimeInstallerUrl
-  #define WindowsAppRuntimeInstallerUrl "https://download.microsoft.com/download/e28b236e-e201-409d-b045-f303907c5226/WindowsAppRuntimeInstall-x64.exe"
+  #define WindowsAppRuntimeInstallerUrl "https://download.microsoft.com/download/5ac018bb-e41f-46bc-a070-1d2b1672caf6/WindowsAppRuntimeInstall-x64.exe"
 #endif
 #ifndef SetupIconFile
   #define SetupIconFile ""
@@ -275,7 +275,7 @@ begin
     PrerequisiteVisualCpp:
       Result := 'Microsoft Visual C++ Redistributable x64';
     PrerequisiteWindowsAppRuntime:
-      Result := 'Windows App Runtime 1.8 x64';
+      Result := 'Windows App Runtime 2.7 x64';
     PrerequisiteWebView2:
       Result := 'Microsoft Edge WebView2 Runtime';
   else
@@ -481,7 +481,7 @@ begin
 
   ScriptBody :=
     '$ErrorActionPreference = ''Stop''' + #13#10 +
-    '$pkg = Get-AppxPackage Microsoft.WindowsAppRuntime.1.8 | Where-Object { $_.Architecture -eq ''X64'' } | Sort-Object Version -Descending | Select-Object -First 1' + #13#10 +
+    '$pkg = Get-AppxPackage Microsoft.WindowsAppRuntime.2 | Where-Object { $_.Architecture -eq ''X64'' -and [version]$_.Version -ge [version]''2.7.2.0'' } | Sort-Object { [version]$_.Version } -Descending | Select-Object -First 1' + #13#10 +
     'if ($null -ne $pkg) { [Console]::Out.WriteLine($pkg.Version.ToString()) }';
 
   if not ExecutePowerShellScriptAndCapture(ScriptBody, ResultCode, StdOutText, StdErrText) then
@@ -542,13 +542,13 @@ begin
     begin
       PrerequisiteStates[PrerequisiteWindowsAppRuntime] := PrerequisiteStateInstalled;
       PrerequisiteVersions[PrerequisiteWindowsAppRuntime] := VersionText;
-      Log('Detected Windows App Runtime 1.8 x64: ' + VersionText);
+      Log('Detected Windows App Runtime 2.7 x64: ' + VersionText);
     end
     else
     begin
       PrerequisiteStates[PrerequisiteWindowsAppRuntime] := PrerequisiteStateMissing;
       PrerequisiteVersions[PrerequisiteWindowsAppRuntime] := '';
-      Log('Windows App Runtime 1.8 x64 was not detected.');
+      Log('Windows App Runtime 2.7 x64 was not detected.');
     end;
   end
   else
@@ -556,9 +556,9 @@ begin
     PrerequisiteStates[PrerequisiteWindowsAppRuntime] := PrerequisiteStateUnknown;
     PrerequisiteVersions[PrerequisiteWindowsAppRuntime] := '';
     if FailureDetail <> '' then
-      Log('Windows App Runtime 1.8 x64 detection failed: ' + FailureDetail)
+      Log('Windows App Runtime 2.7 x64 detection failed: ' + FailureDetail)
     else
-      Log('Windows App Runtime 1.8 x64 detection failed.');
+      Log('Windows App Runtime 2.7 x64 detection failed.');
   end;
 end;
 

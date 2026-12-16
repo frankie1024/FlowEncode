@@ -29,7 +29,8 @@ public sealed class TaskCoordinatorLogTests
             log.Append(" ");
             Assert.AreEqual("worker output line number 4999", log.LastMeaningfulLine);
             Assert.IsTrue(log.Truncated && log.Text.Length <= 65536);
-            Assert.AreSame(log.Text, log.Text);
+            var cachedText = log.Text;
+            Assert.AreSame(cachedText, log.Text);
             updates.Report(new(0.574, "progress", "encode", ticker));
             var snapshot = tasks.Get(job.TaskId);
             Assert.AreEqual(log.Text, snapshot.Log);
