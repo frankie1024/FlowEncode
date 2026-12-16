@@ -163,13 +163,32 @@ public sealed class SystemPathIntegrationTests
             RedirectStandardError = true,
             RedirectStandardOutput = true
         };
+        parserInfo.ArgumentList.Add("-NoLogo");
         parserInfo.ArgumentList.Add("-NoProfile");
         parserInfo.ArgumentList.Add("-NonInteractive");
         parserInfo.ArgumentList.Add("-Command");
         parserInfo.ArgumentList.Add("$source = [Text.Encoding]::Unicode.GetString([Convert]::FromBase64String('" + encoded + "')); $tokens = $null; $errors = $null; [void][Management.Automation.Language.Parser]::ParseInput($source, [ref]$tokens, [ref]$errors); if ($errors.Count) { $errors | Out-String | Write-Error; exit 1 }");
         using var parser = Process.Start(parserInfo)!;
-        Assert.IsTrue(parser.WaitForExit(10000), "PowerShell parser did not finish.");
-        Assert.AreEqual(0, parser.ExitCode, parser.StandardError.ReadToEnd());
+        var stdoutTask = parser.StandardOutput.ReadToEndAsync();
+        var stderrTask = parser.StandardError.ReadToEndAsync();
+        if (!parser.WaitForExit(30000))
+        {
+            try
+            {
+                parser.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+                // Best-effort cleanup after timeout.
+            }
+
+            Assert.Fail("PowerShell parser did not finish within 30 seconds.");
+        }
+
+        parser.WaitForExit();
+        var stderr = stderrTask.GetAwaiter().GetResult();
+        _ = stdoutTask.GetAwaiter().GetResult();
+        Assert.AreEqual(0, parser.ExitCode, stderr);
     }
 
     private static ToolProbeResult Probe(RegisteredToolKind kind, string executablePath)
