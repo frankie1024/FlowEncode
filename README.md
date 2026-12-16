@@ -15,7 +15,7 @@
 
   <p>
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4">
-    <img alt="Version" src="https://img.shields.io/badge/version-3.5.0-167a7f">
+    <img alt="Version" src="https://img.shields.io/badge/version-3.6.0-167a7f">
     <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--only-blue">
   </p>
 </div>
@@ -65,7 +65,7 @@
 | --- | --- |
 | 视频编码器 | `x264`、`x265`、`SVT-AV1` |
 | 自动压制 | `Av1an`、`FFmpeg` 和 `FFprobe`。默认用 VMAF，需要 FFmpeg 支持 `libvmaf`。 |
-| 质量指标 | `VMAF`、`SSIMULACRA2`、`XPSNR` / `XPSNR-Weighted`、`Butteraugli-INF` / `Butteraugli-3`（取决于当前 `Av1an` 后端能力） |
+| 质量指标与抽检 | `VMAF`、`SSIMULACRA2`、`XPSNR` / `XPSNR-Weighted`、`Butteraugli-INF` / `Butteraugli-3`（取决于当前 `Av1an` 后端能力），支持 `Vship` / `FFVship` GPU 成片抽检（`SSIMULACRA2`、`Butteraugli (INF)`、`CVVDP`） |
 | 蓝光 / MKV 解复用 | `DGDemux`、`eac3to` |
 | 音频处理 | `eac3to`、`deew`、`opusenc` / `Opus Encoder`、`FFmpeg`；DDP、AC4、TrueHD、DEE AAC 等任务需要用户自备授权 `Dolby Encoding Engine` / `DEE` |
 | 媒体探测与管线 | `FFmpeg`、`FFprobe` |
@@ -84,7 +84,7 @@ VS 编辑器内置的滤镜模板使用 CPU 后端，无需另下载模型。安
 - **便携包** `FlowEncode_Portable_v<version>.zip`，请解压到新文件夹，再打开 `FlowEncode.exe`。升级时直接覆盖旧目录会留下旧版文件。
 - **校验文件** `FlowEncode_Setup_v<version>.exe.sha256` 和 `SHA256SUMS.txt`，用来核对下载文件的 SHA256。
 
-使用 deew 转码需要 `deew ≥5.7.3`（推荐 [deew 5.8.0](https://github.com/pcrlnd/deew/releases/tag/5.8.0)）和用户自备的授权 `DEE ≥6.7.0`。在设置的 deew 卡片中点击 **下载其他组件**，可以安装或更新 `truehdd`、`harletty` 和 `dee_shim`。使用 deew 5.8.0 解码 TrueHD Atmos 需要 `truehdd ≥0.7.1`，DTS:X 和 Auro-3D 转码需要 `harletty ≥0.9.0`，使用 `dee_shim` 的任务需要 0.5.0 或更新版本。升级 deew 时保留与 `deew.exe` 同目录的 `config.toml` 和 DEE 目录即可。旧版配置会在首次转码时由 deew 自动迁移并备份。
+使用 deew 转码需要 `deew ≥5.7.3`（推荐 [deew 5.9.2](https://github.com/pcrlnd/deew/releases/tag/5.9.2)）和用户自备的授权 `DEE ≥6.7.0`。在设置的 deew 卡片中点击 **下载其他组件**，可以安装或更新 `truehdd`、`harletty` 和 `dee_shim`。使用 `deew ≥5.9.0` 解码 TrueHD Atmos 需要 `truehdd ≥0.8.0`（`deew 5.8.0` 需 `≥0.7.1`），DTS:X 和 Auro-3D 转码需要 `harletty ≥0.9.0`，使用 `dee_shim` 的任务需要 0.5.0 或更新版本。升级 deew 时保留与 `deew.exe` 同目录的 `config.toml` 和 DEE 目录即可。旧版配置会在首次转码时由 deew 自动迁移并备份。
 
 如需继续使用 `deew 3.x` / `DEE 5.2.1`，请选择 [2.0.3 兼容维护版](https://github.com/frankie1024/FlowEncode/releases/tag/v2.0.3)。
 
@@ -95,7 +95,7 @@ VS 编辑器内置的滤镜模板使用 CPU 后端，无需另下载模型。安
 | 依赖 | 用途 |
 | --- | --- |
 | Microsoft Visual C++ Redistributable x64 | 启动桌面应用。 |
-| Windows App Runtime x64 | 启动桌面应用。 |
+| Windows App Runtime 2.7.2 x64 | 启动桌面应用。 |
 | Microsoft Edge WebView2 Runtime | 打开内置 VapourSynth 编辑器。 |
 
 ### 工作目录与系统 PATH

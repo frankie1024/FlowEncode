@@ -15,7 +15,7 @@
 
   <p>
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4">
-    <img alt="Version" src="https://img.shields.io/badge/version-3.5.0-167a7f">
+    <img alt="Version" src="https://img.shields.io/badge/version-3.6.0-167a7f">
     <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--only-blue">
   </p>
 </div>
@@ -65,7 +65,7 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 | --- | --- |
 | Video encoders | `x264`, `x265`, `SVT-AV1` |
 | Auto encoding | `Av1an`, `FFmpeg` and `FFprobe`. The default VMAF metric requires FFmpeg with `libvmaf`. |
-| Quality metrics | `VMAF`, `SSIMULACRA2`, `XPSNR` / `XPSNR-Weighted`, `Butteraugli-INF` / `Butteraugli-3` (subject to the active `Av1an` backend) |
+| Quality metrics & QC | `VMAF`, `SSIMULACRA2`, `XPSNR` / `XPSNR-Weighted`, `Butteraugli-INF` / `Butteraugli-3` (subject to the active `Av1an` backend), plus optional `Vship` / `FFVship` GPU spot-checks (`SSIMULACRA2`, `Butteraugli (INF)`, `CVVDP`) |
 | Blu-ray / MKV demuxing | `DGDemux`, `eac3to` |
 | Audio processing | `eac3to`, `deew`, `opusenc` / `Opus Encoder`, `FFmpeg`; DDP, AC4, TrueHD, and DEE AAC tasks require a user-supplied, properly licensed `Dolby Encoding Engine` / `DEE` |
 | Media probing & pipelines | `FFmpeg`, `FFprobe` |
@@ -84,7 +84,7 @@ The built-in VS editor templates run on the CPU and require no separate model do
 - **Portable ZIP** `FlowEncode_Portable_v<version>.zip`. Extract it to a new folder and open `FlowEncode.exe`. Extracting over an earlier version can leave obsolete files behind.
 - **Checksums** `FlowEncode_Setup_v<version>.exe.sha256` and `SHA256SUMS.txt`. Use them to check the SHA256 of your download.
 
-Transcoding with deew requires `deew ≥5.7.3` ([deew 5.8.0](https://github.com/pcrlnd/deew/releases/tag/5.8.0) recommended) and a user-supplied licensed copy of `DEE ≥6.7.0`. Select **Download other components** in the deew card in Settings to install or update `truehdd`, `harletty`, and `dee_shim`. TrueHD Atmos decoding with deew 5.8.0 requires `truehdd ≥0.7.1`; DTS:X and Auro-3D transcoding requires `harletty ≥0.9.0`; tasks using `dee_shim` require version 0.5.0 or newer. When upgrading deew, keep the existing `config.toml` and DEE folder next to `deew.exe`. On the first transcode, deew automatically migrates and backs up the old config.
+Transcoding with deew requires `deew ≥5.7.3` ([deew 5.9.2](https://github.com/pcrlnd/deew/releases/tag/5.9.2) recommended) and a user-supplied licensed copy of `DEE ≥6.7.0`. Select **Download other components** in the deew card in Settings to install or update `truehdd`, `harletty`, and `dee_shim`. TrueHD Atmos decoding with `deew ≥5.9.0` requires `truehdd ≥0.8.0` (`≥0.7.1` for `deew 5.8.0`); DTS:X and Auro-3D transcoding requires `harletty ≥0.9.0`; tasks using `dee_shim` require version 0.5.0 or newer. When upgrading deew, keep the existing `config.toml` and DEE folder next to `deew.exe`. On the first transcode, deew automatically migrates and backs up the old config.
 
 For `deew 3.x` / `DEE 5.2.1`, use the [2.0.3 compatibility release](https://github.com/frankie1024/FlowEncode/releases/tag/v2.0.3).
 
@@ -95,7 +95,7 @@ Requires Windows 10 version 1809 or later on x64. The installer checks for these
 | Dependency | Purpose |
 | --- | --- |
 | Microsoft Visual C++ Redistributable x64 | Starts the desktop app. |
-| Windows App Runtime x64 | Starts the desktop app. |
+| Windows App Runtime 2.7.2 x64 | Starts the desktop app. |
 | Microsoft Edge WebView2 Runtime | Opens the built-in VapourSynth editor. |
 
 ### Workspace and system PATH
