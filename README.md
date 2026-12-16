@@ -26,10 +26,11 @@
 
 在 [GitHub Releases](https://github.com/frankie1024/FlowEncode/releases) 下载安装包或便携 ZIP。第一次打开时，按应用内引导配置所需工具。
 
-![FlowEncode dashboard](./docs/assets/flowencode-dashboard.png)
+![FlowEncode VapourSynth 卷帘对比预览](./docs/assets/flowencode-vs-compare.png)
 
 ## 目录
 
+- [VapourSynth 编辑器与画质对比](#vapoursynth-编辑器与画质对比)
 - [功能概览](#功能概览)
 - [常见工作流](#常见工作流)
 - [支持的工具链](#支持的工具链)
@@ -37,6 +38,37 @@
 - [本地数据与隐私](#本地数据与隐私)
 - [开发与构建](#开发与构建)
 - [反馈与许可](#反馈与许可)
+
+## VapourSynth 编辑器与画质对比
+
+### 实时多模式 A/B 对比与对比篮
+
+![FlowEncode 卷帘、左右并排与差异图实时对比演示](./docs/assets/flowencode-vs-compare-demo.gif)
+
+- 按 `C` 在**卷帘、左右并排、差异图和闪烁**模式间切换，拖动分割线即时核对滤镜前后或成片与原片差异；顶部同步显示双路帧号、色彩格式、位深与帧类型。
+- 支持自动帧对齐、裁切遮罩叠加，以及按 `F` / `Shift+F` 切换平面与诊断滤镜。
+- 按 `B` 收藏当前帧到对比篮，也可按亮度和 I / P / B 帧类型批量抽帧，导出离线 HTML / PNG，或确认后上传至 slow.pics。
+
+### 内置 VapourSynth 编辑器与滤镜链调试
+
+![FlowEncode VapourSynth 编辑器与滤镜链节点预览](./docs/assets/flowencode-vs-editor.png)
+
+- 多标签编辑 `.vpy` / `.py` 脚本，支持插件与函数浏览器、链式补全、诊断修复和保存时自动重载预览；拖入视频即可生成草稿。
+- 顶部自动解析滤镜链变量节点，按 `Shift+F5` 直接预览光标所在节点，不用反复修改 `set_output`。
+- 内置黑边、脏边、色带、锯齿、隔行自动检测与蓝光 `.mpls` 接缝检查；按 `F9` 转入压制时可一键关闭取样、A/B 对比和编辑器添加的 FrameInfo。
+
+### 更多界面预览
+
+<table>
+  <tr>
+    <td><img src="./docs/assets/flowencode-auto-encode.png" alt="FlowEncode Av1an 自动压制" /></td>
+    <td><img src="./docs/assets/flowencode-dashboard.png" alt="FlowEncode 深色工作台" /></td>
+  </tr>
+  <tr>
+    <td align="center">Av1an 目标画质自动压制（支持 P5 / P95 弱帧探测与 CRF 范围）</td>
+    <td align="center">统一 WinUI 3 工作台与内置工具链引导</td>
+  </tr>
+</table>
 
 ## 功能概览
 

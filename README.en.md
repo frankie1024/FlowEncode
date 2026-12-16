@@ -26,10 +26,11 @@ Use FlowEncode on Windows x64 to encode video, transcode audio, extract Blu-ray 
 
 Get the installer or portable ZIP from [GitHub Releases](https://github.com/frankie1024/FlowEncode/releases). On first launch, follow the in-app guide to set up the tools you need.
 
-![FlowEncode dashboard](./docs/assets/flowencode-dashboard-en.png)
+![FlowEncode VapourSynth Wipe Split comparison preview](./docs/assets/flowencode-vs-compare-en.png)
 
 ## Table of Contents
 
+- [VapourSynth Editor & Visual Comparison](#vapoursynth-editor--visual-comparison)
 - [Feature Overview](#feature-overview)
 - [Common Workflows](#common-workflows)
 - [Supported Toolchain](#supported-toolchain)
@@ -37,6 +38,37 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 - [Local Data and Privacy](#local-data-and-privacy)
 - [Development and Build](#development-and-build)
 - [Feedback and License](#feedback-and-license)
+
+## VapourSynth Editor & Visual Comparison
+
+### Live Multi-Mode A/B Comparison & Basket
+
+![FlowEncode Wipe Split, Side-by-Side, and Difference map comparison demo](./docs/assets/flowencode-vs-compare-demo-en.gif)
+
+- Press `C` to cycle **Wipe Split, Side-by-Side, Difference map, and Flicker** modes and sweep the divider across filtered or encoded outputs against the source. Dual HUDs track frame number, pixel format, bit depth, and picture type for both streams.
+- Includes automatic frame alignment, crop overlay, and `F` / `Shift+F` cycling through planes and diagnostic filters.
+- Press `B` to bookmark frames into the comparison basket, or batch-sample by brightness and I / P / B picture type to export offline HTML, PNGs, or upload to slow.pics on confirmation.
+
+### Built-in VapourSynth Editor & Pipeline Node Preview
+
+![FlowEncode VapourSynth editor with filter-chain node breadcrumbs](./docs/assets/flowencode-vs-editor-en.png)
+
+- Multi-tab `.vpy` / `.py` editing with a plugin/function browser, chained completion, diagnostics with Quick Fixes, and auto-reload preview on save. Drop any video to generate a draft script.
+- Automatically parses filter-chain nodes into a clickable pipeline bar; press `Shift+F5` to preview up to the variable at your cursor without editing `set_output`.
+- Built-in detection for black borders, dirty edges, banding, aliasing, interlacing, and Blu-ray `.mpls` seams. Pressing `F9` to start encoding cleans up sampling, A/B comparison, and editor-managed FrameInfo in one step.
+
+### More Screenshots
+
+<table>
+  <tr>
+    <td><img src="./docs/assets/flowencode-auto-encode-en.png" alt="FlowEncode Av1an Auto Encode" /></td>
+    <td><img src="./docs/assets/flowencode-dashboard-en.png" alt="FlowEncode dark-mode Dashboard" /></td>
+  </tr>
+  <tr>
+    <td align="center">Av1an target-quality Auto Encode (P5 / P95 weak-frame probing &amp; CRF bounds)</td>
+    <td align="center">Unified WinUI 3 Dashboard &amp; built-in toolchain setup</td>
+  </tr>
+</table>
 
 ## Feature Overview
 

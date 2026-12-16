@@ -24,7 +24,7 @@
       property="og:description"
       content="面向 Windows x64 的桌面前端，用于视频压制、音频转码、蓝光/MKV 解复用与 VapourSynth 脚本编辑和对比预览。"
     >
-    <meta property="og:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-dashboard.png">
+    <meta property="og:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-vs-compare.png">
     <meta property="og:url" content="https://frankie1024.github.io/FlowEncode/">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="FlowEncode - Windows 视频压制、音频转码与 VapourSynth 前端">
@@ -32,7 +32,7 @@
       name="twitter:description"
       content="面向 Windows x64 的视频压制、音频转码、蓝光/MKV 解复用与 VapourSynth 桌面前端。"
     >
-    <meta name="twitter:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-dashboard.png">
+    <meta name="twitter:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-vs-compare.png">
     <script>
       (() => {
         const theme = window.localStorage.getItem("flowencode-theme");
@@ -84,10 +84,12 @@
         <span>FlowEncode</span>
       </a>
       <nav class="nav" aria-label="主导航">
+        <a href="#showcase">预览</a>
         <a href="#features">功能</a>
         <a href="#workflow">流程</a>
         <a href="#toolchain">工具链</a>
         <a href="https://github.com/frankie1024/FlowEncode/releases">下载</a>
+        <a href="https://github.com/frankie1024/FlowEncode/discussions">讨论区</a>
         <a href="https://github.com/frankie1024/FlowEncode">GitHub</a>
         <a class="language-link active" href="./?lang=zh">中文</a>
         <a class="language-link" href="./en/?lang=en">English</a>
@@ -135,8 +137,8 @@
         </div>
         <figure class="hero-media">
           <img
-            src="./assets/flowencode-dashboard.png"
-            alt="FlowEncode 中文工作台界面，展示视频压制、VapourSynth、自动压制和设置模块"
+            src="./assets/flowencode-vs-compare.png"
+            alt="FlowEncode VapourSynth 卷帘对比预览界面，并排展示 10-bit 滤镜输出与原片 A/B 帧信息"
           >
         </figure>
       </section>
@@ -150,6 +152,83 @@
           FlowEncode 在图形界面里保留命令行编码器、VapourSynth 脚本和 Av1an 自动压制的完整参数控制。
           输入输出、依赖状态、模板、任务队列和实时日志都在同一个桌面窗口中管理。
         </p>
+      </section>
+
+      <section id="showcase" class="section" aria-labelledby="showcase-title">
+        <div class="section-heading">
+          <p class="eyebrow">核心亮点</p>
+          <h2 id="showcase-title">VapourSynth 编辑器与多模式画质对比</h2>
+        </div>
+
+        <div class="showcase-stack">
+          <article class="showcase-feature">
+            <div class="showcase-copy">
+              <span class="showcase-badge">A/B 实时对比 · 动态演示</span>
+              <h3>卷帘、并排、差异图与闪烁对比</h3>
+              <p>
+                不用切去外部播放器或脚本工具，在预览窗口里直接核对滤镜前后和压制成片效果。顶部同步显示双路帧号、色彩格式、位深与帧类型。
+              </p>
+              <ul class="showcase-points">
+                <li>按 C 在卷帘、左右并排、差异图与闪烁模式间切换，支持自动帧对齐与裁切遮罩叠加。</li>
+                <li>按 F / Shift+F 切换平面与诊断滤镜，快速检查色带、噪点、锯齿和边缘异常。</li>
+                <li>按 B 收藏当前帧到对比篮，也支持按亮度和 I / P / B 帧类型批量抽帧，导出离线 HTML、PNG 或确认后上传 slow.pics。</li>
+              </ul>
+            </div>
+            <figure class="showcase-media">
+              <img
+                src="./assets/flowencode-vs-compare-demo.gif"
+                alt="FlowEncode 预览窗口演示：拖动卷帘分割线、切换左右并排与差异图"
+              >
+              <figcaption>实机录屏：拖动卷帘分割线核对去色带与锐化效果，随后切换左右并排和差异图。</figcaption>
+            </figure>
+          </article>
+
+          <article class="showcase-feature reverse">
+            <figure class="showcase-media">
+              <img
+                src="./assets/flowencode-vs-editor.png"
+                alt="FlowEncode VapourSynth 编辑器界面，展示滤镜链节点导航、代码高亮与工具栏"
+              >
+              <figcaption>实机截图：内置多标签脚本编辑器，自动解析滤镜链节点并支持一键预览当前节点。</figcaption>
+            </figure>
+            <div class="showcase-copy">
+              <span class="showcase-badge">VapourSynth IDE</span>
+              <h3>为压制脚本设计的编辑器与管线调试</h3>
+              <p>
+                拖入视频即可生成 .vpy 草稿，在同一个窗口里完成滤镜编写、节点预览、问题排查和压制交接。
+              </p>
+              <ul class="showcase-points">
+                <li>自动解析滤镜链变量路径，按 Shift+F5 直接预览光标所在节点，无需手动改 set_output。</li>
+                <li>支持插件与函数浏览器、链式补全、诊断修复、智能插入滤镜片段和保存自动重载预览。</li>
+                <li>内置黑边、脏边、色带、锯齿和隔行自动检测，以及蓝光 .mpls 接缝检查；按 F9 转入压制时可一键关闭取样与 FrameInfo。</li>
+              </ul>
+            </div>
+          </article>
+        </div>
+
+        <div class="gallery-grid">
+          <figure class="gallery-card">
+            <img
+              src="./assets/flowencode-auto-encode.png"
+              alt="FlowEncode Av1an 自动压制界面，展示画质指标、弱帧统计与 CRF 搜索范围"
+            >
+            <figcaption>
+              <h3>Av1an 目标画质自动压制与 GPU 质检</h3>
+              <p>支持 VMAF、SSIMULACRA2、XPSNR 和 Butteraugli 目标画质、P5 / P95 弱帧探测与 CRF 范围限制；成片可用 FFVship 进行 GPU 抽检并直接定位最差帧做 A/B 对比。</p>
+            </figcaption>
+          </figure>
+
+          <figure class="gallery-card">
+            <img
+              src="./assets/flowencode-dashboard.png"
+              alt="FlowEncode 深色模式主工作台，整合解复用、VapourSynth、视频压制、音频转码与自动压制"
+            >
+            <figcaption>
+              <h3>统一工作台与一键工具链引导</h3>
+              <p>解复用、VapourSynth、视频压制、音频转码与自动压制集中在同一深浅自适应 WinUI 3 桌面窗口，应用内即可安装和更新核心工具链。</p>
+            </figcaption>
+          </figure>
+        </div>
       </section>
 
       <section id="features" class="section" aria-labelledby="features-title">
@@ -168,7 +247,7 @@
           </article>
           <article>
             <h3>音频转码与解复用</h3>
-            <p>支持 deew 5.8.0（需自备授权 DEE）、eac3to、FFmpeg 和 opusenc 音频转码，以及 DGDemux 蓝光解复用和 eac3to 蓝光/MKV 轨道与章节提取。</p>
+            <p>支持 deew 5.9.2（需自备授权 DEE）、eac3to、FFmpeg 和 opusenc 音频转码，以及 DGDemux 蓝光解复用和 eac3to 蓝光/MKV 轨道与章节提取。</p>
           </article>
           <article>
             <h3>Av1an 自动压制</h3>
@@ -226,6 +305,7 @@
           <span>SVT-AV1</span>
           <span>Av1an</span>
           <span>VMAF</span>
+          <span>Vship / FFVship</span>
           <span>FFmpeg</span>
           <span>FFprobe</span>
           <span>VapourSynth</span>
@@ -247,6 +327,7 @@
       <p>FlowEncode 是采用 GPL-3.0 许可证发布的开源软件。</p>
       <div>
         <a href="https://github.com/frankie1024/FlowEncode">GitHub 仓库</a>
+        <a href="https://github.com/frankie1024/FlowEncode/discussions">Discussions</a>
         <a href="https://github.com/frankie1024/FlowEncode/issues">Issues</a>
         <a href="https://github.com/frankie1024/FlowEncode/releases">Releases</a>
       </div>

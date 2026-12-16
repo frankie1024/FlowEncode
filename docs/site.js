@@ -56,7 +56,7 @@
     });
   }
 
-  const revealTargets = document.querySelectorAll(".section, .feature-grid article, .steps li, .tool-list span");
+  const revealTargets = document.querySelectorAll(".section, .showcase-feature, .gallery-card, .feature-grid article, .steps li, .tool-list span");
   revealTargets.forEach((target) => target.classList.add("reveal"));
 
   if (reduceMotion || !("IntersectionObserver" in window)) {
@@ -73,7 +73,7 @@
         }
       });
     },
-    { threshold: 0.12 }
+    { threshold: 0.04 }
   );
 
   revealTargets.forEach((target) => observer.observe(target));
