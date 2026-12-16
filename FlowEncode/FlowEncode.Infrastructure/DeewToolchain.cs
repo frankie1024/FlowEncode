@@ -28,6 +28,12 @@ internal static class DeewToolchain
         return match.Success && Version.TryParse(match.Value, out var version) && version >= new Version(5, 8, 0);
     }
 
+    internal static bool SupportsFillGaps(string text)
+    {
+        var match = Regex.Match(text, @"(?<!\d)(\d+\.\d+\.\d+)(?!\d)");
+        return match.Success && Version.TryParse(match.Value, out var version) && version >= new Version(5, 9, 0);
+    }
+
     internal static string ReadReportedVersion(string output) =>
         Regex.Match(output, @"^[ \t]*(?:deew[ \t]+)?(?<version>\d+\.\d+\.\d+(?:[-+]\S+)?)(?=\s|$)",
             RegexOptions.IgnoreCase | RegexOptions.Multiline).Groups["version"].Value;
@@ -148,6 +154,9 @@ internal static class DeewToolchain
         var deewLine = version.Split('\n').FirstOrDefault(l => Regex.IsMatch(l.TrimStart(), @"^deew\s", RegexOptions.IgnoreCase)) ?? "";
         if (!IsSupportedVersion(deewLine)) throw new InvalidOperationException($"FlowEncode requires deew >={DeewArguments.MinimumVersion}. Upgrade the portable deew executable. " + deewLine);
         var usesVersion2Config = UsesVersion2Config(deewLine);
+        var supportsFillGaps = SupportsFillGaps(deewLine);
+        if (profile.Options.FillGaps.HasValue && !supportsFillGaps)
+            throw new InvalidOperationException("Fill gaps (-fg) requires deew 5.9.0 or newer.");
 
         var toolNames = new[] { "ffmpeg", "ffprobe" }.Concat(profile.RequiredTools).ToArray();
         var probeTasks = toolNames.Select(async name =>
@@ -164,7 +173,11 @@ internal static class DeewToolchain
             }
             else if (MinimumComponentVersions.TryGetValue(name, out var minimum))
             {
-                if (name == "truehdd" && usesVersion2Config) minimum = new Version(0, 7, 1);
+                if (name == "truehdd")
+                {
+                    if (supportsFillGaps) minimum = new Version(0, 8, 0);
+                    else if (usesVersion2Config) minimum = new Version(0, 7, 1);
+                }
                 var match = Regex.Match(output, @"(?<!\d)\d+\.\d+\.\d+(?!\d)");
                 if (!Version.TryParse(match.Value, out var installed) || installed < minimum)
                     throw new InvalidOperationException($"{name} at {actual} requires version {minimum} or newer. Use Download other components in the deew settings card.");

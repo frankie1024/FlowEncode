@@ -13,7 +13,7 @@
     <PackageVersion Include="Microsoft.WindowsAppSDK" Version="1.8.260317003" />
     <PackageVersion Include="MSTest.TestAdapter" Version="4.2.2" />
     <PackageVersion Include="MSTest.TestFramework" Version="4.2.2" />
-    <PackageVersion Include="SharpCompress" Version="0.48.1" />
+    <PackageVersion Include="SharpCompress" Version="0.50.12" />
     <PackageVersion Include="Tomlyn" Version="0.19.0" />
   </ItemGroup>
 </Project>

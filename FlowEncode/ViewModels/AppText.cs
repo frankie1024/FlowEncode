@@ -1750,6 +1750,8 @@ public sealed class AppText
     public string DeewWarpModeHeader => Pick("Atmos Warp 模式 (-wm)", "Atmos warp mode (-wm)");
     public string DeewWarpModeHint => Pick("仅在音轨缺少 Warp 模式元数据时使用此设置。", "Used when the source track has no warp mode metadata.");
     public string DeewBedConformHeader => Pick("Bed 规整 (-bc)", "Bed conform (-bc)");
+    public string DeewFillGapsHeader => Pick("静音补齐间隙 (-fg)", "Fill gaps (-fg)");
+    public string DeewFillGapsHint => Pick("TrueHD Atmos 源有缺失片段时补静音保持同步；需要 deew 5.9.0 或更高版本。", "Fill missing time in TrueHD Atmos sources with silence to stay in sync; requires deew 5.9.0 or newer.");
     public string DeewForcedBedConformHint => Pick("harletty 解码 DTS:X 或 Auro-3D 时会自动开启 Bed 规整。", "Bed conform is always on when harletty decodes DTS:X or Auro-3D.");
     public string DeewSpatialAudioLabel => Pick("空间音频", "Spatial audio");
     public string DeewLosslessLabel => Pick("无损", "Lossless");

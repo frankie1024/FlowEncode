@@ -36,6 +36,7 @@ public sealed class DeewOptionsViewModel : ObservableObject
     public IReadOnlyList<string> PipeModes => [DefaultLabel, "auto", "always", "never"];
     public IReadOnlyList<string> WarpModes => [DefaultLabel, .. DeewArguments.WarpModes];
     public IReadOnlyList<string> BedConformOptions => [DefaultLabel, "on", "off"];
+    public IReadOnlyList<string> FillGapsOptions => [DefaultLabel, "on", "off"];
     private string EffectiveAc4ImsMode => _options.Ac4ImsMode ?? _defaultAc4Ims;
     public IReadOnlyList<string> DrcOptions => _options.Format == "ac4-ims" && EffectiveAc4ImsMode == "music"
         ? [DefaultLabel, "music_light"]
@@ -58,6 +59,11 @@ public sealed class DeewOptionsViewModel : ObservableObject
             if (IsBedConformEditable)
                 Update(_options with { BedConform = Optional(value) switch { "on" => true, "off" => false, _ => null } });
         }
+    }
+    public string FillGaps
+    {
+        get => _options.FillGaps is bool enabled ? (enabled ? "on" : "off") : DefaultLabel;
+        set => Update(_options with { FillGaps = Optional(value) switch { "on" => true, "off" => false, _ => null } });
     }
     public string Drc { get => _options.Drc ?? DefaultLabel; set => Update(_options with { Drc = Optional(value) }); }
     public string Downmix { get => _options.DownmixChannels?.ToString(CultureInfo.InvariantCulture) ?? DefaultLabel; set => Update(_options with { DownmixChannels = int.TryParse(value, out var n) ? n : null }); }
@@ -116,6 +122,7 @@ public sealed class DeewOptionsViewModel : ObservableObject
             Dialnorm = DialnormVisibility == Visibility.Visible ? _options.Dialnorm : null,
             WarpMode = TrueHddOptionsVisibility == Visibility.Visible ? _options.WarpMode : null,
             BedConform = TrueHddOptionsVisibility == Visibility.Visible ? _options.BedConform : null,
+            FillGaps = TrueHddOptionsVisibility == Visibility.Visible ? _options.FillGaps : null,
             OutputName = null,
             OutputTemplate = null,
             KeepLog = false,

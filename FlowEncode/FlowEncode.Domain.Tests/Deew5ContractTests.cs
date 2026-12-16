@@ -166,7 +166,7 @@ public sealed class Deew5ContractTests
         Assert.ThrowsExactly<InvalidOperationException>(() => DeewArguments.Resolve(new(Format: format, AdditionalArguments: arguments), 8));
 
     [TestMethod]
-    [DataRow("5.5.3", false)][DataRow("5.6.1", false)][DataRow("5.7.0", false)][DataRow("5.7.2", false)][DataRow("5.7.3", true)][DataRow("5.8.0", true)][DataRow("5.4.0", false)][DataRow("5.3.1", false)][DataRow("5.2.0", false)][DataRow("5.1.1", false)][DataRow("5.0.3", false)][DataRow("4.0.0", false)][DataRow("not found", false)]
+    [DataRow("5.5.3", false)][DataRow("5.6.1", false)][DataRow("5.7.0", false)][DataRow("5.7.2", false)][DataRow("5.7.3", true)][DataRow("5.8.0", true)][DataRow("5.9.2", true)][DataRow("5.4.0", false)][DataRow("5.3.1", false)][DataRow("5.2.0", false)][DataRow("5.1.1", false)][DataRow("5.0.3", false)][DataRow("4.0.0", false)][DataRow("not found", false)]
     public void VersionGate_RejectsLegacyAndUnreadableVersions(string version, bool expected) => Assert.AreEqual(expected, DeewToolchain.IsSupportedVersion(version));
 
     [TestMethod]

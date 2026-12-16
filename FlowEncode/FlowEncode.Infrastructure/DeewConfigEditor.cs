@@ -28,6 +28,7 @@ internal sealed class DeewConfigEditor
     public bool LowPassFilter => Optional(Defaults, "low_pass_filter", true);
     public string? TrueHdWarpMode { get; }
     public bool TrueHdBedConform => Optional(Defaults, "truehdd_bed_conform", false);
+    public bool TrueHdFillGaps => Optional(Defaults, "truehdd_fill_gaps", true);
     public string OutputTemplate { get; }
     public IReadOnlyDictionary<string, int> Bitrates => BitrateTable
         .Where(p => !_legacyMigrationPreview || DeewBitrates.Defaults.ContainsKey(p.Key))
@@ -56,7 +57,7 @@ internal sealed class DeewConfigEditor
             false or "never" => false,
             _ => throw new InvalidDataException("deew config: pipe must be a boolean or 'auto', 'always' or 'never'.")
         } : true;
-        foreach (var key in new[] { "surround_phase_shift", "low_pass_filter", "surround_3db_attenuation", "truehdd_bed_conform" })
+        foreach (var key in new[] { "surround_phase_shift", "low_pass_filter", "surround_3db_attenuation", "truehdd_bed_conform", "truehdd_fill_gaps" })
             if (Defaults.ContainsKey(key)) Require<bool>(Defaults, key);
         if (Defaults.ContainsKey("truehdd_warp_mode"))
         {

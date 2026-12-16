@@ -63,7 +63,8 @@ public sealed class ToolchainCompatibilityTests
         Assert.IsFalse(FfmpegReleasePolicy.SelectPackage(release.ToJsonString())!.IsAutomatic);
         Assert.IsTrue(FfmpegReleasePolicy.SelectPackage(release.ToJsonString(), useBaseline: false)!.IsAutomatic);
         Assert.IsFalse(GitHubReleaseEncoderUpdateService.IsBaselineDigest(EncoderKind.X265, new string('a', 64)));
-        Assert.IsTrue(GitHubReleaseEncoderUpdateService.IsBaselineDigest(EncoderKind.X265, "499913e1e898b64078a795c9edcd0ea8805fe05417091ce9abad0572f70f0b3d"));
+        Assert.IsTrue(GitHubReleaseEncoderUpdateService.IsBaselineDigest(EncoderKind.X265, "4496520b99735d2737ac25f1adbed97611e4f451bce3d61515966f3aafbddf10"));
+        Assert.IsTrue(GitHubReleaseEncoderUpdateService.IsBaselineDigest(EncoderKind.SvtAv1, "4a8724445285cf1b0172b4f423b67d4ac70118e3aa0b5c82d9edee09e24e2c7c"));
     }
 
     [TestMethod]

@@ -18,8 +18,8 @@ public sealed class GitHubReleaseEncoderUpdateServiceTests
         var baseline = await service.GetBaselinePackagesAsync();
         var x265 = baseline.Single();
         Assert.AreEqual(EncoderKind.X265, x265.Kind);
-        Assert.AreEqual("4.3 (8+10-bit multilib)", x265.ReleaseName);
-        StringAssert.Contains(x265.DownloadUrl, "/x265-windows-builds/releases/download/4.3-multilib.1/x265-4.3-x64.zip");
+        Assert.AreEqual("4.4 (8+10-bit multilib)", x265.ReleaseName);
+        StringAssert.Contains(x265.DownloadUrl, "/x265-windows-builds/releases/download/4.4/x265-4.4-x64.zip");
         Assert.IsTrue(x265.IsAutomatic);
         factory.Digest = new string('a', 64);
         Assert.AreEqual(0, (await service.GetBaselinePackagesAsync()).Count);
@@ -29,19 +29,19 @@ public sealed class GitHubReleaseEncoderUpdateServiceTests
 
     private sealed class FixtureHttpFactory : HttpMessageHandler, IFlowEncodeHttpClientFactory
     {
-        public string Digest = "499913e1e898b64078a795c9edcd0ea8805fe05417091ce9abad0572f70f0b3d";
+        public string Digest = "4496520b99735d2737ac25f1adbed97611e4f451bce3d61515966f3aafbddf10";
         public List<string> Paths { get; } = [];
         public HttpClient CreateClient(FlowEncodeHttpClientProfile profile) => new(this, disposeHandler: false);
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Paths.Add(request.RequestUri!.AbsolutePath);
-            if (!request.RequestUri.AbsolutePath.Contains("/x265-windows-builds/releases/tags/4.3-multilib.1")) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            if (!request.RequestUri.AbsolutePath.Contains("/x265-windows-builds/releases/tags/4.4")) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new
             {
-                tag_name = "4.3-multilib.1", draft = false, prerelease = false,
-                html_url = "https://github.com/frankie1024/x265-windows-builds/releases/tag/4.3-multilib.1", published_at = "2026-11-12T00:00:00Z",
-                assets = new[] { new { name = "x265-4.3-x64.zip", digest = "sha256:" + Digest,
-                    browser_download_url = "https://github.com/frankie1024/x265-windows-builds/releases/download/4.3-multilib.1/x265-4.3-x64.zip" } }
+                tag_name = "4.4", draft = false, prerelease = false,
+                html_url = "https://github.com/frankie1024/x265-windows-builds/releases/tag/4.4", published_at = "2026-12-12T17:13:13Z",
+                assets = new[] { new { name = "x265-4.4-x64.zip", digest = "sha256:" + Digest,
+                    browser_download_url = "https://github.com/frankie1024/x265-windows-builds/releases/download/4.4/x265-4.4-x64.zip" } }
             })) });
         }
     }

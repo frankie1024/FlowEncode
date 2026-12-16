@@ -252,4 +252,81 @@ public sealed class Deew58ContractTests
             StringAssert.Contains(error.Message, "requires version 0.7.1");
         }
     }
+
+    [TestMethod]
+    [DataRow("0.7.1", false)]
+    [DataRow("0.8.0", true)]
+    public async Task Deew59TrueHdAtmos_RequiresTrueHdd080(string trueHddVersion, bool supported)
+    {
+        using var fixture = new Deew5ExecutionTests.Fixture(["dee_measure_loudness", "truehdd"], version2Config: Config);
+        var root = Path.GetDirectoryName(fixture.ConfigPath)!;
+        await File.WriteAllTextAsync(Path.Combine(root, "deew-version.txt"), "5.9.2");
+        await File.WriteAllTextAsync(fixture.ConfigPath, Config);
+        await File.WriteAllTextAsync(Path.Combine(root, "truehdd-version.txt"), trueHddVersion);
+        var request = fixture.Request(new(MeasureOnly: true, FillGaps: false));
+        var source = Path.ChangeExtension(request.SourcePath, ".mkv");
+        await File.WriteAllTextAsync(source, JsonSerializer.Serialize(new
+        {
+            channels = 8, codec = "truehd", profile = "Dolby TrueHD + Dolby Atmos", sampleRate = "48000"
+        }));
+        var planService = new DeewPlanningService(fixture.Probes);
+        if (supported)
+        {
+            var plan = await planService.InspectAsync(source, request.Deew!);
+            CollectionAssert.Contains(plan.Profile.RequiredTools.ToArray(), "truehdd");
+            Assert.AreEqual(false, plan.Profile.Options.FillGaps);
+        }
+        else
+        {
+            var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => planService.InspectAsync(source, request.Deew!));
+            StringAssert.Contains(error.Message, "requires version 0.8.0");
+        }
+    }
+
+    [TestMethod]
+    public async Task Deew58_RejectsFillGapsOption()
+    {
+        using var fixture = new Deew5ExecutionTests.Fixture(["dee_measure_loudness", "truehdd"], version2Config: Config);
+        var root = Path.GetDirectoryName(fixture.ConfigPath)!;
+        await File.WriteAllTextAsync(fixture.ConfigPath, Config);
+        await File.WriteAllTextAsync(Path.Combine(root, "truehdd-version.txt"), "0.8.0");
+        var request = fixture.Request(new(MeasureOnly: true, FillGaps: false));
+        var source = Path.ChangeExtension(request.SourcePath, ".mkv");
+        await File.WriteAllTextAsync(source, JsonSerializer.Serialize(new
+        {
+            channels = 8, codec = "truehd", profile = "Dolby TrueHD + Dolby Atmos", sampleRate = "48000"
+        }));
+        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            new DeewPlanningService(fixture.Probes).InspectAsync(source, request.Deew!));
+        StringAssert.Contains(error.Message, "deew 5.9.0 or newer");
+    }
+
+    [TestMethod]
+    public void FillGaps_NormalizesBuildsAndValidatesFormat()
+    {
+        var profile = DeewArguments.Resolve(new(Format: "ddp-atmos", AdditionalArguments: "--fill-gaps off"), 8, sourceIsTrueHdAtmos: true);
+        Assert.AreEqual(false, profile.Options.FillGaps);
+        var args = DeewArguments.Build("in.mkv", "out", profile.Options);
+        var idx = args.ToList().IndexOf("-fg");
+        Assert.IsTrue(idx >= 0 && args[idx + 1] == "off");
+
+        var mo = DeewArguments.Resolve(new(Format: "ddp", MeasureOnly: true, AdditionalArguments: "-fg on"), 8, sourceIsTrueHdAtmos: true);
+        Assert.AreEqual(true, mo.Options.FillGaps);
+
+        foreach (var format in new[] { "dd", "ddp", "thd", "ac4", "aac" })
+            Assert.ThrowsExactly<InvalidOperationException>(() => DeewArguments.Resolve(new(Format: format, FillGaps: true), 6));
+    }
+
+    [TestMethod]
+    public void Version2Config_ReadsAndValidatesTrueHdFillGaps()
+    {
+        var defaultEditor = new DeewConfigEditor(Encoding.UTF8.GetBytes(Config));
+        Assert.IsTrue(defaultEditor.TrueHdFillGaps);
+
+        var disabledEditor = new DeewConfigEditor(Encoding.UTF8.GetBytes(Config.Replace("truehdd_bed_conform = true", "truehdd_bed_conform = true\ntruehdd_fill_gaps = false")));
+        Assert.IsFalse(disabledEditor.TrueHdFillGaps);
+
+        var invalid = Config.Replace("truehdd_bed_conform = true", "truehdd_fill_gaps = 'yes'");
+        Assert.ThrowsExactly<InvalidDataException>(() => new DeewConfigEditor(Encoding.UTF8.GetBytes(invalid)));
+    }
 }

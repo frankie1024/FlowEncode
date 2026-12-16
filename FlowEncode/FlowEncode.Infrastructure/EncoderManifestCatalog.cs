@@ -47,7 +47,7 @@ internal static class EncoderManifestCatalog
                     "FlowEncode 默认使用这个 x265 Windows x64 发布源。"),
                 new EncoderUpdateChannel(
                     "MulticoreWare 仓库",
-                    "https://bitbucket.org/multicoreware/x265_git",
+                    "https://github.com/Multicorewareinc/x265",
                     "用于追踪官方源码更新。")
             ]),
         new EncoderCapability(
@@ -65,8 +65,8 @@ internal static class EncoderManifestCatalog
                     "https://github.com/frankie1024/svt-av1-windows-builds/releases/latest",
                     "FlowEncode 默认使用这个 SVT-AV1 EncApp Windows x64 发布源。"),
                 new EncoderUpdateChannel(
-                    "AOMedia GitLab",
-                    "https://gitlab.com/AOMediaCodec/SVT-AV1",
+                    "AOMedia GitHub",
+                    "https://github.com/AOMediaCodec/SVT-AV1",
                     "用于追踪官方 release 和 changelog。")
             ])
     ];

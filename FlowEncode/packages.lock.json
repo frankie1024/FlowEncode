@@ -464,15 +464,15 @@
         "dependencies": {
           "FlowEncode.Application": "[1.0.0, )",
           "FlowEncode.Domain": "[1.0.0, )",
-          "SharpCompress": "[0.48.1, )",
+          "SharpCompress": "[0.50.12, )",
           "Tomlyn": "[0.19.0, )"
         }
       },
       "SharpCompress": {
         "type": "CentralTransitive",
-        "requested": "[0.48.1, )",
-        "resolved": "0.48.1",
-        "contentHash": "SqGaVniGG943Gph/gHhUQUiZPyC7y0tXZyMf0/B2oGsMav9dqs7JJOuUA+xOkwKYaWM2TM7aZQjNK91f4bX71A=="
+        "requested": "[0.50.12, )",
+        "resolved": "0.50.12",
+        "contentHash": "mWQN8nU4VTF0LMJSQsKLpMScgWzVuF9OE17r9y/kiXb6ssW2JIgWaCjWeNmD1Jt6N5u6Hs1aksJoRdLbb7jTcw=="
       },
       "Tomlyn": {
         "type": "CentralTransitive",

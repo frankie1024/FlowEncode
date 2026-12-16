@@ -56,10 +56,10 @@ public sealed class GitHubReleaseEncoderUpdateService : IEncoderUpdateService, I
             static asset => IsExpectedEncoderAssetName(asset.Name, "x265"),
             static asset => ScoreX265Asset(asset.Name),
             "默认使用 FlowEncode x265 Windows x64 发布包。",
-            cancellationToken, useBaseline ? "4.3-multilib.1" : null);
+            cancellationToken, useBaseline ? "4.4" : null);
         if (x265 is not null)
         {
-            packages.Add(useBaseline ? x265 with { ReleaseName = "4.3 (8+10-bit multilib)" } : x265);
+            packages.Add(useBaseline ? x265 with { ReleaseName = "4.4 (8+10-bit multilib)" } : x265);
         }
 
         var svt = await GetLatestPackageAsync(
@@ -69,7 +69,7 @@ public sealed class GitHubReleaseEncoderUpdateService : IEncoderUpdateService, I
             static asset => IsExpectedEncoderAssetName(asset.Name, "svt-av1"),
             static asset => ScoreSvtAsset(asset.Name),
             "默认使用 FlowEncode SVT-AV1 Windows x64 发布包。",
-            cancellationToken, useBaseline ? "v4.3.0" : null);
+            cancellationToken, useBaseline ? "v4.3.1" : null);
         if (svt is not null)
         {
             packages.Add(svt);
@@ -377,9 +377,8 @@ public sealed class GitHubReleaseEncoderUpdateService : IEncoderUpdateService, I
     internal static bool IsBaselineDigest(EncoderKind kind, string? digest) => digest == kind switch
     {
         EncoderKind.X264 => "3f60ff87f577307c1d452ff4a221b833d0978627b8ada96819b8d1f2d970cbbb",
-        EncoderKind.SvtAv1 => "caf4df0ac5393436e4e63455d1be09b935bb8bfe7acd013653cd34fa228c05bb",
-        // Exact optimized multilib artifact from validated CI run 43147776097.
-        EncoderKind.X265 => "499913e1e898b64078a795c9edcd0ea8805fe05417091ce9abad0572f70f0b3d",
+        EncoderKind.SvtAv1 => "4a8724445285cf1b0172b4f423b67d4ac70118e3aa0b5c82d9edee09e24e2c7c",
+        EncoderKind.X265 => "4496520b99735d2737ac25f1adbed97611e4f451bce3d61515966f3aafbddf10",
         _ => string.Empty
     };
 

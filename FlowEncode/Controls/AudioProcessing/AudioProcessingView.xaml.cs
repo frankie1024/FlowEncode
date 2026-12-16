@@ -111,7 +111,7 @@ public sealed partial class AudioProcessingView : UserControl
         ConfigureVisibleFields(AudioAdvancedOptionsGrid, innerWidth, 3, 150);
         ConfigureVisibleFields(DeewEncodingGrid, innerWidth, 3, 150);
         ConfigureVisibleFields(DeewSignalGrid, innerWidth, 3, 150);
-        ConfigureVisibleFields(DeewTrueHddGrid, innerWidth, 2, 180);
+        ConfigureVisibleFields(DeewTrueHddGrid, innerWidth, 3, 180);
         ConfigureVisibleFields(DeewFlagsGrid, innerWidth, 3, 150);
         ConfigureVisibleFields(DeewTempGrid, innerWidth, 2, 180);
         var monitorWidth = _stackedWorkspace ? totalWidth : totalWidth - formCardWidth - UiTokens.SpacingL;

@@ -351,7 +351,7 @@ if (businessScenario is not null && tool is "dgdemux" or "eac3to")
     Console.WriteLine(tool == "dgdemux" ? "Done!" : "Done.");
     return 0;
 }
-if (tool == "deew" && deewVersion == "5.8.0" && (args.Contains("--migrate-config") || args.Contains("-gc")))
+if (tool == "deew" && Version.TryParse(deewVersion, out var parsedDeewVersion) && parsedDeewVersion >= new Version(5, 8, 0) && (args.Contains("--migrate-config") || args.Contains("-gc")))
 {
     var configFile = Path.Combine(AppContext.BaseDirectory, "config.toml");
     var templateFile = Path.Combine(AppContext.BaseDirectory, "deew-v2-template.toml");

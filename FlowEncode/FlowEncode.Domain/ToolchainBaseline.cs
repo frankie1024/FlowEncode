@@ -11,8 +11,8 @@ public static class ToolchainBaseline
         SetupDependencyKind.Awsmfunc => "1.3.5",
         SetupDependencyKind.FfmpegBundle => "9.1",
         SetupDependencyKind.X264 => "0.165.3222 (stable b35605a)",
-        SetupDependencyKind.X265 => "4.3 (8+10-bit multilib)",
-        SetupDependencyKind.SvtAv1 => "4.3.0",
+        SetupDependencyKind.X265 => "4.4 (8+10-bit multilib)",
+        SetupDependencyKind.SvtAv1 => "4.3.1",
         SetupDependencyKind.Av1an => "0.6.0-flowencode.1",
         _ => string.Empty
     };

@@ -14,7 +14,8 @@ public sealed record DeewOptions(
     string? CustomTempRoot = null, bool NoPhaseShift = false,
     string? Ac4ImsMode = null, bool? SurroundPhaseShift = null, bool? LowPassFilter = null,
     bool? Surround3dbAttenuation = null, string? WarpMode = null, bool? BedConform = null,
-    string? PipeMode = null, string? OutputName = null, string? OutputTemplate = null);
+    string? PipeMode = null, string? OutputName = null, string? OutputTemplate = null,
+    bool? FillGaps = null);
 
 public enum DeewTempMode { OutputVolume, Custom, DeewSettings }
 
@@ -31,7 +32,7 @@ public sealed record DeewEffectiveOutputProfile(
 public static class DeewArguments
 {
     public const string MinimumVersion = "5.7.3";
-    public const string RecommendedVersion = "5.8.0";
+    public const string RecommendedVersion = "5.9.2";
     public static readonly string[] Formats = ["dd", "ddp", "ddp-atmos", "thd", "thd-atmos", "ac4", "ac4-atmos", "ac4-ims", "aac"];
     public static readonly string[] WarpModes = ["normal", "warping", "prologiciix", "loro"];
     public static readonly string[] PipeModes = ["auto", "always", "never"];
@@ -68,6 +69,7 @@ public static class DeewArguments
         ("-s3a", "--surround-3db-attenuation", false, "-s3a"),
         ("-wm", "--warp-mode", false, "-wm"),
         ("-bc", "--bed-conform", false, "-bc"),
+        ("-fg", "--fill-gaps", false, "-fg"),
         ("-dn", "--dialnorm", false, "-dn"), ("-d", "--delay", false, "-d"),
         ("-ti", "--track-index", false, "-ti"), ("-in", "--instances", false, "-in"),
         ("-p", "--pipe", false, "-p"),
@@ -124,6 +126,7 @@ public static class DeewArguments
         var lowPassFilter = OnOff("-lpf");
         var surround3dbAttenuation = OnOff("-s3a");
         var bedConform = OnOff("-bc");
+        var fillGaps = OnOff("-fg");
 
         o = o with
         {
@@ -149,6 +152,7 @@ public static class DeewArguments
             Surround3dbAttenuation = surround3dbAttenuation,
             WarpMode = LowerText("-wm"),
             BedConform = bedConform,
+            FillGaps = fillGaps,
             PipeMode = LowerText("-p"),
             OutputName = Text("-on"),
             OutputTemplate = Text("-ot"),
@@ -275,6 +279,8 @@ public static class DeewArguments
             throw new InvalidOperationException("Warp mode is supported only for DDP Atmos, TrueHD Atmos, AC4 Atmos, AC4 IMS and measure-only.");
         if (o.BedConform.HasValue && !HasTrueHddOptions(o.Format))
             throw new InvalidOperationException("Bed conformance is supported only for DDP Atmos, TrueHD Atmos, AC4 Atmos, AC4 IMS and measure-only.");
+        if (o.FillGaps.HasValue && !HasTrueHddOptions(o.Format))
+            throw new InvalidOperationException("Fill gaps is supported only for DDP Atmos, TrueHD Atmos, AC4 Atmos, AC4 IMS and measure-only.");
         if (o.DdpMode is not null && (o.Format != "ddp" || output != 8)) { warnings?.Add("DDP mode is ignored."); o = o with { DdpMode = null }; }
         if (o.DdpAtmosMode is not null && o.Format != "ddp-atmos") { warnings?.Add("DDP Atmos mode is ignored."); o = o with { DdpAtmosMode = null }; }
         if (o.Ac4ImsMode is not null && !ac4Ims) { warnings?.Add("AC4 IMS mode is ignored."); o = o with { Ac4ImsMode = null }; }
@@ -331,6 +337,7 @@ public static class DeewArguments
         Switch("-lpf", o.LowPassFilter);
         Switch("-s3a", o.Surround3dbAttenuation);
         Switch("-bc", o.BedConform);
+        Switch("-fg", o.FillGaps);
         return d;
     }
 }
