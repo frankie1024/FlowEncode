@@ -34,14 +34,14 @@ dotnet test .\FlowEncode\FlowEncode.Domain.Tests\FlowEncode.Domain.Tests.csproj 
 
 `scripts/build.ps1` uses Visual Studio MSBuild if present and automatically falls back to `dotnet msbuild` when Visual Studio is not installed.
 
-For exact SDK, NuGet, and external tool baselines, see [docs/TOOLS.md](./docs/TOOLS.md).
+Package versions are managed centrally in [Directory.Packages.props](./Directory.Packages.props).
 
 ## Pull Request Guidelines
 
 - Keep changes focused on one issue or feature per PR.
 - Run `.\scripts\build.ps1 -Configuration Release` and the test suite before opening a PR.
 - Keep `packages.lock.json` updated whenever package references change; CI restores with `/p:RestoreLockedMode=true`.
-- Keep Chinese and English user-facing copy aligned when adding or changing UI text or documentation.
+- Keep Chinese and English user-facing copy aligned when adding or changing UI text or documentation, describing actual behavior and limitations clearly.
 - **Licensing boundary**: FlowEncode is licensed under `GPL-3.0-only`. Do not commit or bundle proprietary or license-restricted binaries (such as Dolby Encoding Engine / DEE). External tools remain under their own licenses; see [docs/THIRD_PARTY_LICENSES.md](./docs/THIRD_PARTY_LICENSES.md).
 
 ---
@@ -59,17 +59,22 @@ For exact SDK, NuGet, and external tool baselines, see [docs/TOOLS.md](./docs/TO
 
 ### 本地构建环境
 
-本地开发只需 Windows 10 1809+ / Windows 11 x64 与 **.NET 10 SDK (x64)**，不需要安装 Visual Studio。
+本地开发只需以下环境，无需安装 Visual Studio：
+
+- Windows 10（1809 / build 17763）或 Windows 11 x64
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)（x64）
+- Git 与 PowerShell
 
 ```powershell
 # 构建全部项目（支持 Debug / Release）
+.\scripts\build.ps1 -Configuration Debug
 .\scripts\build.ps1 -Configuration Release
 
 # 运行单元测试
 dotnet test .\FlowEncode\FlowEncode.Domain.Tests\FlowEncode.Domain.Tests.csproj -c Release
 ```
 
-若本机装有 Visual Studio，构建脚本会调用 VS MSBuild；未安装时会自动回退到 `dotnet msbuild`。各组件和依赖基线见 [docs/TOOLS.md](./docs/TOOLS.md)。
+若本机装有 Visual Studio，构建脚本会调用 VS MSBuild；未安装时会自动回退到 `dotnet msbuild`。NuGet 依赖版本统一定义在 [Directory.Packages.props](./Directory.Packages.props)。
 
 ### PR 提交说明
 

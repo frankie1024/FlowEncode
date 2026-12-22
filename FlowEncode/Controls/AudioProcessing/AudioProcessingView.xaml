@@ -202,7 +202,7 @@
                                         SelectedItem="{Binding SelectedAudioWorkflow, Mode=TwoWay}" />
                                     <Grid>
                                         <ComboBox Header="{Binding Texts.DeewFormatHeader}" ItemsSource="{Binding Deew.FormatOptions}" SelectedItem="{Binding Deew.Format, Mode=TwoWay}" Visibility="{Binding AudioDeewOptionsVisibility}" HorizontalAlignment="Stretch" />
-                                        <ComboBox Header="{Binding Texts.DeewFormatHeader}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" ItemsSource="{Binding AudioEac3ToOutputFormatOptions}" SelectedItem="{Binding SelectedAudioEac3ToOutputFormat, Mode=TwoWay}" Visibility="{Binding AudioEac3ToOptionsVisibility}" />
+                                        <ComboBox Header="{Binding Texts.AudioEac3ToOutputFormatHeader}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" ItemsSource="{Binding AudioEac3ToOutputFormatOptions}" SelectedItem="{Binding SelectedAudioEac3ToOutputFormat, Mode=TwoWay}" Visibility="{Binding AudioEac3ToOptionsVisibility}" />
                                         <ComboBox Header="{Binding Texts.AudioOpusBitrateHeader}" DisplayMemberPath="Label" HorizontalAlignment="Stretch" ItemsSource="{Binding AudioOpusBitrateOptions}" SelectedItem="{Binding SelectedAudioOpusBitrate, Mode=TwoWay}" Visibility="{Binding AudioOpusOptionsVisibility}" />
                                     </Grid>
                                     <Grid x:Name="DeewPrimaryBitrateHost" Visibility="{Binding AudioDeewOptionsVisibility}">
@@ -261,8 +261,8 @@
                                             <StackPanel Visibility="{Binding AudioDeewOptionsVisibility}" Spacing="{StaticResource AppSpacingS}">
                                                 <Grid x:Name="DeewEncodingGrid" ColumnSpacing="{StaticResource AppSpacingS}" RowSpacing="{StaticResource AppSpacingS}">
                                                     <ComboBox Header="{Binding Texts.DeewDownmixHeader}" ItemsSource="{Binding Deew.DownmixOptions}" SelectedItem="{Binding Deew.Downmix, Mode=TwoWay}" Visibility="{Binding Deew.DownmixVisibility}" HorizontalAlignment="Stretch" />
-                                                    <ComboBox Header="DRC" ItemsSource="{Binding Deew.DrcOptions}" SelectedItem="{Binding Deew.Drc, Mode=TwoWay}" Visibility="{Binding Deew.DrcVisibility}" HorizontalAlignment="Stretch" />
-                                                    <NumberBox Header="Dialnorm (-31..0)" Minimum="-31" Maximum="0" SmallChange="1" Value="{Binding Deew.Dialnorm, Mode=TwoWay}" Visibility="{Binding Deew.DialnormVisibility}" />
+                                                    <ComboBox Header="{Binding Texts.DeewDrcHeader}" ItemsSource="{Binding Deew.DrcOptions}" SelectedItem="{Binding Deew.Drc, Mode=TwoWay}" Visibility="{Binding Deew.DrcVisibility}" HorizontalAlignment="Stretch" />
+                                                    <NumberBox Header="{Binding Texts.DeewDialnormHeader}" ToolTipService.ToolTip="{Binding Texts.DeewDialnormTooltip}" Minimum="-31" Maximum="0" SmallChange="1" Value="{Binding Deew.Dialnorm, Mode=TwoWay}" Visibility="{Binding Deew.DialnormVisibility}" />
                                                 </Grid>
                                                 <Grid x:Name="DeewSignalGrid" ColumnSpacing="{StaticResource AppSpacingS}" RowSpacing="{StaticResource AppSpacingS}">
                                                     <TextBox Header="{Binding Texts.DeewDelayHeader}" Text="{Binding Deew.Delay, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
@@ -284,7 +284,7 @@
                                                     <ComboBox ToolTipService.ToolTip="{Binding Texts.DeewOutputHint}" Header="{Binding Texts.DeewTempHeader}" ItemsSource="{Binding Deew.TempModes}" SelectedIndex="{Binding Deew.TempModeIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                                                     <TextBox Header="{Binding Texts.DeewTempRootHeader}" Text="{Binding Deew.CustomTempRoot, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Visibility="{Binding Deew.CustomTempVisibility}" />
                                                 </Grid>
-                                                <TextBox Header="{Binding Texts.DeewAdditionalHeader}" Text="{Binding Deew.AdditionalArguments, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MinHeight="56" AcceptsReturn="True" PlaceholderText="--ddp-mode bluray -r film_light" TextWrapping="Wrap" />
+                                                <TextBox Header="{Binding Texts.DeewAdditionalHeader}" Text="{Binding Deew.AdditionalArguments, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" MinHeight="56" AcceptsReturn="True" PlaceholderText="--ddp-mode bluray --drc film_light" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </StackPanel>
                                     </shared:AnimatedExpander.BodyContent>
@@ -300,7 +300,7 @@
                             BorderThickness="0,1,0,0">
                             <shared:TaskActionBar x:Name="AudioProcessingActionBar">
                                 <shared:TaskActionBar.PrimaryContent>
-                                    <Button x:Name="StartAudioProcessingButton" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AudioProcessingStartButton}" Click="StartAudioProcessingButton_Click" IsEnabled="{Binding CanStartAudioProcessing}" Style="{StaticResource AccentActionButtonStyle}" ToolTipService.ToolTip="{Binding Texts.AudioProcessingStartButton}">
+                                    <Button x:Name="StartAudioProcessingButton" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AudioProcessingStartButton}" Click="StartAudioProcessingButton_Click" IsEnabled="{Binding CanStartAudioProcessing}" Style="{StaticResource AccentActionButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                             <SymbolIcon Symbol="Play" />
                                             <TextBlock Text="{Binding Texts.AudioProcessingStartButton}" />

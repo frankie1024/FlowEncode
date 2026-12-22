@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
+using FlowEncode.Domain;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -60,6 +61,26 @@ public sealed class SettingsGeneralViewModel : ModuleViewModelBase
         get => Owner.AllowIndependentNonVideoConcurrency;
         set => Owner.AllowIndependentNonVideoConcurrency = value;
     }
+
+    public string OutputNamingTemplateText
+    {
+        get => Owner.OutputNamingTemplateText;
+        set => Owner.OutputNamingTemplateText = value;
+    }
+
+    public string OutputNamingDisplayText => Owner.OutputNamingDisplayText;
+
+    public bool EncodePreflightEnabled
+    {
+        get => Owner.EncodePreflightEnabled;
+        set => Owner.EncodePreflightEnabled = value;
+    }
+
+    public EncodePreflightOptions CurrentEncodePreflightOptions => Owner.CurrentEncodePreflightOptions;
+
+    public void ApplyOutputNamingTemplateAndSave(string? template) => Owner.ApplyOutputNamingTemplateAndSave(template);
+
+    public void ApplyEncodePreflightOptionsAndSave(EncodePreflightOptions options) => Owner.ApplyEncodePreflightOptionsAndSave(options);
 
 
     public string AppRootPath => Owner.AppRootPath;

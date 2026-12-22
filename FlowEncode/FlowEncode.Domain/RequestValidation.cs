@@ -128,10 +128,18 @@ public static class RequestValidation
                 DefaultTags = settings.SlowPicsPreferences.DefaultTags?.Trim() ?? string.Empty,
                 BrowserId = settings.SlowPicsPreferences.BrowserId?.Trim() ?? string.Empty
             };
+        var outputNamingTemplate = settings.OutputNamingTemplate?.Trim() ?? string.Empty;
+        if (!string.IsNullOrEmpty(outputNamingTemplate) && !OutputNamingTemplate.Validate(outputNamingTemplate).IsValid)
+        {
+            outputNamingTemplate = string.Empty;
+        }
+
         return settings with
         {
             MaxConcurrentEncodingJobs = NormalizeConcurrentEncodingJobs(settings.MaxConcurrentEncodingJobs),
-            SlowPicsPreferences = slowPics
+            SlowPicsPreferences = slowPics,
+            OutputNamingTemplate = outputNamingTemplate,
+            EncodePreflight = settings.EncodePreflight ?? EncodePreflightOptions.Default
         };
     }
 

@@ -111,6 +111,25 @@ Matrix coefficients : BT.2020 non-constant
     }
 
     [TestMethod]
+    public void Parse_WithDciP3AndMaxFirstNitsLuminance_GeneratesExpectedX265Arguments()
+    {
+        const string rawText = """
+Color primaries : BT.2020
+Transfer characteristics : PQ
+Matrix coefficients : BT.2020 (non-constant)
+Mastering display color primaries : DCI-P3
+Mastering display luminance : max: 1000 nits, min: 0.0050 cd/m²
+""";
+
+        var result = HdrTextImportParser.Parse(rawText);
+
+        Assert.IsTrue(result.Success);
+        Assert.AreEqual(
+            "--colorprim bt2020 --transfer smpte2084 --colormatrix bt2020nc --master-display \"G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50)\"",
+            result.Arguments);
+    }
+
+    [TestMethod]
     public void Parse_WithUnrelatedText_ReturnsFailure()
     {
         var result = HdrTextImportParser.Parse("hello world");

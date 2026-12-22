@@ -588,10 +588,12 @@
                                             </StackPanel>
                                             <Button
                                                 Grid.Column="1"
+                                                AutomationProperties.Name="Remove"
                                                 Click="BasketRemoveItemButton_Click"
                                                 Content="×"
                                                 Padding="6,2"
                                                 Tag="{Binding FrameNumber}"
+                                                ToolTipService.ToolTip="Remove"
                                                 VerticalAlignment="Center" />
                                         </Grid>
                                     </DataTemplate>
@@ -912,10 +914,12 @@
                                                 VerticalAlignment="Center" />
                                             <Button
                                                 Grid.Column="1"
+                                                AutomationProperties.Name="Remove"
                                                 Click="SceneRemoveRangeButton_Click"
                                                 Content="×"
                                                 Padding="6,2"
                                                 Tag="{Binding}"
+                                                ToolTipService.ToolTip="Remove"
                                                 VerticalAlignment="Center" />
                                         </Grid>
                                     </DataTemplate>
@@ -1137,9 +1141,11 @@
                                         </Grid.ColumnDefinitions>
                                         <Button
                                             x:Name="DecrementFrameOffsetButton"
+                                            AutomationProperties.Name="{Binding Texts.VapourSynthPreviewDecrementOffsetTooltip}"
                                             Click="DecrementFrameOffsetButton_Click"
                                             Content="-1"
-                                            Padding="8,4" />
+                                            Padding="8,4"
+                                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewDecrementOffsetTooltip}" />
                                         <NumberBox
                                             x:Name="SecondaryFrameOffsetBox"
                                             Grid.Column="1"
@@ -1154,9 +1160,11 @@
                                         <Button
                                             x:Name="IncrementFrameOffsetButton"
                                             Grid.Column="2"
+                                            AutomationProperties.Name="{Binding Texts.VapourSynthPreviewIncrementOffsetTooltip}"
                                             Click="IncrementFrameOffsetButton_Click"
                                             Content="+1"
-                                            Padding="8,4" />
+                                            Padding="8,4"
+                                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewIncrementOffsetTooltip}" />
                                         <Button
                                             x:Name="ResetFrameOffsetButton"
                                             Grid.Column="3"
@@ -1207,6 +1215,7 @@
                                             x:Name="SubpixelOffsetXBox"
                                             Grid.Column="1"
                                             AcceptsExpression="False"
+                                            AutomationProperties.Name="{Binding Texts.VapourSynthPreviewSubpixelXHeader}"
                                             LargeChange="0.5"
                                             Maximum="64"
                                             Minimum="-64"
@@ -1219,6 +1228,7 @@
                                             x:Name="SubpixelOffsetYBox"
                                             Grid.Column="3"
                                             AcceptsExpression="False"
+                                            AutomationProperties.Name="{Binding Texts.VapourSynthPreviewSubpixelYHeader}"
                                             LargeChange="0.5"
                                             Maximum="64"
                                             Minimum="-64"

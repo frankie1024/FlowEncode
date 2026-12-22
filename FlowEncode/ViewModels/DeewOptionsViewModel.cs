@@ -167,12 +167,12 @@ public sealed class DeewOptionsViewModel : ObservableObject
             if (Atmos && !profile.Options.MeasureOnly) warnings.Add(Texts.Pick("Atmos 为实验性功能。", "Atmos is an experimental feature."));
             var channels = DeewOutputNaming.ChannelLabel(profile);
             if (string.IsNullOrEmpty(channels))
-                channels = profile.OutputSlots == 0 ? Texts.DeewSpatialAudioLabel : $"{profile.OutputSlots} slots";
+                channels = profile.OutputSlots == 0 ? Texts.DeewSpatialAudioLabel : Texts.Pick($"{profile.OutputSlots} 声道位", $"{profile.OutputSlots} channels");
             var bitrate = profile.EffectiveBitrateKbps is int kbps ? $"{kbps} kbps" : Texts.DeewLosslessLabel;
             var mode = profile.HasEncodingMode ? $" · {profile.Mode}" : "";
             EffectiveDescription = profile.Options.MeasureOnly ? Texts.Pick("测量原始输入响度，忽略输出格式和编码设置，不生成媒体文件", "Measure the original source; output format and encoding settings are ignored; no media output")
                 : $"{DeewOutputNaming.FormatSummaryName(profile.Options.Format)} · {channels}{mode} · DRC {profile.Drc} · {bitrate} · {profile.Extension}";
-            if (_options.TempMode == DeewTempMode.DeewSettings) warnings.Add(Texts.Pick("使用 deew 自管临时目录；取消后可能有残留，FlowEncode 不递归清理该目录。", "The deew-managed temporary directory may retain files after cancellation; FlowEncode never recursively cleans it."));
+            if (_options.TempMode == DeewTempMode.DeewSettings) warnings.Add(Texts.Pick("使用 deew 默认临时目录；取消任务后可能残留临时文件，需手动清理。", "Using deew's default temporary folder may leave files behind after cancellation; remove them manually if needed."));
             _warning = string.Join(Environment.NewLine, warnings);
             var candidates = DeewBitrates.Allowed(profile).Select(b => b.ToString(CultureInfo.InvariantCulture)).Prepend(DefaultLabel).ToArray();
             if (!BitrateOptions.SequenceEqual(candidates)) { BitrateOptions.Clear(); foreach (var candidate in candidates) BitrateOptions.Add(candidate); }

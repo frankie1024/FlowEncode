@@ -24,7 +24,7 @@ internal sealed partial class EncodingCommandBuilder
         string? outputPathOverride = null)
     {
         RequestValidation.ValidateEncodingProfile(request.Profile);
-        var outputContract = VideoOutputContract.Resolve(request.Profile, sourceInfo);
+        var outputContract = VideoOutputContract.Resolve(request.Profile, sourceInfo, request.IgnorePreflightChecks);
         var profile = request.Profile;
         var preset = EncoderArgumentValueNormalizer.NormalizePresetForCli(profile.Kind, profile.Preset);
         var tune = EncoderArgumentValueNormalizer.NormalizeTuneForCli(profile.Kind, profile.Tune);

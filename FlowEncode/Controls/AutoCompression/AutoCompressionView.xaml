@@ -5,6 +5,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:shared="using:FlowEncode.Controls.Shared"
+    xmlns:vm="using:FlowEncode.ViewModels"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
@@ -38,33 +39,17 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <!-- Single-line header with inline metric guidance -->
+                        <!-- Single-line header -->
                         <Border
                             Padding="16,12,16,10"
                             BorderBrush="{ThemeResource AppDividerBrush}"
                             BorderThickness="0,0,0,1">
-                            <Grid ColumnSpacing="{StaticResource AppSpacingS}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock
-                                    FontFamily="{StaticResource AppDisplayFont}"
-                                    FontSize="{StaticResource AppSubsectionTitleFontSize}"
-                                    FontWeight="SemiBold"
-                                    Text="{Binding Texts.AutoCompressionTitle}"
-                                    VerticalAlignment="Center" />
-                                <TextBlock
-                                    Grid.Column="1"
-                                    HorizontalAlignment="Right"
-                                    VerticalAlignment="Center"
-                                    FontSize="{StaticResource AppSmallFontSize}"
-                                    Foreground="{ThemeResource SubtleTextBrush}"
-                                    MaxLines="1"
-                                    Text="{Binding AutoCompressionMetricGuidanceText}"
-                                    TextTrimming="CharacterEllipsis"
-                                    ToolTipService.ToolTip="{Binding AutoCompressionMetricGuidanceText}" />
-                            </Grid>
+                            <TextBlock
+                                FontFamily="{StaticResource AppDisplayFont}"
+                                FontSize="{StaticResource AppSubsectionTitleFontSize}"
+                                FontWeight="SemiBold"
+                                Text="{Binding Texts.AutoCompressionTitle}"
+                                VerticalAlignment="Center" />
                         </Border>
 
                         <!-- Scrollable form body -->
@@ -110,8 +95,7 @@
                                                 HorizontalAlignment="Right"
                                                 VerticalAlignment="Center"
                                                 AutomationProperties.Name="{Binding Texts.BrowseButton}"
-                                                Click="BrowseAutoSourceButton_Click"
-                                                ToolTipService.ToolTip="{Binding Texts.BrowseButton}">
+                                                Click="BrowseAutoSourceButton_Click">
                                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                                     <SymbolIcon Symbol="OpenFile" />
                                                     <TextBlock Text="{Binding Texts.BrowseButton}" />
@@ -132,6 +116,7 @@
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
                                                     FontSize="{StaticResource AppCaptionFontSize}"
@@ -149,6 +134,20 @@
                                                     Text="{Binding AutoCompressionOutputPreviewText}"
                                                     TextTrimming="CharacterEllipsis"
                                                     ToolTipService.ToolTip="{Binding AutoCompressionOutputPreviewText}" />
+                                                <Button
+                                                    x:Name="AutoOutputNamingQuickButton"
+                                                    Grid.Column="2"
+                                                    Width="24"
+                                                    Height="24"
+                                                    Padding="0"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    VerticalAlignment="Center"
+                                                    AutomationProperties.Name="{Binding Texts.OutputNamingRuleHeader}"
+                                                    ToolTipService.ToolTip="{Binding Texts.OutputNamingQuickMenuTitle}"
+                                                    Click="AutoOutputNamingQuickButton_Click">
+                                                    <FontIcon FontSize="12" Glyph="&#xE713;" />
+                                                </Button>
                                             </Grid>
                                             <TextBox
                                                 x:Name="AutoOutputPathTextBox"
@@ -215,6 +214,100 @@
                                     PlaceholderText="{Binding Texts.AutoCompressionVideoPlaceholder}"
                                     Text="{Binding AutoCompressionVideoParameters, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
+                                <!-- Auto Encode Pre-flight Assistant (completely hidden when 0 issues) -->
+                                <Border
+                                    x:Name="AutoPreflightPanel"
+                                    Padding="12,8"
+                                    Background="{ThemeResource AppWarningSoftBrush}"
+                                    BorderBrush="{ThemeResource AppWarningBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{StaticResource AppCardCornerRadius}"
+                                    Visibility="{Binding AutoPreflightVisibility}">
+                                    <StackPanel Spacing="8">
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Padding="0"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Click="ToggleAutoPreflightButton_Click">
+                                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                    <Ellipse Width="8" Height="8" Fill="{ThemeResource AppWarningBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock
+                                                        FontSize="{StaticResource AppCaptionFontSize}"
+                                                        FontWeight="SemiBold"
+                                                        Text="{Binding AutoPreflightSummaryText}"
+                                                        TextWrapping="Wrap"
+                                                        VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button
+                                                Grid.Column="1"
+                                                Style="{StaticResource StandardButtonStyle}"
+                                                MinHeight="26"
+                                                Padding="8,2"
+                                                FontSize="{StaticResource AppSmallFontSize}"
+                                                Content="{Binding Texts.PreflightFixAllButton}"
+                                                Visibility="{Binding AutoPreflightFixAllVisibility}"
+                                                Click="FixAllAutoPreflightButton_Click" />
+                                            <Button
+                                                Grid.Column="2"
+                                                Width="24"
+                                                Height="24"
+                                                Padding="0"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Click="ToggleAutoPreflightButton_Click">
+                                                <FontIcon x:Name="AutoPreflightChevronIcon" FontSize="11" Glyph="{Binding AutoPreflightChevronGlyph}" />
+                                            </Button>
+                                        </Grid>
+
+                                        <ItemsControl
+                                            ItemsSource="{Binding AutoPreflightIssues}"
+                                            Visibility="{Binding AutoPreflightItemsVisibility}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:EncodePreflightIssueItemViewModel">
+                                                    <Border
+                                                        Margin="0,0,0,6"
+                                                        Padding="10,8"
+                                                        Background="{ThemeResource CardBrush}"
+                                                        BorderBrush="{ThemeResource CardBorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="{StaticResource AppControlCornerRadius}">
+                                                        <Grid ColumnSpacing="10">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                                <TextBlock FontSize="{StaticResource AppCaptionFontSize}" FontWeight="SemiBold" Text="{Binding Title}" TextWrapping="Wrap" />
+                                                                <TextBlock FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding Detail}" TextWrapping="Wrap" />
+                                                            </StackPanel>
+                                                            <Button
+                                                                Grid.Column="1"
+                                                                Style="{StaticResource StandardButtonStyle}"
+                                                                MinHeight="28"
+                                                                Padding="10,4"
+                                                                VerticalAlignment="Center"
+                                                                FontSize="{StaticResource AppSmallFontSize}"
+                                                                Content="{Binding FixLabel}"
+                                                                Tag="{Binding FixKind}"
+                                                                Visibility="{Binding FixButtonVisibility}"
+                                                                Click="FixAutoPreflightIssueButton_Click" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+
                                 <!-- Collapsible Advanced Probing / Backend Args -->
                                 <shared:AnimatedExpander x:Name="AutoAdvancedParametersExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" IsExpanded="{Binding IsAutoCompressionAdvancedOptionsExpanded, Mode=TwoWay}">
                                     <shared:AnimatedExpander.HeaderContent>
@@ -263,7 +356,7 @@
                             BorderThickness="0,1,0,0">
                             <shared:TaskActionBar x:Name="AutoCompressionActionBar">
                                 <shared:TaskActionBar.PrimaryContent>
-                                    <Button x:Name="StartAutoCompressionButton" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AutoCompressionStartButton}" Click="StartAutoCompressionButton_Click" IsEnabled="{Binding CanStartAutoCompression}" Style="{StaticResource AccentActionButtonStyle}" ToolTipService.ToolTip="{Binding Texts.AutoCompressionStartButton}">
+                                    <Button x:Name="StartAutoCompressionButton" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AutoCompressionStartButton}" Click="StartAutoCompressionButton_Click" IsEnabled="{Binding CanStartAutoCompression}" Style="{StaticResource AccentActionButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                             <SymbolIcon Symbol="Play" />
                                             <TextBlock Text="{Binding Texts.AutoCompressionStartButton}" />
@@ -271,7 +364,7 @@
                                     </Button>
                                 </shared:TaskActionBar.PrimaryContent>
                                 <shared:TaskActionBar.SecondaryContent>
-                                    <Button x:Name="CancelAutoCompressionButton" Style="{StaticResource ActionBarSecondaryButtonStyle}" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AutoCompressionCancelButton}" Click="CancelAutoCompressionButton_Click" IsEnabled="{Binding CanCancelAutoCompression}" ToolTipService.ToolTip="{Binding Texts.AutoCompressionCancelButton}">
+                                    <Button x:Name="CancelAutoCompressionButton" Style="{StaticResource ActionBarSecondaryButtonStyle}" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AutoCompressionCancelButton}" Click="CancelAutoCompressionButton_Click" IsEnabled="{Binding CanCancelAutoCompression}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                             <SymbolIcon Symbol="Cancel" />
                                             <TextBlock Text="{Binding Texts.AutoCompressionCancelButton}" />
@@ -283,7 +376,7 @@
                     </Grid>
                 </Border>
 
-                <!-- Right 48%: Top-Right Progress Bar + 3-Metric Plan Strip + Full-Height Persistent Diagnostics -->
+                <!-- Right 48%: Top-Right Progress Bar + 4-Metric Plan Strip + Full-Height Persistent Diagnostics -->
                 <Border
                     x:Name="AutoMonitorCard"
                     Grid.Row="0"
@@ -339,14 +432,14 @@
 
                             <Border Grid.Column="2" Padding="10,8" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
                                 <StackPanel HorizontalAlignment="Center" Spacing="2">
-                                    <TextBlock HorizontalAlignment="Center" FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" MaxLines="1" Text="{Binding Texts.AutoCompressionProbesHeader}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock HorizontalAlignment="Center" FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" MaxLines="1" Text="{Binding Texts.AutoCompressionProbesShortLabel}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppBodyFontSize}" FontWeight="SemiBold" Text="{Binding AutoCompressionProbes}" />
                                 </StackPanel>
                             </Border>
 
                             <Border Grid.Column="3" Padding="10,8" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
                                 <StackPanel HorizontalAlignment="Center" Spacing="2">
-                                    <TextBlock HorizontalAlignment="Center" FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" MaxLines="1" Text="{Binding Texts.AutoCompressionWorkersHeader}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock HorizontalAlignment="Center" FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" MaxLines="1" Text="{Binding Texts.AutoCompressionWorkersShortLabel}" TextTrimming="CharacterEllipsis" />
                                     <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppBodyFontSize}" FontWeight="SemiBold" Text="{Binding AutoCompressionWorkers}" />
                                 </StackPanel>
                             </Border>

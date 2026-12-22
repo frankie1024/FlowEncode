@@ -6,7 +6,7 @@ public static class RateControlModeExtensions
         mode switch
         {
             RateControlMode.Crf => "CRF",
-            RateControlMode.Cq => "CQ",
+            RateControlMode.Cq => "QP",
             RateControlMode.Qp => "QP",
             RateControlMode.Abr => "ABR",
             RateControlMode.Vbr => "VBR",

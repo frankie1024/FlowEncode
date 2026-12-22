@@ -14,7 +14,7 @@ internal static class EncoderManifestCatalog
     [
         new EncoderCapability(
             EncoderKind.X264,
-            "Legacy AVC workhorse with mature tuning and broad device compatibility. The preset list follows the Simple x264 Launcher baseline.",
+            "H.264/AVC encoder with mature psy tuning and wide playback compatibility.",
             X26xPresets,
             ["Film", "Animation", "Grain", "StillImage", "PSNR", "SSIM", "FastDecode", "ZeroLatency", "Touhou"],
             ["Baseline", "Main", "High", "High10", "High422", "High444"],
@@ -25,15 +25,15 @@ internal static class EncoderManifestCatalog
                 new EncoderUpdateChannel(
                     "FlowEncode x264 Windows Builds",
                     "https://github.com/frankie1024/x264-windows-builds/releases/latest",
-                    "FlowEncode 默认使用这个 x264 Windows x64 发布源，统一自动更新与手动导入策略。"),
+                    "Windows x64 builds used by FlowEncode."),
                 new EncoderUpdateChannel(
-                    "VideoLAN 源码",
+                    "VideoLAN x264",
                     "https://code.videolan.org/videolan/x264",
-                    "用于核对上游源码变更与参数兼容性。")
+                    "Upstream x264 source repository.")
             ]),
         new EncoderCapability(
             EncoderKind.X265,
-            "HEVC 编码主力，保留 x265 的预设、tune 和 profile 组合，适合高压缩率归档与 Win11 原生播放器分发。",
+            "H.265/HEVC encoder with full preset, tune, profile, and HDR10 metadata support.",
             X26xPresets,
             ["Grain", "PSNR", "SSIM", "FastDecode", "ZeroLatency", "Animation"],
             ["main", "main10", "mainstillpicture"],
@@ -44,15 +44,15 @@ internal static class EncoderManifestCatalog
                 new EncoderUpdateChannel(
                     "FlowEncode x265 Windows Builds",
                     "https://github.com/frankie1024/x265-windows-builds/releases/latest",
-                    "FlowEncode 默认使用这个 x265 Windows x64 发布源。"),
+                    "Windows x64 builds used by FlowEncode."),
                 new EncoderUpdateChannel(
-                    "MulticoreWare 仓库",
+                    "MulticoreWare x265",
                     "https://github.com/Multicorewareinc/x265",
-                    "用于追踪官方源码更新。")
+                    "Upstream x265 source repository.")
             ]),
         new EncoderCapability(
             EncoderKind.SvtAv1,
-            "AV1 编码通道。preset、tune 与 profile 集合已对齐 SVT-AV1 官方参数定义，并为后续扩展到更完整的 AV1 工作流预留结构。",
+            "AV1 encoder using a 10-bit YUV 4:2:0 pipeline aligned with SVT-AV1 CLI presets, tunes, and profiles.",
             ["13", "12", "11", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1", "0", "-1"],
             ["VQ", "PSNR", "SSIM", "MS-SSIM"],
             ["main"],
@@ -63,11 +63,11 @@ internal static class EncoderManifestCatalog
                 new EncoderUpdateChannel(
                     "FlowEncode SVT-AV1 Windows Builds",
                     "https://github.com/frankie1024/svt-av1-windows-builds/releases/latest",
-                    "FlowEncode 默认使用这个 SVT-AV1 EncApp Windows x64 发布源。"),
+                    "Windows x64 SVT-AV1 builds used by FlowEncode."),
                 new EncoderUpdateChannel(
-                    "AOMedia GitHub",
+                    "AOMedia SVT-AV1",
                     "https://github.com/AOMediaCodec/SVT-AV1",
-                    "用于追踪官方 release 和 changelog。")
+                    "Upstream SVT-AV1 releases and changelog.")
             ])
     ];
 

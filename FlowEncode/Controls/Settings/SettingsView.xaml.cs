@@ -153,7 +153,7 @@ public sealed partial class SettingsView : UserControl
         double space, int formGaps, int groups)
     {
         const double minGap = 4, minPadding = 2;
-        const double preferredFormGap = 16, preferredRowGap = 10, preferredPadding = 14;
+        const double preferredFormGap = 10, preferredRowGap = 8, preferredPadding = 10;
         var rowGaps = groups - 1;
         // Keep room for rounding the header borders and padding at fractional display scales.
         var minimum = (formGaps + rowGaps) * minGap + groups * (2 * minPadding + 2);
@@ -162,11 +162,11 @@ public sealed partial class SettingsView : UserControl
         // Compress both sets of gaps together on short windows, keeping the two forms aligned.
         var preferredExtra = (preferredFormGap - minGap) * formGaps
             + (preferredRowGap - minGap) * rowGaps + (preferredPadding - minPadding) * 2 * groups;
-        var scale = Math.Min(1, extra / preferredExtra);
+        var scale = preferredExtra > 0 ? Math.Min(1, extra / preferredExtra) : 0;
         var formGap = minGap + Math.Floor((preferredFormGap - minGap) * scale);
         var rowGap = minGap + Math.Floor((preferredRowGap - minGap) * scale);
         var remaining = extra - (formGap - minGap) * formGaps - (rowGap - minGap) * rowGaps;
-        var padding = Math.Min(24, minPadding + Math.Floor(remaining / (2 * groups)));
+        var padding = Math.Min(18, minPadding + Math.Floor(remaining / (2 * groups)));
         return (formGap, rowGap, padding);
     }
 
@@ -368,6 +368,58 @@ public sealed partial class SettingsView : UserControl
                 generalViewModel.Texts.ErrorSaveSettingsFailedTitle,
                 () => Host.PersistSettingsAsync(refreshTemplateLibrary: true));
         }
+    }
+
+    private async void EditOutputNamingButton_Click(object sender, RoutedEventArgs e)
+    {
+        var generalViewModel = GeneralViewModel;
+        if (generalViewModel is null)
+        {
+            return;
+        }
+
+        await RunGeneralGuardedAsync(
+            "Failed to edit output naming template",
+            generalViewModel.Texts.ErrorSaveSettingsFailedTitle,
+            async () =>
+            {
+                var updated = await NamingAndPreflightDialogs.ShowOutputNamingDialogAsync(
+                    XamlRoot,
+                    ActualTheme,
+                    generalViewModel.Texts,
+                    generalViewModel.OutputNamingTemplateText,
+                    nameof(SettingsView));
+                if (updated is not null)
+                {
+                    generalViewModel.ApplyOutputNamingTemplateAndSave(updated);
+                }
+            });
+    }
+
+    private async void EditPreflightRulesButton_Click(object sender, RoutedEventArgs e)
+    {
+        var generalViewModel = GeneralViewModel;
+        if (generalViewModel is null)
+        {
+            return;
+        }
+
+        await RunGeneralGuardedAsync(
+            "Failed to edit encode preflight rules",
+            generalViewModel.Texts.ErrorSaveSettingsFailedTitle,
+            async () =>
+            {
+                var updated = await NamingAndPreflightDialogs.ShowPreflightRulesDialogAsync(
+                    XamlRoot,
+                    ActualTheme,
+                    generalViewModel.Texts,
+                    generalViewModel.CurrentEncodePreflightOptions,
+                    nameof(SettingsView));
+                if (updated is not null)
+                {
+                    generalViewModel.ApplyEncodePreflightOptionsAndSave(updated);
+                }
+            });
     }
 
     private async void SettingsToggle_Toggled(object sender, RoutedEventArgs e)

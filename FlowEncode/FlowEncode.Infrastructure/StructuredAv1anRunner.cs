@@ -485,8 +485,8 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
             throw new InvalidOperationException(
                 T(
                     language,
-                    $"The current Av1an backend does not advertise support for metric '{LegacyAv1anCliFallbackRunner.MapMetric(request.Metric)}'.",
-                    $"当前 Av1an 后端未声明支持指标 '{LegacyAv1anCliFallbackRunner.MapMetric(request.Metric)}'。"));
+                    $"The current Av1an build does not support metric '{LegacyAv1anCliFallbackRunner.MapMetric(request.Metric)}'.",
+                    $"当前 Av1an 版本不支持画质指标 '{LegacyAv1anCliFallbackRunner.MapMetric(request.Metric)}'。"));
         }
 
         if (capabilities.SupportedEncoders.Count > 0 && !capabilities.SupportedEncoders.Contains(request.EncoderKind))
@@ -494,8 +494,8 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
             throw new InvalidOperationException(
                 T(
                     language,
-                    $"The current Av1an backend does not advertise support for encoder '{LegacyAv1anCliFallbackRunner.MapEncoder(request.EncoderKind, language)}'.",
-                    $"当前 Av1an 后端未声明支持编码器 '{LegacyAv1anCliFallbackRunner.MapEncoder(request.EncoderKind, language)}'。"));
+                    $"The current Av1an build does not support encoder '{LegacyAv1anCliFallbackRunner.MapEncoder(request.EncoderKind, language)}'.",
+                    $"当前 Av1an 版本不支持编码器 '{LegacyAv1anCliFallbackRunner.MapEncoder(request.EncoderKind, language)}'。"));
         }
     }
 

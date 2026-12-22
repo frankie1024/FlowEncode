@@ -29,7 +29,7 @@ public sealed class AppText
         "Scan a Blu-ray folder, choose a playlist and tracks, then export video, audio, and subtitles.");
     public string DashboardVapourSynthCardDescription => Pick(
         "编辑和预览 VapourSynth 脚本。",
-        "VapourSynth script editing and preview");
+        "Edit and preview VapourSynth scripts.");
     public string DashboardVideoEncodeCardDescription => Pick(
         "配置输入输出、编码参数和任务队列，处理常规视频压制任务。",
         "Configure source, output, encoding parameters, and the job queue for standard video encode tasks.");
@@ -58,15 +58,15 @@ public sealed class AppText
     public string DragDropVapourSynthVideoOverlayHint => Pick("支持 MKV、AVC、HEVC、VC-1、IVF 等", "Supports MKV, AVC, HEVC, VC-1, IVF, and other formats");
     public string DragDropCompareVideoOverlayTitle => Pick("拖放两个视频以直接对比", "Drop two videos to compare");
     public string DragDropCompareVideoOverlayHint => Pick("将自动打开预览窗口对比两个画面，无需手动编写 .vpy 脚本", "Open both videos directly in preview compare mode without writing a .vpy script");
-    public string DragDropAudioOverlayTitle => Pick("拖放音频以处理", "Drop an audio file to process");
+    public string DragDropAudioOverlayTitle => Pick("拖放音频以转码", "Drop an audio file to transcode");
     public string DragDropAudioOverlayHint => Pick("支持 .flac / .wav / .thd / .truehd / .dts / .mka 等", "Supports .flac / .wav / .thd / .truehd / .dts / .mka, etc.");
-    public string DragDropBluRayOverlayTitle => Pick("拖放蓝光目录以分离", "Drop a Blu-ray folder to demux");
+    public string DragDropBluRayOverlayTitle => Pick("拖放蓝光目录以解复用", "Drop a Blu-ray folder to demux");
     public string DragDropBluRayOverlayHint => Pick("支持包含 BDMV 的蓝光目录", "Supports Blu-ray folders containing BDMV");
     public string DragDropDemuxMkvOverlayTitle => Pick("拖放 MKV 文件以解复用", "Drop an MKV file to demux");
     public string DragDropDemuxMkvOverlayHint => Pick("使用当前 eac3to 后端读取轨道", "Uses the active eac3to backend to read tracks");
     public string OutputDirectoryHeader => Pick("输出目录", "Output Directory");
-    public string OpenOutputFolderButton => Pick("打开产物文件夹", "Open Output Folder");
-    public string OpenOutputFolderErrorTitle => Pick("无法打开产物文件夹", "Can't Open Output Folder");
+    public string OpenOutputFolderButton => Pick("打开输出目录", "Open Output Folder");
+    public string OpenOutputFolderErrorTitle => Pick("无法打开输出目录", "Can't Open Output Folder");
     public string OutputFolderUnavailable(string path) =>
         Pick($"文件夹不存在或无法访问。\n{path}", $"The folder doesn't exist or can't be accessed.\n{path}");
     public string SaveAsButton => Pick("另存为", "Save as");
@@ -82,13 +82,17 @@ public sealed class AppText
     public string QueueAndStartButton => Pick("加入队列并开始", "Queue and Start");
     public string EncoderHeader => Pick("编码器", "Encoder");
     public string RateControlHeader => Pick("码率控制", "Rate Control");
-    public string OutputFormatHeader => Pick("输出格式", "Output");
-    public string AdditionalArgumentsHeader => Pick("定制压制参数", "Custom Arguments");
+    public string PresetHeader => "Preset";
+    public string TuneHeader => "Tune";
+    public string ProfileHeader => "Profile";
+    public string OutputFormatHeader => Pick("输出容器", "Container");
+    public string OverviewAdvancedOptionsHeader => Pick("输出与高级选项", "Output & Advanced");
+    public string AdditionalArgumentsHeader => Pick("自定义参数", "Custom Arguments");
     public string VideoEncodingModeHeader => Pick("压制方式", "Encoding Mode");
     public string TraditionalVideoEncodingMode => Pick("传统单进程压制", "Traditional single-process encode");
     public string Av1anParallelVideoMode => Pick("Av1an 分块并行压制", "Av1an chunked parallel encode");
-    public string Av1anParallelWorkersHeader => Pick("Workers（0 = 自动）", "Workers (0 = Auto)");
-    public string UhdArgumentsHeader => Pick("x265 UHD / HDR 附加参数", "x265 UHD / HDR Arguments");
+    public string Av1anParallelWorkersHeader => Pick("并发数 (0 = 自动)", "Workers (0 = Auto)");
+    public string UhdArgumentsHeader => Pick("x265 HDR 参数", "x265 HDR Arguments");
     public string UhdArgumentsPlaceholder => Pick(
         "例如：--master-display \"G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)\"",
         "Example: --master-display \"G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)\"");
@@ -117,7 +121,7 @@ public sealed class AppText
     public string CommandPreviewCopyFailedStatus(string detail) =>
         IsChinese ? $"复制命令失败：{detail}" : $"Copying the command failed: {detail}";
     public string QueueTaskColumn => Pick("任务", "Job");
-    public string QueueCodecCrfColumn => Pick("编码 / CRF", "Codec / CRF");
+    public string QueueCodecCrfColumn => Pick("编码 / 码控", "Codec / Rate");
     public string QueueStatusColumn => Pick("状态", "Status");
     public string QueueOverviewTitle => Pick("队列概览", "Queue Overview");
     public string QueueProgressColumn => Pick("进度", "Progress");
@@ -149,36 +153,38 @@ public sealed class AppText
     public string AudioOpusNoAdvancedOptionsHint => Pick("Opus 的码率和环绕映射已显示在主页面，无需额外设置。", "Opus bitrate and surround mapping are available on the main page. No additional settings are needed.");
     public string AudioOpusMappingFamilyHeader => Pick("环绕映射", "Surround Mapping");
     public string AudioOpusMappingFamilyTooltip => Pick(
-        "开启：使用正确的环绕声道映射。关闭：保持标准映射。立体声保持关闭，5.1/7.1 建议开启。",
-        "On: use correct surround channel mapping. Off: keep standard mapping. Leave stereo off; enable for 5.1/7.1.");
-    public string AudioProcessingStartButton => Pick("开始音频处理", "Start Audio");
-    public string AudioProcessingCancelButton => Pick("取消音频处理", "Cancel Audio");
+        "开启：改用 FFmpeg libopus（-mapping_family 1）以正确保留 5.1/7.1 环绕声道映射；关闭：使用 opusenc 默认映射。立体声建议关闭，5.1/7.1 建议开启。",
+        "On: encode via FFmpeg libopus (-mapping_family 1) for Vorbis 5.1/7.1 surround channel mapping. Off: use opusenc with standard mapping. Leave off for stereo; enable for 5.1/7.1.");
+    public string AudioProcessingStartButton => Pick("开始转码", "Start Transcode");
+    public string AudioProcessingCancelButton => Pick("取消转码", "Cancel Transcode");
     public string AudioProcessingDeleteButton => Pick("删除任务", "Delete Task");
     public string AudioProcessingStatusTitle => Pick("任务状态", "Task Status");
     public string AudioProcessingCommandTitle => Pick("音频命令", "Audio Command");
     public string AudioProcessingLogTitle => Pick("音频日志", "Audio Log");
     public string AudioProcessingCommandPlaceholder => Pick("输入源与工作流就绪后，这里会显示最终执行命令。", "The resolved command appears when the source and workflow are ready.");
     public string AudioProcessingLogPlaceholder => Pick("开始任务后显示实时日志。", "Live log appears after start.");
-    public string AudioProcessingProgressActiveLabel => Pick("处理中...", "Working...");
-    public string AudioProcessingDdpWarmupHint => Pick("ffmpeg 处理中，请稍后...", "FFmpeg is preparing the source. Please wait...");
+    public string AudioProcessingProgressActiveLabel => Pick("转码中…", "Transcoding...");
+    public string AudioProcessingDdpWarmupHint => Pick("FFmpeg 正在准备源文件，请稍候…", "FFmpeg is preparing the source. Please wait...");
     public string AudioProcessingProgressIndeterminateHint => Pick("当前阶段暂时无法准确计算进度，任务仍在运行。", "This stage has no reliable percentage yet. The task is still running.");
     public string AutoCompressionMetricHeader => Pick("画质指标", "Target Metric");
-    public string BluRayDemuxScanStepTitle => Pick("1. 扫描与播放列表", "1. Scan and playlists");
-    public string BluRayDemuxExportStepTitle => Pick("2. 选择轨道与导出", "2. Choose tracks and export");
+    public string BluRayDemuxScanStepTitle => Pick("1. 扫描与播放列表", "1. Scan & Playlists");
+    public string BluRayDemuxExportStepTitle => Pick("2. 选择轨道与导出", "2. Choose Tracks & Export");
     public string AutoCompressionTargetVmafHeader => Pick("目标分数", "Target Score");
-    public string AutoCompressionProbesHeader => Pick("每段最多试压次数", "Max probes per chunk");
-    public string AutoCompressionWorkersHeader => Pick("并发数（0 为自动）", "Workers (0 = Auto)");
+    public string AutoCompressionProbesHeader => Pick("每段试压上限", "Max Probes per Chunk");
+    public string AutoCompressionProbesShortLabel => Pick("试压", "Probes");
+    public string AutoCompressionWorkersHeader => Pick("并发数 (0 = 自动)", "Workers (0 = Auto)");
+    public string AutoCompressionWorkersShortLabel => Pick("并发", "Workers");
     public string AutoCompressionSmallParametersHeader => Pick("编码器参数 (--video-params)", "Encoder Args (--video-params)");
-    public string AutoCompressionVideoPlaceholder => Pick("可填写预设等参数。Av1an 会按场景选择 CRF。", "Enter preset or tuning options. Av1an selects CRF per scene.");
+    public string AutoCompressionVideoPlaceholder => Pick("可填写 preset 等参数，Av1an 会按场景自动搜索质量参数。", "Enter preset or tuning options. Av1an searches quality per scene.");
     public string AutoCompressionAdvancedHeader => Pick("高级探测 / 后端参数", "Advanced Probing / Backend Args");
-    public string AutoCompressionBackendArgumentsHeader => Pick("Av1an 附加参数", "Extra Backend Args (passed to Av1an)");
+    public string AutoCompressionBackendArgumentsHeader => Pick("Av1an 附加参数", "Av1an Extra Args");
     public string AutoCompressionBackendArgumentsPlaceholder => "--chunk-method lsmash --concat mkvmerge";
-    public string AutoCompressionProbingRateHeader => Pick("每几帧测一次 (--probing-rate)", "Probing Rate (--probing-rate)");
-    public string AutoCompressionProbeResolutionHeader => Pick("评分分辨率 (--probe-res)", "Probe Resolution (--probe-res)");
+    public string AutoCompressionProbingRateHeader => Pick("抽帧间隔 (--probing-rate)", "Probing Rate (--probing-rate)");
+    public string AutoCompressionProbeResolutionHeader => Pick("探测分辨率 (--probe-res)", "Probe Resolution (--probe-res)");
     public string AutoCompressionProbeResolutionPlaceholder => Pick("如 1280x720，仅用于评分", "e.g. 1280x720, scoring only");
     public string AutoCompressionProbingStatisticHeader => Pick("帧分数统计 (--probing-stat)", "Probing Statistic (--probing-stat)");
     public string AutoCompressionInterpolationMethodHeader => Pick("插值方法 (--interp-method)", "Interpolation Method (--interp-method)");
-    public string AutoCompressionQuantizerRangeHeader => Pick("CRF 搜索范围 (--qp-range)", "CRF search range (--qp-range)");
+    public string AutoCompressionQuantizerRangeHeader => Pick("量化搜索范围 (--qp-range)", "Quantizer Range (--qp-range)");
     public string AutoCompressionQuantizerRangePlaceholder => Pick("如 16-28，留空用后端默认值", "e.g. 16-28, blank for backend defaults");
     public string AutoCompressionCopyVideoParameters => Pick("试压时使用正式编码参数", "Use final encoder arguments for probes");
     public string AutoCompressionCopyHint => Pick("试压可能更慢。启用颗粒合成时，分数可能受影响。", "Probes may take longer. Grain synthesis can affect scores.");
@@ -188,19 +194,19 @@ public sealed class AppText
         var hint = metric switch
         {
             AutoCompressionMetric.Vmaf => Pick("分数越高越好，最高 100。建议对照原片检查暗场和颗粒。", "Higher is better, up to 100. Compare dark scenes and grain with the source."),
-            AutoCompressionMetric.Ssimulacra2 => Pick("分数越高越好，目标最高 100。需要 VSHIP 或 VSZip。", "Higher is better, up to a target of 100. Requires VSHIP or VSZip."),
+            AutoCompressionMetric.Ssimulacra2 => Pick("分数越高越好，上限 100（常见目标 70–90）。需要 Vship 或 VSZip。", "Higher is better, up to 100 (typical targets: 70–90). Requires Vship or VSZip."),
             AutoCompressionMetric.Xpsnr or AutoCompressionMetric.XpsnrWeighted => subsampled
                 ? Pick("分数越高越好。抽帧需要 VSZip R7 或更新版。", "Higher is better. Subsampling needs VSZip R7 or newer.")
                 : Pick("分数越高越好。逐帧评分需要 FFmpeg 的 xpsnr 滤镜。", "Higher is better. Full-frame scoring requires the FFmpeg xpsnr filter."),
-            AutoCompressionMetric.ButteraugliInf => Pick("分数越低越好。需要 VSHIP 或 Julek 插件。", "Lower is better. Requires VSHIP or Julek."),
-            AutoCompressionMetric.Butteraugli3 => Pick("分数越低越好。需要 VSHIP。", "Lower is better. Requires VSHIP."),
+            AutoCompressionMetric.ButteraugliInf => Pick("分数越低越好。需要 Vship 或 Julek 插件。", "Lower is better. Requires Vship or Julek."),
+            AutoCompressionMetric.Butteraugli3 => Pick("分数越低越好。需要 Vship。", "Lower is better. Requires Vship."),
             _ => string.Empty
         };
         hint += statistic switch
         {
             "percentile" => inverse ? Pick(" 按第 95 百分位评分。", " Uses the 95th percentile.") : Pick(" 按第 5 百分位评分。", " Uses the 5th percentile."),
             "standard-deviation" => inverse ? Pick(" 按均值加一个标准差评分。", " Uses mean + 1σ.") : Pick(" 按均值减一个标准差评分。", " Uses mean − 1σ."),
-            "harmonic" when inverse || metric == AutoCompressionMetric.Ssimulacra2 => Pick(" 调和平均可能低估画质损失，建议选 Auto。", "Harmonic mean can understate quality loss. Consider Auto."),
+            "harmonic" when inverse || metric == AutoCompressionMetric.Ssimulacra2 => Pick(" 调和平均可能低估画质损失，建议选 Auto。", " Harmonic mean can understate quality loss. Consider Auto."),
             _ => string.Empty
         };
         if (subsampled) hint += Pick(" 抽帧可能漏掉短暂的画质下降。", " Subsampling can miss brief quality drops.");
@@ -214,10 +220,10 @@ public sealed class AppText
     public string AutoCompressionLogTitle => Pick("后端日志", "Backend Log");
     public string AutoCompressionCommandPlaceholder => Pick("开始任务后显示当前后端执行计划。", "The active backend execution plan appears after start.");
     public string AutoCompressionLogPlaceholder => Pick("开始任务后显示实时日志。", "Live log appears after start.");
-    public string AutoCompressionProgressActiveLabel => Pick("工作中...", "Working...");
+    public string AutoCompressionProgressActiveLabel => Pick("压制中…", "Encoding...");
     public string AutoCompressionProgressIndeterminateHint => Pick("当前阶段暂无法计算百分比，任务仍在执行。", "This stage has no reliable percentage yet. The task is still running.");
     public string JobLogTitle => Pick("任务日志", "Job Log");
-    public string JobLogPlaceholder => Pick("选择任务后，这里显示日志输出。", "Job output appears here after you select a task.");
+    public string JobLogPlaceholder => Pick("选择任务后，这里显示日志输出。", "Job output appears here after you select a job.");
     public string TemplateLibraryTitle => Pick("模板库", "Template Library");
     public string TemplateSearchPlaceholder => Pick("搜索模板名称", "Search templates");
     public string TemplateEmptyLibraryTitle => Pick("还没有模板", "No templates yet");
@@ -252,7 +258,7 @@ public sealed class AppText
     {
         "subtitle" => Pick("疑似字幕占用黑边，已暂停裁切建议", "Possible subtitles in the border. Cropping is paused."),
         "variable-crop" => Pick("疑似变画幅", "Possible Aspect Ratio Changes"),
-        "telecine" => Pick("疑似 3:2 过带", "Possible 3:2 Telecine"),
+        "telecine" => Pick("疑似 3:2 下拉 (Telecine)", "Possible 3:2 Telecine"),
         "interlace" => Pick("疑似隔行梳齿", "Possible Interlacing"),
         "freeze" => Pick("疑似冻结或重复帧", "Possible Freeze or Duplicate Frames"),
         "duplicate" => Pick("运动画面中的疑似重复帧", "Possible Duplicate Frames Within Motion"),
@@ -261,7 +267,7 @@ public sealed class AppText
         "decode" => Pick("帧解码失败", "Frame Decode Error"),
         "seam" => Pick("章节边界画面突变", "Abrupt Change at Chapter Boundary"),
         "playlist-seam" => Pick("蓝光播放列表接缝画面突变", "Abrupt Change at Blu-ray Playlist Seam"),
-        "block" => Pick("疑似压缩块或突然掉质", "Possible Blocking or Abrupt Quality Drop"),
+        "block" => Pick("疑似压缩块或画质骤降", "Possible Blocking or Abrupt Quality Drop"),
         "ring" => Pick("疑似振铃或锐化光晕", "Possible Ringing or Sharpening Halo"),
         "chroma" => Pick("疑似色度偏移", "Possible Chroma Shift"),
         "chroma-edge" => Pick("疑似色度脏边", "Possible Chroma Border Artifacts"),
@@ -289,13 +295,13 @@ public sealed class AppText
         _ => Pick($"相邻画面的亮度差异为 {value:0.0}。", $"Adjacent frame luma difference was {value:0.0}.")
     };
     public string VapourSynthRepairScanningStatus => Pick("正在抽样检查画面…", "Analyzing sample frames...");
-    public string VapourSynthRepairValidatingStatus => Pick("正在试跑所选修复…", "Testing the selected repairs...");
+    public string VapourSynthRepairValidatingStatus => Pick("正在测试所选修复…", "Testing the selected repairs...");
     public string VapourSynthRepairTitle => Pick("画面修复建议", "Picture Repair Suggestions");
     public string VapourSynthRepairNoSuggestions => Pick("抽样画面里没有找到可建议修复的问题。", "The sampled frames yielded no repair suggestions.");
     public string VapourSynthRepairVariableCrop => Pick("抽样帧的黑边宽度不一致。裁切建议只采用共有的黑边范围。", "Border widths vary across samples. Any crop uses only the border area common to the samples.");
     public string VapourSynthRepairBandingUnavailable => Pick("CAMBI 无法分析此片的色带。", "CAMBI could not analyze banding in this clip.");
     public string VapourSynthRepairCrop => Pick("裁掉黑边", "Crop Black Borders");
-    public string VapourSynthRepairEdge => Pick("修复疑似脏边", "Repair Suspected Dirty Edges");
+    public string VapourSynthRepairEdge => Pick("修复疑似脏边", "Fix Suspected Dirty Borders");
     public string VapourSynthRepairEdgeNeedsCrop => Pick("这项修复需要先裁掉黑边。", "This repair requires cropping the black borders first.");
     public string VapourSynthRepairCropVerified => Pick("对比取样帧的边界已用 AutoCrop 复核。", "AutoCrop corroborated the borders on the comparison frames.");
     public string VapourSynthRepairAa => Pick("试用抗锯齿（AA）", "Try Anti-Aliasing (AA)");
@@ -319,7 +325,7 @@ public sealed class AppText
     public string VapourSynthRepairAfter => Pick("处理后", "After");
     public string VapourSynthRepairPreviewFailed => Pick("无法打开这项修复的对比预览。", "Could not open the comparison for this repair.");
     public string VapourSynthRepairPreviewLoading => Pick("正在打开对比…", "Opening comparison...");
-    public string VapourSynthReloadButton => Pick("重新载入", "Reload");
+    public string VapourSynthReloadButton => Pick("重新加载", "Reload");
     public string VapourSynthFindButton => Pick("查找", "Find");
     public string VapourSynthReplaceButton => Pick("替换", "Replace");
     public string VapourSynthGoToButton => Pick("跳转行", "Go to Line");
@@ -335,13 +341,13 @@ public sealed class AppText
     public string VapourSynthSmartCategoryDenoise => Pick("降噪", "Denoise");
     public string VapourSynthSmartCategoryAaScale => Pick("抗锯齿 / 去光晕 / 缩放", "AA / Dehalo / Scale");
     public string VapourSynthSmartCategoryMaskDebug => Pick("遮罩 / 替换 / 调试", "Mask / Scening / Debug");
-    public string VapourSynthSmartSamplingItem => Pick("sample取样", "Sample Frames");
+    public string VapourSynthSmartSamplingItem => Pick("样片取样", "Clip Sampling");
     public string VapourSynthSmartSamplingComment => Pick(
         "取样参数以帧为单位。将下方开关改为 False 可恢复整片输出。",
         "Sampling options are in frames. Set the switch below to False to restore full-length output.");
     public string VapourSynthSmartSamplingEnabledStatus => Pick(
-        "已切换到样片输出。按 F9 试压，再点一次「sample取样」可恢复整片。",
-        "Switched to sample output. Press F9 for a test encode, or select Sample Frames again to restore the full clip.");
+        "已切换到样片输出。按 F9 试压，再点一次「样片取样」可恢复整片。",
+        "Switched to sample output. Press F9 for a test encode, or select Clip Sampling again to restore the full clip.");
     public string VapourSynthSmartSamplingDisabledStatus => Pick("已恢复整片输出。", "Restored full-length output.");
     public string VapourSynthSmartFrameInfoItem => Pick("FrameInfo 帧信息叠加", "FrameInfo Overlay");
     public string VapourSynthSmartFrameInfoComment => Pick(
@@ -424,7 +430,7 @@ public sealed class AppText
     public string CloseButton => Pick("关闭", "Close");
     public string TemplatesCategoryEncodingProfiles => Pick("压制参数模板", "Encoding Profiles");
     public string TemplatesCategoryVsScriptTemplates => Pick("VS 脚本模板", "VS Script Templates");
-    public string TemplatesCategoryVsUserSnippets => Pick("VS 个人片段", "VS Filter Snippets");
+    public string TemplatesCategoryVsUserSnippets => Pick("VS 滤镜片段", "VS Filter Snippets");
     public string TemplatesVsScriptsSearchPlaceholder => Pick("按名称或代码搜索脚本模板…", "Search script templates by name or code...");
     public string TemplatesVsSnippetsSearchPlaceholder => Pick("按名称、输出变量或代码搜索片段…", "Search snippets by name, output variable, or code...");
     public string TemplatesVsScriptEditorTitle => Pick("脚本模板编辑", "Script Template Editor");
@@ -434,7 +440,7 @@ public sealed class AppText
     public string TemplatesVsImportVpyButton => Pick("导入 .vpy", "Import .vpy");
     public string TemplatesVsExportVpyButton => Pick("导出 .vpy", "Export .vpy");
     public string TemplatesVsPinnedBadge => Pick("已置顶", "Pinned");
-    public string TemplatesVsPinButton => Pick("固定置顶", "Pin to Top");
+    public string TemplatesVsPinButton => Pick("置顶", "Pin");
     public string TemplatesVsUnpinButton => Pick("取消置顶", "Unpin");
     public string TemplatesVsLineCountBadge(int count) => IsChinese ? $"{count} 行" : count == 1 ? "1 line" : $"{count} lines";
     public string TemplatesVsEmptyScriptsDescription => Pick(
@@ -464,19 +470,19 @@ public sealed class AppText
     public string VapourSynthTemplateAppliedStatus(string name) => IsChinese
         ? $"已从模板新建脚本：{name}"
         : $"Created new script from template: {name}";
-    public string VapourSynthEncodePreflightTitle => Pick("压制前检查", "Pre-Encode Check");
+    public string VapourSynthEncodePreflightTitle => Pick("压制前预检", "Encode Preflight");
     public string VapourSynthEncodePreflightIntro => Pick(
         "当前脚本检测到以下可能影响成片的项目：",
         "The current script has items that may affect the final encode:");
     public string VapourSynthEncodePreflightSamplingItem => Pick(
-        "• 已开启 sample 取样：直接压制只会输出样片片段（可自动关闭）。",
-        "• Smart Sampling is enabled: encoding now will output only sampled segments (can be disabled automatically).");
+        "• 已开启样片取样：直接压制只会输出样片片段（可自动关闭）。",
+        "• Clip Sampling is enabled: encoding now will output only sampled segments (can be disabled automatically).");
     public string VapourSynthEncodePreflightAbItem => Pick(
         "• 已开启 A/B 前后对比：脚本当前输出的是对比分支（可自动还原）。",
         "• A/B Before/After Compare is active: the script outputs comparison clips (can be restored automatically).");
     public string VapourSynthEncodePreflightFrameInfoItem => Pick(
-        "• 已开启 FrameInfo 帧信息叠加：会把帧号与类型水印压进正片（可自动关闭）。",
-        "• FrameInfo overlay is enabled: frame numbers and types will be burned into the encode (can be disabled automatically).");
+        "• 已开启 FrameInfo 帧信息叠加：会将帧信息叠加写入成片（可自动关闭）。",
+        "• FrameInfo overlay is enabled: frame metadata will be burned into the encode (can be disabled automatically).");
     public string VapourSynthEncodePreflightManualOverlayItem => Pick(
         "• 检测到手动调用的 FrameInfo / Subtitle / Text 叠加，请确认是否为正式压制所需。",
         "• Detected a manual FrameInfo / Subtitle / Text overlay. Confirm it is intended for the final encode.");
@@ -484,13 +490,13 @@ public sealed class AppText
         ? $"• 检测到 {count} 处 set_output()，压制只会使用 0 号输出。"
         : $"• Found {count} set_output() calls. Encoding will only use output index 0.";
     public string VapourSynthEncodePreflight16BitItem => Pick(
-        "• 脚本似乎升到了 16-bit 但末尾未降位，多数编码器需要 8-bit 或 10-bit 输入。",
-        "• The script appears to promote to 16-bit without dithering down; most encoders expect 8-bit or 10-bit input.");
+        "• 脚本末尾疑似输出 16-bit，多数编码器需要 8-bit 或 10-bit 输入。",
+        "• The script appears to output 16-bit without dithering down; most encoders expect 8-bit or 10-bit input.");
     public string VapourSynthEncodePreflightOddCropItem => Pick(
         "• 检测到奇数裁切像素，在 YUV 4:2:0 画面上会导致裁切报错。",
         "• Detected an odd crop value, which fails on YUV 4:2:0 video.");
-    public string VapourSynthEncodePreflightAutoFixButton => Pick("关闭调试项并压制", "Disable Debug Items & Encode");
-    public string VapourSynthEncodePreflightContinueButton => Pick("仍然继续压制", "Encode Anyway");
+    public string VapourSynthEncodePreflightAutoFixButton => Pick("修复并继续", "Fix & Proceed");
+    public string VapourSynthEncodePreflightContinueButton => Pick("忽略并继续", "Ignore & Proceed");
     public string VapourSynthSmartToggleAbCompareItem => Pick("切换当前行前后对比（A/B）", "Toggle Filter Before/After Compare (A/B)");
     public string VapourSynthSmartRenameSymbolItem => Pick("重命名变量（F2）", "Rename Symbol (F2)");
     public string VapourSynthSmartQuickFixItem => Pick("快速修复（Ctrl+.）", "Quick Fix (Ctrl+.)");
@@ -510,14 +516,14 @@ public sealed class AppText
         ? $"已为 {fileName} 创建 VPY 草稿。"
         : $"Created a VPY draft for {fileName}.";
     public string VapourSynthPreviewPreparingStatus => Pick(
-        "正在加载预览。首次读取视频可能需要建立 .lwi 等索引，请稍候，无需重复点击。",
-        "Loading preview. The first read may need to build an index such as .lwi. Please wait; no need to click again.");
+        "正在加载预览，首次读取视频可能需要建立 .lwi 等索引，请稍候…",
+        "Loading preview. First read may build an index such as .lwi...");
     public string VapourSynthComparePreparingStatus => Pick(
-        "正在准备与源文件对比。首次读取视频可能需要建立 .lwi 索引，请稍候，无需重复点击。",
-        "Preparing source comparison. The first read may need to build an .lwi index. Please wait; no need to click again.");
+        "正在准备与源文件对比，首次读取视频可能需要建立 .lwi 索引，请稍候…",
+        "Preparing source comparison. First read may build an .lwi index...");
     public string VapourSynthEncodePreparingStatus => Pick(
-        "正在准备压制。首次读取视频可能需要建立 .lwi 等索引，请稍候，无需重复点击。",
-        "Preparing to encode. The first read may need to build an index such as .lwi. Please wait; no need to click again.");
+        "正在准备压制，首次读取视频可能需要建立 .lwi 等索引，请稍候…",
+        "Preparing to encode. First read may build an index such as .lwi...");
     public string VapourSynthPreviewBusyToolTip => Pick(
         "当前正在处理其他任务，请等待完成后再预览。",
         "Another task is currently running. Please wait for it to finish before previewing.");
@@ -532,7 +538,7 @@ public sealed class AppText
     public string VapourSynthCompareNeedsTwoTabsStatus => Pick(
         "至少需要两个标签才能开启左右对比。",
         "Open at least two tabs to use side-by-side.");
-    public string VapourSynthLogTitle => "Log";
+    public string VapourSynthLogTitle => Pick("日志", "Log");
     public string VapourSynthClearLogButton => Pick("清空日志", "Clear Log");
     public string VapourSynthLogEmptyPlaceholder => Pick(
         "预览和脚本评估日志会显示在这里。",
@@ -544,13 +550,13 @@ public sealed class AppText
     public string VapourSynthPythonFileTypeDescription => Pick("Python 脚本", "Python Script");
     public string VapourSynthEditorReadyStatus => Pick("编辑器已就绪。", "Editor ready.");
     public string VapourSynthEditorRetryButton => Pick("重试编辑器", "Retry Editor");
-    public string VapourSynthNewDocumentStatus => Pick("已新建脚本。", "Created a new script buffer.");
+    public string VapourSynthNewDocumentStatus => Pick("已新建脚本。", "Created a new script.");
     public string VapourSynthOpenedStatus(string filePath) =>
         IsChinese ? $"已打开脚本：{filePath}" : $"Opened script: {filePath}";
     public string VapourSynthSavedStatus(string filePath) =>
         IsChinese ? $"已保存脚本：{filePath}" : $"Saved script: {filePath}";
     public string VapourSynthReloadedStatus(string filePath) =>
-        IsChinese ? $"已从磁盘重新载入：{filePath}" : $"Reloaded from disk: {filePath}";
+        IsChinese ? $"已从磁盘重新加载：{filePath}" : $"Reloaded from disk: {filePath}";
     public string VapourSynthRestoredFromDiskStatus(string filePath) =>
         IsChinese ? $"已从磁盘恢复脚本：{filePath}" : $"Restored script from disk: {filePath}";
     public string VapourSynthRestoredFromSessionSnapshotStatus(string filePath) =>
@@ -616,7 +622,7 @@ public sealed class AppText
         PreviewDisplayFilter.EdgeHighlight => Pick("边缘/高频", "Edge / Detail"),
         _ => Pick("原图", "Original")
     };
-    public string VapourSynthPreviewLegalRangeLabel => Pick("范围越界", "Legal Range");
+    public string VapourSynthPreviewLegalRangeLabel => Pick("范围越界", "Out-of-Range (Legal)");
     public string VapourSynthPreviewPlaneModeLabel(PreviewPlaneMode mode, bool isRgbSource = false) => (mode, isRgbSource) switch
     {
         (PreviewPlaneMode.Y, true) => Pick("R 红色平面", "R Red Plane"),
@@ -674,7 +680,7 @@ public sealed class AppText
         PreviewDifferenceStyle.Signed => Pick("有符号", "Signed"),
         _ => Pick("绝对差值", "Absolute")
     };
-    public string VapourSynthPreviewFlickerIntervalHeader => Pick("频率", "Interval");
+    public string VapourSynthPreviewFlickerIntervalHeader => Pick("间隔", "Interval");
     public string VapourSynthPreviewFlickerIntervalLabel(int milliseconds) => $"{milliseconds / 1000.0:0.0}s";
     public string VapourSynthPreviewAlignFlyoutButton(int frameOffset) => frameOffset == 0
         ? VapourSynthPreviewCompareSizeAlignmentHeader
@@ -741,7 +747,12 @@ public sealed class AppText
     public string VapourSynthPreviewBasketSampleButton => Pick("抽帧…", "Sample…");
     public string VapourSynthPreviewBasketSampleTitle => Pick("批量抽帧", "Sample Frames");
     public string VapourSynthPreviewBasketSampleCountsSection => Pick("抽帧数量", "Frame counts");
-    public string VapourSynthPreviewBasketSampleNormalCount => Pick("常规帧", "Random");
+    public string VapourSynthPreviewRemoveItemButton => Pick("移除", "Remove");
+    public string VapourSynthPreviewDecrementOffsetTooltip => Pick("B 路帧偏移 -1", "Decrease Output B frame offset by 1");
+    public string VapourSynthPreviewIncrementOffsetTooltip => Pick("B 路帧偏移 +1", "Increase Output B frame offset by 1");
+    public string VapourSynthPreviewSubpixelXHeader => "dX (px)";
+    public string VapourSynthPreviewSubpixelYHeader => "dY (px)";
+    public string VapourSynthPreviewBasketSampleNormalCount => Pick("常规帧", "Normal");
     public string VapourSynthPreviewBasketSampleDarkCount => Pick("暗场帧", "Dark");
     public string VapourSynthPreviewBasketSampleLightCount => Pick("亮场帧", "Light");
     public string VapourSynthPreviewBasketSampleSeed => Pick("随机种子（可选）", "Seed (optional)");
@@ -763,8 +774,8 @@ public sealed class AppText
     public string VapourSynthPreviewBasketSampleRangeSection => Pick("抽帧范围", "Frame range");
     public string VapourSynthPreviewBasketSampleStartFrame => Pick("起始帧", "Start frame");
     public string VapourSynthPreviewBasketSampleEndFrame => Pick("结束帧", "End frame");
-    public string VapourSynthPreviewBasketSamplePresetSkip5000 => Pick("跳头尾 5000 帧", "Skip 5000");
-    public string VapourSynthPreviewBasketSamplePresetSkip8Pct => Pick("跳头尾 8%", "Skip 8%");
+    public string VapourSynthPreviewBasketSamplePresetSkip5000 => Pick("跳过首尾 5000 帧", "Skip 5000");
+    public string VapourSynthPreviewBasketSamplePresetSkip8Pct => Pick("跳过首尾 8%", "Skip 8%");
     public string VapourSynthPreviewBasketSamplePresetFull => Pick("全片", "Full");
     public string VapourSynthPreviewBasketSampleRangeHint(int totalFrames) => Pick(
         $"共 {totalFrames} 帧。长片默认跳过头尾 5000 帧，避开片头片尾。",
@@ -844,16 +855,16 @@ public sealed class AppText
         "当前未登录（匿名上传）",
         "Not signed in (anonymous upload)");
     public string VapourSynthPreviewSlowPicsAccountSignedIn(string username, bool hasSavedCredentials) => Pick(
-        hasSavedCredentials ? $"已登录：{username}（DPAPI 加密保存，过期自动续登）" : $"已登录：{username}（仅保存本次会话）",
-        hasSavedCredentials ? $"Signed in: {username} (DPAPI encrypted, auto-renew)" : $"Signed in: {username} (session cookies only)");
+        hasSavedCredentials ? $"已登录：{username}（本机加密保存，过期自动续登）" : $"已登录：{username}（仅保存本次会话）",
+        hasSavedCredentials ? $"Signed in: {username} (encrypted locally, auto-renew)" : $"Signed in: {username} (current session only)");
     public string VapourSynthPreviewSlowPicsSignInToggle => Pick("登录账号", "Sign In");
     public string VapourSynthPreviewSlowPicsHideLogin => Pick("收起", "Hide");
     public string VapourSynthPreviewSlowPicsSignOutButton => Pick("退出登录", "Sign Out");
     public string VapourSynthPreviewSlowPicsUsername => Pick("用户名", "Username");
     public string VapourSynthPreviewSlowPicsPassword => Pick("密码", "Password");
     public string VapourSynthPreviewSlowPicsRememberCredentials => Pick(
-        "记住凭据（Windows DPAPI 本机加密，会话过期自动续登）",
-        "Remember credentials (encrypted with Windows DPAPI for auto re-login)");
+        "记住凭据（本机加密保存，会话过期自动续登）",
+        "Remember credentials (encrypted locally for automatic sign-in)");
     public string VapourSynthPreviewSlowPicsSignInConfirm => Pick("登录", "Sign In");
     public string VapourSynthPreviewSlowPicsSigningInStatus => Pick("正在登录 slow.pics…", "Signing in to slow.pics...");
     public string VapourSynthPreviewSlowPicsSignedInStatus(string username) => Pick($"已登录账号：{username}", $"Signed in as {username}.");
@@ -922,7 +933,7 @@ public sealed class AppText
         "Skipped duplicate frame info overlay on outputs that already had one.");
     public string VapourSynthPreviewCancelButton => Pick("取消", "Cancel");
     public string VapourSynthPreviewCancelledStatus => Pick("已取消当前操作。", "Operation cancelled.");
-    public string VapourSynthPreviewInspectorTabWorst => Pick("检错", "QC");
+    public string VapourSynthPreviewInspectorTabWorst => Pick("质检", "QC");
     public string VapourSynthPreviewInspectorTabScenes => Pick("场景", "Scenes");
     public string VapourSynthPreviewWorstSkipHeader => Pick("跳过首尾", "Skip Ends");
     public string VapourSynthPreviewWorstSamplesHeader => Pick("抽样帧数", "Samples");
@@ -1069,7 +1080,7 @@ public sealed class AppText
     public string VapourSynthCopiedLogStatus => Pick("已复制日志。", "Log copied.");
     public string VapourSynthLogJumpHint => Pick("双击含行号的日志可跳转到对应代码行。", "Double-click a log line with a line number to jump to it.");
     public string VapourSynthPreviewAdvancedSettingsButton => Pick("高级设置", "Advanced");
-    public string VapourSynthPreviewCropButton => Pick("裁剪助手", "Crop");
+    public string VapourSynthPreviewCropButton => Pick("裁切助手", "Crop");
     public string VapourSynthPreviewStepHeader => Pick("步长（帧）", "Step (frames)");
     public string VapourSynthPreviewFirstFrameButton => Pick("第一帧", "First Frame");
     public string VapourSynthPreviewFrameStepBackButton => Pick("按设定帧数后退", "Step back by frames");
@@ -1087,7 +1098,7 @@ public sealed class AppText
     public string VapourSynthPreviewAddChapterButton => Pick("添加章节", "Add Chapter");
     public string VapourSynthPreviewEditChapterButton => Pick("编辑章节", "Edit Chapter");
     public string VapourSynthPreviewDeleteChapterButton => Pick("删除章节", "Delete Chapter");
-    public string VapourSynthPreviewNextChapterButton => Pick("下一章节", "Next Chapter");
+    public string VapourSynthPreviewNextChapterButton => Pick("下一章", "Next Chapter");
     public string VapourSynthPreviewNoChapters => Pick("暂无章节", "No chapters");
     public string VapourSynthPreviewSelectChapter => Pick("跳转到章节", "Go to chapter");
     public string VapourSynthPreviewChapterDialogTitle => Pick("章节", "Chapter");
@@ -1117,7 +1128,7 @@ public sealed class AppText
         IsChinese ? $"打开章节编辑对话框失败：{detail}" : $"Opening the chapter dialog failed: {detail}";
     public string VapourSynthPreviewChapterTimecodeInvalidStatus =>
         Pick("时间码格式无效，请使用 HH:MM:SS.mmm。", "Invalid timecode. Use HH:MM:SS.mmm.");
-    public string VapourSynthPreviewCropModeHeader => Pick("裁剪模式", "Crop Mode");
+    public string VapourSynthPreviewCropModeHeader => Pick("裁切模式", "Crop Mode");
     public string VapourSynthPreviewCropAbsoluteMode => Pick("绝对", "Absolute");
     public string VapourSynthPreviewCropRelativeMode => Pick("相对", "Relative");
     public string VapourSynthPreviewCropLeftHeader => Pick("左", "Left");
@@ -1126,7 +1137,7 @@ public sealed class AppText
     public string VapourSynthPreviewCropHeightHeader => Pick("高", "Height");
     public string VapourSynthPreviewCropRightHeader => Pick("右", "Right");
     public string VapourSynthPreviewCropBottomHeader => Pick("下", "Bottom");
-    public string VapourSynthPreviewCopyCropCommandButton => Pick("复制裁剪命令", "Copy Crop");
+    public string VapourSynthPreviewCopyCropCommandButton => Pick("复制裁切命令", "Copy Crop");
     public string VapourSynthPreviewAdvancedSettingsTitle => Pick("预览高级设置", "Preview Advanced Settings");
     public string VapourSynthPreviewOutputSyncHeader => Pick("输出同步", "Output Sync");
     public string VapourSynthPreviewOutputSyncRemember => Pick("记住各输出状态", "Remember Per Output");
@@ -1178,17 +1189,17 @@ public sealed class AppText
     public string VapourSynthPreviewFrameCopiedStatus => Pick("已复制当前帧到剪贴板。", "Copied the current frame to the clipboard.");
     public string VapourSynthPreviewFrameCopyFailedStatus(string detail) =>
         IsChinese ? $"复制当前帧失败：{detail}" : $"Copying the current frame failed: {detail}";
-    public string VapourSynthPreviewCropCommandCopiedStatus => Pick("已复制裁剪命令。", "Copied the crop command.");
+    public string VapourSynthPreviewCropCommandCopiedStatus => Pick("已复制裁切命令。", "Copied the crop command.");
     public string VapourSynthPreviewCropCommandCopyFailedStatus(string detail) =>
-        IsChinese ? $"复制裁剪命令失败：{detail}" : $"Copying the crop command failed: {detail}";
+        IsChinese ? $"复制裁切命令失败：{detail}" : $"Copying the crop command failed: {detail}";
     public string VapourSynthPreviewSnapshotTemplateFailedStatus(string detail) =>
         IsChinese ? $"快照模板不可用，已切回手动保存：{detail}" : $"The snapshot template is invalid. Falling back to manual save: {detail}";
     public string VapourSynthEditorAssetsMissingStatus(string assetPath) =>
-        IsChinese ? $"未找到编辑器前端资源：{assetPath}" : $"Editor frontend assets were not found: {assetPath}";
+        IsChinese ? $"缺少编辑器组件文件：{assetPath}" : $"Editor component files were not found: {assetPath}";
     public string VapourSynthEditorLoadFailedStatus(string detail) =>
-        IsChinese ? $"编辑器初始化失败：{detail}" : $"Failed to initialize the editor host: {detail}";
+        IsChinese ? $"编辑器初始化失败：{detail}" : $"Failed to initialize the editor: {detail}";
     public string VapourSynthEditorBridgeFailedStatus(string detail) =>
-        IsChinese ? $"编辑器桥接异常：{detail}" : $"Editor bridge error: {detail}";
+        IsChinese ? $"编辑器通信异常：{detail}" : $"Editor communication error: {detail}";
     public string VapourSynthLanguageRuntimeUnavailableStatus(string detail) =>
         IsChinese ? $"编辑器已启动，但 VapourSynth 语言功能不可用：{detail}" : $"The editor started, but VapourSynth language features are unavailable: {detail}";
     public string NewButton => Pick("新建", "New");
@@ -1200,21 +1211,21 @@ public sealed class AppText
     public string LanguageHeader => Pick("语言", "Language");
     public string ToggleOnLabel => Pick("开", "On");
     public string ToggleOffLabel => Pick("关", "Off");
-    public string PreferSystemEncodersHeader => Pick("本地缺失时回退系统编码器", "Fallback to system encoders when local is missing");
+    public string PreferSystemEncodersHeader => Pick("本地缺失时回退系统编码器", "Fall back to system encoders when local is missing");
     public string PreferSystemEncodersTooltip => Pick(
-        "当工作目录中未找到某个编码器时，自动从系统 PATH 中搜索同名可执行文件。关闭后仅使用工作目录内的本地编码器。",
-        "When an encoder is not found in the workspace folder, automatically search for a matching executable in the system PATH. When off, only locally managed encoders are used.");
+        "工作目录中未找到某个编码器时，自动从系统 PATH 中查找同名可执行文件；关闭后仅使用工作目录内的本地编码器。",
+        "When an encoder is not found in the workspace folder, search the system PATH for a matching executable. When off, only local workspace encoders are used.");
     public string AutoCheckUpdatesHeader => Pick("启动时自动检查程序更新", "Check app updates on startup");
     public string AutoCheckUpdatesTooltip => Pick(
         "每次启动 FlowEncode 时自动连接 GitHub 检查是否有新版本。关闭后仍可手动在设置页检查更新。",
         "Automatically checks GitHub for new FlowEncode versions on each startup. When off, you can still check manually from the Settings page.");
     public string IndependentConcurrencyHeader => Pick("音频和蓝光解复用单独计数", "Separate audio and demux limits");
     public string IndependentConcurrencyHint => Pick(
-        "默认所有任务共用并发上限。开启后，视频编码和自动压制仍共用这个上限，音频和蓝光解复用可各多跑 1 个任务。并发数设为 2 时，最多可同时运行 4 个任务。Av1an 并行编码期间，其他视频编码和自动压制任务会等待。",
-        "By default, all tasks share one limit. Turn this on to allow one audio and one Blu-ray demux task in addition to the video and Auto Encode limit. A limit of 2 then allows up to 4 tasks. Other video and Auto Encode tasks always wait while parallel Av1an encoding runs.");
+        "开启后，音频转码和蓝光解复用各自额外保留 1 个并发名额，不占用视频压制上限；Av1an 并行压制期间仍会独占视频并发。",
+        "When enabled, audio transcode and Blu-ray demux each get 1 extra slot outside the video limit. Parallel Av1an encodes still run exclusively among video jobs.");
     public string ExclusiveVideoWait => Pick(
-        "Av1an 并行编码需要单独运行。请等当前视频编码完成后再启动。",
-        "Parallel Av1an encoding needs exclusive access. Wait for the current video jobs to finish.");
+        "Av1an 分块并行压制需要独占视频并发，请等待当前视频任务完成后再启动。",
+        "Parallel Av1an encoding requires exclusive video access. Wait for active video jobs to finish.");
 
     public string MaxConcurrentEncodingJobsHeader => Pick("并发任务数", "Concurrent Jobs");
     public string QueueCompletionActionHeader => Pick("全部任务完成后", "After Queue Finishes");
@@ -1231,7 +1242,9 @@ public sealed class AppText
     public string SetupGuideTitle => Pick("首次启动环境引导", "First-run Environment Guide");
     public string SetupGuideRefreshButton => Pick("重新检测", "Recheck");
     public string SetupGuideRefreshingButton => Pick("检测中...", "Checking...");
-    public string OpenWorkspaceFolderButton => Pick("打开目录", "Open folder");
+    public string OpenWorkspaceFolderButton => Pick("打开目录", "Open Folder");
+    public string SetupAv1anCompatibleStatus => Pick("兼容当前版本", "Compatible");
+    public string SetupAv1anCompatibilityPendingStatus => Pick("已检测到可执行文件，待验证版本兼容性", "Executable detected; compatibility pending");
 
     public string RecommendedVersionHelp => Pick("推荐版本已通过配套兼容性验证，通常无需更新。", "The recommended versions have been tested together; routine updates are usually unnecessary.");
     public string SetupCheckAndUpdateButton => Pick("检查并更新", "Check and update");
@@ -1295,7 +1308,7 @@ public sealed class AppText
     public string SystemPathErrorTitle => Pick("写入系统 PATH 失败", "System PATH Update Failed");
     public string TemplateSourceUser => Pick("用户", "User");
     public string TemplateSourcePinned => Pick("置顶", "Pinned");
-    public string PinTemplateButton => Pick("置顶模板", "Pin Template");
+    public string PinTemplateButton => Pick("置顶", "Pin");
     public string UnpinTemplateButton => Pick("取消置顶", "Unpin Template");
     public string DeleteTemplateButton => Pick("删除模板", "Delete Template");
     public string JobMenuStart => Pick("开始", "Start");
@@ -1352,7 +1365,7 @@ public sealed class AppText
     public string EstimatedSizePrefix => Pick("预计大小", "est. size");
     public string SvtAv1TwoPassOverlayConflict =>
         Pick(
-            "SVT-AV1 的 2-Pass 与 `--enable-overlays 1` 冲突。请在定制压制参数中移除该项，或改为 `--enable-overlays 0`。",
+            "SVT-AV1 的 2-Pass 与 `--enable-overlays 1` 冲突。请在自定义参数中移除该项，或改为 `--enable-overlays 0`。",
             "SVT-AV1 2-pass conflicts with `--enable-overlays 1`. Remove it from custom arguments or change it to `--enable-overlays 0`.");
     public string DescribeArgumentConflict(EncoderArgumentConflict conflict)
     {
@@ -1363,25 +1376,25 @@ public sealed class AppText
         };
     }
 
-    public string QueuePreparing => Pick("环境已准备好，等待首次刷新。", "Environment ready. Waiting for first refresh.");
+    public string QueuePreparing => Pick("环境已就绪，等待首次刷新。", "Environment ready. Waiting for first refresh.");
     public string AutoCompressionIdleStatus => Pick("等待自动压制任务。", "Waiting for an auto-encode task.");
-    public string AudioProcessingIdleStatus => Pick("等待音频处理任务。", "Waiting for an audio task.");
-    public string BluRayDemuxIdleStatus => Pick("等待蓝光解复用任务。", "Waiting for a Blu-ray demux task.");
+    public string AudioProcessingIdleStatus => Pick("等待音频转码任务。", "Waiting for an audio transcode task.");
+    public string BluRayDemuxIdleStatus => Pick("等待解复用任务。", "Waiting for a demux task.");
     public string OutputPreviewUpdating => Pick("正在更新输出建议...", "Updating output suggestion...");
     public string DraftInputPreparingPreviewTitle => Pick("正在准备命令预览", "Preparing command preview");
     public string DraftInputPreparingPreviewNotes => Pick("路径已更新，正在刷新输出建议和命令预览。", "Path updated. Refreshing the output suggestion and command preview.");
     public string AutoCompressionInputPreparingStatus => Pick("路径已更新，正在准备自动压制预览。", "Path updated. Preparing the auto-encode preview.");
-    public string AudioProcessingInputPreparingStatus => Pick("路径已更新，正在准备音频处理预览。", "Path updated. Preparing the audio preview.");
+    public string AudioProcessingInputPreparingStatus => Pick("路径已更新，正在准备音频转码预览。", "Path updated. Preparing the audio transcode preview.");
     public string BluRayDemuxInputPreparingStatus => Pick("路径已更新，正在准备输入源状态。", "Path updated. Preparing the source state.");
-    public string BluRayDemuxSourceReadyStatus => Pick("输入源已选择。需要读取播放列表或轨道时点击扫描。", "Source selected. Scan when you are ready to read playlists or tracks.");
-    public string BluRayDiscSummaryPlaceholder => Pick("选择蓝光目录或包含 MKV 的文件夹（eac3to）后点击扫描。", "Choose a Blu-ray folder or a folder containing MKV files (eac3to), then click Scan.");
+    public string BluRayDemuxSourceReadyStatus => Pick("输入源已选择，点击「扫描源」读取播放列表或轨道。", "Source selected. Click Scan Source to read playlists or tracks.");
+    public string BluRayDiscSummaryPlaceholder => Pick("选择蓝光目录或包含 MKV 的文件夹（eac3to）后点击「扫描源」。", "Choose a Blu-ray folder or a folder containing MKV files (eac3to), then click Scan Source.");
     public string BluRayPlaylistSummaryPlaceholder => Pick("扫描完成后，从左侧列表中选择播放列表或 MKV 文件以加载轨道。", "After scanning, select a playlist or MKV file on the left to load its tracks.");
-    public string AudioSourceInfoPlaceholder => Pick("选择音频源后，程序会尝试用 FFprobe 自动读取声道、位深和采样率。", "After you choose a source, FFprobe will try to read channel, bit-depth, and sample-rate info automatically.");
+    public string AudioSourceInfoPlaceholder => Pick("选择音频源后自动读取声道、位深和采样率。", "Channel layout, bit depth, and sample rate are detected automatically once a source is selected.");
     public string AudioSourceInspectingStatus => Pick("正在分析音频源信息。", "Inspecting audio source information.");
-    public string AudioCapabilityPreparing => Pick("正在检查音频处理所需的依赖。", "Preparing audio workflow readiness.");
-    public string InitialPreviewTitle => Pick("选择一个预设以生成命令预览", "Select a preset to preview the command");
+    public string AudioCapabilityPreparing => Pick("正在检查音频转码所需的依赖。", "Checking audio transcode dependencies.");
+    public string InitialPreviewTitle => Pick("选择一个模板以生成命令预览", "Select a template to preview the command");
     public string InitialPreviewNotes => Pick("命令预览会显示任务队列和滤镜管线使用的命令。", "The preview command reflects the queue workflow and filter pipeline.");
-    public string NoProfileSelectedCaption => Pick("尚未选择预设", "No preset selected");
+    public string NoProfileSelectedCaption => Pick("尚未选择模板", "No template selected");
     public string SuggestedOutputName => "flowencode_output";
     public string DraftSuffix => Pick("草稿", "Draft");
     public string ManualDraftCaption => Pick("当前草稿 · 手动配置", "Current Draft · Manual");
@@ -1392,9 +1405,9 @@ public sealed class AppText
     public string SelectJobForLogText => Pick("选择一个任务，查看关键编码日志。", "Select a job to view the key encoding log.");
     public string NoSelectedJobLogText => Pick("当前还没有可显示的关键日志。", "No key log is available yet.");
     public string SelectedJobSummaryPlaceholder => Pick("从队列中选择一个任务，查看完整命令和实时日志。", "Select a job from the queue to view the full command and live log.");
-    public string EnvironmentStatePreparing => Pick("正在检查运行环境。", "Preparing environment readiness.");
+    public string EnvironmentStatePreparing => Pick("正在检查运行环境。", "Checking environment readiness.");
     public string NoQueueJobs => Pick("暂无编码任务。", "No encoding jobs.");
-    public string InitializationStatus => Pick("开发环境验证通过，已切换到 WinUI 3 开发流。", "Environment verified. WinUI 3 workflow is ready.");
+    public string InitializationStatus => Pick("环境已就绪。", "Environment ready.");
     public string SettingsSavedStatus => Pick("设置已保存。", "Settings saved.");
     public string WorkspaceDirectoryPreparingStatus => Pick("正在准备新的工作目录...", "Preparing the new workspace folder...");
     public string WorkspaceDirectorySavedStatus => Pick("工作目录已切换并立即生效。", "Workspace folder switched and is now active.");
@@ -1420,98 +1433,52 @@ public sealed class AppText
             : $"{count} encoding job(s) are still running. Closing the app will terminate the encoder processes and fail those jobs. Close anyway?";
     public string CloseRunningWorkMessage(int runningJobCount, bool autoCompressionRunning, bool audioProcessingRunning, bool bluRayDemuxRunning)
     {
-        if (autoCompressionRunning && audioProcessingRunning && bluRayDemuxRunning && runningJobCount > 0)
+        var items = new System.Collections.Generic.List<string>(4);
+        if (runningJobCount > 0)
         {
-            return IsChinese
-                ? $"当前仍有 {runningJobCount} 个普通压制任务、1 个自动压制任务、1 个音频处理任务和 1 个蓝光解复用任务在运行。关闭程序会终止对应进程，并使这些任务失败。是否确认关闭？"
-                : $"{runningJobCount} regular encoding job(s), 1 auto-encode task, 1 audio task, and 1 Blu-ray demux task are still running. Closing the app will terminate their processes and fail these runs. Close anyway?";
+            items.Add(IsChinese
+                ? $"{runningJobCount} 个视频压制任务"
+                : $"{runningJobCount} video encode job(s)");
         }
-
-        if (autoCompressionRunning && audioProcessingRunning && runningJobCount > 0)
-        {
-            return IsChinese
-                ? $"当前仍有 {runningJobCount} 个普通压制任务、1 个自动压制任务和 1 个音频处理任务在运行。关闭程序会终止对应进程，并使这些任务失败。是否确认关闭？"
-                : $"{runningJobCount} regular encoding job(s), 1 auto-encode task, and 1 audio task are still running. Closing the app will terminate their processes and fail these runs. Close anyway?";
-        }
-
-        if (autoCompressionRunning && bluRayDemuxRunning && runningJobCount > 0)
-        {
-            return IsChinese
-                ? $"当前仍有 {runningJobCount} 个普通压制任务、1 个自动压制任务和 1 个蓝光解复用任务在运行。关闭程序会终止对应进程，并使这些任务失败。是否确认关闭？"
-                : $"{runningJobCount} regular encoding job(s), 1 auto-encode task, and 1 Blu-ray demux task are still running. Closing the app will terminate their processes and fail these runs. Close anyway?";
-        }
-
-        if (audioProcessingRunning && bluRayDemuxRunning && runningJobCount > 0)
-        {
-            return IsChinese
-                ? $"当前仍有 {runningJobCount} 个普通压制任务、1 个音频处理任务和 1 个蓝光解复用任务在运行。关闭程序会终止对应进程，并使这些任务失败。是否确认关闭？"
-                : $"{runningJobCount} regular encoding job(s), 1 audio task, and 1 Blu-ray demux task are still running. Closing the app will terminate their processes and fail these runs. Close anyway?";
-        }
-
-        if (autoCompressionRunning && runningJobCount > 0)
-        {
-            return IsChinese
-                ? $"当前仍有 {runningJobCount} 个普通压制任务和 1 个自动压制任务在运行。关闭程序会终止对应进程，并使这些任务失败。是否确认关闭？"
-                : $"{runningJobCount} regular encoding job(s) and 1 auto-encode task are still running. Closing the app will terminate their processes and fail these runs. Close anyway?";
-        }
-
-        if (audioProcessingRunning && runningJobCount > 0)
-        {
-            return IsChinese
-                ? $"当前仍有 {runningJobCount} 个普通压制任务和 1 个音频处理任务在运行。关闭程序会终止对应进程，并使这些任务失败。是否确认关闭？"
-                : $"{runningJobCount} regular encoding job(s) and 1 audio task are still running. Closing the app will terminate their processes and fail these runs. Close anyway?";
-        }
-
-        if (bluRayDemuxRunning && runningJobCount > 0)
-        {
-            return IsChinese
-                ? $"当前仍有 {runningJobCount} 个普通压制任务和 1 个蓝光解复用任务在运行。关闭程序会终止对应进程，并使这些任务失败。是否确认关闭？"
-                : $"{runningJobCount} regular encoding job(s) and 1 Blu-ray demux task are still running. Closing the app will terminate their processes and fail these runs. Close anyway?";
-        }
-
-        if (autoCompressionRunning && audioProcessingRunning)
-        {
-            return IsChinese
-                ? "当前仍有 1 个自动压制任务和 1 个音频处理任务在运行。关闭程序会终止对应进程，并使这些任务失败。是否确认关闭？"
-                : "1 auto-encode task and 1 audio task are still running. Closing the app will terminate their processes and fail these runs. Close anyway?";
-        }
-
-        if (autoCompressionRunning && bluRayDemuxRunning)
-        {
-            return IsChinese
-                ? "当前仍有 1 个自动压制任务和 1 个蓝光解复用任务在运行。关闭程序会终止对应进程，并使这些任务失败。是否确认关闭？"
-                : "1 auto-encode task and 1 Blu-ray demux task are still running. Closing the app will terminate their processes and fail these runs. Close anyway?";
-        }
-
-        if (audioProcessingRunning && bluRayDemuxRunning)
-        {
-            return IsChinese
-                ? "当前仍有 1 个音频处理任务和 1 个蓝光解复用任务在运行。关闭程序会终止对应进程，并使这些任务失败。是否确认关闭？"
-                : "1 audio task and 1 Blu-ray demux task are still running. Closing the app will terminate their processes and fail these runs. Close anyway?";
-        }
-
         if (autoCompressionRunning)
         {
-            return IsChinese
-                ? "当前仍有 1 个自动压制任务在运行。关闭程序会终止对应进程，并使该任务失败。是否确认关闭？"
-                : "1 auto-encode task is still running. Closing the app will terminate its process and fail this run. Close anyway?";
+            items.Add(IsChinese ? "1 个自动压制任务" : "1 auto-encode task");
         }
-
         if (audioProcessingRunning)
         {
-            return IsChinese
-                ? "当前仍有 1 个音频处理任务在运行。关闭程序会终止对应进程，并使该任务失败。是否确认关闭？"
-                : "1 audio task is still running. Closing the app will terminate its process and fail this run. Close anyway?";
+            items.Add(IsChinese ? "1 个音频转码任务" : "1 audio transcode task");
         }
-
         if (bluRayDemuxRunning)
         {
-            return IsChinese
-                ? "当前仍有 1 个蓝光解复用任务在运行。关闭程序会终止对应进程，并使该任务失败。是否确认关闭？"
-                : "1 Blu-ray demux task is still running. Closing the app will terminate its process and fail this run. Close anyway?";
+            items.Add(IsChinese ? "1 个解复用任务" : "1 demux task");
         }
 
-        return CloseRunningJobsMessage(runningJobCount);
+        if (items.Count == 0)
+        {
+            return CloseRunningJobsMessage(runningJobCount);
+        }
+
+        if (IsChinese)
+        {
+            var summary = items.Count switch
+            {
+                1 => items[0],
+                2 => $"{items[0]}和 {items[1]}",
+                _ => $"{string.Join("、", items.GetRange(0, items.Count - 1))}和 {items[^1]}"
+            };
+            var pronoun = items.Count == 1 && runningJobCount <= 1 ? "该任务" : "这些任务";
+            return $"当前仍有 {summary}在运行。关闭程序会终止对应进程，并使{pronoun}失败。是否确认关闭？";
+        }
+
+        var enSummary = items.Count switch
+        {
+            1 => items[0],
+            2 => $"{items[0]} and {items[1]}",
+            _ => $"{string.Join(", ", items.GetRange(0, items.Count - 1))}, and {items[^1]}"
+        };
+        var verb = items.Count == 1 && runningJobCount <= 1 ? "is" : "are";
+        var target = items.Count == 1 && runningJobCount <= 1 ? "its process and fail this run" : "their processes and fail these runs";
+        return $"{enSummary} {verb} still running. Closing the app will terminate {target}. Close anyway?";
     }
     public string OverwriteOutputTitle => Pick("输出文件已存在", "Output File Exists");
     public string OverwriteOutputMessage(string path) =>
@@ -1529,7 +1496,7 @@ public sealed class AppText
                 : $"{baseOutputPath}{Environment.NewLine}Will be renamed to: {finalOutputPath}";
 
         return IsChinese
-            ? $"队列中已存在完全相同的压制作业：{sourceFileName}{Environment.NewLine}{Environment.NewLine}输出：{outputLine}{Environment.NewLine}{Environment.NewLine}是否仍然继续加入队列？"
+            ? $"队列中已存在完全相同的压制任务：{sourceFileName}{Environment.NewLine}{Environment.NewLine}输出：{outputLine}{Environment.NewLine}{Environment.NewLine}是否仍然继续加入队列？"
             : $"An identical encode job is already in the queue: {sourceFileName}{Environment.NewLine}{Environment.NewLine}Output: {outputLine}{Environment.NewLine}{Environment.NewLine}Queue it anyway?";
     }
     public string QueueOutputPathRunningConflictMessage(string runningJobName, string outputPath) =>
@@ -1649,7 +1616,7 @@ public sealed class AppText
         {
             AudioProcessingMode.Eac3To => "eac3to",
             AudioProcessingMode.Ddp => "deew",
-            AudioProcessingMode.Opus => "opus",
+            AudioProcessingMode.Opus => "Opus",
             _ => mode.ToString()
         };
 
@@ -1745,7 +1712,10 @@ public sealed class AppText
     public string DeewDecoderLabel(string decoder) => Pick($"解码器 {decoder}", $"Decoder · {decoder}");
     public string DeewDdpModeHeader => Pick("DDP 档位", "DDP mode");
     public string DeewAtmosModeHeader => Pick("DDP Atmos 档位", "DDP Atmos mode");
-    public string DeewAc4ImsModeHeader => Pick("AC4 IMS 档位", "AC4 IMS mode");
+    public string DeewAc4ImsModeHeader => Pick("AC-4 IMS 档位", "AC-4 IMS mode");
+    public string DeewDrcHeader => "DRC";
+    public string DeewDialnormHeader => Pick("Dialnorm (-31..-1，0 = 自动)", "Dialnorm (-31..-1, 0 = auto)");
+    public string DeewDialnormTooltip => Pick("有效值为 -31 至 -1 dB；填 0 时由 DEE 自动测量响度。", "Valid Dolby range is -31 to -1 dB; set 0 for automatic loudness measurement.");
     public string DeewPipeModeHeader => Pick("管道模式 (-p)", "Pipe mode (-p)");
     public string DeewWarpModeHeader => Pick("Atmos Warp 模式 (-wm)", "Atmos warp mode (-wm)");
     public string DeewWarpModeHint => Pick("仅在音轨缺少 Warp 模式元数据时使用此设置。", "Used when the source track has no warp mode metadata.");
@@ -1756,7 +1726,7 @@ public sealed class AppText
     public string DeewSpatialAudioLabel => Pick("空间音频", "Spatial audio");
     public string DeewLosslessLabel => Pick("无损", "Lossless");
     public string DeewBitrateHeader => Pick("码率 (kbps)", "Bitrate (kbps)");
-    public string DeewDownmixHeader => Pick("声道混合", "Downmix channels");
+    public string DeewDownmixHeader => Pick("声道下混", "Downmix");
     public string DeewLfeHeader => Pick("禁用 LFE", "Disable LFE");
     public string DeewNoPhaseShiftHeader => Pick("关闭环绕声道的 90° 相移", "Disable 90° surround phase shift");
     public string DeewTrueHdSurroundAttenuationWarning => Pick(
@@ -1766,11 +1736,11 @@ public sealed class AppText
     public string DeewTrackHeader => Pick("音轨索引（从 0 开始）", "Track index (zero-based)");
     public string DeewAdvancedHeader => Pick("高级参数", "Advanced parameters");
     public string DeewMeasureOnlyHeader => Pick("仅测响度 (-mo)", "Measure only (-mo)");
-    public string DeewInstancesHeader => Pick("并行实例（如 50%）", "Instances (e.g. 50%)");
-    public string DeewAdditionalHeader => Pick("额外编码参数（覆盖面板值）", "Additional encoding arguments (override panel values)");
+    public string DeewInstancesHeader => Pick("并行实例", "Instances");
+    public string DeewAdditionalHeader => Pick("自定义参数（覆盖面板值）", "Custom arguments (override panel values)");
     public string DeewTempHeader => Pick("临时目录模式", "Temporary directory mode");
     public string DeewTempRootHeader => Pick("自定义临时根目录", "Custom temporary root");
-    public string DeewOutputHint => Pick("命令预览中的 -o 指向最终输出目录。运行时先写入任务暂存目录，检查通过后再移入最终目录。", "Preview -o shows the final directory. Execution stages and validates media before publishing.");
+    public string DeewOutputHint => Pick("命令预览中的 -o 指向最终输出目录。运行时会先写入临时目录，确认无误后再移入。", "Preview -o shows the final directory. Output is written to a temporary folder first, then moved on completion.");
     public string PinExternalToolButton => Pick("固定外部工具…", "Pin external tool…");
     public string ToolGuidePageButton => Pick("工具主页 / 安装指引", "Tool website / setup guide");
     public string JobStateLabel(EncodingJobState state) => state switch
@@ -1792,7 +1762,7 @@ public sealed class AppText
         {
             QueueCompletionAction.Sleep => Pick("睡眠", "Sleep"),
             QueueCompletionAction.Shutdown => Pick("关机", "Shut Down"),
-            _ => Pick("什么都不做", "Do Nothing")
+            _ => Pick("不执行操作", "Do Nothing")
         };
 
     public string QueueCompletionActionExecutingStatus(QueueCompletionAction action) =>
@@ -1885,16 +1855,16 @@ public sealed class AppText
         if (sourceInfo?.HasStereoOrGreaterChannels() == true && sourceInfo.IsLossless())
         {
             return Pick(
-                "当前音频已识别为 2.0 及以上无损音频，通常适合使用 deew 处理。",
-                "This source was identified as lossless 2.0+ audio. If you want to use deew, this kind of input is usually a better fit.");
+                "检测到 2.0 及以上无损音频，适合使用 deew 处理。",
+                "Lossless 2.0+ source detected; well suited for deew.");
         }
 
         return profile switch
         {
-            AudioChannelProfile.Mono => Pick("当前音频可能为 1.0 声道，可按需要选择 eac3to、deew 或 opus。", "This source looks mono. Choose eac3to, deew, or opus manually based on your target."),
-            AudioChannelProfile.Stereo => Pick("当前音频可能为 2.0 声道。使用 deew 时，通常更适合选择无损输入。", "This source looks stereo. If you plan to use deew, lossless input is usually the better fit."),
-            AudioChannelProfile.Surround51 or AudioChannelProfile.Surround71 => Pick("当前音频可能为多声道，可按需要选择 eac3to、deew 或 opus。", "This source looks multichannel. Choose eac3to, deew, or opus manually based on your target."),
-            _ => Pick("若无法自动识别声道或编码格式，请手动确认，再选择处理方式。", "If channel or codec detection is uncertain, confirm it manually and choose the workflow yourself.")
+            AudioChannelProfile.Mono => Pick("检测到 1.0 声道，可按目标格式选择 eac3to、deew 或 Opus。", "Mono source detected. Choose eac3to, deew, or Opus based on your target."),
+            AudioChannelProfile.Stereo => Pick("检测到 2.0 声道。使用 deew 时建议使用无损输入。", "Stereo source detected. Lossless input is recommended when using deew."),
+            AudioChannelProfile.Surround51 or AudioChannelProfile.Surround71 => Pick("检测到多声道音频，可按目标格式选择 eac3to、deew 或 Opus。", "Multichannel source detected. Choose eac3to, deew, or Opus based on your target."),
+            _ => Pick("未能自动识别声道或编码格式，请手动确认后选择转码器。", "Channel layout or codec could not be detected automatically. Confirm manually before choosing an encoder.")
         };
     }
 
@@ -1955,7 +1925,7 @@ public sealed class AppText
             ToolDetectionSource.EnvironmentVariable => $"{Pick("环境变量", "Environment Variable")} · {sourceLabel}",
             ToolDetectionSource.Path => $"PATH · {sourceLabel}",
             ToolDetectionSource.SystemEncoder => $"{Pick("系统编码器", "System Encoder")} · {sourceLabel}",
-            ToolDetectionSource.SpecialLocation => $"{Pick("特殊位置", "Special Location")} · {sourceLabel}",
+            ToolDetectionSource.SpecialLocation => $"{Pick("系统默认目录", "Standard Location")} · {sourceLabel}",
             _ => sourceLabel
         };
 
@@ -2020,7 +1990,7 @@ public sealed class AppText
 
     public string AppReleaseNotPublishedStatus(string currentVersion) =>
         IsChinese
-            ? $"未检测到更新，当前版本号 {currentVersion}。"
+            ? $"尚未发布稳定版（当前版本 {currentVersion}）。"
             : $"No stable app release has been published yet. Current version: {currentVersion}.";
 
     public string AppUpdateIdleStatus =>
@@ -2030,17 +2000,17 @@ public sealed class AppText
 
     public string AppAlreadyLatestStatus(string currentVersion) =>
         IsChinese
-            ? $"未检测到更新，当前版本号 {currentVersion}。"
+            ? $"已是最新稳定版（{currentVersion}）。"
             : $"The app is already on the latest stable release: {currentVersion}.";
 
     public string AppCurrentVersionAheadStatus(string currentVersion, string latestVersion) =>
         IsChinese
-            ? $"未检测到更新，当前版本号 {currentVersion}。"
+            ? $"当前版本 {currentVersion} 高于最新稳定版 {latestVersion}。"
             : $"The current app version {currentVersion} is newer than the latest stable release {latestVersion}.";
 
     public string AppUpdateComparisonUnavailableStatus(string currentVersion, string latestVersion) =>
         IsChinese
-            ? $"未检测到更新，当前版本号 {currentVersion}。"
+            ? $"已检查更新：当前版本 {currentVersion}，最新发布版 {latestVersion}。"
             : $"App update check finished. Current version: {currentVersion}; latest release: {latestVersion}.";
 
     public string AppCurrentVersionLabel(string currentVersion) =>
@@ -2069,7 +2039,7 @@ public sealed class AppText
         IsChinese ? $"正在取消 {workflowLabel}..." : $"Cancelling {workflowLabel}...";
 
     public string AudioProcessingFailedStatus(string detail) =>
-        IsChinese ? $"音频处理失败：{detail}" : $"Audio processing failed: {detail}";
+        IsChinese ? $"音频转码失败：{detail}" : $"Audio transcode failed: {detail}";
 
     public string BluRayDiscScanStatus(string backendLabel) =>
         IsChinese ? $"正在使用 {backendLabel} 扫描蓝光目录..." : $"Scanning the Blu-ray folder with {backendLabel}...";
@@ -2211,8 +2181,8 @@ public sealed class AppText
 
     public string SetupDependencyExternalLocationWarning =>
         Pick(
-            "当前检测结果来自工作目录外部。更新会写入工作目录，但卸载只会处理程序自己托管的副本。",
-            "The detected binary lives outside the workspace folder. Update writes a managed copy into the workspace folder, while uninstall only removes the app-managed copy.");
+            "当前工具来自工作目录外部。更新会安装到工作目录，卸载仅移除由 FlowEncode 安装的版本。",
+            "The detected binary lives outside the workspace folder. Update installs into the workspace folder, while uninstall only removes the copy installed by FlowEncode.");
 
     public string JobQueuedStatus(string sourceFileName, bool startImmediately, bool hasRunningJob)
     {
@@ -2221,13 +2191,13 @@ public sealed class AppText
             if (!startImmediately)
             {
                 return hasRunningJob
-                    ? $"作业已加入队列：{sourceFileName}"
-                    : $"作业已加入队列，等待开始：{sourceFileName}";
+                    ? $"任务已加入队列：{sourceFileName}"
+                    : $"任务已加入队列，等待开始：{sourceFileName}";
             }
 
             return hasRunningJob
-                ? $"作业已加入队列：{sourceFileName}"
-                : $"作业已加入队列并开始：{sourceFileName}";
+                ? $"任务已加入队列：{sourceFileName}"
+                : $"任务已加入队列并开始：{sourceFileName}";
         }
 
         if (!startImmediately)
@@ -2265,10 +2235,10 @@ public sealed class AppText
     }
 
     public string QueuedJobCancelledStatus(string sourceFileName) =>
-        IsChinese ? $"已取消排队作业：{sourceFileName}" : $"Queued job cancelled: {sourceFileName}";
+        IsChinese ? $"已取消排队任务：{sourceFileName}" : $"Queued job cancelled: {sourceFileName}";
 
     public string RunningJobCancellingStatus(string sourceFileName) =>
-        IsChinese ? $"正在取消作业：{sourceFileName}" : $"Cancelling job: {sourceFileName}";
+        IsChinese ? $"正在取消任务：{sourceFileName}" : $"Cancelling job: {sourceFileName}";
 
     public string JobRestartedStatus(string sourceFileName) =>
         IsChinese ? $"任务已重新加入队列：{sourceFileName}" : $"Job re-queued: {sourceFileName}";
@@ -2366,11 +2336,11 @@ public sealed class AppText
         IsChinese ? $"失败：{sourceFileName}" : $"Failed: {sourceFileName}";
 
     public string MissingEncoderError => Pick("请先选择编码器，并完成当前草稿的关键参数。", "Select an encoder and finish the key draft parameters first.");
-    public string MissingSourceError => Pick("请先选择源文件。", "Select a source file first.");
+    public string MissingSourceError => Pick("请先选择输入源。", "Select a source file first.");
     public string MissingOutputError => Pick("请先指定输出目录。", "Select an output directory first.");
     public string OutputDirectoryInvalidError => Pick("输出目录不能指向现有文件。请改为选择目录。", "The output directory cannot point to an existing file. Choose a folder instead.");
-    public string SourceFileMissingError => Pick("未找到源文件。", "The source file was not found.");
-    public string SourceOutputPathConflictError => Pick("输出文件不能与源文件相同。请更换输出目录或输出格式。", "The output file must be different from the source. Choose another output folder or output format.");
+    public string SourceFileMissingError => Pick("未找到输入源。", "The source file was not found.");
+    public string SourceOutputPathConflictError => Pick("输出文件不能与输入源相同。请更换输出目录或输出容器。", "The output file must be different from the source. Choose another output folder or container.");
     public string Av1anParallelRequiresCrfError => Pick(
         "Av1an 分块并行模式目前仅支持 CRF。请切换到 CRF，或关闭该模式。",
         "Av1an chunked parallel mode currently supports CRF only. Switch to CRF or turn the mode off.");
@@ -2378,18 +2348,18 @@ public sealed class AppText
         IsChinese
             ? $"Av1an 分块并行模式不支持参数 {argument}；输入、输出和 two-pass/stats 由 Av1an 管理。"
             : $"Av1an chunked parallel mode does not support argument {argument}; input, output, and two-pass/stats are managed by Av1an.";
-    public string AutoCompressionMissingEncoderError => Pick("请先选择自动压制编码器。", "Select an auto-encode encoder first.");
-    public string AutoCompressionMissingSourceError => Pick("请先选择自动压制输入源。", "Select an auto-encode source first.");
-    public string AutoCompressionMissingOutputError => Pick("请先指定自动压制输出目录。", "Select an auto-encode output directory first.");
-    public string AutoCompressionOutputDirectoryInvalidError => Pick("自动压制输出目录不能指向现有文件。请改为选择目录。", "The auto-encode output directory cannot point to an existing file. Choose a folder instead.");
-    public string AutoCompressionSourceFileMissingError => Pick("自动压制输入源不存在。", "The auto-encode source file was not found.");
-    public string AutoCompressionSourceOutputPathConflictError => Pick("自动压制输出文件不能与输入源相同。请更换输出目录。", "The auto-encode output file must be different from the source. Choose another output folder.");
+    public string AutoCompressionMissingEncoderError => Pick("请先选择编码器。", "Select an encoder first.");
+    public string AutoCompressionMissingSourceError => Pick("请先选择输入源。", "Select a source file first.");
+    public string AutoCompressionMissingOutputError => Pick("请先指定输出目录。", "Select an output directory first.");
+    public string AutoCompressionOutputDirectoryInvalidError => Pick("输出目录不能指向现有文件。请改为选择目录。", "The output directory cannot point to an existing file. Choose a folder instead.");
+    public string AutoCompressionSourceFileMissingError => Pick("输入源不存在。", "The source file was not found.");
+    public string AutoCompressionSourceOutputPathConflictError => Pick("输出文件不能与输入源相同。请更换输出目录。", "The output file must be different from the source. Choose another output folder.");
     public string AutoCompressionAlreadyRunningError => Pick("当前已有自动压制任务在运行。", "An auto-encode task is already running.");
     public string AudioSourceMissingError => Pick("请先选择音频输入源。", "Select an audio source first.");
     public string AudioOutputMissingError => Pick("请先指定音频输出目录。", "Select an audio output directory first.");
     public string AudioOutputDirectoryInvalidError => Pick("音频输出目录不能指向现有文件。请改为选择目录。", "The audio output directory cannot point to an existing file. Choose a folder instead.");
     public string AudioSourceOutputPathConflictError => Pick("音频输出文件不能与输入源相同。请更换输出目录或目标格式。", "The audio output file must be different from the source. Choose another output folder or target format.");
-    public string AudioProcessingAlreadyRunningError => Pick("当前已有音频处理任务在运行。", "An audio task is already running.");
+    public string AudioProcessingAlreadyRunningError => Pick("当前已有音频转码任务在运行。", "An audio transcode task is already running.");
     public string BluRayDiscSourceMissingError => Pick("请先选择蓝光目录或 MKV 文件。", "Select a Blu-ray folder or MKV file first.");
     public string BluRayMkvSourceMissingError => Pick("未找到指定的 MKV 文件。", "The selected MKV file was not found.");
     public string BluRayMkvRequiresEac3ToError => Pick("MKV 解复用仅支持 eac3to，请将后端切换为 eac3to。", "MKV demuxing requires eac3to. Switch the backend to eac3to first.");
@@ -2417,10 +2387,10 @@ public sealed class AppText
     public string AudioOpusBitrateLabel(int bitrateKbps) =>
         bitrateKbps switch
         {
-            510 => Pick("7.1声道建议 510 kbps", "Recommended for 7.1: 510 kbps"),
-            384 => Pick("5.1声道建议 384 kbps", "Recommended for 5.1: 384 kbps"),
-            192 => Pick("2.0声道建议 192 kbps", "Recommended for 2.0: 192 kbps"),
-            96 => Pick("1.0声道建议 96 kbps", "Recommended for 1.0: 96 kbps"),
+            510 => Pick("7.1 声道建议 510 kbps", "Recommended for 7.1: 510 kbps"),
+            384 => Pick("5.1 声道建议 384 kbps", "Recommended for 5.1: 384 kbps"),
+            192 => Pick("2.0 声道建议 192 kbps", "Recommended for 2.0: 192 kbps"),
+            96 => Pick("1.0 声道建议 96 kbps", "Recommended for 1.0: 96 kbps"),
             _ => $"{bitrateKbps} kbps"
         };
 
@@ -2429,8 +2399,8 @@ public sealed class AppText
 
     public string ActualDraftNotReadyMessage(string message) =>
         IsChinese
-            ? $"实际作业草稿未就绪：{message}"
-            : $"The actual job draft is not ready: {message}";
+            ? $"当前任务草稿未就绪：{message}"
+            : $"The current job draft is not ready: {message}";
 
     public string ResolvedBinaryMissing => Pick("当前尚未发现可用编码器。", "No available encoder was found.");
 
@@ -2441,8 +2411,8 @@ public sealed class AppText
 
     public string ResolvedPreviewNotes(string outputPath, string binarySummary) =>
         IsChinese
-            ? $"当前草稿会使用自动识别输入模式，默认按 x64 优先匹配编码器，输出写入 {outputPath}。{Environment.NewLine}{binarySummary}"
-            : $"The current draft uses automatic input detection, prefers x64 encoders by default, and writes output to {outputPath}.{Environment.NewLine}{binarySummary}";
+            ? $"输入方式将根据文件类型自动选择，输出至 {outputPath}。{Environment.NewLine}{binarySummary}"
+            : $"Input mode is selected automatically by file type. Output: {outputPath}.{Environment.NewLine}{binarySummary}";
 
     public string BinarySourceType(EncoderBinarySource source) =>
         source switch
@@ -2471,21 +2441,21 @@ public sealed class AppText
         kind switch
         {
             EncoderKind.X264 => Pick(
-                "命令预览使用 VapourSynth 管线占位符。实际加入队列后，会自动识别 .avs / .vpy / .mkv / .mp4 / .avi / .flv / .y4m / .yuv。",
-                "The preview uses a VapourSynth placeholder. Real jobs auto-detect .avs / .vpy / .mkv / .mp4 / .avi / .flv / .y4m / .yuv."),
+                "示例命令以 VapourSynth 管线展示；加入队列后会自动识别 .avs / .vpy / .mkv / .mp4 / .avi / .flv / .y4m / .yuv。",
+                "Shown with an example VapourSynth pipeline; queued jobs auto-detect .avs / .vpy / .mkv / .mp4 / .avi / .flv / .y4m / .yuv."),
             EncoderKind.X265 => Pick(
-                "x265 使用 y4m 管道输入。加入队列后，.mkv / .mp4 / .avi / .flv 会通过 FFmpeg 解码，.yuv 按 raw 输入处理。",
-                "x265 uses a y4m pipe input model. Queued jobs route .mkv / .mp4 / .avi / .flv through FFmpeg, while .yuv is treated as raw input."),
+                "x265 通过 y4m 管道输入；.mkv / .mp4 / .avi / .flv 经由 FFmpeg 解码，.yuv 按原始流处理。",
+                "x265 uses a y4m pipe; .mkv / .mp4 / .avi / .flv are decoded via FFmpeg, and .yuv is read as raw input."),
             EncoderKind.SvtAv1 => Pick(
-                "当前默认输出 IVF。加入队列后，会自动识别 .avs / .vpy / .mkv / .mp4 / .avi / .flv / .y4m / .yuv。",
-                "The default output is IVF. Queued jobs auto-detect .avs / .vpy / .mkv / .mp4 / .avi / .flv / .y4m / .yuv."),
+                "默认输出 IVF；加入队列后会自动识别 .avs / .vpy / .mkv / .mp4 / .avi / .flv / .y4m / .yuv。",
+                "Default output is IVF; queued jobs auto-detect .avs / .vpy / .mkv / .mp4 / .avi / .flv / .y4m / .yuv."),
             _ => string.Empty
         };
 
     public string ErrorCannotQueueTitle => Pick("无法加入队列", "Unable to queue");
     public string ErrorCannotStartAutoCompressionTitle => Pick("无法启动自动压制", "Unable to start auto encode");
-    public string ErrorCannotStartAudioProcessingTitle => Pick("无法启动音频处理", "Unable to start audio processing");
-    public string ErrorCannotStartBluRayDemuxTitle => Pick("无法启动蓝光解复用", "Unable to start Blu-ray demux");
+    public string ErrorCannotStartAudioProcessingTitle => Pick("无法启动音频转码", "Unable to start audio transcode");
+    public string ErrorCannotStartBluRayDemuxTitle => Pick("无法启动解复用", "Unable to start demux");
     public string ErrorCannotStartTitle => Pick("无法开始任务", "Unable to start");
     public string ErrorCannotCancelTitle => Pick("无法取消任务", "Unable to cancel");
     public string ErrorCannotRestartTitle => Pick("无法重启任务", "Unable to restart");
@@ -2553,7 +2523,7 @@ public sealed class AppText
     }
     public string ErrorCannotSaveTemplateTitle => Pick("无法保存模板", "Unable to Save Template");
     public string EmptyTemplateNameMessage => Pick("模板名称不能为空。", "Template name cannot be empty.");
-    public string IncompleteTemplateMessage => Pick("请先选择一个预设，并填写模板名称。", "Select a preset and provide a template name first.");
+    public string IncompleteTemplateMessage => Pick("请先选择编码配置并填写模板名称。", "Select an encoding configuration and provide a template name first.");
     public string TemplateMissingMessage => Pick("模板不存在或已被移除。", "The template no longer exists.");
     public string PinnedTemplateLockedMessage => Pick(
         "置顶模板需要先取消置顶，之后才能修改或删除。",
@@ -2566,4 +2536,82 @@ public sealed class AppText
         IsChinese ? $"已存在同名模板“{name}”，是否覆盖？" : $"A template named \"{name}\" already exists. Overwrite it?";
     public string UnsavedTemplateChangesTitle => Pick("保存模板修改", "Save Template Changes");
     public string UnsavedTemplateChangesMessage => Pick("当前模板有未保存的修改，是否先保存？", "The current template has unsaved changes. Save first?");
+
+    // Output naming template & encode preflight
+    public string OutputNamingRuleHeader => Pick("输出命名规则", "Output Naming");
+    public string OutputNamingRuleTooltip => Pick(
+        "使用 {name}、{res}、{hdr}、{bitdepth}、{encoder}、{quality} 自定义输出文件名。{hdr} 仅在 HDR 片源时显示，SDR 自动省略。",
+        "Customize output filenames with {name}, {res}, {hdr}, {bitdepth}, {encoder}, and {quality}. {hdr} appears only for HDR sources.");
+    public string OutputNamingEditButton => Pick("编辑", "Edit");
+    public string OutputNamingDialogTitle => Pick("输出命名规则", "Output Naming Rule");
+    public string OutputNamingCompactPresetButton => Pick("默认简洁", "Compact");
+    public string OutputNamingStandardPresetButton => Pick("完整规范", "Standard");
+    public string OutputNamingInsertHint => Pick("点击插入变量：", "Insert variable:");
+    public string OutputNamingPlaceholderTooltip(string key) => key switch
+    {
+        "name" => Pick("片源基础文件名（不含扩展名）", "Source file base name (without extension)"),
+        "res" => Pick("分辨率档位，如 2160p / 1080p / 720p", "Resolution tier, e.g. 2160p / 1080p / 720p"),
+        "hdr" => Pick("HDR 标记（HDR10 / HLG），SDR 片源自动省略", "HDR tag (HDR10 / HLG); omitted for SDR"),
+        "bitdepth" => Pick("输出位深，如 8bit / 10bit", "Output bit depth, e.g. 8bit / 10bit"),
+        "encoder" => Pick("编码器简称，如 x264 / x265 / av1", "Encoder tag, e.g. x264 / x265 / av1"),
+        "quality" => Pick("质量或码率标记，如 crf18 / qp20 / 3500k / ssimu2-82", "Quality or bitrate token, e.g. crf18 / qp20 / 3500k / ssimu2-82"),
+        _ => string.Empty
+    };
+    public string OutputNamingHdrNote => Pick(
+        "{hdr} 仅在 HDR 时输出，SDR 自动省略并折叠分隔符；{quality} 适配 CRF / 码率 / 自动压制指标。",
+        "{hdr} is output only for HDR (omitted for SDR with collapsed separators); {quality} adapts to CRF, bitrate, or auto-encode metrics.");
+    public string OutputNamingPreviewHeader => Pick("实时预览", "Live Preview");
+    public string OutputNamingQuickMenuTitle => Pick("输出命名规则", "Output Naming");
+    public string OutputNamingEditRuleLink => Pick("编辑规则…", "Edit Rule…");
+    public string OutputNamingResetDefaultButton => Pick("恢复默认", "Reset Default");
+    public string DescribeOutputNamingError(OutputNamingValidationResult result) => result.ErrorKind switch
+    {
+        OutputNamingTemplateErrorKind.EmptyTemplate => Pick("命名模板不能为空。", "The naming template cannot be empty."),
+        OutputNamingTemplateErrorKind.ContainsPathSeparator => Pick("命名模板不能包含路径分隔符（/ 或 \\）。", "The naming template cannot contain path separators (/ or \\)."),
+        OutputNamingTemplateErrorKind.UnclosedBrace => Pick("花括号未闭合，请检查 { 和 }。", "Unclosed brace in the naming template."),
+        OutputNamingTemplateErrorKind.UnexpectedClosingBrace => Pick("存在多余的右花括号 }。", "Unexpected closing brace } in the naming template."),
+        OutputNamingTemplateErrorKind.UnknownPlaceholder => Pick(
+            $"不支持的变量 {{{result.ErrorToken}}}，仅支持：name / res / hdr / bitdepth / encoder / quality。",
+            $"Unsupported placeholder {{{result.ErrorToken}}}. Supported: name, res, hdr, bitdepth, encoder, quality."),
+        OutputNamingTemplateErrorKind.EmptyRenderedName => Pick("当前模板渲染结果为空。", "The rendered filename is empty."),
+        _ => string.Empty
+    };
+
+    public string EncodePreflightHeader => Pick("压制前预检", "Encode Preflight");
+    public string EncodePreflightTooltip => Pick(
+        "在入队或压制前检查常见配置与脚本问题；无问题时自动隐藏，发现问题可一键修复或忽略继续。",
+        "Checks for common configuration and script issues before starting. Hidden when clean; issues can be fixed or ignored.");
+    public string EncodePreflightRulesButton => Pick("规则", "Rules");
+    public string EncodePreflightRulesDialogTitle => Pick("压制前预检规则", "Encode Preflight Rules");
+    public string EncodePreflightRulesDialogHint => Pick(
+        "按需开关单个检查项；检出项均可在执行时忽略继续。",
+        "Toggle individual checks as needed. Any detected issue can still be ignored when starting an encode.");
+    public string PreflightRuleVsDebugTitle => Pick("VS 脚本调试残留", "VS Script Debug Leftovers");
+    public string PreflightRuleVsDebugDetail => Pick("检测样片取样、A/B 对比、FrameInfo / 文字叠加与多 set_output", "Detects clip sampling, A/B compare, FrameInfo/overlays, and multiple outputs");
+    public string PreflightRuleFormatTitle => Pick("位深与色度失配", "Bit Depth & Chroma Mismatch");
+    public string PreflightRuleFormatDetail => Pick("检测 16-bit 输出未降位深、RGB 进 Y4M、SVT-AV1 非 10-bit/4:2:0 与奇数裁切", "Detects 16-bit output, RGB into Y4M, SVT-AV1 non-10-bit/4:2:0, and odd crops");
+    public string PreflightRuleColorTitle => Pick("HDR / SDR 色彩参数混用", "HDR / SDR Color Mismatch");
+    public string PreflightRuleColorDetail => Pick("检测 HDR 源配 8-bit 或残留 bt709；SDR 源残留 HDR 参数", "Detects HDR source on 8-bit or bt709 flags; SDR source with HDR flags");
+    public string PreflightRuleArgsTitle => Pick("参数冲突与重复覆盖", "Argument Conflicts & Overrides");
+    public string PreflightRuleArgsDetail => Pick("检测附加参数覆盖面板选项、正反开关冲突与 Av1an 禁用码控参数", "Detects duplicate panel flags, conflicting switches, and forbidden Av1an rate-control flags");
+    public string PreflightFixAllButton => Pick("全部修复", "Fix All");
+    public string PreflightConfirmTitle => Pick("压制前预检发现潜在问题", "Preflight Found Potential Issues");
+    public string PreflightConfirmMessage => Pick(
+        "可自动修复后再执行，或忽略并继续压制。",
+        "Auto-fix these issues first, or ignore them and proceed.");
+    public string PreflightFixAndProceedButton => Pick("修复并继续", "Fix & Proceed");
+    public string PreflightIgnoreAndProceedButton => Pick("忽略并继续", "Ignore & Proceed");
+    public string PreflightSummary(int highRiskCount, int warningCount)
+    {
+        if (IsChinese)
+        {
+            if (highRiskCount > 0 && warningCount > 0) return $"预检发现 {highRiskCount} 项高风险 · {warningCount} 项提醒";
+            if (highRiskCount > 0) return $"预检发现 {highRiskCount} 项高风险";
+            return $"预检发现 {warningCount} 项提醒";
+        }
+
+        if (highRiskCount > 0 && warningCount > 0) return $"Preflight: {highRiskCount} high risk · {warningCount} warning(s)";
+        if (highRiskCount > 0) return $"Preflight: {highRiskCount} high risk";
+        return $"Preflight: {warningCount} warning(s)";
+    }
 }

@@ -6,10 +6,10 @@ namespace FlowEncode.Domain;
 public static partial class SvtAv1ProfileConstraints
 {
     public const string NonTenBitParameterError =
-        "SVT-AV1 requires 10-bit input. Remove non-10-bit depth arguments or set bit depth to 10. / SVT-AV1 压制要求位深为 10 位，请移除非 10 位参数或将其改为 10。";
+        "FlowEncode's SVT-AV1 pipeline requires 10-bit input. Remove non-10-bit depth arguments or set bit depth to 10. / 当前 SVT-AV1 压制管线要求 10-bit 输入，请移除非 10-bit 位深参数或将其改为 10。";
 
     public const string UnsupportedOutputDepthError =
-        "SVT-AV1 does not support --output-depth and requires 10-bit input. Remove --output-depth and use a 10-bit source. / SVT-AV1 不支持 --output-depth，且要求输入位深为 10 位，请移除 --output-depth 并使用 10 位片源。";
+        "SVT-AV1 does not support --output-depth; FlowEncode's SVT-AV1 pipeline requires 10-bit input. Remove --output-depth and provide 10-bit input. / SVT-AV1 不支持 --output-depth，且当前管线要求 10-bit 输入，请移除 --output-depth 并提供 10-bit 输入。";
 
     public static string? GetParameterError(EncodingProfile profile)
     {
@@ -22,27 +22,27 @@ public static partial class SvtAv1ProfileConstraints
         if (EncoderArgumentValueNormalizer.NormalizeTuneForCli(EncoderKind.SvtAv1, tune) == "3"
             && options.GetValueOrDefault("--avif") != "1"
             && options.GetValueOrDefault("--keyint") != "0")
-            return "IQ tune requires all-intra / AVIF input. / IQ tune 不能用于普通视频；请使用全帧内编码或 AVIF 模式。";
+            return "IQ tune requires all-intra (--keyint 0) or AVIF (--avif 1) mode. / IQ tune 仅支持全帧内 (--keyint 0) 或 AVIF (--avif 1) 模式。";
 
         if (options.TryGetValue("--lp", out var lp)
             && (!int.TryParse(lp, out var level) || level < 0 || level > 6))
-            return "SVT --lp is a parallelism level from 0 to 6, not a CPU thread count. / SVT --lp 是 0–6 的并行级别，旧线程数参数需迁移。";
+            return "SVT-AV1 --lp is a parallelism level (0 = auto, 1–6 = level), not a CPU thread count. / SVT-AV1 的 --lp 表示并行级别（0 为自动，1–6 为并行档位），并非 CPU 线程数。";
 
         if (profile.RateControl is RateControlMode.Qp or RateControlMode.Cq)
         {
             if (options.TryGetValue("--aq-mode", out var aq) && aq != "0")
-                return "QP requires --aq-mode 0. / QP 模式要求 --aq-mode 0。";
+                return "QP mode requires --aq-mode 0. / QP 模式要求 --aq-mode 0。";
             if (options.ContainsKey("--crf") || options.TryGetValue("--rc", out var rc) && rc != "0")
-                return "QP conflicts with the manually specified rate control. / QP 与附加参数中的码率控制模式冲突。";
+                return "QP conflicts with the manually specified rate control. / QP 与自定义参数中的码率控制模式冲突。";
             foreach (var option in new[] { "--qp", "--cqp" })
                 if (options.TryGetValue(option, out var value)
                     && (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var quality)
                         || quality != profile.Quality
                         || option == "--qp" && (!int.TryParse(value, out _) || quality > 63)))
-                    return "Manual QP must match the selected quality and the encoder's numeric format. / 附加 QP 必须与界面质量值一致，并符合编码器数值格式。";
+                    return "Manual QP must match the selected quality (--qp: integer 1–63; --cqp: 1–70). / 自定义 QP 必须与界面质量值一致（--qp 为 1–63 整数，--cqp 为 1–70）。";
         }
         else if (options.ContainsKey("--qp") || options.ContainsKey("--cqp"))
-            return "Manual QP conflicts with the selected rate control. / 附加 QP 与所选码率控制模式冲突。";
+            return "Manual QP conflicts with the selected rate control. / 自定义 QP 与所选码率控制模式冲突。";
         return null;
     }
 

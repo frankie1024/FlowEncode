@@ -343,6 +343,58 @@ public sealed partial class OverviewView : UserControl
             ComposerViewModel?.Texts.ErrorCannotQueueTitle);
     }
 
+    private void OutputNamingQuickButton_Click(object sender, RoutedEventArgs e)
+    {
+        var composerViewModel = ComposerViewModel;
+        if (composerViewModel is null || sender is not FrameworkElement anchor)
+        {
+            return;
+        }
+
+        var flyout = NamingAndPreflightDialogs.BuildQuickNamingFlyout(
+            composerViewModel.Texts,
+            composerViewModel.OutputNamingDisplayText,
+            template => composerViewModel.ApplyOutputNamingTemplateAndSave(template),
+            async () =>
+            {
+                var updated = await NamingAndPreflightDialogs.ShowOutputNamingDialogAsync(
+                    XamlRoot,
+                    ActualTheme,
+                    composerViewModel.Texts,
+                    composerViewModel.OutputNamingTemplateText,
+                    nameof(OverviewView));
+                if (updated is not null)
+                {
+                    composerViewModel.ApplyOutputNamingTemplateAndSave(updated);
+                }
+            });
+        flyout.ShowAt(anchor);
+    }
+
+    private void ToggleVideoPreflightButton_Click(object sender, RoutedEventArgs e)
+    {
+        var composerViewModel = ComposerViewModel;
+        if (composerViewModel is null)
+        {
+            return;
+        }
+
+        composerViewModel.IsVideoPreflightExpanded = !composerViewModel.IsVideoPreflightExpanded;
+    }
+
+    private void FixVideoPreflightIssueButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (ComposerViewModel is { } composerViewModel && sender is FrameworkElement { Tag: EncodePreflightFixKind fixKind })
+        {
+            composerViewModel.ApplyVideoPreflightFix(fixKind);
+        }
+    }
+
+    private void FixAllVideoPreflightButton_Click(object sender, RoutedEventArgs e)
+    {
+        ComposerViewModel?.ApplyAllVideoPreflightFixes();
+    }
+
     private async void OverviewTemplatePicker_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         await RunGuardedAsync(
@@ -1614,7 +1666,32 @@ public sealed partial class OverviewView : UserControl
             return;
         }
 
-        var preflight = composerViewModel.AnalyzeCurrentJobForQueue();
+        var ignorePreflightChecks = false;
+        var preflightReport = composerViewModel.RefreshVideoPreflightNow();
+        if (preflightReport.HasIssues)
+        {
+            var choice = await NamingAndPreflightDialogs.ShowPreflightConfirmationDialogAsync(
+                XamlRoot,
+                ActualTheme,
+                composerViewModel.Texts,
+                preflightReport,
+                nameof(OverviewView));
+            if (choice == PreflightConfirmChoice.Cancel)
+            {
+                return;
+            }
+
+            if (choice == PreflightConfirmChoice.FixAndProceed)
+            {
+                composerViewModel.ApplyAllVideoPreflightFixes();
+            }
+            else if (choice == PreflightConfirmChoice.IgnoreAndProceed)
+            {
+                ignorePreflightChecks = true;
+            }
+        }
+
+        var preflight = composerViewModel.AnalyzeCurrentJobForQueue(ignorePreflightChecks: ignorePreflightChecks);
         if (!string.IsNullOrWhiteSpace(preflight.ValidationError))
         {
             await ShowMessageAsync(composerViewModel.Texts.ErrorCannotQueueTitle, preflight.ValidationError);
@@ -1649,7 +1726,7 @@ public sealed partial class OverviewView : UserControl
             }
         }
 
-        var error = await composerViewModel.QueueCurrentJobAsync(startImmediately, preflight);
+        var error = await composerViewModel.QueueCurrentJobAsync(startImmediately, preflight, ignorePreflightChecks);
         if (!string.IsNullOrWhiteSpace(error))
         {
             await ShowMessageAsync(composerViewModel.Texts.ErrorCannotQueueTitle, error);

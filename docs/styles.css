@@ -288,7 +288,7 @@ h3 {
   line-height: 1.48;
 }
 
-.lead.chinese {
+.lead.secondary {
   color: var(--muted);
   font-size: clamp(1rem, 1.45vw, 1.14rem);
 }

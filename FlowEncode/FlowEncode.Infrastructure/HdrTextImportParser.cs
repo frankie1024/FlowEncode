@@ -50,9 +50,13 @@ internal static partial class HdrTextImportParser
         ["bt2020 non-constant"] = "bt2020nc",
         ["bt.2020 non constant"] = "bt2020nc",
         ["bt2020 non constant"] = "bt2020nc",
+        ["bt.2020 (non-constant)"] = "bt2020nc",
+        ["bt2020 (non-constant)"] = "bt2020nc",
         ["bt2020nc"] = "bt2020nc",
         ["bt.2020 constant"] = "bt2020c",
         ["bt2020 constant"] = "bt2020c",
+        ["bt.2020 (constant)"] = "bt2020c",
+        ["bt2020 (constant)"] = "bt2020c",
         ["bt2020c"] = "bt2020c",
         ["bt.709"] = "bt709",
         ["bt709"] = "bt709"
@@ -195,14 +199,10 @@ internal static partial class HdrTextImportParser
         var preset = NormalizeToken(primariesRawValue);
         var coordinates = preset switch
         {
-            "display p3" => "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)",
-            "p3" => "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)",
-            "dcip3" => "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)",
-            "dci p3" => "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)",
-            "bt.2020" => "G(8500,39850)B(6550,2300)R(35400,14600)WP(15635,16450)",
-            "bt2020" => "G(8500,39850)B(6550,2300)R(35400,14600)WP(15635,16450)",
-            "rec.2020" => "G(8500,39850)B(6550,2300)R(35400,14600)WP(15635,16450)",
-            "rec2020" => "G(8500,39850)B(6550,2300)R(35400,14600)WP(15635,16450)",
+            "display p3" or "p3" or "p3-d65" or "p3 d65" or "dci-p3" or "dcip3" or "dci p3" or "display p3 (d65)" =>
+                "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)",
+            "bt.2020" or "bt2020" or "rec.2020" or "rec2020" =>
+                "G(8500,39850)B(6550,2300)R(35400,14600)WP(15635,16450)",
             _ => string.Empty
         };
 
@@ -211,10 +211,12 @@ internal static partial class HdrTextImportParser
             return null;
         }
 
-        var luminanceMatch = MasteringDisplayLuminanceRegex().Match(luminanceRawValue);
-        if (!luminanceMatch.Success
-            || !TryParseLuminance(luminanceMatch.Groups["max"].Value, out var maxLuminance)
-            || !TryParseLuminance(luminanceMatch.Groups["min"].Value, out var minLuminance))
+        var minMatch = MasteringDisplayMinLuminanceRegex().Match(luminanceRawValue);
+        var maxMatch = MasteringDisplayMaxLuminanceRegex().Match(luminanceRawValue);
+        if (!minMatch.Success
+            || !maxMatch.Success
+            || !TryParseLuminance(maxMatch.Groups["value"].Value, out var maxLuminance)
+            || !TryParseLuminance(minMatch.Groups["value"].Value, out var minLuminance))
         {
             return null;
         }
@@ -278,8 +280,11 @@ internal static partial class HdrTextImportParser
     [GeneratedRegex(@"\d[\d\s,]*", RegexOptions.Compiled)]
     private static partial Regex FlexibleIntegerRegex();
 
-    [GeneratedRegex(@"min\s*:\s*(?<min>[0-9][0-9.,]*)\s*cd\/m2,\s*max\s*:\s*(?<max>[0-9][0-9.,]*)\s*cd\/m2", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
-    private static partial Regex MasteringDisplayLuminanceRegex();
+    [GeneratedRegex(@"min\s*:\s*(?<value>[0-9][0-9.,]*)\s*(?:cd\/m[2²]|nits)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex MasteringDisplayMinLuminanceRegex();
+
+    [GeneratedRegex(@"max\s*:\s*(?<value>[0-9][0-9.,]*)\s*(?:cd\/m[2²]|nits)", RegexOptions.Compiled | RegexOptions.IgnoreCase)]
+    private static partial Regex MasteringDisplayMaxLuminanceRegex();
 }
 
 internal sealed record HdrTextImportParseResult(bool Success, string Arguments)

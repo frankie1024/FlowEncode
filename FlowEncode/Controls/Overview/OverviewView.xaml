@@ -142,7 +142,6 @@
                                                 AutomationProperties.Name="{Binding Texts.BrowseButton}"
                                                 Click="BrowseSourceButton_Click"
                                                 HorizontalAlignment="Right"
-                                                ToolTipService.ToolTip="{Binding Texts.BrowseButton}"
                                                 VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                                     <SymbolIcon Symbol="OpenFile" />
@@ -164,6 +163,7 @@
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock
                                                     FontSize="{StaticResource AppCaptionFontSize}"
@@ -181,6 +181,20 @@
                                                     Text="{Binding DraftOutputPreviewText}"
                                                     TextTrimming="CharacterEllipsis"
                                                     ToolTipService.ToolTip="{Binding DraftOutputPreviewText}" />
+                                                <Button
+                                                    x:Name="OutputNamingQuickButton"
+                                                    Grid.Column="2"
+                                                    Width="24"
+                                                    Height="24"
+                                                    Padding="0"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    VerticalAlignment="Center"
+                                                    AutomationProperties.Name="{Binding Texts.OutputNamingRuleHeader}"
+                                                    ToolTipService.ToolTip="{Binding Texts.OutputNamingQuickMenuTitle}"
+                                                    Click="OutputNamingQuickButton_Click">
+                                                    <FontIcon FontSize="12" Glyph="&#xE713;" />
+                                                </Button>
                                             </Grid>
                                             <TextBox
                                                 x:Name="OutputPathTextBox"
@@ -195,7 +209,6 @@
                                                 AutomationProperties.Name="{Binding Texts.ChooseFolderButton}"
                                                 Click="BrowseOutputButton_Click"
                                                 HorizontalAlignment="Right"
-                                                ToolTipService.ToolTip="{Binding Texts.ChooseFolderButton}"
                                                 VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                                     <SymbolIcon Symbol="Folder" />
@@ -231,8 +244,7 @@
                                         FontWeight="SemiBold"
                                         HorizontalAlignment="Right"
                                         AutomationProperties.Name="{Binding Texts.SaveCurrentConfigurationButton}"
-                                        Click="SaveCurrentConfigurationButton_Click"
-                                        ToolTipService.ToolTip="{Binding Texts.SaveCurrentConfigurationButton}">
+                                        Click="SaveCurrentConfigurationButton_Click">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                             <SymbolIcon Symbol="Save" />
                                             <TextBlock Text="{Binding Texts.SaveCurrentConfigurationButton}" />
@@ -254,7 +266,7 @@
                                     </Grid.ColumnDefinitions>
                                     <ComboBox x:Name="DraftEncoderComboBox" Header="{Binding Texts.EncoderHeader}" DisplayMemberPath="Label" ItemsSource="{Binding EncoderOptions}" SelectedItem="{Binding SelectedEncoder, Mode=TwoWay}" />
                                     <ComboBox x:Name="DraftRateControlComboBox" Grid.Column="1" Header="{Binding Texts.RateControlHeader}" DisplayMemberPath="Label" ItemsSource="{Binding AvailableRateControlModes}" SelectedItem="{Binding SelectedRateControl, Mode=TwoWay}" />
-                                    <ComboBox x:Name="DraftPresetComboBox" Grid.Column="2" Header="Preset" DisplayMemberPath="Label" ItemsSource="{Binding AvailablePresets}" SelectedItem="{Binding SelectedPreset, Mode=TwoWay}" />
+                                    <ComboBox x:Name="DraftPresetComboBox" Grid.Column="2" Header="{Binding Texts.PresetHeader}" DisplayMemberPath="Label" ItemsSource="{Binding AvailablePresets}" SelectedItem="{Binding SelectedPreset, Mode=TwoWay}" />
                                 </Grid>
 
                                 <Grid x:Name="DraftTuneProfileGrid" ColumnSpacing="{StaticResource AppSpacingS}" RowSpacing="{StaticResource AppSpacingS}">
@@ -266,8 +278,8 @@
                                         <ColumnDefinition x:Name="DraftTuneColumn" Width="*" />
                                         <ColumnDefinition x:Name="DraftProfileColumn" Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <ComboBox x:Name="DraftTuneComboBox" Header="Tune" DisplayMemberPath="Label" ItemsSource="{Binding AvailableTunes}" SelectedItem="{Binding SelectedTune, Mode=TwoWay}" />
-                                    <ComboBox x:Name="DraftProfileComboBox" Grid.Column="1" Header="Profile" DisplayMemberPath="Label" ItemsSource="{Binding AvailableProfiles}" SelectedItem="{Binding SelectedProfileOption, Mode=TwoWay}" />
+                                    <ComboBox x:Name="DraftTuneComboBox" Header="{Binding Texts.TuneHeader}" DisplayMemberPath="Label" ItemsSource="{Binding AvailableTunes}" SelectedItem="{Binding SelectedTune, Mode=TwoWay}" />
+                                    <ComboBox x:Name="DraftProfileComboBox" Grid.Column="1" Header="{Binding Texts.ProfileHeader}" DisplayMemberPath="Label" ItemsSource="{Binding AvailableProfiles}" SelectedItem="{Binding SelectedProfileOption, Mode=TwoWay}" />
                                 </Grid>
 
                                 <!-- Dedicated Focal CRF / Bitrate Row -->
@@ -329,6 +341,100 @@
                                     Severity="Warning"
                                     Visibility="{Binding DraftConstraintWarningVisibility}" />
 
+                                <!-- Encode Pre-flight Assistant (completely hidden when 0 issues) -->
+                                <Border
+                                    x:Name="VideoPreflightPanel"
+                                    Padding="12,8"
+                                    Background="{ThemeResource AppWarningSoftBrush}"
+                                    BorderBrush="{ThemeResource AppWarningBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{StaticResource AppCardCornerRadius}"
+                                    Visibility="{Binding VideoPreflightVisibility}">
+                                    <StackPanel Spacing="8">
+                                        <Grid ColumnSpacing="8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button
+                                                HorizontalAlignment="Stretch"
+                                                HorizontalContentAlignment="Left"
+                                                Padding="0"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Click="ToggleVideoPreflightButton_Click">
+                                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                    <Ellipse Width="8" Height="8" Fill="{ThemeResource AppWarningBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock
+                                                        FontSize="{StaticResource AppCaptionFontSize}"
+                                                        FontWeight="SemiBold"
+                                                        Text="{Binding VideoPreflightSummaryText}"
+                                                        TextWrapping="Wrap"
+                                                        VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button
+                                                Grid.Column="1"
+                                                Style="{StaticResource StandardButtonStyle}"
+                                                MinHeight="26"
+                                                Padding="8,2"
+                                                FontSize="{StaticResource AppSmallFontSize}"
+                                                Content="{Binding Texts.PreflightFixAllButton}"
+                                                Visibility="{Binding VideoPreflightFixAllVisibility}"
+                                                Click="FixAllVideoPreflightButton_Click" />
+                                            <Button
+                                                Grid.Column="2"
+                                                Width="24"
+                                                Height="24"
+                                                Padding="0"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Click="ToggleVideoPreflightButton_Click">
+                                                <FontIcon x:Name="VideoPreflightChevronIcon" FontSize="11" Glyph="{Binding VideoPreflightChevronGlyph}" />
+                                            </Button>
+                                        </Grid>
+
+                                        <ItemsControl
+                                            ItemsSource="{Binding VideoPreflightIssues}"
+                                            Visibility="{Binding VideoPreflightItemsVisibility}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:EncodePreflightIssueItemViewModel">
+                                                    <Border
+                                                        Margin="0,0,0,6"
+                                                        Padding="10,8"
+                                                        Background="{ThemeResource CardBrush}"
+                                                        BorderBrush="{ThemeResource CardBorderBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="{StaticResource AppControlCornerRadius}">
+                                                        <Grid ColumnSpacing="10">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                                <TextBlock FontSize="{StaticResource AppCaptionFontSize}" FontWeight="SemiBold" Text="{Binding Title}" TextWrapping="Wrap" />
+                                                                <TextBlock FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding Detail}" TextWrapping="Wrap" />
+                                                            </StackPanel>
+                                                            <Button
+                                                                Grid.Column="1"
+                                                                Style="{StaticResource StandardButtonStyle}"
+                                                                MinHeight="28"
+                                                                Padding="10,4"
+                                                                VerticalAlignment="Center"
+                                                                FontSize="{StaticResource AppSmallFontSize}"
+                                                                Content="{Binding FixLabel}"
+                                                                Tag="{Binding FixKind}"
+                                                                Visibility="{Binding FixButtonVisibility}"
+                                                                Click="FixVideoPreflightIssueButton_Click" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+
                                 <!-- 4. Collapsible Advanced Parameters (Output Format + Encoding Mode/Workers + Custom Args + x265 UHD/HDR) -->
                                 <shared:AnimatedExpander x:Name="OverviewAdvancedExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
                                     <shared:AnimatedExpander.HeaderContent>
@@ -339,7 +445,7 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock
                                                 FontWeight="SemiBold"
-                                                Text="{Binding Texts.AdditionalArgumentsHeader}"
+                                                Text="{Binding Texts.OverviewAdvancedOptionsHeader}"
                                                 VerticalAlignment="Center" />
                                             <TextBlock
                                                 Grid.Column="1"
@@ -459,8 +565,7 @@
                                         HorizontalAlignment="Stretch"
                                         AutomationProperties.Name="{Binding Texts.QueueButton}"
                                         Click="QueueOnlyButton_Click"
-                                        IsEnabled="{Binding CanQueueJob}"
-                                        ToolTipService.ToolTip="{Binding Texts.QueueButton}">
+                                        IsEnabled="{Binding CanQueueJob}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                             <SymbolIcon Symbol="Add" />
                                             <TextBlock Text="{Binding Texts.QueueButton}" />
@@ -475,8 +580,7 @@
                                         AutomationProperties.Name="{Binding Texts.QueueAndStartButton}"
                                         Click="QueueJobButton_Click"
                                         IsEnabled="{Binding CanQueueJob}"
-                                        Style="{StaticResource AccentActionButtonStyle}"
-                                        ToolTipService.ToolTip="{Binding Texts.QueueAndStartButton}">
+                                        Style="{StaticResource AccentActionButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                             <SymbolIcon Symbol="Play" />
                                             <TextBlock Text="{Binding Texts.QueueAndStartButton}" />

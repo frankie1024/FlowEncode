@@ -10,8 +10,40 @@ public static class EncodingOutputPathPlanner
         string outputDirectory,
         EncodingProfile? profile)
     {
-        var fileName = BuildDefaultOutputBaseFileName(sourcePath, profile);
+        return BuildDefaultOutputPath(sourcePath, outputDirectory, profile, outputNamingTemplate: null, sourceMetadata: null);
+    }
+
+    public static string BuildDefaultOutputPath(
+        string sourcePath,
+        string outputDirectory,
+        EncodingProfile? profile,
+        string? outputNamingTemplate,
+        SourceVideoMetadataSnapshot? sourceMetadata = null)
+    {
         var extension = NormalizeOutputExtension(profile?.OutputContainer);
+        if (!string.IsNullOrWhiteSpace(outputNamingTemplate) && profile is not null)
+        {
+            var baseName = Path.GetFileNameWithoutExtension(sourcePath);
+            if (string.IsNullOrWhiteSpace(baseName))
+            {
+                baseName = DefaultBaseFileName;
+            }
+
+            var values = new OutputNamingValues(
+                Name: baseName,
+                Resolution: sourceMetadata?.ResolutionLabel ?? string.Empty,
+                Hdr: sourceMetadata?.HdrLabel ?? string.Empty,
+                BitDepth: OutputNamingTemplate.ResolveBitDepthLabel(profile, sourceMetadata),
+                Encoder: OutputNamingTemplate.FormatEncoderToken(profile.Kind),
+                Quality: OutputNamingTemplate.FormatQualityToken(profile));
+
+            if (OutputNamingTemplate.TryRenderFileName(outputNamingTemplate, values, extension, out var renderedFileName, out _))
+            {
+                return Path.Combine(outputDirectory, renderedFileName);
+            }
+        }
+
+        var fileName = BuildDefaultOutputBaseFileName(sourcePath, profile);
         return Path.Combine(outputDirectory, $"{fileName}.{extension}");
     }
 

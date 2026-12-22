@@ -116,6 +116,7 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IEncoderToolchainService, LocalEncoderToolchainService>();
         services.AddSingleton<IExternalToolService, LocalExternalToolService>();
         services.AddSingleton<IAppUpdateService, GitHubAppUpdateService>();
+        services.AddSingleton<ISourceMetadataSnapshotService, CachedSourceMetadataService>();
         services.AddSingleton<IAudioSourceInfoService, FfprobeAudioSourceInfoService>();
         services.AddSingleton<ITaskHistoryStore, TaskHistoryStore>();
         services.AddSingleton<TaskCoordinator>();

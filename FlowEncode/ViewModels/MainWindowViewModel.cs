@@ -49,6 +49,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     private readonly IEnvironmentReadinessService _environmentReadinessService;
     private readonly ISetupBootstrapService _setupBootstrapService;
     private readonly IAppUpdateService _appUpdateService;
+    private readonly ISourceMetadataSnapshotService _sourceMetadataService;
     private readonly IVapourSynthPreviewService _vapourSynthPreviewService;
     private readonly CliEnvironmentIntegrationService _cliEnvironmentIntegrationService;
 
@@ -145,6 +146,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         IEnvironmentReadinessService environmentReadinessService,
         ISetupBootstrapService setupBootstrapService,
         IAppUpdateService appUpdateService,
+        ISourceMetadataSnapshotService sourceMetadataService,
         IVapourSynthPreviewService vapourSynthPreviewService,
         CliEnvironmentIntegrationService cliEnvironmentIntegrationService,
         TaskCoordinator taskCoordinator)
@@ -170,6 +172,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         _environmentReadinessService = environmentReadinessService;
         _setupBootstrapService = setupBootstrapService;
         _appUpdateService = appUpdateService;
+        _sourceMetadataService = sourceMetadataService;
         _vapourSynthPreviewService = vapourSynthPreviewService;
         _cliEnvironmentIntegrationService = cliEnvironmentIntegrationService;
 
@@ -939,14 +942,13 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
     internal string QualityInputLabel => SelectedRateControl?.Value switch
     {
-        RateControlMode.Cq => "CQ",
-        RateControlMode.Qp => "QP",
+        RateControlMode.Cq or RateControlMode.Qp => "QP",
         _ => "CRF"
     };
 
     internal string BitrateInputLabel => SelectedRateControl?.Value == RateControlMode.TwoPass
-        ? Texts.Pick("目标码率 (2-Pass)", "Target Bitrate (2-Pass)")
-        : Texts.Pick("目标码率", "Target Bitrate");
+        ? Texts.Pick("目标码率 (2-Pass, kbps)", "Target Bitrate (2-Pass, kbps)")
+        : Texts.Pick("目标码率 (kbps)", "Target Bitrate (kbps)");
 
     internal bool IsQualityControlVisible => SelectedRateControl?.Value is RateControlMode.Crf or RateControlMode.Cq or RateControlMode.Qp;
 
@@ -1197,6 +1199,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         CancelPendingPreviewRefresh();
         CancelPendingDraftInputRefresh();
         CancelPendingAutoCompressionInputRefresh();
+        DisposeNamingAndPreflightState();
         CancelAutoCompression();
         DisposeAutoCompressionCancellation();
         DisposeAudioProcessingState();
@@ -1516,6 +1519,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 MaxConcurrentEncodingJobs = GetMaxConcurrentEncodingJobCount(),
                 AllowIndependentNonVideoConcurrency = AllowIndependentNonVideoConcurrency,
                 QueueCompletionAction = QueueCompletionAction,
+                OutputNamingTemplate = OutputNamingTemplateText,
+                EncodePreflight = CurrentEncodePreflightOptions,
                 DeewOptions = pendingDeew ?? currentSettings.DeewOptions
             });
 
@@ -1631,7 +1636,10 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         FinalizeDraftChange(syncOutputPath: false, markAsCustomized: false);
     }
 
-    internal Task<string?> QueueCurrentJobAsync(bool startImmediately = false, QueueJobPreflightResult? preflight = null)
+    internal Task<string?> QueueCurrentJobAsync(
+        bool startImmediately = false,
+        QueueJobPreflightResult? preflight = null,
+        bool ignorePreflightChecks = false)
     {
         if (_isChangingWorkspaceRoot)
         {
@@ -1641,7 +1649,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         try
         {
             var hasRunningJob = GetRunningEncodingJobCount() >= GetMaxConcurrentEncodingJobCount();
-            preflight ??= AnalyzeCurrentJobForQueue();
+            preflight ??= AnalyzeCurrentJobForQueue(ignorePreflightChecks: ignorePreflightChecks);
             if (!string.IsNullOrWhiteSpace(preflight.ValidationError))
             {
                 return Task.FromResult<string?>(preflight.ValidationError);
@@ -1652,7 +1660,9 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 return Task.FromResult<string?>(Texts.QueueOutputPathRunningConflictMessage(preflight.RunningOutputConflict.SourceFileName, preflight.BaseOutputPath));
             }
 
-            var request = CreateDraftRequest(finalOutputPathOverride: preflight.FinalOutputPath);
+            var request = CreateDraftRequest(
+                finalOutputPathOverride: preflight.FinalOutputPath,
+                ignorePreflightChecks: ignorePreflightChecks);
             var job = new EncodingJobItemViewModel(
                 request,
                 Texts.Pick("正在生成实际执行命令...", "Resolving the actual command..."),
@@ -1714,11 +1724,14 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         }
     }
 
-    internal QueueJobPreflightResult AnalyzeCurrentJobForQueue(bool requireSourceExists = true)
+    internal QueueJobPreflightResult AnalyzeCurrentJobForQueue(bool requireSourceExists = true, bool ignorePreflightChecks = false)
     {
         try
         {
-            var baseRequest = CreateDraftRequest(requireSourceExists: requireSourceExists, uniquifyOutputPath: false);
+            var baseRequest = CreateDraftRequest(
+                requireSourceExists: requireSourceExists,
+                uniquifyOutputPath: false,
+                ignorePreflightChecks: ignorePreflightChecks);
             var finalOutputPath = ResolveUniqueOutputPath(baseRequest.OutputPath);
             var duplicateJob = Jobs.FirstOrDefault(job => IsDuplicateJobRequest(job.Request, baseRequest));
             var runningOutputConflict = Jobs.FirstOrDefault(job =>
@@ -2417,7 +2430,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     private EncodingJobRequest CreateDraftRequest(
         bool requireSourceExists = true,
         bool uniquifyOutputPath = true,
-        string? finalOutputPathOverride = null)
+        string? finalOutputPathOverride = null,
+        bool ignorePreflightChecks = false)
     {
         if (_activeProfile is null)
         {
@@ -2473,16 +2487,25 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             UseAv1anParallelVideoEncoding,
             UseAv1anParallelVideoEncoding && Av1anParallelWorkers > 0
                 ? (int?)Math.Round(Av1anParallelWorkers, MidpointRounding.AwayFromZero)
-                : null);
+                : null,
+            IgnorePreflightChecks: ignorePreflightChecks);
 
         RequestValidation.ValidateEncodingJobRequest(request);
-        EnsureRequestConstraintsSatisfied(request);
+        if (!ignorePreflightChecks)
+        {
+            EnsureRequestConstraintsSatisfied(request);
+        }
         return request;
     }
 
-    private static string ResolveDraftOutputPath(string sourcePath, string outputDirectory, EncodingProfile? profile)
+    private string ResolveDraftOutputPath(string sourcePath, string outputDirectory, EncodingProfile? profile)
     {
-        return EncodingOutputPathPlanner.BuildDefaultOutputPath(sourcePath, outputDirectory, profile);
+        return EncodingOutputPathPlanner.BuildDefaultOutputPath(
+            sourcePath,
+            outputDirectory,
+            profile,
+            _outputNamingTemplate,
+            GetDraftSourceMetadata(sourcePath));
     }
 
     private string ResolveUniqueOutputPath(string outputPath)
@@ -3110,6 +3133,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
         RaiseComposerPropertyChanges();
         SchedulePreviewRefresh();
+        ScheduleVideoPreflightRefresh();
     }
 
     private EncodingProfile? BuildCurrentDraftProfile()
@@ -3292,6 +3316,16 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         AllowIndependentNonVideoConcurrency = settings.AllowIndependentNonVideoConcurrency;
         MaxConcurrentEncodingJobs = settings.MaxConcurrentEncodingJobs;
         QueueCompletionAction = settings.QueueCompletionAction;
+        _outputNamingTemplate = settings.OutputNamingTemplate?.Trim() ?? string.Empty;
+        _encodePreflightOptions = settings.EffectiveEncodePreflight;
+        OnPropertyChanged(nameof(OutputNamingTemplateText));
+        OnPropertyChanged(nameof(OutputNamingDisplayText));
+        OnPropertyChanged(nameof(CurrentEncodePreflightOptions));
+        OnPropertyChanged(nameof(EncodePreflightEnabled));
+        OnPropertyChanged(nameof(PreflightCheckVapourSynthDebug));
+        OnPropertyChanged(nameof(PreflightCheckFormatMismatch));
+        OnPropertyChanged(nameof(PreflightCheckColorAndHdr));
+        OnPropertyChanged(nameof(PreflightCheckArgumentConflicts));
         WorkspaceRootPath = configuredWorkspaceRootPath;
         _hasCompletedSetupGuide = settings.HasSeenSetupGuide;
         _manualToolPaths = new Dictionary<string, string>(settings.EffectiveManualToolPaths, StringComparer.OrdinalIgnoreCase);
@@ -3521,6 +3555,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
             SetDraftInputRefreshPending(false);
             SchedulePreviewRefresh();
+            ScheduleDraftSourceMetadataProbe();
+            ScheduleVideoPreflightRefresh();
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -4214,6 +4250,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         ApplyAudioProcessingLanguageState();
         ApplyBluRayDemuxLanguageState();
 
+        RefreshVideoPreflightNow();
+        RefreshAutoPreflightNow();
         SchedulePreviewRefresh();
     }
 

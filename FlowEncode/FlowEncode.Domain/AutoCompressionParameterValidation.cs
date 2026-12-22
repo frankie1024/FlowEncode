@@ -16,7 +16,7 @@ internal static class AutoCompressionParameterValidation
         if (rate is < 1 or > 4)
         {
             throw new ArgumentOutOfRangeException(nameof(request.SearchProfile),
-                "Probing rate must be 1–4. / 探测间隔只能填 1 到 4 的整数。");
+                "Probing rate must be an integer between 1 and 4. / 抽帧间隔只能填 1 到 4 的整数。");
         }
 
         var resolution = options.GetValueOrDefault("--probe-res") ?? profile?.ProbeResolution;
@@ -29,7 +29,7 @@ internal static class AutoCompressionParameterValidation
         var (min, max) = request.EncoderKind == EncoderKind.SvtAv1 ? (1, 70) : (0, 51);
         if (range is not null && (!TryPair(range, '-', out var low, out var high) || low < min || low >= high || high > max))
         {
-            throw new ArgumentException($"Use two increasing integers in {min}–{max} for --qp-range. / 量化范围请填 {min} 到 {max} 之间的两个整数，前小后大，如 16-28。");
+            throw new ArgumentException($"Use two increasing integers in {min}–{max} for --qp-range (e.g. 16-28). / 量化搜索范围请填 {min} 到 {max} 之间的两个递增整数，如 16-28。");
         }
 
         var requiresVs = request.Metric switch
@@ -40,7 +40,7 @@ internal static class AutoCompressionParameterValidation
         };
         if (requiresVs && options.GetValueOrDefault("--chunk-method") is "select" or "segment" or "hybrid")
         {
-            throw new ArgumentException("This metric and probing rate require a VapourSynth chunk method. / 当前指标和探测间隔需要 VapourSynth 分块，请选 lsmash、ffms2、bestsource 或 dgdecnv。");
+            throw new ArgumentException("This metric and probing rate require a VapourSynth chunk method (lsmash, ffms2, bestsource, or dgdecnv). / 当前指标和抽帧间隔需要 VapourSynth 分块方式，请选 lsmash、ffms2、bestsource 或 dgdecnv。");
         }
 
         ValidateRateControl(options.GetValueOrDefault("--video-params", request.VideoParameters));
@@ -58,7 +58,7 @@ internal static class AutoCompressionParameterValidation
             if (name is "--crf" or "--qp" or "-q" or "--cqp" or "--bitrate" or "--tbr" or "--lossless" or "--pass" ||
                 name == "--rc" && value != "0")
             {
-                throw new ArgumentException($"Remove {name} so Av1an can select CRF for each scene. / 请移除 {name}，让 Av1an 按场景选择 CRF。如需限制范围，请用 --qp-range。");
+                throw new ArgumentException($"Remove {name} so Av1an can choose quality per scene (use --qp-range to bound the search). / 请移除 {name}，让 Av1an 按场景搜索质量参数；如需限制范围，请使用 --qp-range。");
             }
         }
     }
@@ -98,7 +98,7 @@ internal static class AutoCompressionParameterValidation
             }
             if (supplied || options.ContainsKey(name))
             {
-                throw new ArgumentException($"Remove the duplicate {name} from extra backend arguments. / 请删除后端附加参数里重复的 {name}。");
+                throw new ArgumentException($"Remove the duplicate {name} from Av1an extra arguments. / 请删除 Av1an 附加参数里重复的 {name}。");
             }
             var value = parts.Length == 2 ? parts[1] : ++i < tokens.Count ? tokens[i] : "";
             if (string.IsNullOrWhiteSpace(value))

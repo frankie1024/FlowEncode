@@ -36,6 +36,6 @@ internal static class Av1anBackendCompatibility
 
     internal static string BuildIncompatibleCondorMessage(AppLanguage language) =>
         language == AppLanguage.English
-            ? "Detected an incompatible Av1an 1.0 (Condor) binary. FlowEncode currently uses the Av1an 0.6 (v0) CLI protocol and does not yet support Condor's JSON config and subcommand workflow. Use the supported Av1an 0.6.0-flowencode.1 or a compatible 0.6.x build instead."
-            : "当前检测到不兼容的 Av1an 1.0（Condor）版本。FlowEncode 目前使用 Av1an 0.6（v0）命令行协议，暂不支持 Condor 的配置和子命令格式。请改用受支持的 Av1an 0.6.0-flowencode.1 或兼容的 0.6.x 版本。";
+            ? "Detected Av1an 1.0 (Condor), which is not yet supported. Please use Av1an 0.6.x (such as 0.6.0-flowencode.1)."
+            : "当前检测到 Av1an 1.0（Condor），暂不受支持。请改用 Av1an 0.6.x（如 0.6.0-flowencode.1）。";
 }

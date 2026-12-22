@@ -22,7 +22,7 @@
     <meta property="og:title" content="FlowEncode - Windows Video Encoding, Audio Transcoding &amp; VapourSynth Frontend">
     <meta
       property="og:description"
-      content="A Windows x64 desktop frontend for video encoding, audio transcoding, Blu-ray/MKV demuxing, and VapourSynth script editing and preview."
+      content="A Windows x64 desktop frontend for video encoding, audio transcoding, Blu-ray/MKV demuxing, and VapourSynth script editing and A/B comparison."
     >
     <meta property="og:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-vs-compare-en.png">
     <meta property="og:url" content="https://frankie1024.github.io/FlowEncode/en/">
@@ -84,7 +84,7 @@
           <p class="lead">
             Encode video, transcode audio, extract Blu-ray or MKV tracks, and edit and compare VapourSynth scripts on Windows x64.
           </p>
-          <p class="lead chinese">
+          <p class="lead secondary">
             Supports x264, x265, SVT-AV1, Av1an, FFmpeg, VapourSynth, deew, DGDemux, and eac3to, with reusable templates and a unified job queue.
           </p>
           <div class="actions" aria-label="Primary actions">
@@ -102,7 +102,7 @@
             </div>
             <div>
               <dt>License</dt>
-              <dd>GPL-3.0</dd>
+              <dd>GPL-3.0-only</dd>
             </div>
             <div>
               <dt>Workflows</dt>
@@ -142,7 +142,7 @@
               <span class="showcase-badge">Live A/B Comparison · Animated Demo</span>
               <h3>Wipe Split, Side-by-Side, Difference &amp; Flicker</h3>
               <p>
-                Inspect filter chains and finished encodes right inside the preview window without juggling external players. Dual HUD overlays track frame index, pixel format, bit depth, and picture type for both outputs.
+                Inspect filter chains and finished encodes right inside the preview window without switching to external players. Dual HUD overlays track frame index, pixel format, bit depth, and picture type for both outputs.
               </p>
               <ul class="showcase-points">
                 <li>Press C to cycle Wipe Split, Side-by-Side, Difference map, and Flicker modes, with automatic frame alignment and crop overlay.</li>
@@ -155,7 +155,7 @@
                 src="../assets/flowencode-vs-compare-demo-en.gif"
                 alt="FlowEncode preview demo showing Wipe Split dragging, Side-by-Side view, and Difference map"
               >
-              <figcaption>Recorded in FlowEncode 3.6.0: sweeping the Wipe divider across filtered vs. source output, then switching to Side-by-Side and Difference map.</figcaption>
+              <figcaption>Sweeping the Wipe divider across filtered vs. source output, then switching to Side-by-Side and Difference map.</figcaption>
             </figure>
           </article>
 
@@ -165,18 +165,18 @@
                 src="../assets/flowencode-vs-editor-en.png"
                 alt="FlowEncode VapourSynth editor showing pipeline node breadcrumbs, syntax highlighting, and script tools"
               >
-              <figcaption>Multi-tab .vpy / .py editor with automatic filter-chain breadcrumbs and one-click node preview.</figcaption>
+              <figcaption>Multi-tab .vpy / .py editor with automatic filter-chain breadcrumbs and instant node preview.</figcaption>
             </figure>
             <div class="showcase-copy">
-              <span class="showcase-badge">VapourSynth IDE</span>
+              <span class="showcase-badge">VapourSynth Editor</span>
               <h3>Built-in Script Editor &amp; Pipeline Debugging</h3>
               <p>
                 Drop a video to generate a .vpy draft, then edit filters, inspect intermediate stages, run automated checks, and hand off directly to encoding.
               </p>
               <ul class="showcase-points">
                 <li>Automatically parses filter-chain nodes; press Shift+F5 to preview up to the variable at your cursor without rewriting set_output.</li>
-                <li>Includes a plugin/function browser, chained LSP completion and diagnostics, smart filter snippet insertion, and auto-reload preview on save.</li>
-                <li>Built-in detection for black borders, dirty edges, banding, aliasing, interlacing, and Blu-ray .mpls seams; F9 cleans up sampling and FrameInfo when handing off to encode.</li>
+                <li>Includes a plugin/function browser, chained LSP completion with Quick Fixes, smart filter snippet insertion, and auto-reload preview on save.</li>
+                <li>Built-in detection for black borders, dirty borders, banding, aliasing, interlacing, and Blu-ray .mpls seams; F9 can automatically disable clip sampling and FrameInfo before encoding.</li>
               </ul>
             </div>
           </article>
@@ -215,19 +215,19 @@
         <div class="feature-grid">
           <article>
             <h3>VapourSynth workspace</h3>
-            <p>Embedded .vpy and .py editor with chained completion, diagnostics with Quick Fixes, smart filter insertion, pipeline node preview, and automatic issue detection. The preview window adds multi-output comparison, crop overlay, auto frame alignment, plane and diagnostic filters, and worst-frame scanning. Sample frames by brightness and picture type in the comparison basket, then export offline HTML or PNGs or upload to slow.pics.</p>
+            <p>Embedded .vpy / .py editor and multi-mode A/B preview with LSP completion, node preview, automated issue detection, basket sampling, and offline HTML / PNG / slow.pics export.</p>
           </article>
           <article>
             <h3>Video encoding queue</h3>
-            <p>Configure x264, x265, and SVT-AV1 jobs, import HDR parameters, preview and copy commands, follow live logs, and set post-queue actions.</p>
+            <p>Configure x264, x265, and SVT-AV1 jobs, import HDR metadata, customize output naming rules, run encode preflight checks, preview commands, and set post-queue actions.</p>
           </article>
           <article>
             <h3>Audio transcode &amp; demux</h3>
-            <p>Transcode audio with deew 5.9.2 (with user-supplied licensed DEE), eac3to, FFmpeg, and opusenc, plus Blu-ray demuxing via DGDemux and Blu-ray/MKV track and chapter extraction via eac3to.</p>
+            <p>Transcode audio with deew (with user-supplied licensed DEE), eac3to, FFmpeg, and opusenc, plus Blu-ray and MKV track and chapter extraction via DGDemux and eac3to.</p>
           </article>
           <article>
             <h3>Av1an auto encode</h3>
-            <p>Run Av1an target-quality encoding with VMAF, SSIMULACRA2, XPSNR, and other backend-supported metrics, plus probe controls, parallelism, and extra encoder arguments.</p>
+            <p>Run Av1an target-quality encoding with VMAF, SSIMULACRA2, XPSNR, and Butteraugli metrics, plus probe controls, custom output naming, and encode preflight checks.</p>
           </article>
           <article>
             <h3>Templates &amp; setup guide</h3>
@@ -235,7 +235,7 @@
           </article>
           <article>
             <h3>Local processing</h3>
-            <p>Source and output files are processed locally by default. Choose where to store tools, encoders, and templates in Settings.</p>
+            <p>All media processing runs locally; frames are uploaded to slow.pics only when confirmed in the comparison basket. Configure your workspace path in Settings.</p>
           </article>
         </div>
       </section>
@@ -280,14 +280,14 @@
           <span>x265</span>
           <span>SVT-AV1</span>
           <span>Av1an</span>
-          <span>VMAF</span>
+          <span>libvmaf</span>
           <span>Vship / FFVship</span>
           <span>FFmpeg</span>
           <span>FFprobe</span>
           <span>VapourSynth</span>
           <span>VSPipe</span>
           <span>Avs2PipeMod</span>
-          <span>Python 3.14 x64</span>
+          <span>Python 3.13+ x64</span>
           <span>vsjetpack[full]</span>
           <span>awsmfunc</span>
           <span>Python LSP</span>
@@ -300,7 +300,7 @@
     </main>
 
     <footer class="site-footer">
-      <p>FlowEncode is open-source software released under GPL-3.0.</p>
+      <p>FlowEncode is open-source software released under GPL-3.0-only.</p>
       <div>
         <a href="https://github.com/frankie1024/FlowEncode">GitHub repository</a>
         <a href="https://github.com/frankie1024/FlowEncode/discussions">Discussions</a>

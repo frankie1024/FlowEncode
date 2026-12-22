@@ -128,6 +128,42 @@ public sealed class OverviewComposerViewModel : ModuleViewModelBase
 
     public Visibility DraftConstraintWarningVisibility => Owner.DraftConstraintWarningVisibility;
 
+    public string OutputNamingTemplateText => Owner.OutputNamingTemplateText;
+
+    public string OutputNamingDisplayText => Owner.OutputNamingDisplayText;
+
+    public void ApplyOutputNamingTemplateAndSave(string? template) => Owner.ApplyOutputNamingTemplateAndSave(template);
+
+    public ObservableCollection<EncodePreflightIssueItemViewModel> VideoPreflightIssues => Owner.VideoPreflightIssues;
+
+    public EncodePreflightReport VideoPreflightReport => Owner.VideoPreflightReport;
+
+    public bool HasVideoPreflightIssues => Owner.HasVideoPreflightIssues;
+
+    public Visibility VideoPreflightVisibility => Owner.VideoPreflightVisibility;
+
+    public bool VideoPreflightHasHighRisk => Owner.VideoPreflightHasHighRisk;
+
+    public string VideoPreflightSummaryText => Owner.VideoPreflightSummaryText;
+
+    public Visibility VideoPreflightFixAllVisibility => Owner.VideoPreflightFixAllVisibility;
+
+    public bool IsVideoPreflightExpanded
+    {
+        get => Owner.IsVideoPreflightExpanded;
+        set => Owner.IsVideoPreflightExpanded = value;
+    }
+
+    public string VideoPreflightChevronGlyph => Owner.VideoPreflightChevronGlyph;
+
+    public Visibility VideoPreflightItemsVisibility => Owner.VideoPreflightItemsVisibility;
+
+    public EncodePreflightReport RefreshVideoPreflightNow() => Owner.RefreshVideoPreflightNow();
+
+    public bool ApplyVideoPreflightFix(EncodePreflightFixKind fixKind) => Owner.ApplyVideoPreflightFix(fixKind);
+
+    public void ApplyAllVideoPreflightFixes() => Owner.ApplyAllVideoPreflightFixes();
+
     public string DraftUhdParameters
     {
         get => Owner.DraftUhdParameters;
@@ -170,14 +206,17 @@ public sealed class OverviewComposerViewModel : ModuleViewModelBase
         return Owner.ApplyUserTemplateToEncodingDraftAsync(template);
     }
 
-    public QueueJobPreflightResult AnalyzeCurrentJobForQueue(bool requireSourceExists = true)
+    public QueueJobPreflightResult AnalyzeCurrentJobForQueue(bool requireSourceExists = true, bool ignorePreflightChecks = false)
     {
-        return Owner.AnalyzeCurrentJobForQueue(requireSourceExists);
+        return Owner.AnalyzeCurrentJobForQueue(requireSourceExists, ignorePreflightChecks);
     }
 
-    public Task<string?> QueueCurrentJobAsync(bool startImmediately = false, QueueJobPreflightResult? preflight = null)
+    public Task<string?> QueueCurrentJobAsync(
+        bool startImmediately = false,
+        QueueJobPreflightResult? preflight = null,
+        bool ignorePreflightChecks = false)
     {
-        return Owner.QueueCurrentJobAsync(startImmediately, preflight);
+        return Owner.QueueCurrentJobAsync(startImmediately, preflight, ignorePreflightChecks);
     }
 
     public string? ImportHdrParametersFromText(string rawText)

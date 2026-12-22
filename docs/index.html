@@ -109,7 +109,7 @@
           <p class="lead">
             在 Windows x64 上压制视频、转码音频、提取蓝光或 MKV 轨道，也可以编辑 VapourSynth 脚本并对比预览。
           </p>
-          <p class="lead chinese">
+          <p class="lead secondary">
             支持 x264、x265、SVT-AV1、Av1an、FFmpeg、VapourSynth、deew、DGDemux 与 eac3to，常用参数可存为模板并由统一队列调度。
           </p>
           <div class="actions" aria-label="主要操作">
@@ -127,7 +127,7 @@
             </div>
             <div>
               <dt>许可证</dt>
-              <dd>GPL-3.0</dd>
+              <dd>GPL-3.0-only</dd>
             </div>
             <div>
               <dt>工作流</dt>
@@ -166,7 +166,7 @@
               <span class="showcase-badge">A/B 实时对比 · 动态演示</span>
               <h3>卷帘、并排、差异图与闪烁对比</h3>
               <p>
-                不用切去外部播放器或脚本工具，在预览窗口里直接核对滤镜前后和压制成片效果。顶部同步显示双路帧号、色彩格式、位深与帧类型。
+                无需切换至外部播放器或脚本工具，在预览窗口中直接核对滤镜前后与压制成片效果。顶部同步显示双路帧号、色彩格式、位深与帧类型。
               </p>
               <ul class="showcase-points">
                 <li>按 C 在卷帘、左右并排、差异图与闪烁模式间切换，支持自动帧对齐与裁切遮罩叠加。</li>
@@ -179,7 +179,7 @@
                 src="./assets/flowencode-vs-compare-demo.gif"
                 alt="FlowEncode 预览窗口演示：拖动卷帘分割线、切换左右并排与差异图"
               >
-              <figcaption>实机录屏：拖动卷帘分割线核对去色带与锐化效果，随后切换左右并排和差异图。</figcaption>
+              <figcaption>拖动卷帘分割线核对去色带与锐化效果，随后切换左右并排和差异图。</figcaption>
             </figure>
           </article>
 
@@ -189,18 +189,18 @@
                 src="./assets/flowencode-vs-editor.png"
                 alt="FlowEncode VapourSynth 编辑器界面，展示滤镜链节点导航、代码高亮与工具栏"
               >
-              <figcaption>实机截图：内置多标签脚本编辑器，自动解析滤镜链节点并支持一键预览当前节点。</figcaption>
+              <figcaption>内置多标签脚本编辑器，自动解析滤镜链节点并支持直接预览当前节点。</figcaption>
             </figure>
             <div class="showcase-copy">
-              <span class="showcase-badge">VapourSynth IDE</span>
+              <span class="showcase-badge">VapourSynth 编辑器</span>
               <h3>为压制脚本设计的编辑器与管线调试</h3>
               <p>
-                拖入视频即可生成 .vpy 草稿，在同一个窗口里完成滤镜编写、节点预览、问题排查和压制交接。
+                拖入视频即可生成 .vpy 草稿，在同一窗口内完成滤镜编写、节点预览、问题排查和压制交接。
               </p>
               <ul class="showcase-points">
-                <li>自动解析滤镜链变量路径，按 Shift+F5 直接预览光标所在节点，无需手动改 set_output。</li>
-                <li>支持插件与函数浏览器、链式补全、诊断修复、智能插入滤镜片段和保存自动重载预览。</li>
-                <li>内置黑边、脏边、色带、锯齿和隔行自动检测，以及蓝光 .mpls 接缝检查；按 F9 转入压制时可一键关闭取样与 FrameInfo。</li>
+                <li>自动解析滤镜链变量路径，按 Shift+F5 直接预览光标所在节点，无需手动修改 set_output。</li>
+                <li>支持插件与函数浏览器、链式 LSP 补全与快速修复、智能插入滤镜片段及保存时自动重载预览。</li>
+                <li>内置黑边、脏边、色带、锯齿、隔行检测与蓝光 .mpls 接缝检查；按 F9 转入压制时可自动关闭样片取样与 FrameInfo。</li>
               </ul>
             </div>
           </article>
@@ -224,8 +224,8 @@
               alt="FlowEncode 深色模式主工作台，整合解复用、VapourSynth、视频压制、音频转码与自动压制"
             >
             <figcaption>
-              <h3>统一工作台与一键工具链引导</h3>
-              <p>解复用、VapourSynth、视频压制、音频转码与自动压制集中在同一深浅自适应 WinUI 3 桌面窗口，应用内即可安装和更新核心工具链。</p>
+              <h3>统一工作台与工具链引导</h3>
+              <p>解复用、VapourSynth、视频压制、音频转码与自动压制集中在同一深浅自适应 WinUI 3 桌面窗口，应用内即可安装、更新或导入所需工具链。</p>
             </figcaption>
           </figure>
         </div>
@@ -239,27 +239,27 @@
         <div class="feature-grid">
           <article>
             <h3>VapourSynth 工作区</h3>
-            <p>内置 .vpy / .py 编辑器，支持链式补全、诊断与快速修复、智能滤镜插入、管线节点预览和自动画面检测。预览时可对齐多路画面、叠加裁切范围、切换平面与诊断滤镜或扫描最差帧。对比篮支持按亮度和帧类型抽帧，可导出离线 HTML、PNG 或上传到 slow.pics。</p>
+            <p>内置 .vpy / .py 编辑器与多模式 A/B 对比预览，支持 LSP 补全、节点预览、自动画面检测、对比篮抽帧以及离线 HTML / PNG / slow.pics 导出。</p>
           </article>
           <article>
             <h3>视频压制队列</h3>
-            <p>配置 x264、x265 和 SVT-AV1 任务，导入 HDR 参数，预览并复制命令，查看实时日志并设置队列完成后的动作。</p>
+            <p>配置 x264、x265 和 SVT-AV1 任务，导入 HDR 元数据，支持自定义输出命名规则、压制前预检、命令预览以及队列完成后动作。</p>
           </article>
           <article>
             <h3>音频转码与解复用</h3>
-            <p>支持 deew 5.9.2（需自备授权 DEE）、eac3to、FFmpeg 和 opusenc 音频转码，以及 DGDemux 蓝光解复用和 eac3to 蓝光/MKV 轨道与章节提取。</p>
+            <p>支持 deew（需自备授权 DEE）、eac3to、FFmpeg 和 opusenc 音频转码，以及 DGDemux / eac3to 蓝光与 MKV 轨道和章节提取。</p>
           </article>
           <article>
             <h3>Av1an 自动压制</h3>
-            <p>按目标画质执行 Av1an 压制，支持 VMAF、SSIMULACRA2、XPSNR 等后端指标，以及探测参数、并行度和编码器附加参数。</p>
+            <p>按目标画质执行 Av1an 压制，支持 VMAF、SSIMULACRA2、XPSNR、Butteraugli 等指标，并集成探测参数、自定义输出命名与压制前预检。</p>
           </article>
           <article>
             <h3>模板库与环境引导</h3>
-            <p>管理 .profile 压制模板、VS 脚本模板和个人片段；内置引导可检查、安装或更新公开工具链，导入已有工具并写入系统 PATH。</p>
+            <p>管理 .profile 压制模板、VS 脚本模板和滤镜片段；内置引导可检查、安装或更新公开工具链，导入已有工具并写入系统 PATH。</p>
           </article>
           <article>
             <h3>本地处理</h3>
-            <p>源文件和输出文件默认在本机处理。你可以在设置中选择工具、编码器和模板的存放位置。</p>
+            <p>所有媒体处理均在本地执行，仅在对比篮确认上传时发送所选画面至 slow.pics；可在设置中自由指定工作目录。</p>
           </article>
         </div>
       </section>
@@ -304,14 +304,14 @@
           <span>x265</span>
           <span>SVT-AV1</span>
           <span>Av1an</span>
-          <span>VMAF</span>
+          <span>libvmaf</span>
           <span>Vship / FFVship</span>
           <span>FFmpeg</span>
           <span>FFprobe</span>
           <span>VapourSynth</span>
           <span>VSPipe</span>
           <span>Avs2PipeMod</span>
-          <span>Python 3.14 x64</span>
+          <span>Python 3.13+ x64</span>
           <span>vsjetpack[full]</span>
           <span>awsmfunc</span>
           <span>Python LSP</span>
@@ -324,12 +324,12 @@
     </main>
 
     <footer class="site-footer">
-      <p>FlowEncode 是采用 GPL-3.0 许可证发布的开源软件。</p>
+      <p>FlowEncode 是采用 GPL-3.0-only 许可证发布的开源软件。</p>
       <div>
         <a href="https://github.com/frankie1024/FlowEncode">GitHub 仓库</a>
-        <a href="https://github.com/frankie1024/FlowEncode/discussions">Discussions</a>
-        <a href="https://github.com/frankie1024/FlowEncode/issues">Issues</a>
-        <a href="https://github.com/frankie1024/FlowEncode/releases">Releases</a>
+        <a href="https://github.com/frankie1024/FlowEncode/discussions">讨论区</a>
+        <a href="https://github.com/frankie1024/FlowEncode/issues">问题反馈</a>
+        <a href="https://github.com/frankie1024/FlowEncode/releases">版本下载</a>
       </div>
     </footer>
     <script src="./site.js"></script>

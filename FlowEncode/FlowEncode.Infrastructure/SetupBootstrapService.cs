@@ -898,13 +898,13 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             await Task.Run(() =>
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                ReportProgress(progress, kind, 30, "Removing app-managed Python LSP packages...");
+                ReportProgress(progress, kind, 30, "Removing Python LSP packages...");
                 if (Directory.Exists(packagesPath))
                 {
                     Directory.Delete(packagesPath, recursive: true);
                 }
 
-                ReportProgress(progress, kind, 100, "App-managed Python LSP packages were removed.");
+                ReportProgress(progress, kind, 100, "Python LSP packages were removed.");
             }, cancellationToken);
         }
         finally
@@ -946,7 +946,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             .FirstOrDefault(item => item.Kind == toolKind && item.IsAutomatic)
             ?? throw new InvalidOperationException(
                 toolKind == ExternalToolKind.Av1an
-                    ? "当前未找到可自动安装的 Av1an 托管包。请先手动导入 av1an.exe，或等待后续 FlowEncode 更新。"
+                    ? "当前未找到可自动安装的 Av1an 安装包，请手动导入 av1an.exe。"
                     : $"No automatic package was found for {toolKind.ToDisplayName()}.");
 
         ReportProgress(progress, dependencyKind, 35, $"Installing {package.ReleaseName}...");
@@ -1132,7 +1132,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         return Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ReportProgress(progress, kind, 25, "Removing app-managed binaries...");
+            ReportProgress(progress, kind, 25, "Removing installed files...");
 
             var package = ManualToolPackage.Find(kind)
                 ?? throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
@@ -1151,7 +1151,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
                 }
             }
 
-            ReportProgress(progress, kind, 100, "App-managed binary was removed.");
+            ReportProgress(progress, kind, 100, "Installed files were removed.");
         }, cancellationToken);
     }
 

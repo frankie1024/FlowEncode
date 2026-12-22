@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Threading.Tasks;
 using FlowEncode.Domain;
+using Microsoft.UI.Xaml;
 
 namespace FlowEncode.ViewModels;
 
@@ -124,6 +125,42 @@ public sealed class AutoCompressionFormViewModel : ModuleViewModelBase
     }
 
     public string AutoCompressionOutputPreviewText => Owner.AutoCompressionOutputPreviewText;
+
+    public string OutputNamingTemplateText => Owner.OutputNamingTemplateText;
+
+    public string OutputNamingDisplayText => Owner.OutputNamingDisplayText;
+
+    public void ApplyOutputNamingTemplateAndSave(string? template) => Owner.ApplyOutputNamingTemplateAndSave(template);
+
+    public ObservableCollection<EncodePreflightIssueItemViewModel> AutoPreflightIssues => Owner.AutoPreflightIssues;
+
+    public EncodePreflightReport AutoPreflightReport => Owner.AutoPreflightReport;
+
+    public bool HasAutoPreflightIssues => Owner.HasAutoPreflightIssues;
+
+    public Visibility AutoPreflightVisibility => Owner.AutoPreflightVisibility;
+
+    public bool AutoPreflightHasHighRisk => Owner.AutoPreflightHasHighRisk;
+
+    public string AutoPreflightSummaryText => Owner.AutoPreflightSummaryText;
+
+    public Visibility AutoPreflightFixAllVisibility => Owner.AutoPreflightFixAllVisibility;
+
+    public bool IsAutoPreflightExpanded
+    {
+        get => Owner.IsAutoPreflightExpanded;
+        set => Owner.IsAutoPreflightExpanded = value;
+    }
+
+    public string AutoPreflightChevronGlyph => Owner.AutoPreflightChevronGlyph;
+
+    public Visibility AutoPreflightItemsVisibility => Owner.AutoPreflightItemsVisibility;
+
+    public EncodePreflightReport RefreshAutoPreflightNow() => Owner.RefreshAutoPreflightNow();
+
+    public bool ApplyAutoPreflightFix(EncodePreflightFixKind fixKind) => Owner.ApplyAutoPreflightFix(fixKind);
+
+    public void ApplyAllAutoPreflightFixes() => Owner.ApplyAllAutoPreflightFixes();
 
     public string AutoCompressionMetricGuidanceText => Owner.AutoCompressionMetricGuidanceText;
 

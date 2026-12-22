@@ -249,8 +249,8 @@
                                 <ColumnDefinition x:Name="TemplateTuneColumn" Width="*" />
                             </Grid.ColumnDefinitions>
                             <ComboBox x:Name="TemplateRateControlComboBox" Header="{Binding Texts.RateControlHeader}" DisplayMemberPath="Label" IsEnabled="{Binding CanEditTemplateDraft}" ItemsSource="{Binding AvailableRateControlModes}" SelectedItem="{Binding SelectedRateControl, Mode=TwoWay}" />
-                            <ComboBox x:Name="TemplatePresetComboBox" Grid.Column="1" Header="Preset" DisplayMemberPath="Label" IsEnabled="{Binding CanEditTemplateDraft}" ItemsSource="{Binding AvailablePresets}" SelectedItem="{Binding SelectedPreset, Mode=TwoWay}" />
-                            <ComboBox x:Name="TemplateTuneComboBox" Grid.Column="2" Header="Tune" DisplayMemberPath="Label" IsEnabled="{Binding CanEditTemplateDraft}" ItemsSource="{Binding AvailableTunes}" SelectedItem="{Binding SelectedTune, Mode=TwoWay}" />
+                            <ComboBox x:Name="TemplatePresetComboBox" Grid.Column="1" Header="{Binding Texts.PresetHeader}" DisplayMemberPath="Label" IsEnabled="{Binding CanEditTemplateDraft}" ItemsSource="{Binding AvailablePresets}" SelectedItem="{Binding SelectedPreset, Mode=TwoWay}" />
+                            <ComboBox x:Name="TemplateTuneComboBox" Grid.Column="2" Header="{Binding Texts.TuneHeader}" DisplayMemberPath="Label" IsEnabled="{Binding CanEditTemplateDraft}" ItemsSource="{Binding AvailableTunes}" SelectedItem="{Binding SelectedTune, Mode=TwoWay}" />
                         </Grid>
 
                         <Grid x:Name="TemplateProfileQualityGrid" ColumnSpacing="{StaticResource AppSpacingM}" RowSpacing="{StaticResource AppSpacingM}">
@@ -262,7 +262,7 @@
                                 <ColumnDefinition x:Name="TemplateProfileColumn" Width="*" />
                                 <ColumnDefinition x:Name="TemplateQualityGroupColumn" Width="*" />
                             </Grid.ColumnDefinitions>
-                            <ComboBox x:Name="TemplateProfileComboBox" Header="Profile" DisplayMemberPath="Label" IsEnabled="{Binding CanEditTemplateDraft}" ItemsSource="{Binding AvailableProfiles}" SelectedItem="{Binding SelectedProfileOption, Mode=TwoWay}" />
+                            <ComboBox x:Name="TemplateProfileComboBox" Header="{Binding Texts.ProfileHeader}" DisplayMemberPath="Label" IsEnabled="{Binding CanEditTemplateDraft}" ItemsSource="{Binding AvailableProfiles}" SelectedItem="{Binding SelectedProfileOption, Mode=TwoWay}" />
                             <Grid x:Name="TemplateQualityBitrateGrid" Grid.Column="1" ColumnSpacing="{StaticResource AppSpacingM}" RowSpacing="{StaticResource AppSpacingM}">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />

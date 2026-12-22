@@ -30,7 +30,9 @@ public sealed record AppSettings(
     DeewOptions? DeewOptions = null,
     bool VapourSynthAutoReloadPreviewOnSave = true,
     SlowPicsPreferences? SlowPicsPreferences = null,
-    bool AllowIndependentNonVideoConcurrency = false)
+    bool AllowIndependentNonVideoConcurrency = false,
+    string OutputNamingTemplate = "",
+    EncodePreflightOptions? EncodePreflight = null)
 {
     public static AppSettings Default { get; } = new(
         PreferSystemEncoders: true,
@@ -53,4 +55,8 @@ public sealed record AppSettings(
     [JsonIgnore]
     public SlowPicsPreferences EffectiveSlowPicsPreferences =>
         SlowPicsPreferences ?? SlowPicsPreferences.Default;
+
+    [JsonIgnore]
+    public EncodePreflightOptions EffectiveEncodePreflight =>
+        EncodePreflight ?? EncodePreflightOptions.Default;
 }

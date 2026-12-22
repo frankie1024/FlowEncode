@@ -268,7 +268,7 @@
                     <ColumnDefinition x:Name="DashboardTertiaryColumn" Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <Button x:Name="DashboardDemuxButton" Grid.Row="0" Grid.Column="0" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavBluRayDemux}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="bluray-demux" ToolTipService.ToolTip="{Binding Texts.NavBluRayDemux}">
+                <Button x:Name="DashboardDemuxButton" Grid.Row="0" Grid.Column="0" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavBluRayDemux}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="bluray-demux">
                     <Grid RowSpacing="{StaticResource AppSpacingL}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -314,7 +314,7 @@
                     </Grid>
                 </Button>
 
-                <Button x:Name="DashboardVapourSynthButton" Grid.Row="0" Grid.Column="1" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavVapourSynthWorkspace}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="vapoursynth-workspace" ToolTipService.ToolTip="{Binding Texts.NavVapourSynthWorkspace}">
+                <Button x:Name="DashboardVapourSynthButton" Grid.Row="0" Grid.Column="1" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavVapourSynthWorkspace}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="vapoursynth-workspace">
                     <Grid RowSpacing="{StaticResource AppSpacingL}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -343,7 +343,7 @@
                     </Grid>
                 </Button>
 
-                <Button x:Name="DashboardVideoEncodeButton" Grid.Row="0" Grid.Column="2" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavOverview}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="overview" ToolTipService.ToolTip="{Binding Texts.NavOverview}">
+                <Button x:Name="DashboardVideoEncodeButton" Grid.Row="0" Grid.Column="2" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavOverview}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="overview">
                     <Grid RowSpacing="{StaticResource AppSpacingL}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -389,7 +389,7 @@
                     </Grid>
                 </Button>
 
-                <Button x:Name="DashboardAudioButton" Grid.Row="1" Grid.Column="0" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavAudioProcessing}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="audio-process" ToolTipService.ToolTip="{Binding Texts.NavAudioProcessing}">
+                <Button x:Name="DashboardAudioButton" Grid.Row="1" Grid.Column="0" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavAudioProcessing}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="audio-process">
                     <Grid RowSpacing="{StaticResource AppSpacingL}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -435,7 +435,7 @@
                     </Grid>
                 </Button>
 
-                <Button x:Name="DashboardAutoCompressionButton" Grid.Row="1" Grid.Column="1" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavAutoCompression}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="auto-compress" ToolTipService.ToolTip="{Binding Texts.NavAutoCompression}">
+                <Button x:Name="DashboardAutoCompressionButton" Grid.Row="1" Grid.Column="1" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavAutoCompression}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="auto-compress">
                     <Grid RowSpacing="{StaticResource AppSpacingL}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -481,7 +481,7 @@
                     </Grid>
                 </Button>
 
-                <Button x:Name="DashboardSettingsButton" Grid.Row="1" Grid.Column="2" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavSettings}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="settings" ToolTipService.ToolTip="{Binding Texts.NavSettings}">
+                <Button x:Name="DashboardSettingsButton" Grid.Row="1" Grid.Column="2" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavSettings}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="settings">
                     <Grid RowSpacing="{StaticResource AppSpacingL}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />

@@ -275,14 +275,13 @@ public sealed class TemplateEditorViewModel : CommunityToolkit.Mvvm.ComponentMod
 
     public string QualityInputLabel => SelectedRateControl?.Value switch
     {
-        RateControlMode.Cq => "CQ",
-        RateControlMode.Qp => "QP",
+        RateControlMode.Cq or RateControlMode.Qp => "QP",
         _ => "CRF"
     };
 
     public string BitrateInputLabel => SelectedRateControl?.Value == RateControlMode.TwoPass
-        ? Texts.Pick("目标码率 (2-Pass)", "Target Bitrate (2-Pass)")
-        : Texts.Pick("目标码率", "Target Bitrate");
+        ? Texts.Pick("目标码率 (2-Pass, kbps)", "Target Bitrate (2-Pass, kbps)")
+        : Texts.Pick("目标码率 (kbps)", "Target Bitrate (kbps)");
 
     public bool IsQualityControlVisible => SelectedRateControl?.Value is RateControlMode.Crf or RateControlMode.Cq or RateControlMode.Qp;
 

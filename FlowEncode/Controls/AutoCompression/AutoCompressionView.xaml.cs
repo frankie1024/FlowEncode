@@ -192,6 +192,58 @@ public sealed partial class AutoCompressionView : UserControl
         }
     }
 
+    private void AutoOutputNamingQuickButton_Click(object sender, RoutedEventArgs e)
+    {
+        var formViewModel = FormViewModel;
+        if (formViewModel is null || sender is not FrameworkElement anchor)
+        {
+            return;
+        }
+
+        var flyout = NamingAndPreflightDialogs.BuildQuickNamingFlyout(
+            formViewModel.Texts,
+            formViewModel.OutputNamingDisplayText,
+            template => formViewModel.ApplyOutputNamingTemplateAndSave(template),
+            async () =>
+            {
+                var updated = await NamingAndPreflightDialogs.ShowOutputNamingDialogAsync(
+                    XamlRoot,
+                    ActualTheme,
+                    formViewModel.Texts,
+                    formViewModel.OutputNamingTemplateText,
+                    nameof(AutoCompressionView));
+                if (updated is not null)
+                {
+                    formViewModel.ApplyOutputNamingTemplateAndSave(updated);
+                }
+            });
+        flyout.ShowAt(anchor);
+    }
+
+    private void ToggleAutoPreflightButton_Click(object sender, RoutedEventArgs e)
+    {
+        var formViewModel = FormViewModel;
+        if (formViewModel is null)
+        {
+            return;
+        }
+
+        formViewModel.IsAutoPreflightExpanded = !formViewModel.IsAutoPreflightExpanded;
+    }
+
+    private void FixAutoPreflightIssueButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (FormViewModel is { } formViewModel && sender is FrameworkElement { Tag: EncodePreflightFixKind fixKind })
+        {
+            formViewModel.ApplyAutoPreflightFix(fixKind);
+        }
+    }
+
+    private void FixAllAutoPreflightButton_Click(object sender, RoutedEventArgs e)
+    {
+        FormViewModel?.ApplyAllAutoPreflightFixes();
+    }
+
     private async void StartAutoCompressionButton_Click(object sender, RoutedEventArgs e)
     {
         await RunGuardedAsync(nameof(StartAutoCompressionButton_Click), StartAutoCompressionAsync);
@@ -203,6 +255,26 @@ public sealed partial class AutoCompressionView : UserControl
         if (formViewModel is null)
         {
             return;
+        }
+
+        var preflightReport = formViewModel.RefreshAutoPreflightNow();
+        if (preflightReport.HasIssues)
+        {
+            var choice = await NamingAndPreflightDialogs.ShowPreflightConfirmationDialogAsync(
+                XamlRoot,
+                ActualTheme,
+                formViewModel.Texts,
+                preflightReport,
+                nameof(AutoCompressionView));
+            if (choice == PreflightConfirmChoice.Cancel)
+            {
+                return;
+            }
+
+            if (choice == PreflightConfirmChoice.FixAndProceed)
+            {
+                formViewModel.ApplyAllAutoPreflightFixes();
+            }
         }
 
         var validationError = formViewModel.PrepareAutoCompressionStart(out var preparedRequest, out var existingOutputPath);

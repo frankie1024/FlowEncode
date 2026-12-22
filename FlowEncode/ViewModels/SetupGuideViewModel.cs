@@ -116,12 +116,12 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             var readyCount = items.Count(static item => item.State == ReadinessState.Ready);
             var avsItem = items.FirstOrDefault(static item => item.Kind == SetupDependencyKind.Avs2PipeMod);
             var avsNote = avsItem?.State == ReadinessState.Ready
-                ? Texts.Pick("已检测到 Avs2Pipemod，可继续处理 .avs 输入。", "Avs2Pipemod is available for .avs input.")
-                : Texts.Pick("如需 .avs 输入，请额外准备 Avs2Pipemod。", "If you need .avs input, prepare Avs2Pipemod separately.");
+                ? Texts.Pick("已检测到 Avs2PipeMod，可处理 .avs 输入。", "Avs2PipeMod is available for .avs input.")
+                : Texts.Pick("如需 .avs 输入，请额外准备 Avs2PipeMod。", "If you need .avs input, prepare Avs2PipeMod separately.");
 
             return Texts.Pick(
-                $"先准备 Python 3.14 和 VapourSynth，再安装 JET、awsmfunc 和配套插件。当前已就绪 {readyCount}/{items.Count} 项。{avsNote}",
-                $"Set up Python 3.14 and VapourSynth first, then install JET, awsmfunc, and the companion plugins. {readyCount}/{items.Count} items are ready. {avsNote}");
+                $"先准备 Python 3.13+ x64（推荐 3.14）和 VapourSynth，再安装 JET、awsmfunc 和配套插件。当前已就绪 {readyCount}/{items.Count} 项。{avsNote}",
+                $"Set up Python 3.13+ x64 (3.14 recommended) and VapourSynth first, then install JET, awsmfunc, and companion plugins. {readyCount}/{items.Count} items are ready. {avsNote}");
         }
     }
 
@@ -314,7 +314,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         var item = FindSetupGuideDependency(kind);
         if (item is null)
         {
-            return Texts.Pick("未找到对应的首启依赖项。", "Setup dependency item was not found.");
+            return Texts.Pick("未找到对应的依赖项。", "Dependency item was not found.");
         }
 
         if (_isSetupGuideInstallRunning || _installingDependencies.ContainsKey(kind))
@@ -602,7 +602,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         var item = FindSetupGuideDependency(kind);
         if (item is null)
         {
-            return Texts.Pick("未找到对应的首启依赖项。", "Setup dependency item was not found.");
+            return Texts.Pick("未找到对应的依赖项。", "Dependency item was not found.");
         }
 
         if (IsSetupGuideInstallRunning)
@@ -667,7 +667,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         var item = FindSetupGuideDependency(kind);
         if (item is null)
         {
-            return Texts.Pick("未找到对应的首启依赖项。", "Setup dependency item was not found.");
+            return Texts.Pick("未找到对应的依赖项。", "Dependency item was not found.");
         }
 
         if (IsSetupGuideInstallRunning)
@@ -900,14 +900,14 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             CreateCard(
                 0,
                 Texts.Pick("Python", "Python"),
-                Texts.Pick("请先准备 Python，后续 Python 组件的安装都依赖它。", "The first required step. All Python-side installs depend on this card."),
-                Texts.Pick("推荐安装 Python 3.14 x64。已有 Python 3.13 或更新的 x64 环境也可使用。", "Python 3.14 x64 is recommended. Existing Python 3.13 or newer x64 installations also work."),
+                Texts.Pick("请先准备 Python，后续 Python 组件的安装都依赖它。", "Required first step for VapourSynth and Python filter packages."),
+                Texts.Pick("推荐 Python 3.14 x64，已有 Python 3.13+ x64 环境也可直接使用。", "Python 3.14 x64 is recommended; Python 3.13+ x64 is also supported."),
                 [BuildSetupDependencyItem(SetupDependencyKind.Python312)]),
             CreateCard(
                 1,
                 Texts.Pick("VapourSynth", "VapourSynth"),
-                Texts.Pick("Python 准备好后，在这里安装 VapourSynth 运行时和脚本依赖。", "After Python is ready, this card covers the VS runtime and script-side dependencies."),
-                Texts.Pick("先安装 Python 3.14 x64，再安装本组依赖。", "Install Python 3.14 x64 before installing the dependencies in this group."),
+                Texts.Pick("Python 准备好后，在这里安装 VapourSynth 运行时和脚本依赖。", "Install VapourSynth and its filter packages after Python is ready."),
+                Texts.Pick("需先就绪 Python 3.13+ x64（推荐 3.14），再安装本组依赖。", "Requires Python 3.13+ x64 (3.14 recommended) before installing this group."),
                 [
                     BuildSetupDependencyItem(SetupDependencyKind.VapourSynth),
                     BuildSetupDependencyItem(SetupDependencyKind.Awsmfunc),
@@ -919,8 +919,8 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             CreateCard(
                 2,
                 Texts.Pick("编码器 / FFmpeg", "Encoders / FFmpeg"),
-                Texts.Pick("这些工具用于常见的视频处理任务。FFmpeg 支持自动安装；Av1an 有可用的托管兼容包时也可自动安装。", "These are the core binaries used most often in the video workflow. FFmpeg supports automatic install, while Av1an can auto-install when a managed compatible package is available."),
-                Texts.Pick("本地编码器放入工作目录下的 encoders，命令行工具放入 tools。", "Managed encoders go into the workspace encoders folder, and CLI tools go into tools."),
+                Texts.Pick("常用视频压制与画质分析工具；FFmpeg 支持自动安装，Av1an 支持自动安装或手动导入。", "Core binaries for video encoding and quality checks. FFmpeg installs automatically; Av1an supports automatic install or manual import."),
+                Texts.Pick("本地编码器存放在工作目录的 encoders 下，命令行工具存放在 tools 下。", "Local encoders are stored in the workspace encoders folder, and CLI tools in tools."),
                 [
                     BuildSetupDependencyItem(SetupDependencyKind.FfmpegBundle),
                     BuildSetupDependencyItem(SetupDependencyKind.X264),
@@ -932,8 +932,8 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             CreateCard(
                 3,
                 Texts.Pick("解复用 / 其他依赖", "Demux / Other Dependencies"),
-                Texts.Pick("蓝光解复用、AviSynth 兼容和音频处理所需的工具，大多需要手动准备。", "This card keeps Blu-ray demux, the AviSynth compatibility chain, and audio tools. Most are manual dependencies."),
-                Texts.Pick("蓝光解复用默认使用 DGDemux，也可选择 eac3to。这些本地工具按类别保存在当前用户的工作目录中。", "DGDemux is the default Blu-ray demux backend, and eac3to is the optional backend. These local tools are managed inside categorized folders under the current user's workspace."),
+                Texts.Pick("蓝光解复用、AviSynth 兼容和音频转码所需工具，多数需手动导入。", "Tools for Blu-ray demuxing, AviSynth input, and audio transcoding; most are imported manually."),
+                Texts.Pick("蓝光解复用默认使用 DGDemux，也可选 eac3to；这些工具按类别保存在工作目录中。", "DGDemux is the default Blu-ray demuxer, with eac3to as an alternative. Imported tools are stored by category in the workspace."),
                 [
                     BuildSetupDependencyItem(SetupDependencyKind.Avs2PipeMod),
                     BuildSetupDependencyItem(SetupDependencyKind.DgDemux),
@@ -1344,8 +1344,8 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                 : result.State;
             var compatibilityDetail = result.State switch
             {
-                ReadinessState.Ready when result.IsProtocolCompatible => "Protocol compatible",
-                ReadinessState.Ready => "Executable detected, protocol compatibility pending",
+                ReadinessState.Ready when result.IsProtocolCompatible => Texts.SetupAv1anCompatibleStatus,
+                ReadinessState.Ready => Texts.SetupAv1anCompatibilityPendingStatus,
                 _ => result.BackendCompatibilityDetail
             };
             var detail = string.IsNullOrWhiteSpace(result.DetectedVersion)
@@ -1391,7 +1391,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             SetupDependencyKind.Python312 => "Python",
             SetupDependencyKind.VapourSynth => "VapourSynth",
             SetupDependencyKind.Awsmfunc => "awsmfunc",
-            SetupDependencyKind.Vsjetpack => "vsjetpack[full]",
+            SetupDependencyKind.Vsjetpack => "vsjetpack[full] (JET)",
             SetupDependencyKind.VapourSynthUtilityPlugins => Texts.OtherPluginsTitle,
             SetupDependencyKind.PythonLsp => "Python LSP (jedi-language-server)",
             SetupDependencyKind.VshipPlugin => Texts.Pick("Vship（VapourSynth GPU 插件）", "Vship (VapourSynth GPU Plugin)"),
@@ -1401,12 +1401,12 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             SetupDependencyKind.SvtAv1 => "SVT-AV1",
             SetupDependencyKind.Av1an => "Av1an",
             SetupDependencyKind.Ffvship => Texts.Pick("FFVship（GPU 画质抽检）", "FFVship (GPU Quality Check)"),
-            SetupDependencyKind.Avs2PipeMod => "Avs2Pipemod",
+            SetupDependencyKind.Avs2PipeMod => "Avs2PipeMod",
             SetupDependencyKind.DgDemux => "DGDemux",
             SetupDependencyKind.Eac3To => "eac3to",
             SetupDependencyKind.Deew => "deew",
-            SetupDependencyKind.Dee => "DEE",
-            SetupDependencyKind.OpusExt => Texts.Pick("Opus 编码器", "Opus Encoder"),
+            SetupDependencyKind.Dee => "DEE (Dolby Encoding Engine)",
+            SetupDependencyKind.OpusExt => Texts.Pick("Opus 编码器 (opusenc)", "Opus Encoder (opusenc)"),
             _ => kind.ToString()
         };
     }

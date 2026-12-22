@@ -726,6 +726,7 @@ public partial class MainWindowViewModel
 
     private void RefreshAutoCompressionCommandPreview()
     {
+        ScheduleAutoPreflightRefresh();
         if (_isAutoCompressionRunning)
         {
             return;
@@ -746,7 +747,7 @@ public partial class MainWindowViewModel
         }
     }
 
-    private static string ResolveAutoCompressionOutputPath(
+    private string ResolveAutoCompressionOutputPath(
         string sourcePath,
         string outputDirectory,
         EncoderKind encoderKind,
@@ -758,7 +759,10 @@ public partial class MainWindowViewModel
             outputDirectory,
             encoderKind,
             metric,
-            targetQuality);
+            targetQuality,
+            _outputNamingTemplate,
+            AutoCompressionVideoParameters,
+            GetAutoSourceMetadata(sourcePath));
     }
 
     private string? TryResolveAutoCompressionOutputPreviewPath()
@@ -826,6 +830,8 @@ public partial class MainWindowViewModel
                 TryPopulateAutoCompressionOutputPathIfEmpty();
                 RaiseAutoCompressionInputPropertyChanges();
                 RefreshAutoCompressionCommandPreview();
+                ScheduleAutoSourceMetadataProbe();
+                ScheduleAutoPreflightRefresh();
             }
             finally
             {
