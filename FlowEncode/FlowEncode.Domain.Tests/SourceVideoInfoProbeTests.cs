@@ -97,7 +97,7 @@ public sealed class SourceVideoInfoProbeTests
     [TestMethod]
     public void Probe_WhenAllowCachedIsFalse_PopulatesCacheForSubsequentCachedLookup()
     {
-        var probe = new SourceVideoInfoProbe(CreateToolLocator());
+        var probe = new SourceVideoInfoProbe(CreateToolLocator(), maxCachedEntries: 64);
         var sourcePath = WriteY4mFile(0);
 
         var fresh = probe.Probe(sourcePath, InputPipelineKind.Y4mFile, allowCached: false);
@@ -113,7 +113,7 @@ public sealed class SourceVideoInfoProbeTests
     [TestMethod]
     public void Probe_WhenAllowCachedIsFalseFails_RemovesStaleCacheEntry()
     {
-        var probe = new SourceVideoInfoProbe(CreateToolLocator());
+        var probe = new SourceVideoInfoProbe(CreateToolLocator(), maxCachedEntries: 64);
         var sourcePath = WriteY4mFile(0);
         var originalTimestamp = File.GetLastWriteTimeUtc(sourcePath);
         var originalLength = new FileInfo(sourcePath).Length;
@@ -127,6 +127,19 @@ public sealed class SourceVideoInfoProbeTests
         Assert.ThrowsExactly<InvalidOperationException>(() =>
             probe.Probe(sourcePath, InputPipelineKind.Y4mFile, allowCached: false));
         Assert.AreEqual(0, probe.CacheCountForTesting);
+    }
+
+    [TestMethod]
+    public void Probe_DefaultInstances_ShareCachedMetadataAcrossProbes()
+    {
+        var producer = new SourceVideoInfoProbe(CreateToolLocator());
+        var consumer = new SourceVideoInfoProbe(CreateToolLocator());
+        var sourcePath = WriteY4mFile(0);
+
+        var probed = producer.Probe(sourcePath, InputPipelineKind.Y4mFile, allowCached: false);
+
+        Assert.IsNotNull(probed);
+        Assert.AreEqual(probed, consumer.TryGetCached(sourcePath, InputPipelineKind.Y4mFile));
     }
 
     [TestMethod]
