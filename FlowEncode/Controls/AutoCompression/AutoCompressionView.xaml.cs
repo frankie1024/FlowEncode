@@ -244,6 +244,11 @@ public sealed partial class AutoCompressionView : UserControl
         FormViewModel?.ApplyAllAutoPreflightFixes();
     }
 
+    private void StripAutoRateControlArgsButton_Click(object sender, RoutedEventArgs e)
+    {
+        FormViewModel?.ApplyAutoStripForbiddenRateControlArgs();
+    }
+
     private async void StartAutoCompressionButton_Click(object sender, RoutedEventArgs e)
     {
         await RunGuardedAsync(nameof(StartAutoCompressionButton_Click), StartAutoCompressionAsync);
@@ -254,6 +259,18 @@ public sealed partial class AutoCompressionView : UserControl
         var formViewModel = FormViewModel;
         if (formViewModel is null)
         {
+            return;
+        }
+
+        var validationError = formViewModel.PrepareAutoCompressionStart(out var preparedRequest, out var existingOutputPath);
+        if (!string.IsNullOrWhiteSpace(validationError) || preparedRequest is null)
+        {
+            await WindowInteractionHelper.ShowMessageAsync(
+                XamlRoot,
+                ActualTheme,
+                formViewModel.Texts.OkButton,
+                formViewModel.Texts.ErrorCannotStartAutoCompressionTitle,
+                validationError ?? formViewModel.Texts.ErrorCannotStartAutoCompressionTitle);
             return;
         }
 
@@ -274,19 +291,18 @@ public sealed partial class AutoCompressionView : UserControl
             if (choice == PreflightConfirmChoice.FixAndProceed)
             {
                 formViewModel.ApplyAllAutoPreflightFixes();
+                validationError = formViewModel.PrepareAutoCompressionStart(out preparedRequest, out existingOutputPath);
+                if (!string.IsNullOrWhiteSpace(validationError) || preparedRequest is null)
+                {
+                    await WindowInteractionHelper.ShowMessageAsync(
+                        XamlRoot,
+                        ActualTheme,
+                        formViewModel.Texts.OkButton,
+                        formViewModel.Texts.ErrorCannotStartAutoCompressionTitle,
+                        validationError ?? formViewModel.Texts.ErrorCannotStartAutoCompressionTitle);
+                    return;
+                }
             }
-        }
-
-        var validationError = formViewModel.PrepareAutoCompressionStart(out var preparedRequest, out var existingOutputPath);
-        if (!string.IsNullOrWhiteSpace(validationError) || preparedRequest is null)
-        {
-            await WindowInteractionHelper.ShowMessageAsync(
-                XamlRoot,
-                ActualTheme,
-                formViewModel.Texts.OkButton,
-                formViewModel.Texts.ErrorCannotStartAutoCompressionTitle,
-                validationError ?? formViewModel.Texts.ErrorCannotStartAutoCompressionTitle);
-            return;
         }
 
         var allowOverwrite = false;

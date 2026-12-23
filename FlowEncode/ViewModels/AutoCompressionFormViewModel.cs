@@ -132,15 +132,19 @@ public sealed class AutoCompressionFormViewModel : ModuleViewModelBase
 
     public void ApplyOutputNamingTemplateAndSave(string? template) => Owner.ApplyOutputNamingTemplateAndSave(template);
 
+    public string AutoConstraintWarningText => Owner.AutoConstraintWarningText;
+
+    public Visibility AutoConstraintWarningVisibility => Owner.AutoConstraintWarningVisibility;
+
+    public Visibility AutoConstraintActionVisibility => Owner.AutoConstraintActionVisibility;
+
+    public void ApplyAutoStripForbiddenRateControlArgs() => Owner.ApplyAutoStripForbiddenRateControlArgs();
+
     public ObservableCollection<EncodePreflightIssueItemViewModel> AutoPreflightIssues => Owner.AutoPreflightIssues;
 
     public EncodePreflightReport AutoPreflightReport => Owner.AutoPreflightReport;
 
-    public bool HasAutoPreflightIssues => Owner.HasAutoPreflightIssues;
-
     public Visibility AutoPreflightVisibility => Owner.AutoPreflightVisibility;
-
-    public bool AutoPreflightHasHighRisk => Owner.AutoPreflightHasHighRisk;
 
     public string AutoPreflightSummaryText => Owner.AutoPreflightSummaryText;
 

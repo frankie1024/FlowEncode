@@ -145,7 +145,10 @@ public sealed record VapourSynthPreviewOutputInfo(
     string? HdrTransferName = null,
     int SubsamplingW = 0,
     int SubsamplingH = 0,
-    bool HasEmbeddedFrameInfo = false);
+    bool HasEmbeddedFrameInfo = false,
+    bool HasAlpha = false,
+    string? AlphaFormatName = null,
+    int AlphaBitsPerSample = 0);
 
 public sealed record VapourSynthPreviewFrameData(
     int OutputIndex,
@@ -188,4 +191,7 @@ public sealed record PreviewPixelSampleResult(
     double? Plane1Normalized,
     string? Plane2Name,
     double? Plane2Raw,
-    double? Plane2Normalized);
+    double? Plane2Normalized,
+    double? AlphaRaw = null,
+    double? AlphaNormalized = null,
+    int? AlphaBitsPerSample = null);

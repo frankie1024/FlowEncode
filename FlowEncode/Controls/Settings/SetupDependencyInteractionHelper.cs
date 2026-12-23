@@ -338,7 +338,14 @@ internal static class SetupDependencyInteractionHelper
         try
         {
             Directory.CreateDirectory(path);
-            using var process = Process.Start(new ProcessStartInfo("explorer.exe", $"\"{path}\"") { UseShellExecute = true });
+            var explorerPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+            // End the quoted directory in "." so drive roots and paths with commas open reliably.
+            var startInfo = new ProcessStartInfo(explorerPath)
+            {
+                UseShellExecute = true,
+                Arguments = $"\"{Path.Combine(path, ".")}\""
+            };
+            using var process = Process.Start(startInfo);
             if (process is null)
             {
                 TryWriteDiagnostic(nameof(SetupDependencyInteractionHelper), $"Explorer process did not start for path '{path}'.");

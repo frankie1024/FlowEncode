@@ -19,10 +19,8 @@ public partial class MainWindowViewModel
     private string _outputNamingTemplate = string.Empty;
     private EncodePreflightOptions _encodePreflightOptions = EncodePreflightOptions.Default;
 
-    private SourceVideoMetadataSnapshot? _draftSourceMetadata;
-    private string _draftSourceMetadataPath = string.Empty;
-    private SourceVideoMetadataSnapshot? _autoSourceMetadata;
-    private string _autoSourceMetadataPath = string.Empty;
+    private SourceVideoMetadataSnapshot? _lastNotifiedDraftMetadata;
+    private string _lastNotifiedDraftMetadataPath = string.Empty;
 
     private CancellationTokenSource? _draftMetadataProbeCts;
     private CancellationTokenSource? _autoMetadataProbeCts;
@@ -97,50 +95,10 @@ public partial class MainWindowViewModel
         }
     }
 
-    internal bool PreflightCheckVapourSynthDebug
-    {
-        get => _encodePreflightOptions.CheckVapourSynthDebug;
-        set => UpdatePreflightOption(
-            _encodePreflightOptions.CheckVapourSynthDebug != value,
-            () => _encodePreflightOptions = _encodePreflightOptions with { CheckVapourSynthDebug = value },
-            nameof(PreflightCheckVapourSynthDebug));
-    }
-
-    internal bool PreflightCheckFormatMismatch
-    {
-        get => _encodePreflightOptions.CheckFormatMismatch;
-        set => UpdatePreflightOption(
-            _encodePreflightOptions.CheckFormatMismatch != value,
-            () => _encodePreflightOptions = _encodePreflightOptions with { CheckFormatMismatch = value },
-            nameof(PreflightCheckFormatMismatch));
-    }
-
-    internal bool PreflightCheckColorAndHdr
-    {
-        get => _encodePreflightOptions.CheckColorAndHdr;
-        set => UpdatePreflightOption(
-            _encodePreflightOptions.CheckColorAndHdr != value,
-            () => _encodePreflightOptions = _encodePreflightOptions with { CheckColorAndHdr = value },
-            nameof(PreflightCheckColorAndHdr));
-    }
-
-    internal bool PreflightCheckArgumentConflicts
-    {
-        get => _encodePreflightOptions.CheckArgumentConflicts;
-        set => UpdatePreflightOption(
-            _encodePreflightOptions.CheckArgumentConflicts != value,
-            () => _encodePreflightOptions = _encodePreflightOptions with { CheckArgumentConflicts = value },
-            nameof(PreflightCheckArgumentConflicts));
-    }
-
     internal EncodePreflightReport VideoPreflightReport => _videoPreflightReport;
-
-    internal bool HasVideoPreflightIssues => _videoPreflightReport.HasIssues;
 
     internal Visibility VideoPreflightVisibility =>
         _videoPreflightReport.HasIssues ? Visibility.Visible : Visibility.Collapsed;
-
-    internal bool VideoPreflightHasHighRisk => _videoPreflightReport.HighRiskCount > 0;
 
     internal string VideoPreflightSummaryText => _videoPreflightReport.HasIssues
         ? Texts.PreflightSummary(_videoPreflightReport.HighRiskCount, _videoPreflightReport.WarningCount)
@@ -167,14 +125,26 @@ public partial class MainWindowViewModel
     internal Visibility VideoPreflightItemsVisibility =>
         _videoPreflightReport.HasIssues && _isVideoPreflightExpanded ? Visibility.Visible : Visibility.Collapsed;
 
-    internal EncodePreflightReport AutoPreflightReport => _autoPreflightReport;
+    internal string AutoConstraintWarningText => GetAutoConstraintWarningText();
 
-    internal bool HasAutoPreflightIssues => _autoPreflightReport.HasIssues;
+    internal Visibility AutoConstraintWarningVisibility =>
+        string.IsNullOrWhiteSpace(AutoConstraintWarningText) ? Visibility.Collapsed : Visibility.Visible;
+
+    internal Visibility AutoConstraintActionVisibility =>
+        SelectedAutoEncoder is not null
+        && !string.IsNullOrWhiteSpace(AutoCompressionSourcePath)
+        && string.IsNullOrWhiteSpace(VideoFormatCompatibility.GetAutoCompressionFormatError(
+            SelectedAutoEncoder.Value,
+            GetAutoSourceMetadata(AutoCompressionSourcePath),
+            CurrentLanguagePreference))
+        && EncodePreflightAnalyzer.HasAv1anForbiddenRateControlArgs(AutoCompressionVideoParameters)
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+
+    internal EncodePreflightReport AutoPreflightReport => _autoPreflightReport;
 
     internal Visibility AutoPreflightVisibility =>
         _autoPreflightReport.HasIssues ? Visibility.Visible : Visibility.Collapsed;
-
-    internal bool AutoPreflightHasHighRisk => _autoPreflightReport.HighRiskCount > 0;
 
     internal string AutoPreflightSummaryText => _autoPreflightReport.HasIssues
         ? Texts.PreflightSummary(_autoPreflightReport.HighRiskCount, _autoPreflightReport.WarningCount)
@@ -218,59 +188,68 @@ public partial class MainWindowViewModel
         _encodePreflightOptions = options ?? EncodePreflightOptions.Default;
         OnPropertyChanged(nameof(CurrentEncodePreflightOptions));
         OnPropertyChanged(nameof(EncodePreflightEnabled));
-        OnPropertyChanged(nameof(PreflightCheckVapourSynthDebug));
-        OnPropertyChanged(nameof(PreflightCheckFormatMismatch));
-        OnPropertyChanged(nameof(PreflightCheckColorAndHdr));
-        OnPropertyChanged(nameof(PreflightCheckArgumentConflicts));
         RefreshVideoPreflightNow();
         RefreshAutoPreflightNow();
         SaveSettings(updateStatusText: false);
     }
 
-    private void UpdatePreflightOption(bool changed, Action apply, string propertyName)
+    internal void NotifyAutoConstraintChanged()
     {
-        if (!changed)
+        OnPropertyChanged(nameof(AutoConstraintWarningText));
+        OnPropertyChanged(nameof(AutoConstraintWarningVisibility));
+        OnPropertyChanged(nameof(AutoConstraintActionVisibility));
+    }
+
+    internal void ApplyAutoStripForbiddenRateControlArgs()
+    {
+        AutoCompressionVideoParameters = EncodePreflightAnalyzer.RemoveAv1anForbiddenArguments(AutoCompressionVideoParameters);
+        NotifyAutoConstraintChanged();
+        RefreshAutoPreflightNow();
+    }
+
+    private string GetAutoConstraintWarningText()
+    {
+        if (SelectedAutoEncoder is null || string.IsNullOrWhiteSpace(AutoCompressionSourcePath))
         {
-            return;
+            return string.Empty;
         }
 
-        apply();
-        OnPropertyChanged(propertyName);
-        OnPropertyChanged(nameof(CurrentEncodePreflightOptions));
-        RefreshVideoPreflightNow();
-        RefreshAutoPreflightNow();
+        var formatError = VideoFormatCompatibility.GetAutoCompressionFormatError(
+            SelectedAutoEncoder.Value,
+            GetAutoSourceMetadata(AutoCompressionSourcePath),
+            CurrentLanguagePreference);
+        if (!string.IsNullOrWhiteSpace(formatError))
+        {
+            return formatError;
+        }
+
+        if (EncodePreflightAnalyzer.HasAv1anForbiddenRateControlArgs(AutoCompressionVideoParameters))
+        {
+            return Texts.AutoConstraintForbiddenRateControlError;
+        }
+
+        if (!string.IsNullOrWhiteSpace(AutoCompressionOutputPath)
+            && !TryCreateAutoCompressionRequest(requireSourceExists: false, out _, out var validationError)
+            && !string.IsNullOrWhiteSpace(validationError))
+        {
+            return validationError;
+        }
+
+        return string.Empty;
     }
 
     internal SourceVideoMetadataSnapshot? GetDraftSourceMetadata(string? sourcePath)
     {
-        if (string.IsNullOrWhiteSpace(sourcePath))
-        {
-            return null;
-        }
-
-        if (string.Equals(_draftSourceMetadataPath, sourcePath, StringComparison.OrdinalIgnoreCase)
-            && _draftSourceMetadata is not null)
-        {
-            return _draftSourceMetadata;
-        }
-
-        return _sourceMetadataService.TryGetCached(sourcePath);
+        return string.IsNullOrWhiteSpace(sourcePath)
+            ? null
+            : _sourceMetadataService.TryGetCached(sourcePath);
     }
 
     internal SourceVideoMetadataSnapshot? GetAutoSourceMetadata(string? sourcePath)
     {
-        if (string.IsNullOrWhiteSpace(sourcePath))
-        {
-            return null;
-        }
-
-        if (string.Equals(_autoSourceMetadataPath, sourcePath, StringComparison.OrdinalIgnoreCase)
-            && _autoSourceMetadata is not null)
-        {
-            return _autoSourceMetadata;
-        }
-
-        return _sourceMetadataService.TryGetCached(sourcePath);
+        return string.IsNullOrWhiteSpace(sourcePath)
+            ? null
+            : _sourceMetadataService.TryGetCached(sourcePath);
     }
 
     private void ScheduleDraftSourceMetadataProbe()
@@ -279,30 +258,57 @@ public partial class MainWindowViewModel
         var sourcePath = SourcePath?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(sourcePath))
         {
-            _draftSourceMetadata = null;
-            _draftSourceMetadataPath = string.Empty;
+            _lastNotifiedDraftMetadata = null;
+            _lastNotifiedDraftMetadataPath = string.Empty;
+            OnPropertyChanged(nameof(DraftConstraintWarningText));
+            OnPropertyChanged(nameof(DraftConstraintWarningVisibility));
             return;
         }
 
-        var cached = _sourceMetadataService.TryGetCached(sourcePath);
-        if (cached is not null)
+        if (RefreshDraftMetadataFromCacheIfAvailable())
         {
-            _draftSourceMetadata = cached;
-            _draftSourceMetadataPath = sourcePath;
-            InvalidateDraftOutputPreviewCache();
-            OnPropertyChanged(nameof(DraftOutputPreviewText));
-            RefreshVideoPreflightNow();
             return;
         }
 
-        if (!EncodePreflightEnabled && !OutputNamingTemplate.UsesSourceProbeVariables(_outputNamingTemplate))
-        {
-            return;
-        }
+        _lastNotifiedDraftMetadata = null;
+        _lastNotifiedDraftMetadataPath = sourcePath;
+        OnPropertyChanged(nameof(DraftConstraintWarningText));
+        OnPropertyChanged(nameof(DraftConstraintWarningVisibility));
 
         var cts = new CancellationTokenSource();
         _draftMetadataProbeCts = cts;
         _ = ProbeDraftSourceMetadataAsync(sourcePath, cts);
+    }
+
+    internal bool RefreshDraftMetadataFromCacheIfAvailable()
+    {
+        var sourcePath = SourcePath?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(sourcePath))
+        {
+            return false;
+        }
+
+        var cached = _sourceMetadataService.TryGetCached(sourcePath);
+        if (cached is null)
+        {
+            return false;
+        }
+
+        if (string.Equals(_lastNotifiedDraftMetadataPath, sourcePath, StringComparison.OrdinalIgnoreCase)
+            && Equals(_lastNotifiedDraftMetadata, cached))
+        {
+            return true;
+        }
+
+        _lastNotifiedDraftMetadata = cached;
+        _lastNotifiedDraftMetadataPath = sourcePath;
+        InvalidateDraftOutputPreviewCache();
+        OnPropertyChanged(nameof(DraftOutputPreviewText));
+        OnPropertyChanged(nameof(SuggestedOutputFileName));
+        OnPropertyChanged(nameof(DraftConstraintWarningText));
+        OnPropertyChanged(nameof(DraftConstraintWarningVisibility));
+        RefreshVideoPreflightNow();
+        return true;
     }
 
     private async Task ProbeDraftSourceMetadataAsync(string sourcePath, CancellationTokenSource cts)
@@ -318,13 +324,15 @@ public partial class MainWindowViewModel
                 return;
             }
 
-            _draftSourceMetadata = snapshot;
-            _draftSourceMetadataPath = sourcePath;
+            _lastNotifiedDraftMetadata = snapshot;
+            _lastNotifiedDraftMetadataPath = sourcePath;
             if (snapshot is not null)
             {
                 InvalidateDraftOutputPreviewCache();
                 OnPropertyChanged(nameof(DraftOutputPreviewText));
                 OnPropertyChanged(nameof(SuggestedOutputFileName));
+                OnPropertyChanged(nameof(DraftConstraintWarningText));
+                OnPropertyChanged(nameof(DraftConstraintWarningVisibility));
                 RefreshVideoPreflightNow();
             }
         }
@@ -342,26 +350,20 @@ public partial class MainWindowViewModel
         var sourcePath = AutoCompressionSourcePath?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(sourcePath))
         {
-            _autoSourceMetadata = null;
-            _autoSourceMetadataPath = string.Empty;
+            NotifyAutoConstraintChanged();
             return;
         }
 
         var cached = _sourceMetadataService.TryGetCached(sourcePath);
         if (cached is not null)
         {
-            _autoSourceMetadata = cached;
-            _autoSourceMetadataPath = sourcePath;
             OnPropertyChanged(nameof(AutoCompressionOutputPreviewText));
+            NotifyAutoConstraintChanged();
             RefreshAutoPreflightNow();
             return;
         }
 
-        if (!EncodePreflightEnabled && !OutputNamingTemplate.UsesSourceProbeVariables(_outputNamingTemplate))
-        {
-            return;
-        }
-
+        NotifyAutoConstraintChanged();
         var cts = new CancellationTokenSource();
         _autoMetadataProbeCts = cts;
         _ = ProbeAutoSourceMetadataAsync(sourcePath, cts);
@@ -380,12 +382,11 @@ public partial class MainWindowViewModel
                 return;
             }
 
-            _autoSourceMetadata = snapshot;
-            _autoSourceMetadataPath = sourcePath;
             if (snapshot is not null)
             {
                 OnPropertyChanged(nameof(AutoCompressionOutputPreviewText));
                 OnPropertyChanged(nameof(AutoCompressionSuggestedOutputFileName));
+                NotifyAutoConstraintChanged();
                 RefreshAutoCompressionCommandPreview();
                 RefreshAutoPreflightNow();
             }
@@ -446,10 +447,8 @@ public partial class MainWindowViewModel
             _activeProfile,
             DraftAdditionalArguments ?? string.Empty,
             DraftUhdParameters ?? string.Empty,
-            UseAv1anParallelVideoEncoding,
             scriptText,
-            metadata,
-            SuppressConstraintDuplicates: !string.IsNullOrWhiteSpace(DraftConstraintWarningText));
+            metadata);
 
         var report = EncodePreflightAnalyzer.AnalyzeVideoEncode(input, _encodePreflightOptions, CurrentLanguagePreference);
         ApplyVideoPreflightReport(report);
@@ -467,9 +466,7 @@ public partial class MainWindowViewModel
 
         ReplaceItems(VideoPreflightIssues, report.Issues.Select(static issue => new EncodePreflightIssueItemViewModel(issue)));
         OnPropertyChanged(nameof(VideoPreflightReport));
-        OnPropertyChanged(nameof(HasVideoPreflightIssues));
         OnPropertyChanged(nameof(VideoPreflightVisibility));
-        OnPropertyChanged(nameof(VideoPreflightHasHighRisk));
         OnPropertyChanged(nameof(VideoPreflightSummaryText));
         OnPropertyChanged(nameof(VideoPreflightFixAllVisibility));
         OnPropertyChanged(nameof(IsVideoPreflightExpanded));
@@ -545,9 +542,7 @@ public partial class MainWindowViewModel
 
         ReplaceItems(AutoPreflightIssues, report.Issues.Select(static issue => new EncodePreflightIssueItemViewModel(issue)));
         OnPropertyChanged(nameof(AutoPreflightReport));
-        OnPropertyChanged(nameof(HasAutoPreflightIssues));
         OnPropertyChanged(nameof(AutoPreflightVisibility));
-        OnPropertyChanged(nameof(AutoPreflightHasHighRisk));
         OnPropertyChanged(nameof(AutoPreflightSummaryText));
         OnPropertyChanged(nameof(AutoPreflightFixAllVisibility));
         OnPropertyChanged(nameof(IsAutoPreflightExpanded));
@@ -579,16 +574,13 @@ public partial class MainWindowViewModel
                 DraftUhdParameters = EncodePreflightAnalyzer.RemoveConflictingSdrColorArguments(DraftUhdParameters);
                 applied = true;
                 break;
-            case EncodePreflightFixKind.ClearUhdParameters:
+            case EncodePreflightFixKind.ClearHdrLeftoverArgs:
                 DraftUhdParameters = string.Empty;
+                DraftAdditionalArguments = EncodePreflightAnalyzer.RemoveHdrLeftoverArguments(DraftAdditionalArguments);
                 applied = true;
                 break;
             case EncodePreflightFixKind.RemoveOverriddenPanelArgs:
                 DraftAdditionalArguments = EncodePreflightAnalyzer.RemovePanelOverrideArguments(DraftAdditionalArguments);
-                applied = true;
-                break;
-            case EncodePreflightFixKind.RemoveAv1anForbiddenArgs:
-                DraftAdditionalArguments = EncodePreflightAnalyzer.RemoveAv1anForbiddenArguments(DraftAdditionalArguments);
                 applied = true;
                 break;
         }
@@ -628,8 +620,8 @@ public partial class MainWindowViewModel
                 AutoCompressionVideoParameters = EncodePreflightAnalyzer.RemoveConflictingSdrColorArguments(AutoCompressionVideoParameters);
                 applied = true;
                 break;
-            case EncodePreflightFixKind.RemoveAv1anForbiddenArgs:
-                AutoCompressionVideoParameters = EncodePreflightAnalyzer.RemoveAv1anForbiddenArguments(AutoCompressionVideoParameters);
+            case EncodePreflightFixKind.ClearHdrLeftoverArgs:
+                AutoCompressionVideoParameters = EncodePreflightAnalyzer.RemoveHdrLeftoverArguments(AutoCompressionVideoParameters);
                 applied = true;
                 break;
             case EncodePreflightFixKind.ClearAutoProbeResolution:

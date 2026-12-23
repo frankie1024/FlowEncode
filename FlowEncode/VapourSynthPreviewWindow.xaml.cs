@@ -1271,6 +1271,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         UpdateWipeClipAndOverlay();
         UpdateCropOverlays();
         UpdatePipetteReticles();
+        RefreshLoupeOverlay();
         SaveCurrentOutputState();
         return surfaceUpdateElapsed;
     }
@@ -1665,8 +1666,17 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 (texts.Pick("按住瞬切 A/B", "Hold to flip A/B"), [["Tab"]]),
                 (texts.Pick("微调 B 路帧偏移", "Nudge Output B offset"), [["Alt", ","], ["Alt", "."]]),
                 (texts.Pick("顺序 / 逆序切换滤镜与平面", "Cycle filters & planes (fwd / back)"), [["F"], ["Shift", "F"]]),
-                (texts.Pick("重置全部预览滤镜", "Reset preview filters"), [["Alt", "F"]]),
-                (texts.Pick("放大 / 缩小 / 适应 / 100%", "Zoom in / out / fit / 100%"), [["+"], ["-"], ["Ctrl", "0"], ["Ctrl", "1"]]));
+                (texts.Pick("重置全部预览滤镜与 Alpha", "Reset preview filters & Alpha"), [["Alt", "F"]]),
+                (texts.Pick("切换 Alpha 视图模式（含 Alpha 时）", "Cycle Alpha view mode (when available)"), [["A"], ["Shift", "A"]]),
+                (texts.Pick("放大 / 缩小 / 适应 / 100%", "Zoom in / out / fit / 100%"), [["+"], ["-"], ["Ctrl", "0"], ["Ctrl", "1"]]),
+                (texts.Pick("滚轮缩放 / 平移画布", "Wheel zoom / Pan canvas"), [["Ctrl", texts.Pick("滚轮", "Wheel")], ["Space", texts.Pick("拖拽", "Drag")]]));
+
+            AddSection(
+                texts.Pick("检查工具（放大镜 / 吸管）", "Inspection Tools (Loupe / Pipette)"),
+                (texts.Pick("按住临时放大镜 / 常驻开关", "Hold temporary loupe / Toggle persistent"), [["Z"], ["Shift", "Z"]]),
+                (texts.Pick("调整放大镜倍率（2x–16x）", "Adjust loupe magnification (2x–16x)"), [["Z", texts.Pick("滚轮", "Wheel")], ["["], ["]"]]),
+                (texts.Pick("对比模式下切换 A|B 双镜 / 单镜", "Toggle A|B dual / single loupe in compare"), [["M"]]),
+                (texts.Pick("锚定或锁定像素点 / 解锁", "Pin or lock pixel / Unlock"), [[texts.Pick("左键", "Left Click")], [texts.Pick("右键", "Right Click")]]));
 
             AddSection(
                 texts.Pick("导出与窗口", "Export & Window"),
@@ -2281,6 +2291,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         }
 
         _isWipeDividerDragging = true;
+        HideLoupeOverlay();
         _wipeDividerPointerId = point.PointerId;
         WipeDividerHandle.CapturePointer(e.Pointer);
         UpdateWipeSplitFromPointer(point.Position.X);
@@ -2348,6 +2359,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         _isWipeDividerDragging = false;
         _wipeDividerPointerId = 0;
         WipeDividerHandle.ReleasePointerCaptures();
+        RefreshLoupeOverlay();
     }
 
     private void UpdateWipeSplitFromPointer(double pointerViewportX)
@@ -2399,10 +2411,25 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private void PreviewScrollViewer_PointerWheelChanged(object sender, PointerRoutedEventArgs e)
     {
         if (e.Handled
-            || !IsControlKeyPressed()
             || _displayedFrameWidth <= 0
             || _displayedFrameHeight <= 0
             || sender is not ScrollViewer scrollViewer)
+        {
+            return;
+        }
+
+        if (_isLoupeHoldActive && !IsControlKeyPressed())
+        {
+            var loupeWheelDelta = e.GetCurrentPoint(scrollViewer).Properties.MouseWheelDelta;
+            if (loupeWheelDelta != 0)
+            {
+                AdjustLoupeZoom(loupeWheelDelta > 0 ? 1 : -1);
+                e.Handled = true;
+            }
+            return;
+        }
+
+        if (!IsControlKeyPressed())
         {
             return;
         }
@@ -2480,6 +2507,32 @@ public sealed partial class VapourSynthPreviewWindow : Window
             }
         }
 
+        if (!e.Handled && ViewModel.IsLoupeEnabled && !ViewModel.IsPipetteEnabled && sender is ScrollViewer loupeScrollViewer)
+        {
+            var ptProps = e.GetCurrentPoint(loupeScrollViewer).Properties;
+            var wantsSpacePan = ptProps.IsLeftButtonPressed && IsKeyPressed(VirtualKey.Space);
+            var wantsPan = ptProps.IsMiddleButtonPressed || wantsSpacePan;
+            if (wantsSpacePan)
+            {
+                _spacePanUsed = true;
+            }
+            if (!wantsPan)
+            {
+                if (ptProps.IsRightButtonPressed && ViewModel.IsLoupePinned)
+                {
+                    UnpinLoupe();
+                    e.Handled = true;
+                    return;
+                }
+                if (ptProps.IsLeftButtonPressed && TryResolveSourcePixelCoordinates(loupeScrollViewer, e, out var lx, out var ly, out var loupeSecondary))
+                {
+                    PinLoupeAt(lx, ly, loupeSecondary, e.GetCurrentPoint(PreviewViewportHost).Position);
+                    e.Handled = true;
+                    return;
+                }
+            }
+        }
+
         if (e.Handled || sender is not ScrollViewer scrollViewer || !CanPanPreview(scrollViewer))
         {
             return;
@@ -2492,6 +2545,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         }
 
         _isPreviewPanActive = true;
+        HideLoupeOverlay();
         _activePanScrollViewer = scrollViewer;
         _previewPanPointerId = currentPoint.PointerId;
         _previewPanOrigin = currentPoint.Position;
@@ -2503,6 +2557,11 @@ public sealed partial class VapourSynthPreviewWindow : Window
 
     private void PreviewScrollViewer_PointerMoved(object sender, PointerRoutedEventArgs e)
     {
+        if (!_isPreviewPanActive && sender is ScrollViewer trackScrollViewer)
+        {
+            UpdateLoupePointerTracking(trackScrollViewer, e);
+        }
+
         if (ViewModel.IsPipetteEnabled && !_isPreviewPanActive && !ViewModel.IsPipetteLocked && sender is ScrollViewer hoverScrollViewer)
         {
             if (TryResolveSourcePixelCoordinates(hoverScrollViewer, e, out var px, out var py, out var isSecondaryPane))
@@ -5061,6 +5120,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         _previewPanPointerId = 0;
         _activePanScrollViewer?.ReleasePointerCaptures();
         _activePanScrollViewer = null;
+        RefreshLoupeOverlay();
     }
 
     private static bool IsControlKeyPressed()
@@ -5260,6 +5320,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         ElementCompositionPreview.SetElementChildVisual(PreviewImageHost, null);
         ElementCompositionPreview.SetElementChildVisual(LeftCompareImageHost, null);
         ElementCompositionPreview.SetElementChildVisual(RightCompareImageHost, null);
+        DetachLoupeVisual();
         DisposeCachedBitmaps();
         ClearPreviewDrawingSurface();
         _wipeVisualAClip?.Dispose();
@@ -5379,6 +5440,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
             if (ViewModel.IsDifferenceMode) RedrawDifferenceSurface();
             UpdateCompareVisualPresentation();
             UpdatePreviewImageVisualSize();
+            RefreshLoupeOverlay();
         }
         finally
         {
@@ -5843,6 +5905,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         UpdatePreviewImageVisualSize();
         UpdateWipeClipAndOverlay();
         UpdatePipetteReticles();
+        RefreshLoupeOverlay();
     }
 
     private void StopTabHoldFlip()
@@ -5862,13 +5925,21 @@ public sealed partial class VapourSynthPreviewWindow : Window
         UpdateCompareVisualPresentation();
         UpdatePreviewImageVisualSize();
         UpdateWipeClipAndOverlay();
+        RefreshLoupeOverlay();
     }
 
     private void VapourSynthPreviewWindow_Activated(object sender, Microsoft.UI.Xaml.WindowActivatedEventArgs args)
     {
-        if (args.WindowActivationState == WindowActivationState.Deactivated && ViewModel.IsTemporaryFlipToB)
+        if (args.WindowActivationState == WindowActivationState.Deactivated)
         {
-            StopTabHoldFlip();
+            if (ViewModel.IsTemporaryFlipToB)
+            {
+                StopTabHoldFlip();
+            }
+            if (_isLoupeHoldActive)
+            {
+                StopLoupeHold();
+            }
         }
     }
 
@@ -7333,7 +7404,10 @@ public sealed partial class VapourSynthPreviewWindow : Window
                 var p2 = s.Plane2Name is not null && s.Plane2Raw.HasValue
                     ? $" {s.Plane2Name}={s.Plane2Raw.Value:0.##}"
                     : string.Empty;
-                return $"{slot} [{s.ColorFamily} {s.BitsPerSample}-bit]: {p0}{p1}{p2}";
+                var alphaPart = s.AlphaRaw.HasValue && s.AlphaNormalized.HasValue
+                    ? $" A={s.AlphaRaw.Value:0.##} ({s.AlphaNormalized.Value:0.000})"
+                    : string.Empty;
+                return $"{slot} [{s.ColorFamily} {s.BitsPerSample}-bit]: {p0}{p1}{p2}{alphaPart}";
             }
 
             if (ViewModel.IsCompareModeActive && _secondaryOutputInfo is not null)
@@ -8154,10 +8228,16 @@ public sealed partial class VapourSynthPreviewWindow : Window
         };
 
         var clearToneMap = (nextPlane != PreviewPlaneMode.Rgb || nextLegalRange) && ViewModel.ToneMapHdr;
-        var needsBackendRerender = ViewModel.PlaneMode != nextPlane || ViewModel.LegalRangeAlert != nextLegalRange || clearToneMap;
+        var clearAlpha = (nextPlane != PreviewPlaneMode.Rgb || nextLegalRange) && ViewModel.AlphaMode != PreviewAlphaMode.None;
+        var needsBackendRerender = ViewModel.PlaneMode != nextPlane || ViewModel.LegalRangeAlert != nextLegalRange || clearToneMap || clearAlpha;
         if (clearToneMap)
         {
             ViewModel.ToneMapHdr = false;
+        }
+        if (clearAlpha)
+        {
+            ViewModel.AlphaMode = PreviewAlphaMode.None;
+            SyncAlphaModeButtons();
         }
         ViewModel.PlaneMode = nextPlane;
         ViewModel.LegalRangeAlert = nextLegalRange;
@@ -8196,10 +8276,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
     private async Task ResetAllPreviewFiltersAsync()
     {
         var needsBackendRerender = ViewModel.PlaneMode != PreviewPlaneMode.Rgb
+            || ViewModel.AlphaMode != PreviewAlphaMode.None
             || ViewModel.LegalRangeAlert
             || ViewModel.ToneMapHdr
             || ViewModel.SeparateFields;
         ViewModel.PlaneMode = PreviewPlaneMode.Rgb;
+        ViewModel.AlphaMode = PreviewAlphaMode.None;
+        SyncAlphaModeButtons();
         ViewModel.LegalRangeAlert = false;
         ViewModel.ToneMapHdr = false;
         ViewModel.SeparateFields = false;
@@ -8353,6 +8436,7 @@ public sealed partial class VapourSynthPreviewWindow : Window
         finally
         {
             UpdatePreviewFilterSelection();
+            RefreshLoupeOverlay();
         }
     }
 
@@ -8614,6 +8698,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
         {
             e.Handled = true;
             StopTabHoldFlip();
+            return;
+        }
+
+        if (e.Key == VirtualKey.Z && _isLoupeHoldActive)
+        {
+            e.Handled = true;
+            StopLoupeHold();
         }
     }
 
@@ -8679,6 +8770,16 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     if (ViewModel.IsPipetteLocked)
                     {
                         UnlockPipette();
+                        return;
+                    }
+                    if (ViewModel.IsLoupePinned)
+                    {
+                        UnpinLoupe();
+                        return;
+                    }
+                    if (ViewModel.IsLoupeEnabled)
+                    {
+                        ToggleLoupePersistent();
                         return;
                     }
                     if (ViewModel.IsCropPanelVisible)
@@ -8803,6 +8904,65 @@ public sealed partial class VapourSynthPreviewWindow : Window
                     }
 
                     return;
+                }
+
+                if (e.Key == VirtualKey.A && !IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
+                {
+                    if (ViewModel.HasVisibleAlphaOutput)
+                    {
+                        e.Handled = true;
+                        if (!e.KeyStatus.WasKeyDown)
+                        {
+                            await CycleAlphaModeAsync(reverse: IsKeyPressed(VirtualKey.Shift));
+                        }
+                    }
+
+                    return;
+                }
+
+                if (e.Key == VirtualKey.Z && !IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
+                {
+                    e.Handled = true;
+                    if (IsKeyPressed(VirtualKey.Shift))
+                    {
+                        if (!e.KeyStatus.WasKeyDown)
+                        {
+                            ToggleLoupePersistent();
+                        }
+                    }
+                    else
+                    {
+                        StartLoupeHold();
+                    }
+
+                    return;
+                }
+
+                if ((_isLoupeHoldActive || ViewModel.IsLoupeEnabled) && !IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
+                {
+                    if ((int)e.Key == 219)
+                    {
+                        e.Handled = true;
+                        AdjustLoupeZoom(-1);
+                        return;
+                    }
+
+                    if ((int)e.Key == 221)
+                    {
+                        e.Handled = true;
+                        AdjustLoupeZoom(1);
+                        return;
+                    }
+
+                    if (e.Key == VirtualKey.M && !IsKeyPressed(VirtualKey.Shift) && ViewModel.IsCompareModeActive)
+                    {
+                        e.Handled = true;
+                        if (!e.KeyStatus.WasKeyDown)
+                        {
+                            ToggleLoupeCompareLayout();
+                        }
+                        return;
+                    }
                 }
 
                 if (e.Key == VirtualKey.C && !IsControlKeyPressed() && !IsKeyPressed(VirtualKey.Menu))
@@ -8969,6 +9129,13 @@ public sealed partial class VapourSynthPreviewWindow : Window
         {
             e.Handled = true;
             StopTabHoldFlip();
+            return;
+        }
+
+        if (e.Key == VirtualKey.Z && _isLoupeHoldActive)
+        {
+            e.Handled = true;
+            StopLoupeHold();
             return;
         }
 

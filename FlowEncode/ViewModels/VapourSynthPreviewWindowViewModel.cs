@@ -87,6 +87,11 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
     private bool _isShowingSecondaryInFlip;
     private bool _isTemporaryFlipToB;
     private PreviewPlaneMode _planeMode = PreviewPlaneMode.Rgb;
+    private PreviewAlphaMode _alphaMode = PreviewAlphaMode.None;
+    private bool _isLoupeEnabled;
+    private bool _isLoupeDualCompare = true;
+    private bool _isLoupePinned;
+    private int _loupeZoomFactor = PreviewLoupeGeometry.DefaultZoom;
     private bool _toneMapHdr;
     private double _toneMapTargetNits = 203.0;
     private bool _separateFields;
@@ -455,6 +460,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             if (SetProperty(ref _selectedOutput, value))
             {
                 UpdateCompareBadges();
+                RaiseAlphaAvailabilityPropertyChanges();
             }
         }
     }
@@ -467,6 +473,7 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
             if (SetProperty(ref _selectedSecondaryOutput, value))
             {
                 UpdateCompareBadges();
+                RaiseAlphaAvailabilityPropertyChanges();
             }
         }
     }
@@ -1006,6 +1013,65 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         set => SetProperty(ref _planeMode, value);
     }
 
+    public PreviewAlphaMode AlphaMode
+    {
+        get => _alphaMode;
+        set
+        {
+            if (SetProperty(ref _alphaMode, value))
+            {
+                OnPropertyChanged(nameof(IsAlphaModeNone));
+                OnPropertyChanged(nameof(IsAlphaModeMaskTint));
+                OnPropertyChanged(nameof(IsAlphaModeCheckerboard));
+                OnPropertyChanged(nameof(IsAlphaModePlane));
+                OnPropertyChanged(nameof(CurrentRenderOptions));
+                OnPropertyChanged(nameof(SecondaryRenderOptions));
+            }
+        }
+    }
+
+    public bool IsAlphaModeNone => _alphaMode == PreviewAlphaMode.None;
+    public bool IsAlphaModeMaskTint => _alphaMode == PreviewAlphaMode.MaskTint;
+    public bool IsAlphaModeCheckerboard => _alphaMode == PreviewAlphaMode.Checkerboard;
+    public bool IsAlphaModePlane => _alphaMode == PreviewAlphaMode.AlphaPlane;
+
+    public bool HasVisibleAlphaOutput =>
+        (_selectedOutput?.Info.HasAlpha ?? false)
+        || (IsCompareModeActive && (_selectedSecondaryOutput?.Info.HasAlpha ?? false));
+
+    public Visibility AlphaBannerVisibility => HasVisibleAlphaOutput
+        ? Visibility.Visible
+        : Visibility.Collapsed;
+
+    public string AlphaModeNoneLabel => Texts.VapourSynthPreviewAlphaModeLabel(PreviewAlphaMode.None);
+    public string AlphaModeMaskTintLabel => Texts.VapourSynthPreviewAlphaModeLabel(PreviewAlphaMode.MaskTint);
+    public string AlphaModeCheckerboardLabel => Texts.VapourSynthPreviewAlphaModeLabel(PreviewAlphaMode.Checkerboard);
+    public string AlphaModePlaneLabel => Texts.VapourSynthPreviewAlphaModeLabel(PreviewAlphaMode.AlphaPlane);
+
+    public bool IsLoupeEnabled
+    {
+        get => _isLoupeEnabled;
+        set => SetProperty(ref _isLoupeEnabled, value);
+    }
+
+    public bool IsLoupeDualCompare
+    {
+        get => _isLoupeDualCompare;
+        set => SetProperty(ref _isLoupeDualCompare, value);
+    }
+
+    public bool IsLoupePinned
+    {
+        get => _isLoupePinned;
+        set => SetProperty(ref _isLoupePinned, value);
+    }
+
+    public int LoupeZoomFactor
+    {
+        get => _loupeZoomFactor;
+        set => SetProperty(ref _loupeZoomFactor, PreviewLoupeGeometry.ClampZoom(value));
+    }
+
     public bool ToneMapHdr
     {
         get => _toneMapHdr;
@@ -1041,7 +1107,8 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         _toneMapHdr && _isHdrDetected,
         _toneMapTargetNits,
         _separateFields,
-        _legalRangeAlert);
+        _legalRangeAlert,
+        AlphaMode: _alphaMode);
 
     public PreviewRenderOptions SecondaryRenderOptions => new(
         _planeMode,
@@ -1050,7 +1117,8 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         _separateFields,
         _legalRangeAlert,
         _subpixelOffsetX,
-        _subpixelOffsetY);
+        _subpixelOffsetY,
+        AlphaMode: _alphaMode);
 
     public bool IsHdrDetected
     {
@@ -1479,11 +1547,13 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         FrameTypeText = "-";
         CompareInfoText = string.Empty;
         _isHdrBannerDismissed = false;
+        AlphaMode = PreviewAlphaMode.None;
         var hdrOutput = Outputs.FirstOrDefault(static item => item.Info.IsHdr);
         IsHdrDetected = hdrOutput is not null;
         HdrTransferName = hdrOutput?.Info.HdrTransferName;
         OnPropertyChanged(nameof(HdrBannerVisibility));
         OnPropertyChanged(nameof(HdrBannerText));
+        RaiseAlphaAvailabilityPropertyChanges();
         OnPropertyChanged(nameof(AlignButtonLabel));
         OnPropertyChanged(nameof(CanRunAutoAlign));
         OnPropertyChanged(nameof(CanStartWorstScan));
@@ -1926,6 +1996,10 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(CanRunAutoAlign));
         OnPropertyChanged(nameof(CanStartWorstScan));
         OnPropertyChanged(nameof(HdrBannerText));
+        OnPropertyChanged(nameof(AlphaModeNoneLabel));
+        OnPropertyChanged(nameof(AlphaModeMaskTintLabel));
+        OnPropertyChanged(nameof(AlphaModeCheckerboardLabel));
+        OnPropertyChanged(nameof(AlphaModePlaneLabel));
 
         DifferenceGains.Clear();
         DifferenceGains.Add(new PreviewDifferenceGainOption(PreviewDifferenceGain.X1, Texts.VapourSynthPreviewCompareDiffGainLabel(PreviewDifferenceGain.X1)));
@@ -1988,6 +2062,13 @@ public sealed class VapourSynthPreviewWindowViewModel : ObservableObject
         OnPropertyChanged(nameof(WorstNeedsCompareVisibility));
         OnPropertyChanged(nameof(CompareButtonTooltip));
         OnPropertyChanged(nameof(PropsOnlyDiffsVisibility));
+        RaiseAlphaAvailabilityPropertyChanges();
+    }
+
+    private void RaiseAlphaAvailabilityPropertyChanges()
+    {
+        OnPropertyChanged(nameof(HasVisibleAlphaOutput));
+        OnPropertyChanged(nameof(AlphaBannerVisibility));
     }
 
     private void UpdateCompareBadges(int? primaryFrame = null, int? secondaryFrame = null)

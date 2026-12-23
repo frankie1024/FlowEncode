@@ -27,7 +27,7 @@ internal static class EncodedMediaVerifier
         var match = Regex.Match(pixelFormat, @"p(?<depth>\d+)(?:le|be)$");
         var depth = match.Success ? int.Parse(match.Groups["depth"].Value, CultureInfo.InvariantCulture) : 8;
         if (codec != expectedCodec || depth != contract.BitDepth
-            || contract.Chroma is not null && VideoOutputContract.ChromaOf(pixelFormat) != contract.Chroma)
+            || contract.Chroma is not null && Domain.PixelFormatChroma.Resolve(pixelFormat) != contract.Chroma)
             throw new InvalidOperationException($"Encoded video differs from the plan: expected {expectedCodec} {contract.BitDepth}-bit {contract.Chroma}, received {codec} {pixelFormat}. / 编码产物的格式、位深或色度与计划不符。");
         if (contract.Frames.HasValue
             && (!stream.TryGetProperty("nb_read_packets", out var value)

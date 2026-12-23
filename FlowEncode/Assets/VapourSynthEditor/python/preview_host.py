@@ -7,6 +7,7 @@ import sys
 import struct
 import time
 import traceback
+import types
 import zlib
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -65,6 +66,137 @@ def redirect_script_stdout():
         yield
     finally:
         sys.stdout = previous_stdout
+
+
+@contextmanager
+def install_vsview_preview_shim(captured_names):
+    """Temporarily provide modern vsview script API during preview evaluation."""
+    module_names = ("vsview", "vsview.api", "vsview.api.info")
+    saved_modules = {name: sys.modules.get(name) for name in module_names}
+
+    def is_preview():
+        return True
+
+    def _allocate_next_index():
+        existing = vs.get_outputs()
+        if not existing:
+            return 0
+        return max(int(k) for k in existing.keys()) + 1
+
+    def _normalize_alpha_for_set_output(node, alpha):
+        if not isinstance(alpha, vs.VideoNode) or alpha.format is None or node.format is None:
+            return alpha
+        working = alpha
+        if working.format.color_family != vs.GRAY or working.format.num_planes != 1:
+            working = working.std.ShufflePlanes(0, vs.GRAY)
+        if working.num_frames > 0 and node.num_frames > 0:
+            if working.num_frames < node.num_frames:
+                working = working + working[-1] * (node.num_frames - working.num_frames)
+            elif working.num_frames > node.num_frames:
+                working = working[:node.num_frames]
+        target_gray_fmt = vs.core.query_video_format(
+            vs.GRAY,
+            node.format.sample_type,
+            node.format.bits_per_sample,
+            0,
+            0,
+        )
+        if (
+            working.width != node.width
+            or working.height != node.height
+            or working.format.id != target_gray_fmt.id
+        ):
+            working = working.resize.Bilinear(
+                width=node.width,
+                height=node.height,
+                format=target_gray_fmt.id,
+                range_in_s="full",
+                range_s="full",
+            )
+        return working
+
+    def _register_single(node, name=None, alpha=None, index=None):
+        target_index = int(index) if index is not None else _allocate_next_index()
+        if isinstance(node, vs.VideoNode):
+            if alpha is not None:
+                try:
+                    node.set_output(target_index, alpha=alpha)
+                except vs.Error:
+                    normalized_alpha = _normalize_alpha_for_set_output(node, alpha)
+                    node.set_output(target_index, alpha=normalized_alpha)
+            else:
+                node.set_output(target_index)
+            if isinstance(name, str) and name.strip():
+                captured_names[target_index] = name.strip()
+        elif isinstance(node, vs.AudioNode):
+            node.set_output(target_index)
+        return node
+
+    def set_output(node, *args, name=None, alpha=None, index=None, **kwargs):
+        for arg in args:
+            if isinstance(arg, bool):
+                continue
+            if isinstance(arg, int) and index is None:
+                index = arg
+            elif isinstance(arg, str) and name is None:
+                name = arg
+            elif isinstance(arg, vs.VideoNode) and alpha is None:
+                alpha = arg
+
+        if isinstance(node, (list, tuple)):
+            next_idx = index
+            for item in node:
+                _register_single(item, name=name, alpha=alpha, index=next_idx)
+                if next_idx is not None:
+                    next_idx += 1
+            return node
+
+        return _register_single(node, name=name, alpha=alpha, index=index)
+
+    vsview_mod = types.ModuleType("vsview")
+    vsview_mod.__path__ = []
+    vsview_api_mod = types.ModuleType("vsview.api")
+    vsview_api_mod.__path__ = []
+    vsview_info_mod = types.ModuleType("vsview.api.info")
+
+    vsview_info_mod.is_preview = is_preview
+    vsview_api_mod.info = vsview_info_mod
+    vsview_api_mod.is_preview = is_preview
+    vsview_api_mod.set_output = set_output
+    vsview_mod.api = vsview_api_mod
+    vsview_mod.is_preview = is_preview
+    vsview_mod.set_output = set_output
+
+    sys.modules["vsview"] = vsview_mod
+    sys.modules["vsview.api"] = vsview_api_mod
+    sys.modules["vsview.api.info"] = vsview_info_mod
+
+    try:
+        yield
+    finally:
+        for mod_name, original in saved_modules.items():
+            if original is None:
+                sys.modules.pop(mod_name, None)
+            else:
+                sys.modules[mod_name] = original
+
+
+def normalize_output_name(value, max_len=120):
+    if value is None:
+        return None
+    if isinstance(value, bytes):
+        try:
+            text = value.decode("utf-8", errors="replace")
+        except Exception:
+            return None
+    else:
+        text = str(value)
+    text = " ".join(text.strip().splitlines()).strip()
+    if not text:
+        return None
+    if len(text) > max_len:
+        text = text[: max_len - 1].rstrip() + "…"
+    return text
 
 
 def format_prop_value(value):
@@ -362,6 +494,7 @@ class PreviewSession:
         self.shared_buffer = SharedFrameBuffer()
         self.playback_queues = (PlaybackPrefetch(), PlaybackPrefetch())
         self.video_outputs = OrderedDict()
+        self.vsview_output_names = {}
         self.render_clips = OrderedDict()
         self.align_luma_clips = {}
         self._repair_banding_inputs = None
@@ -399,9 +532,11 @@ class PreviewSession:
             if source_directory and os.path.isdir(source_directory):
                 sys.path.insert(0, source_directory)
 
-            with redirect_script_stdout():
+            captured_vsview_names = {}
+            with redirect_script_stdout(), install_vsview_preview_shim(captured_vsview_names):
                 exec(compile(self.content, compile_filename, "exec"), namespace)
 
+            self.vsview_output_names = captured_vsview_names
             outputs = OrderedDict(sorted(vs.get_outputs().items()))
             for index, output in outputs.items():
                 if isinstance(output, vs.VideoOutputTuple):
@@ -425,19 +560,28 @@ class PreviewSession:
 
         for index, output in self.video_outputs.items():
             clip = output.clip
+            alpha_clip = output.alpha if isinstance(output.alpha, vs.VideoNode) else None
             fmt = clip.format
+            alpha_fmt = alpha_clip.format if alpha_clip is not None else None
             is_hdr = False
             hdr_transfer_name = None
+            prop_name = None
             try:
                 if clip.num_frames > 0:
                     with redirect_script_stdout():
                         props = clip.get_frame(0).props
                     if "_Transfer" in props:
                         is_hdr, hdr_transfer_name = transfer_prop_to_hdr_info(props["_Transfer"])
+                    if "Name" in props:
+                        prop_name = normalize_output_name(props["Name"])
             except Exception:
                 pass
 
-            output_name = custom_names.get(int(index)) or custom_names.get(str(index))
+            output_name = (
+                normalize_output_name(custom_names.get(int(index)) or custom_names.get(str(index)))
+                or normalize_output_name(self.vsview_output_names.get(int(index)))
+                or prop_name
+            )
             if not output_name:
                 if fe_before is not None and clip is fe_before:
                     output_name = "Before"
@@ -462,6 +606,9 @@ class PreviewSession:
                     "subsamplingW": int(getattr(fmt, "subsampling_w", 0) or 0) if fmt is not None else 0,
                     "subsamplingH": int(getattr(fmt, "subsampling_h", 0) or 0) if fmt is not None else 0,
                     "hasEmbeddedFrameInfo": self._clip_has_embedded_frame_info(clip),
+                    "hasAlpha": alpha_clip is not None,
+                    "alphaFormatName": getattr(alpha_fmt, "name", None) if alpha_fmt is not None else None,
+                    "alphaBitsPerSample": int(getattr(alpha_fmt, "bits_per_sample", 0) or 0) if alpha_fmt is not None else 0,
                 }
             )
 
@@ -520,6 +667,84 @@ class PreviewSession:
         except Exception:
             return clip
 
+    @staticmethod
+    def _build_checkerboard_clip(target_clip, tile_size=16):
+        core = vs.core
+        light = core.std.BlankClip(width=tile_size, height=tile_size, format=vs.RGB24, length=1, color=[204, 204, 204])
+        dark = core.std.BlankClip(width=tile_size, height=tile_size, format=vs.RGB24, length=1, color=[132, 132, 132])
+        row_a = core.std.StackHorizontal([light, dark])
+        row_b = core.std.StackHorizontal([dark, light])
+        checker = core.std.StackVertical([row_a, row_b])
+        while checker.width < target_clip.width:
+            checker = core.std.StackHorizontal([checker, checker])
+        while checker.height < target_clip.height:
+            checker = core.std.StackVertical([checker, checker])
+        checker = checker.std.CropAbs(width=target_clip.width, height=target_clip.height)
+        checker = core.std.Loop(checker, times=max(1, target_clip.num_frames))
+        try:
+            checker = checker.std.AssumeFPS(target_clip)
+        except Exception:
+            pass
+        return checker
+
+    @staticmethod
+    def _prepare_alpha_gray8(alpha_clip, target_clip, separate_fields, dx, dy):
+        core = vs.core
+        working = alpha_clip
+        if working.format is None:
+            return None
+        if working.format.color_family != vs.GRAY or working.format.num_planes != 1:
+            working = working.std.ShufflePlanes(0, vs.GRAY)
+        if working.num_frames <= 0:
+            return None
+        if working.num_frames < target_clip.num_frames:
+            working = working + working[-1] * (target_clip.num_frames - working.num_frames)
+        elif working.num_frames > target_clip.num_frames:
+            working = working[:target_clip.num_frames]
+
+        if separate_fields:
+            try:
+                props0 = working.get_frame(0).props if working.num_frames > 0 else {}
+                field_based = int(props0.get("_FieldBased", 0)) if "_FieldBased" in props0 else 0
+                fields = (
+                    working.std.SeparateFields()
+                    if field_based in (1, 2)
+                    else working.std.SeparateFields(tff=True)
+                )
+                working = core.std.StackVertical([fields[0::2], fields[1::2]])
+            except Exception:
+                pass
+
+        has_subpixel = abs(dx) >= 0.0001 or abs(dy) >= 0.0001
+        if working.format.sample_type == vs.FLOAT:
+            working = core.std.Expr(working, "x 0 max 1 min")
+
+        need_resize = (
+            working.width != target_clip.width
+            or working.height != target_clip.height
+            or working.format.id != vs.GRAY8
+            or has_subpixel
+        )
+        if need_resize:
+            resize_kwargs = {
+                "width": target_clip.width,
+                "height": target_clip.height,
+                "format": vs.GRAY8,
+                "range_in_s": "full",
+                "range_s": "full",
+            }
+            if has_subpixel:
+                resize_kwargs["src_left"] = dx
+                resize_kwargs["src_top"] = dy
+            resizer = working.resize.Spline36 if has_subpixel else working.resize.Bilinear
+            working = resizer(**resize_kwargs)
+
+        try:
+            working = working.std.AssumeFPS(target_clip)
+        except Exception:
+            pass
+        return working
+
     def _prepare_render_clip(
         self,
         output_index,
@@ -530,10 +755,20 @@ class PreviewSession:
         legal_range_alert=False,
         subpixel_offset_x=0.0,
         subpixel_offset_y=0.0,
+        alpha_mode="none",
     ):
         normalized_plane = (plane_mode or "rgb").strip().lower()
         if normalized_plane not in ("rgb", "y", "u", "v"):
             normalized_plane = "rgb"
+
+        normalized_alpha = (alpha_mode or "none").strip().lower()
+        if normalized_alpha not in ("none", "mask_tint", "checkerboard", "alpha_plane"):
+            normalized_alpha = "none"
+
+        output = self.video_outputs[output_index]
+        alpha_clip = output.alpha if isinstance(output.alpha, vs.VideoNode) else None
+        if alpha_clip is None:
+            normalized_alpha = "none"
 
         target_nits = round(max(50.0, min(1000.0, float(tone_map_target_nits or 203.0))), 1)
         dx = round(float(subpixel_offset_x or 0.0), 4)
@@ -541,6 +776,7 @@ class PreviewSession:
         cache_key = (
             int(output_index),
             normalized_plane,
+            normalized_alpha,
             bool(tone_map_hdr),
             target_nits if tone_map_hdr else 0.0,
             bool(separate_fields),
@@ -553,7 +789,6 @@ class PreviewSession:
             self.render_clips.move_to_end(cache_key)
             return self.render_clips[cache_key]
 
-        output = self.video_outputs[output_index]
         source_clip = output.clip
         fmt = source_clip.format
         if fmt is None:
@@ -593,6 +828,13 @@ class PreviewSession:
                     if has_subpixel:
                         plane = plane.resize.Spline36(src_left=dx, src_top=dy)
                     render_clip = plane
+                render_clip = render_clip.std.CopyFrameProps(source_clip)
+        elif normalized_alpha == "alpha_plane" and alpha_clip is not None:
+            with redirect_script_stdout():
+                alpha8 = self._prepare_alpha_gray8(alpha_clip, working_clip, separate_fields, dx, dy)
+                if alpha8 is None:
+                    raise RuntimeError(f"Unable to render alpha channel for output {output_index}.")
+                render_clip = vs.core.std.ShufflePlanes([alpha8, alpha8, alpha8], [0, 0, 0], vs.RGB)
                 render_clip = render_clip.std.CopyFrameProps(source_clip)
         elif normalized_plane in ("y", "u", "v"):
             plane_index = {"y": 0, "u": 1, "v": 2}[normalized_plane]
@@ -655,6 +897,19 @@ class PreviewSession:
 
                 if render_clip is None:
                     raise last_error or RuntimeError(f"Unable to convert output {output_index} to RGB24.")
+
+            if normalized_alpha in ("mask_tint", "checkerboard") and alpha_clip is not None:
+                with redirect_script_stdout():
+                    alpha8 = self._prepare_alpha_gray8(alpha_clip, render_clip, separate_fields, dx, dy)
+                    if alpha8 is not None:
+                        if normalized_alpha == "mask_tint":
+                            tint = vs.core.std.BlankClip(render_clip, color=[255, 48, 196])
+                            scaled_mask = vs.core.std.Expr(alpha8, "x 0.45 *")
+                            render_clip = vs.core.std.MaskedMerge(render_clip, tint, scaled_mask)
+                        elif normalized_alpha == "checkerboard":
+                            checker = self._build_checkerboard_clip(render_clip)
+                            render_clip = vs.core.std.MaskedMerge(checker, render_clip, alpha8)
+                        render_clip = render_clip.std.CopyFrameProps(source_clip)
 
         self.render_clips[cache_key] = render_clip
         while len(self.render_clips) > self._max_render_clip_cache:
@@ -735,6 +990,7 @@ class PreviewSession:
         playback=False,
         secondary=False,
         include_properties=True,
+        alpha_mode="none",
     ):
         if not playback:
             self.stop_playback()
@@ -751,6 +1007,7 @@ class PreviewSession:
                 legal_range_alert=legal_range_alert,
                 subpixel_offset_x=subpixel_offset_x,
                 subpixel_offset_y=subpixel_offset_y,
+                alpha_mode=alpha_mode,
             )
         if frame_number < 0 or frame_number >= render_clip.num_frames:
             raise RuntimeError(f"Frame {frame_number} is outside output {output_index}.")
@@ -1071,6 +1328,47 @@ class PreviewSession:
             norm_val = raw_val if is_float else (raw_val / denom if denom > 0 else 0.0)
             values.append((plane_names[idx] or f"P{idx}", raw_val, round(norm_val, 5)))
 
+        alpha_raw = None
+        alpha_norm = None
+        alpha_bits = None
+        alpha_clip = self.video_outputs[output_index].alpha
+        if isinstance(alpha_clip, vs.VideoNode) and alpha_clip.format is not None and alpha_clip.num_frames > 0:
+            try:
+                working_alpha = alpha_clip
+                with redirect_script_stdout():
+                    if separate_fields:
+                        try:
+                            aprops0 = working_alpha.get_frame(0).props
+                            afb = int(aprops0.get("_FieldBased", 0)) if "_FieldBased" in aprops0 else 0
+                            afields = (
+                                working_alpha.std.SeparateFields()
+                                if afb in (1, 2)
+                                else working_alpha.std.SeparateFields(tff=True)
+                            )
+                            working_alpha = vs.core.std.StackVertical([afields[0::2], afields[1::2]])
+                        except Exception:
+                            working_alpha = alpha_clip
+                    if abs(dx) >= 0.0001 or abs(dy) >= 0.0001:
+                        try:
+                            working_alpha = working_alpha.resize.Spline36(src_left=dx, src_top=dy)
+                        except Exception:
+                            pass
+                    aframe_idx = max(0, min(int(frame_number), working_alpha.num_frames - 1))
+                    ax = max(0, min(int(round(px * (working_alpha.width / float(max(1, working_clip.width))))), working_alpha.width - 1))
+                    ay = max(0, min(int(round(py * (working_alpha.height / float(max(1, working_clip.height))))), working_alpha.height - 1))
+                    aframe = working_alpha.get_frame(aframe_idx)
+                aplane = np.asarray(aframe[0])
+                afmt = working_alpha.format
+                alpha_bits = int(getattr(afmt, "bits_per_sample", 8) or 8)
+                a_is_float = afmt.sample_type == vs.FLOAT
+                a_denom = 1.0 if a_is_float else float((1 << alpha_bits) - 1)
+                alpha_raw = float(aplane[min(ay, aplane.shape[0] - 1), min(ax, aplane.shape[1] - 1)])
+                alpha_norm = round(alpha_raw if a_is_float else (alpha_raw / a_denom if a_denom > 0 else 0.0), 5)
+            except Exception:
+                alpha_raw = None
+                alpha_norm = None
+                alpha_bits = None
+
         result = {
             "type": "pixelSample",
             "x": px,
@@ -1086,6 +1384,9 @@ class PreviewSession:
             "plane2Name": values[2][0] if len(values) > 2 else None,
             "plane2Raw": values[2][1] if len(values) > 2 else None,
             "plane2Normalized": values[2][2] if len(values) > 2 else None,
+            "alphaRaw": alpha_raw,
+            "alphaNormalized": alpha_norm,
+            "alphaBitsPerSample": alpha_bits,
         }
         return result
 
@@ -1727,6 +2028,7 @@ def serve(session):
                     playback=bool(command.get("playback", False)),
                     secondary=bool(command.get("secondary", False)),
                     include_properties=bool(command.get("includeProperties", True)),
+                    alpha_mode=command.get("alphaMode") or "none",
                 )
                 response["requestId"] = request_id
                 emit(response)

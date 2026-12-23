@@ -294,7 +294,13 @@ public sealed partial class SettingsView : UserControl
 
     private void OpenTaggedFolderButton_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: string path } && !string.IsNullOrWhiteSpace(path))
+        var path = (sender as FrameworkElement)?.Tag as string;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            path = GeneralViewModel?.WorkspaceRootPath;
+        }
+
+        if (!string.IsNullOrWhiteSpace(path))
         {
             SetupDependencyInteractionHelper.OpenPath(path);
         }

@@ -19,22 +19,36 @@ internal sealed partial class SourceVideoInfoProbe
     private static readonly TimeSpan FramePropertyProbeTimeout = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan StaleFramePropertyProbeScriptAge = TimeSpan.FromDays(1);
 
-    private readonly object _cacheTrimGate = new();
+    private static readonly object SharedCacheTrimGate = new();
+    private static readonly ConcurrentDictionary<SourceVideoInfoCacheKey, Lazy<SourceVideoInfo?>> SharedCache = new();
+
+    private readonly object _cacheTrimGate;
     private readonly ExternalToolLocator _toolLocator;
     private readonly int _maxCachedEntries;
-    private readonly ConcurrentDictionary<SourceVideoInfoCacheKey, Lazy<SourceVideoInfo?>> _cache = new();
+    private readonly ConcurrentDictionary<SourceVideoInfoCacheKey, Lazy<SourceVideoInfo?>> _cache;
 
     public SourceVideoInfoProbe(ExternalToolLocator toolLocator)
-        : this(toolLocator, DefaultMaxCachedSourceInfoEntries)
+        : this(toolLocator, DefaultMaxCachedSourceInfoEntries, SharedCache, SharedCacheTrimGate)
     {
     }
 
     internal SourceVideoInfoProbe(ExternalToolLocator toolLocator, int maxCachedEntries)
+        : this(toolLocator, maxCachedEntries, new ConcurrentDictionary<SourceVideoInfoCacheKey, Lazy<SourceVideoInfo?>>(), new object())
+    {
+    }
+
+    private SourceVideoInfoProbe(
+        ExternalToolLocator toolLocator,
+        int maxCachedEntries,
+        ConcurrentDictionary<SourceVideoInfoCacheKey, Lazy<SourceVideoInfo?>> cache,
+        object cacheTrimGate)
     {
         _toolLocator = toolLocator;
         _maxCachedEntries = maxCachedEntries > 0
             ? maxCachedEntries
             : throw new ArgumentOutOfRangeException(nameof(maxCachedEntries), maxCachedEntries, "Cache capacity must be positive.");
+        _cache = cache;
+        _cacheTrimGate = cacheTrimGate;
     }
 
     internal int CacheCountForTesting => _cache.Count;

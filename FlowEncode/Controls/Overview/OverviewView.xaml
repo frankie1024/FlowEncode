@@ -332,13 +332,13 @@
                                     </Grid>
                                 </Border>
 
-                                <!-- Conditional Constraint Warning -->
+                                <!-- Conditional Hard Constraint Error -->
                                 <InfoBar
                                     HorizontalAlignment="Stretch"
                                     IsClosable="False"
                                     IsOpen="True"
                                     Message="{Binding DraftConstraintWarningText}"
-                                    Severity="Warning"
+                                    Severity="Error"
                                     Visibility="{Binding DraftConstraintWarningVisibility}" />
 
                                 <!-- Encode Pre-flight Assistant (completely hidden when 0 issues) -->

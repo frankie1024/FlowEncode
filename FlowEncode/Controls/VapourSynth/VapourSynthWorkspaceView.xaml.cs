@@ -805,8 +805,11 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
         }
 
         var currentScript = tab.CurrentContent ?? string.Empty;
-        var preflight = VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(currentScript);
-        if (preflight.HasAnyIssue && XamlRoot is not null)
+        var preflightOptions = _settingsService.Load().EffectiveEncodePreflight;
+        var preflight = preflightOptions.Enabled && preflightOptions.CheckVapourSynthDebug
+            ? VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(currentScript)
+            : null;
+        if (preflight is { HasAnyIssue: true } && XamlRoot is not null)
         {
             var texts = ViewModel.Texts;
             var issueLines = new List<string> { texts.VapourSynthEncodePreflightIntro };
@@ -830,13 +833,9 @@ public sealed partial class VapourSynthWorkspaceView : UserControl, IDisposable
             {
                 issueLines.Add(texts.VapourSynthEncodePreflightMultiOutputItem(preflight.OutputCount));
             }
-            if (preflight.HasLikely16BitOutput)
+            if (preflight.HasUnguardedVsviewImport)
             {
-                issueLines.Add(texts.VapourSynthEncodePreflight16BitItem);
-            }
-            if (preflight.HasOddCropForSubsampled)
-            {
-                issueLines.Add(texts.VapourSynthEncodePreflightOddCropItem);
+                issueLines.Add(texts.VapourSynthEncodePreflightUnguardedVsviewItem);
             }
 
             var guardDialog = new ContentDialog

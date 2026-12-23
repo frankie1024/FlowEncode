@@ -214,6 +214,23 @@
                                     PlaceholderText="{Binding Texts.AutoCompressionVideoPlaceholder}"
                                     Text="{Binding AutoCompressionVideoParameters, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
+                                <!-- Conditional Hard Constraint Error -->
+                                <InfoBar
+                                    HorizontalAlignment="Stretch"
+                                    IsClosable="False"
+                                    IsOpen="True"
+                                    Message="{Binding AutoConstraintWarningText}"
+                                    Severity="Error"
+                                    Visibility="{Binding AutoConstraintWarningVisibility}">
+                                    <InfoBar.ActionButton>
+                                        <Button
+                                            Style="{StaticResource StandardButtonStyle}"
+                                            Content="{Binding Texts.AutoConstraintStripRateControlButton}"
+                                            Visibility="{Binding AutoConstraintActionVisibility}"
+                                            Click="StripAutoRateControlArgsButton_Click" />
+                                    </InfoBar.ActionButton>
+                                </InfoBar>
+
                                 <!-- Auto Encode Pre-flight Assistant (completely hidden when 0 issues) -->
                                 <Border
                                     x:Name="AutoPreflightPanel"

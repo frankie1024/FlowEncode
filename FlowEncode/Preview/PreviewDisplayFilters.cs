@@ -5,6 +5,7 @@ using System.Numerics;
 using FlowEncode.Application;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Effects;
+using Microsoft.Graphics.Canvas.Text;
 using Windows.Foundation;
 using Windows.Graphics.DirectX;
 using Windows.UI;
@@ -120,6 +121,232 @@ internal static class PreviewDisplayFilters
         finally
         {
             DisposeAll(disposables);
+        }
+    }
+
+    public static void DrawLoupePane(
+        CanvasDrawingSession drawingSession,
+        CanvasBitmap? bitmap,
+        PreviewDisplayFilter filter,
+        IReadOnlyList<VapourSynthPreviewFrameProperty>? properties,
+        PreviewLoupeRenderRect sampleRect,
+        float paneOffsetX,
+        int paneSize,
+        int centerX,
+        int centerY,
+        int subsamplingW,
+        int subsamplingH,
+        string? badgeText = null,
+        Color? badgeAccentColor = null)
+    {
+        var clipRect = new Rect(paneOffsetX, 0, paneSize, paneSize);
+        using (drawingSession.CreateLayer(1f, clipRect))
+        {
+            drawingSession.FillRectangle(clipRect, Color.FromArgb(255, 18, 21, 27));
+            if (bitmap is not null && sampleRect.SourceWidth > 0 && sampleRect.SourceHeight > 0)
+            {
+                var disposables = new List<IDisposable>();
+                try
+                {
+                    var image = CreateFilteredImage(bitmap, filter, properties, disposables);
+                    var destRect = new Rect(
+                        paneOffsetX + sampleRect.DestX,
+                        sampleRect.DestY,
+                        sampleRect.DestWidth,
+                        sampleRect.DestHeight);
+                    var srcRect = new Rect(
+                        sampleRect.SourceX,
+                        sampleRect.SourceY,
+                        sampleRect.SourceWidth,
+                        sampleRect.SourceHeight);
+                    drawingSession.DrawImage(image, destRect, srcRect, 1f, CanvasImageInterpolation.NearestNeighbor);
+                }
+                finally
+                {
+                    DisposeAll(disposables);
+                }
+            }
+
+            DrawLoupeGridAndReticle(
+                drawingSession,
+                sampleRect,
+                paneOffsetX,
+                paneSize,
+                centerX,
+                centerY,
+                subsamplingW,
+                subsamplingH,
+                badgeText,
+                badgeAccentColor);
+        }
+    }
+
+    public static void DrawLoupeDifferencePane(
+        CanvasDrawingSession drawingSession,
+        CanvasBitmap bitmapA,
+        CanvasBitmap bitmapB,
+        PreviewDisplayFilter filter,
+        PreviewDifferenceGain gain,
+        PreviewCompareSizeAlignment sizeAlignment,
+        CanvasImageInterpolation interpolation,
+        IReadOnlyList<VapourSynthPreviewFrameProperty>? propertiesA,
+        IReadOnlyList<VapourSynthPreviewFrameProperty>? propertiesB,
+        PreviewDifferenceStyle differenceStyle,
+        PreviewLoupeRenderRect sampleRect,
+        float paneOffsetX,
+        int paneSize,
+        int centerX,
+        int centerY,
+        string? badgeText = null,
+        Color? badgeAccentColor = null)
+    {
+        var widthA = Math.Max(1, (int)bitmapA.SizeInPixels.Width);
+        var heightA = Math.Max(1, (int)bitmapA.SizeInPixels.Height);
+        var widthB = Math.Max(1, (int)bitmapB.SizeInPixels.Width);
+        var heightB = Math.Max(1, (int)bitmapB.SizeInPixels.Height);
+        var layout = PreviewCompareCoordinator.ComputeAlignedCanvasLayout(widthA, heightA, widthB, heightB, sizeAlignment);
+
+        var clipRect = new Rect(paneOffsetX, 0, paneSize, paneSize);
+        using (drawingSession.CreateLayer(1f, clipRect))
+        {
+            drawingSession.FillRectangle(clipRect, Color.FromArgb(255, 18, 21, 27));
+            if (sampleRect.SourceWidth > 0 && sampleRect.SourceHeight > 0)
+            {
+                var disposables = new List<IDisposable>();
+                try
+                {
+                    var filteredA = CreateFilteredImage(bitmapA, filter, propertiesA, disposables);
+                    var alignedA = PlaceImageInRect(filteredA, widthA, heightA, layout.RectA, interpolation, disposables);
+                    var filteredB = CreateFilteredImage(bitmapB, filter, propertiesB, disposables);
+                    var alignedB = PlaceImageInRect(filteredB, widthB, heightB, layout.RectB, interpolation, disposables);
+
+                    ICanvasImage output;
+                    if (differenceStyle == PreviewDifferenceStyle.Signed)
+                    {
+                        output = CreateSignedDifferenceImage(alignedA, alignedB, gain, disposables);
+                    }
+                    else
+                    {
+                        var difference = new BlendEffect
+                        {
+                            Background = alignedA,
+                            Foreground = alignedB,
+                            Mode = BlendEffectMode.Difference
+                        };
+                        disposables.Add(difference);
+                        var gained = ApplyDifferenceGain(difference, gain, disposables);
+                        output = differenceStyle == PreviewDifferenceStyle.Heatmap
+                            ? CreateHeatmapImage(gained, disposables)
+                            : gained;
+                    }
+
+                    var destRect = new Rect(
+                        paneOffsetX + sampleRect.DestX,
+                        sampleRect.DestY,
+                        sampleRect.DestWidth,
+                        sampleRect.DestHeight);
+                    var srcRect = new Rect(
+                        sampleRect.SourceX,
+                        sampleRect.SourceY,
+                        sampleRect.SourceWidth,
+                        sampleRect.SourceHeight);
+                    drawingSession.DrawImage(output, destRect, srcRect, 1f, CanvasImageInterpolation.NearestNeighbor);
+                }
+                finally
+                {
+                    DisposeAll(disposables);
+                }
+            }
+
+            DrawLoupeGridAndReticle(
+                drawingSession,
+                sampleRect,
+                paneOffsetX,
+                paneSize,
+                centerX,
+                centerY,
+                subsamplingW: 0,
+                subsamplingH: 0,
+                badgeText,
+                badgeAccentColor);
+        }
+    }
+
+    private static void DrawLoupeGridAndReticle(
+        CanvasDrawingSession drawingSession,
+        PreviewLoupeRenderRect sampleRect,
+        float paneOffsetX,
+        int paneSize,
+        int centerX,
+        int centerY,
+        int subsamplingW,
+        int subsamplingH,
+        string? badgeText,
+        Color? badgeAccentColor)
+    {
+        var zoom = sampleRect.ZoomFactor;
+        if (PreviewLoupeGeometry.ShouldShowPixelGrid(zoom))
+        {
+            var gridColor = Color.FromArgb(40, 255, 255, 255);
+            var startX = sampleRect.CenterCellLeft - Math.Floor(sampleRect.CenterCellLeft / zoom) * zoom;
+            for (var x = startX; x <= paneSize; x += zoom)
+            {
+                var px = paneOffsetX + (float)x + 0.5f;
+                drawingSession.DrawLine(px, 0, px, paneSize, gridColor, 1f);
+            }
+
+            var startY = sampleRect.CenterCellTop - Math.Floor(sampleRect.CenterCellTop / zoom) * zoom;
+            for (var y = startY; y <= paneSize; y += zoom)
+            {
+                var py = (float)y + 0.5f;
+                drawingSession.DrawLine(paneOffsetX, py, paneOffsetX + paneSize, py, gridColor, 1f);
+            }
+        }
+
+        if (PreviewLoupeGeometry.ShouldShowChromaBlockGrid(zoom, subsamplingW, subsamplingH))
+        {
+            var chromaColor = Color.FromArgb(105, 79, 195, 247);
+            var firstEvenSrcX = (sampleRect.SourceX & 1) == 0 ? sampleRect.SourceX : sampleRect.SourceX + 1;
+            for (var sx = firstEvenSrcX; sx <= sampleRect.SourceX + sampleRect.SourceWidth; sx += 2)
+            {
+                var x = paneOffsetX + (float)(sampleRect.CenterCellLeft + (sx - centerX) * zoom) + 0.5f;
+                if (x >= paneOffsetX && x <= paneOffsetX + paneSize)
+                {
+                    drawingSession.DrawLine(x, 0, x, paneSize, chromaColor, 1f);
+                }
+            }
+
+            var firstEvenSrcY = (sampleRect.SourceY & 1) == 0 ? sampleRect.SourceY : sampleRect.SourceY + 1;
+            for (var sy = firstEvenSrcY; sy <= sampleRect.SourceY + sampleRect.SourceHeight; sy += 2)
+            {
+                var y = (float)(sampleRect.CenterCellTop + (sy - centerY) * zoom) + 0.5f;
+                if (y >= 0 && y <= paneSize)
+                {
+                    drawingSession.DrawLine(paneOffsetX, y, paneOffsetX + paneSize, y, chromaColor, 1f);
+                }
+            }
+        }
+
+        var cellX = paneOffsetX + (float)sampleRect.CenterCellLeft;
+        var cellY = (float)sampleRect.CenterCellTop;
+        drawingSession.DrawRectangle(cellX - 1f, cellY - 1f, zoom + 2f, zoom + 2f, Color.FromArgb(220, 0, 0, 0), 1.5f);
+        drawingSession.DrawRectangle(cellX, cellY, zoom, zoom, Color.FromArgb(245, 255, 255, 255), 1.2f);
+
+        if (!string.IsNullOrWhiteSpace(badgeText))
+        {
+            var accent = badgeAccentColor ?? Color.FromArgb(255, 79, 195, 247);
+            var pillRect = new Rect(paneOffsetX + 6, 6, Math.Max(22, badgeText.Length * 8 + 12), 18);
+            drawingSession.FillRoundedRectangle(pillRect, 4, 4, Color.FromArgb(210, 16, 20, 26));
+            drawingSession.DrawRoundedRectangle(pillRect, 4, 4, accent, 1f);
+            using var format = new CanvasTextFormat
+            {
+                FontFamily = "Consolas",
+                FontSize = 11f,
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                HorizontalAlignment = CanvasHorizontalAlignment.Center,
+                VerticalAlignment = CanvasVerticalAlignment.Center
+            };
+            drawingSession.DrawText(badgeText, pillRect, Color.FromArgb(255, 255, 255, 255), format);
         }
     }
 

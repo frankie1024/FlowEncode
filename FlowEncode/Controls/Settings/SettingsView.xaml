@@ -11,10 +11,17 @@
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     mc:Ignorable="d">
     <UserControl.Resources>
+        <x:Double x:Key="ToggleSwitchThemeMinWidth">0</x:Double>
         <Style x:Key="SettingsSectionTitleStyle" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource AppDisplayFont}" />
             <Setter Property="FontSize" Value="24" />
             <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="SettingsInlineToggleStyle" TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
+            <Setter Property="MinWidth" Value="68" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
     </UserControl.Resources>
     <ScrollViewer x:Name="SettingsScrollViewer" VerticalScrollBarVisibility="Auto">
@@ -66,7 +73,7 @@
                             <ColumnDefinition x:Name="SettingsControlsSecondaryColumn" Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <Border Padding="16,12" Background="{ThemeResource CardAltBrush}" CornerRadius="{StaticResource AppCardCornerRadius}">
+                        <Border Padding="16,14" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="1" CornerRadius="{StaticResource AppCardCornerRadius}">
                             <Grid x:Name="SettingsGeneralRows" RowSpacing="{StaticResource AppSpacingM}" ColumnSpacing="{StaticResource AppSpacingM}">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
@@ -76,45 +83,54 @@
                                     <RowDefinition Height="*" MinHeight="34" />
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" MinWidth="88" />
                                     <ColumnDefinition Width="*" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Grid.ColumnSpan="2" FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppCardTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.SettingsGeneralTitle}" />
+
                                 <TextBlock Grid.Row="1" VerticalAlignment="Center" Text="{Binding Texts.ThemeHeader}" />
-                                <ComboBox VerticalAlignment="Center" Grid.Row="1" Grid.Column="1" x:Name="ThemeSelectorComboBox" AutomationProperties.Name="{Binding Texts.ThemeHeader}" DisplayMemberPath="Label" ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding SelectedTheme, Mode=TwoWay}" SelectionChanged="ThemeSelectorComboBox_SelectionChanged" />
+                                <ComboBox Grid.Row="1" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Stretch" x:Name="ThemeSelectorComboBox" AutomationProperties.Name="{Binding Texts.ThemeHeader}" DisplayMemberPath="Label" ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding SelectedTheme, Mode=TwoWay}" SelectionChanged="ThemeSelectorComboBox_SelectionChanged" />
+
                                 <TextBlock Grid.Row="2" VerticalAlignment="Center" Text="{Binding Texts.LanguageHeader}" />
-                                <ComboBox VerticalAlignment="Center" Grid.Row="2" Grid.Column="1" x:Name="LanguageSelectorComboBox" AutomationProperties.Name="{Binding Texts.LanguageHeader}" DisplayMemberPath="Label" ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}" SelectionChanged="LanguageSelectorComboBox_SelectionChanged" />
-                                <Grid Grid.Row="3" Grid.ColumnSpan="2" Background="Transparent" ColumnSpacing="{StaticResource AppSpacingS}">
+                                <ComboBox Grid.Row="2" Grid.Column="1" VerticalAlignment="Center" HorizontalAlignment="Stretch" x:Name="LanguageSelectorComboBox" AutomationProperties.Name="{Binding Texts.LanguageHeader}" DisplayMemberPath="Label" ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedLanguage, Mode=TwoWay}" SelectionChanged="LanguageSelectorComboBox_SelectionChanged" />
+
+                                <TextBlock Grid.Row="3" VerticalAlignment="Center" Text="{Binding Texts.WorkspaceDirectoryHeader}" />
+                                <Grid Grid.Row="3" Grid.Column="1" VerticalAlignment="Center" ColumnSpacing="{StaticResource AppSpacingXS}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="WorkspaceRootPathTextBox" VerticalAlignment="Center" AutomationProperties.Name="{Binding Texts.WorkspaceDirectoryHeader}" IsReadOnly="True" Text="{Binding WorkspaceRootPath, Mode=TwoWay}" ToolTipService.ToolTip="{Binding WorkspaceRootPath}" />
+                                    <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Texts.ChooseFolderButton}" ToolTipService.ToolTip="{Binding Texts.ChooseFolderButton}" Click="BrowseWorkspaceFolderButton_Click">
+                                        <FontIcon FontSize="14" Glyph="&#xE8B7;" />
+                                    </Button>
+                                    <Button Grid.Column="2" Style="{StaticResource IconButtonStyle}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Texts.OpenWorkspaceFolderButton}" ToolTipService.ToolTip="{Binding Texts.OpenWorkspaceFolderButton}" Tag="{Binding WorkspaceRootPath}" Click="OpenTaggedFolderButton_Click">
+                                        <FontIcon FontSize="14" Glyph="&#xE8A7;" />
+                                    </Button>
+                                </Grid>
+
+                                <TextBlock Grid.Row="4" VerticalAlignment="Center" Text="{Binding Texts.OutputNamingRuleHeader}">
+                                    <ToolTipService.ToolTip>
+                                        <ToolTip MaxWidth="400"><TextBlock Text="{Binding Texts.OutputNamingRuleTooltip}" TextWrapping="Wrap" /></ToolTip>
+                                    </ToolTipService.ToolTip>
+                                </TextBlock>
+                                <Grid Grid.Row="4" Grid.Column="1" VerticalAlignment="Center" ColumnSpacing="{StaticResource AppSpacingXS}">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <ToolTipService.ToolTip>
-                                        <ToolTip MaxWidth="400"><TextBlock Text="{Binding Texts.AutoCheckUpdatesTooltip}" TextWrapping="Wrap" /></ToolTip>
+                                        <ToolTip MaxWidth="400"><TextBlock Text="{Binding Texts.OutputNamingRuleTooltip}" TextWrapping="Wrap" /></ToolTip>
                                     </ToolTipService.ToolTip>
-                                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Texts.AutoCheckUpdatesHeader}" />
-                                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.HelpText="{Binding Texts.AutoCheckUpdatesTooltip}" x:Name="AutoCheckUpdatesToggle" AutomationProperties.Name="{Binding Texts.AutoCheckUpdatesHeader}" IsOn="{Binding AutoCheckUpdatesOnStartup, Mode=TwoWay}" OffContent="{Binding Texts.ToggleOffLabel}" OnContent="{Binding Texts.ToggleOnLabel}" Toggled="SettingsToggle_Toggled" />
-                                </Grid>
-                                <TextBlock Grid.Row="4" VerticalAlignment="Center" Text="{Binding Texts.WorkspaceDirectoryHeader}" />
-                                <Grid Grid.Row="4" Grid.Column="1" VerticalAlignment="Center" ColumnSpacing="{StaticResource AppSpacingXS}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="WorkspaceRootPathTextBox" AutomationProperties.Name="{Binding Texts.WorkspaceDirectoryHeader}" IsReadOnly="True" Text="{Binding WorkspaceRootPath, Mode=TwoWay}" ToolTipService.ToolTip="{Binding WorkspaceRootPath}" />
-                                    <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="{Binding Texts.ChooseFolderButton}" ToolTipService.ToolTip="{Binding Texts.ChooseFolderButton}" Click="BrowseWorkspaceFolderButton_Click">
-                                        <FontIcon FontSize="14" Glyph="&#xE8B7;" />
-                                    </Button>
-                                    <Button Grid.Column="2" Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="{Binding Texts.OpenWorkspaceFolderButton}" ToolTipService.ToolTip="{Binding Texts.OpenWorkspaceFolderButton}" Tag="{Binding WorkspaceRootPath}" Click="OpenTaggedFolderButton_Click">
-                                        <FontIcon FontSize="14" Glyph="&#xE8A7;" />
-                                    </Button>
+                                    <TextBox VerticalAlignment="Center" IsReadOnly="True" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppSmallFontSize}" Text="{Binding OutputNamingDisplayText, Mode=OneWay}" ToolTipService.ToolTip="{Binding OutputNamingDisplayText}" />
+                                    <Button Grid.Column="1" Style="{StaticResource StandardButtonStyle}" MinHeight="32" Padding="12,4" VerticalAlignment="Center" Click="EditOutputNamingButton_Click" Content="{Binding Texts.OutputNamingEditButton}" />
                                 </Grid>
                             </Grid>
                         </Border>
 
-                        <Border x:Name="SettingsTogglePanel" Grid.Column="1" Padding="16,12" Background="{ThemeResource CardAltBrush}" CornerRadius="{StaticResource AppCardCornerRadius}">
-                            <Grid x:Name="SettingsBehaviorRows" RowSpacing="{StaticResource AppSpacingM}">
+                        <Border x:Name="SettingsTogglePanel" Grid.Column="1" Padding="16,14" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="1" CornerRadius="{StaticResource AppCardCornerRadius}">
+                            <Grid x:Name="SettingsBehaviorRows" RowSpacing="{StaticResource AppSpacingM}" ColumnSpacing="{StaticResource AppSpacingS}">
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" MinHeight="34" />
@@ -122,55 +138,57 @@
                                     <RowDefinition Height="*" MinHeight="34" />
                                     <RowDefinition Height="*" MinHeight="34" />
                                 </Grid.RowDefinitions>
-                                <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppCardTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.SettingsBehaviorTitle}" />
-                                <Grid Grid.Row="1" Background="Transparent" ColumnSpacing="{StaticResource AppSpacingS}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.ColumnSpan="3" FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppCardTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.SettingsBehaviorTitle}" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Texts.AutoCheckUpdatesHeader}">
+                                    <ToolTipService.ToolTip>
+                                        <ToolTip MaxWidth="400"><TextBlock Text="{Binding Texts.AutoCheckUpdatesTooltip}" TextWrapping="Wrap" /></ToolTip>
+                                    </ToolTipService.ToolTip>
+                                </TextBlock>
+                                <ToggleSwitch Grid.Row="1" Grid.Column="2" Style="{StaticResource SettingsInlineToggleStyle}" AutomationProperties.HelpText="{Binding Texts.AutoCheckUpdatesTooltip}" x:Name="AutoCheckUpdatesToggle" AutomationProperties.Name="{Binding Texts.AutoCheckUpdatesHeader}" IsOn="{Binding AutoCheckUpdatesOnStartup, Mode=TwoWay}" OffContent="{Binding Texts.ToggleOffLabel}" OnContent="{Binding Texts.ToggleOnLabel}" Toggled="SettingsToggle_Toggled">
+                                    <ToolTipService.ToolTip>
+                                        <ToolTip MaxWidth="400"><TextBlock Text="{Binding Texts.AutoCheckUpdatesTooltip}" TextWrapping="Wrap" /></ToolTip>
+                                    </ToolTipService.ToolTip>
+                                </ToggleSwitch>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Texts.PreferSystemEncodersHeader}">
                                     <ToolTipService.ToolTip>
                                         <ToolTip MaxWidth="400"><TextBlock Text="{Binding Texts.PreferSystemEncodersTooltip}" TextWrapping="Wrap" /></ToolTip>
                                     </ToolTipService.ToolTip>
-                                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Texts.PreferSystemEncodersHeader}" />
-                                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.HelpText="{Binding Texts.PreferSystemEncodersTooltip}" x:Name="PreferSystemEncodersToggle" AutomationProperties.Name="{Binding Texts.PreferSystemEncodersHeader}" IsOn="{Binding PreferSystemEncoders, Mode=TwoWay}" OffContent="{Binding Texts.ToggleOffLabel}" OnContent="{Binding Texts.ToggleOnLabel}" Toggled="SettingsToggle_Toggled" />
-                                </Grid>
-                                <Grid Grid.Row="2" Background="Transparent" ColumnSpacing="{StaticResource AppSpacingS}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
+                                </TextBlock>
+                                <ToggleSwitch Grid.Row="2" Grid.Column="2" Style="{StaticResource SettingsInlineToggleStyle}" AutomationProperties.HelpText="{Binding Texts.PreferSystemEncodersTooltip}" x:Name="PreferSystemEncodersToggle" AutomationProperties.Name="{Binding Texts.PreferSystemEncodersHeader}" IsOn="{Binding PreferSystemEncoders, Mode=TwoWay}" OffContent="{Binding Texts.ToggleOffLabel}" OnContent="{Binding Texts.ToggleOnLabel}" Toggled="SettingsToggle_Toggled">
+                                    <ToolTipService.ToolTip>
+                                        <ToolTip MaxWidth="400"><TextBlock Text="{Binding Texts.PreferSystemEncodersTooltip}" TextWrapping="Wrap" /></ToolTip>
+                                    </ToolTipService.ToolTip>
+                                </ToggleSwitch>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Texts.IndependentConcurrencyHeader}">
                                     <ToolTipService.ToolTip>
                                         <ToolTip MaxWidth="400"><TextBlock Text="{Binding Texts.IndependentConcurrencyHint}" TextWrapping="Wrap" /></ToolTip>
                                     </ToolTipService.ToolTip>
-                                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Texts.IndependentConcurrencyHeader}" />
-                                    <ToggleSwitch Grid.Column="1" VerticalAlignment="Center" AutomationProperties.HelpText="{Binding Texts.IndependentConcurrencyHint}" AutomationProperties.Name="{Binding Texts.IndependentConcurrencyHeader}" IsOn="{Binding AllowIndependentNonVideoConcurrency, Mode=TwoWay}" OffContent="{Binding Texts.ToggleOffLabel}" OnContent="{Binding Texts.ToggleOnLabel}" Toggled="SettingsToggle_Toggled" />
-                                </Grid>
-                                <Grid Grid.Row="3" Background="Transparent" ColumnSpacing="{StaticResource AppSpacingS}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
+                                </TextBlock>
+                                <ToggleSwitch Grid.Row="3" Grid.Column="2" Style="{StaticResource SettingsInlineToggleStyle}" AutomationProperties.HelpText="{Binding Texts.IndependentConcurrencyHint}" AutomationProperties.Name="{Binding Texts.IndependentConcurrencyHeader}" IsOn="{Binding AllowIndependentNonVideoConcurrency, Mode=TwoWay}" OffContent="{Binding Texts.ToggleOffLabel}" OnContent="{Binding Texts.ToggleOnLabel}" Toggled="SettingsToggle_Toggled">
+                                    <ToolTipService.ToolTip>
+                                        <ToolTip MaxWidth="400"><TextBlock Text="{Binding Texts.IndependentConcurrencyHint}" TextWrapping="Wrap" /></ToolTip>
+                                    </ToolTipService.ToolTip>
+                                </ToggleSwitch>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" HorizontalAlignment="Stretch" VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Texts.EncodePreflightHeader}">
                                     <ToolTipService.ToolTip>
                                         <ToolTip MaxWidth="400"><TextBlock Text="{Binding Texts.EncodePreflightTooltip}" TextWrapping="Wrap" /></ToolTip>
                                     </ToolTipService.ToolTip>
-                                    <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Text="{Binding Texts.EncodePreflightHeader}" />
-                                    <Button x:Name="PreflightRulesButton" Grid.Column="1" Style="{StaticResource StandardButtonStyle}" MinHeight="28" Padding="10,4" VerticalAlignment="Center" IsEnabled="{Binding EncodePreflightEnabled}" Click="EditPreflightRulesButton_Click" Content="{Binding Texts.EncodePreflightRulesButton}" />
-                                    <ToggleSwitch Grid.Column="2" VerticalAlignment="Center" AutomationProperties.HelpText="{Binding Texts.EncodePreflightTooltip}" x:Name="EncodePreflightToggle" AutomationProperties.Name="{Binding Texts.EncodePreflightHeader}" IsOn="{Binding EncodePreflightEnabled, Mode=TwoWay}" OffContent="{Binding Texts.ToggleOffLabel}" OnContent="{Binding Texts.ToggleOnLabel}" Toggled="SettingsToggle_Toggled" />
-                                </Grid>
-                                <Grid Grid.Row="4" Background="Transparent" ColumnSpacing="{StaticResource AppSpacingS}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
+                                </TextBlock>
+                                <Button x:Name="PreflightRulesButton" Grid.Row="4" Grid.Column="1" Style="{StaticResource StandardButtonStyle}" MinHeight="30" Padding="10,4" VerticalAlignment="Center" IsEnabled="{Binding EncodePreflightEnabled}" Click="EditPreflightRulesButton_Click" Content="{Binding Texts.EncodePreflightRulesButton}" />
+                                <ToggleSwitch Grid.Row="4" Grid.Column="2" Style="{StaticResource SettingsInlineToggleStyle}" AutomationProperties.HelpText="{Binding Texts.EncodePreflightTooltip}" x:Name="EncodePreflightToggle" AutomationProperties.Name="{Binding Texts.EncodePreflightHeader}" IsOn="{Binding EncodePreflightEnabled, Mode=TwoWay}" OffContent="{Binding Texts.ToggleOffLabel}" OnContent="{Binding Texts.ToggleOnLabel}" Toggled="SettingsToggle_Toggled">
                                     <ToolTipService.ToolTip>
-                                        <ToolTip MaxWidth="400"><TextBlock Text="{Binding Texts.OutputNamingRuleTooltip}" TextWrapping="Wrap" /></ToolTip>
+                                        <ToolTip MaxWidth="400"><TextBlock Text="{Binding Texts.EncodePreflightTooltip}" TextWrapping="Wrap" /></ToolTip>
                                     </ToolTipService.ToolTip>
-                                    <TextBlock VerticalAlignment="Center" Text="{Binding Texts.OutputNamingRuleHeader}" />
-                                    <TextBox Grid.Column="1" VerticalAlignment="Center" IsReadOnly="True" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppSmallFontSize}" Text="{Binding OutputNamingDisplayText, Mode=OneWay}" ToolTipService.ToolTip="{Binding OutputNamingDisplayText}" />
-                                    <Button Grid.Column="2" Style="{StaticResource StandardButtonStyle}" MinHeight="28" Padding="10,4" VerticalAlignment="Center" Click="EditOutputNamingButton_Click" Content="{Binding Texts.OutputNamingEditButton}" />
-                                </Grid>
+                                </ToggleSwitch>
                             </Grid>
                         </Border>
                     </Grid>

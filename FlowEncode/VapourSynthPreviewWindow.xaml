@@ -39,6 +39,7 @@
                     IsTabStop="False"
                     PointerCanceled="PreviewScrollViewer_PointerCanceled"
                     PointerCaptureLost="PreviewScrollViewer_PointerCaptureLost"
+                    PointerExited="PreviewScrollViewer_PointerExited"
                     PointerMoved="PreviewScrollViewer_PointerMoved"
                     PointerPressed="PreviewScrollViewer_PointerPressed"
                     PointerReleased="PreviewScrollViewer_PointerReleased"
@@ -180,6 +181,7 @@
                             IsTabStop="False"
                             PointerCanceled="PreviewScrollViewer_PointerCanceled"
                             PointerCaptureLost="PreviewScrollViewer_PointerCaptureLost"
+                            PointerExited="PreviewScrollViewer_PointerExited"
                             PointerMoved="PreviewScrollViewer_PointerMoved"
                             PointerPressed="PreviewScrollViewer_PointerPressed"
                             PointerReleased="PreviewScrollViewer_PointerReleased"
@@ -250,6 +252,7 @@
                             IsTabStop="False"
                             PointerCanceled="PreviewScrollViewer_PointerCanceled"
                             PointerCaptureLost="PreviewScrollViewer_PointerCaptureLost"
+                            PointerExited="PreviewScrollViewer_PointerExited"
                             PointerMoved="PreviewScrollViewer_PointerMoved"
                             PointerPressed="PreviewScrollViewer_PointerPressed"
                             PointerReleased="PreviewScrollViewer_PointerReleased"
@@ -328,40 +331,100 @@
                         Text="{Binding ActiveFlipBadgeText}" />
                 </Border>
 
-                <Border
-                    x:Name="HdrToneMapBanner"
+                <StackPanel
                     HorizontalAlignment="Center"
                     VerticalAlignment="Top"
                     Margin="12,10,12,0"
-                    Padding="12,6"
-                    Background="#E61E1E1E"
-                    BorderBrush="#55FFFFFF"
-                    BorderThickness="1"
-                    CornerRadius="6"
-                    Visibility="{Binding HdrBannerVisibility}">
-                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                        <TextBlock
-                            FontSize="12"
-                            Foreground="White"
-                            Text="{Binding HdrBannerText}"
-                            VerticalAlignment="Center" />
-                        <Button
-                            x:Name="EnableHdrToneMapBannerButton"
-                            Click="EnableHdrToneMapBannerButton_Click"
-                            Padding="10,3"
-                            Content="{Binding Texts.VapourSynthPreviewHdrBannerEnableButton}"
-                            VerticalAlignment="Center" />
-                        <Button
-                            x:Name="DismissHdrToneMapBannerButton"
-                            Click="DismissHdrToneMapBannerButton_Click"
-                            Padding="8,3"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Foreground="#CCFFFFFF"
-                            Content="{Binding Texts.VapourSynthPreviewHdrBannerDismissButton}"
-                            VerticalAlignment="Center" />
-                    </StackPanel>
-                </Border>
+                    Spacing="6">
+                    <Border
+                        x:Name="HdrToneMapBanner"
+                        HorizontalAlignment="Center"
+                        Padding="12,6"
+                        Background="#E61E1E1E"
+                        BorderBrush="#55FFFFFF"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Visibility="{Binding HdrBannerVisibility}">
+                        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                            <TextBlock
+                                FontSize="12"
+                                Foreground="White"
+                                Text="{Binding HdrBannerText}"
+                                VerticalAlignment="Center" />
+                            <Button
+                                x:Name="EnableHdrToneMapBannerButton"
+                                Click="EnableHdrToneMapBannerButton_Click"
+                                Padding="10,3"
+                                Content="{Binding Texts.VapourSynthPreviewHdrBannerEnableButton}"
+                                VerticalAlignment="Center" />
+                            <Button
+                                x:Name="DismissHdrToneMapBannerButton"
+                                Click="DismissHdrToneMapBannerButton_Click"
+                                Padding="8,3"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Foreground="#CCFFFFFF"
+                                Content="{Binding Texts.VapourSynthPreviewHdrBannerDismissButton}"
+                                VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border
+                        x:Name="AlphaModeBanner"
+                        HorizontalAlignment="Center"
+                        Padding="10,4"
+                        Background="#E6141A24"
+                        BorderBrush="#FF4FC3F7"
+                        BorderThickness="1.2"
+                        CornerRadius="6"
+                        ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewAlphaBannerTooltip}"
+                        Visibility="{Binding AlphaBannerVisibility}">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <TextBlock
+                                FontSize="11.5"
+                                FontWeight="SemiBold"
+                                Foreground="#FF7AD7FF"
+                                Text="{Binding Texts.VapourSynthPreviewAlphaBannerPrefix}"
+                                VerticalAlignment="Center" />
+                            <ToggleButton
+                                x:Name="AlphaModeNoneButton"
+                                Click="AlphaModeButton_Click"
+                                Content="{Binding AlphaModeNoneLabel}"
+                                FontSize="11.5"
+                                IsChecked="{Binding IsAlphaModeNone, Mode=OneWay}"
+                                Padding="8,2"
+                                Tag="none"
+                                VerticalAlignment="Center" />
+                            <ToggleButton
+                                x:Name="AlphaModeMaskTintButton"
+                                Click="AlphaModeButton_Click"
+                                Content="{Binding AlphaModeMaskTintLabel}"
+                                FontSize="11.5"
+                                IsChecked="{Binding IsAlphaModeMaskTint, Mode=OneWay}"
+                                Padding="8,2"
+                                Tag="mask_tint"
+                                VerticalAlignment="Center" />
+                            <ToggleButton
+                                x:Name="AlphaModeCheckerboardButton"
+                                Click="AlphaModeButton_Click"
+                                Content="{Binding AlphaModeCheckerboardLabel}"
+                                FontSize="11.5"
+                                IsChecked="{Binding IsAlphaModeCheckerboard, Mode=OneWay}"
+                                Padding="8,2"
+                                Tag="checkerboard"
+                                VerticalAlignment="Center" />
+                            <ToggleButton
+                                x:Name="AlphaModePlaneButton"
+                                Click="AlphaModeButton_Click"
+                                Content="{Binding AlphaModePlaneLabel}"
+                                FontSize="11.5"
+                                IsChecked="{Binding IsAlphaModePlane, Mode=OneWay}"
+                                Padding="8,2"
+                                Tag="alpha_plane"
+                                VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
 
                 <Border
                     x:Name="PipetteOverlayBorder"
@@ -381,6 +444,42 @@
                         Foreground="White"
                         Text="{Binding PipetteReadoutText}"
                         TextWrapping="Wrap" />
+                </Border>
+
+                <Border
+                    x:Name="LoupeOverlayBorder"
+                    HorizontalAlignment="Left"
+                    VerticalAlignment="Top"
+                    Background="#F010141A"
+                    BorderBrush="#CCFFFFFF"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    IsHitTestVisible="False"
+                    Visibility="Collapsed">
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="LoupeOverlayTransform" />
+                    </Border.RenderTransform>
+                    <StackPanel>
+                        <ContentControl
+                            x:Name="LoupeCanvasHost"
+                            Width="224"
+                            Height="224"
+                            IsHitTestVisible="False"
+                            IsTabStop="False" />
+                        <Border
+                            Padding="8,4"
+                            Background="#E60C1016"
+                            BorderBrush="#33FFFFFF"
+                            BorderThickness="0,1,0,0">
+                            <TextBlock
+                                x:Name="LoupeHudTextBlock"
+                                FontFamily="{StaticResource AppMonoFont}"
+                                FontSize="11"
+                                Foreground="White"
+                                MaxLines="1"
+                                TextTrimming="CharacterEllipsis" />
+                        </Border>
+                    </StackPanel>
                 </Border>
             </Grid>
 
@@ -1591,7 +1690,7 @@
                             x:Name="ReloadPreviewButton"
                             Click="ReloadPreviewButton_Click"
                             Label="{Binding Texts.VapourSynthReloadButton}"
-                            ToolTipService.ToolTip="{Binding Texts.VapourSynthReloadButton}">
+                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewReloadTooltip}">
                             <AppBarButton.Icon>
                                 <SymbolIcon Symbol="Refresh" />
                             </AppBarButton.Icon>
@@ -1660,6 +1759,16 @@
                             </SplitButton>
                         </AppBarElementContainer>
                         <AppBarToggleButton
+                            x:Name="LoupeToggleButton"
+                            Checked="LoupeToggleButton_Checked"
+                            Label="{Binding Texts.VapourSynthPreviewLoupeButton}"
+                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewLoupeTooltip}"
+                            Unchecked="LoupeToggleButton_Unchecked">
+                            <AppBarToggleButton.Icon>
+                                <FontIcon Glyph="&#xE721;" />
+                            </AppBarToggleButton.Icon>
+                        </AppBarToggleButton>
+                        <AppBarToggleButton
                             x:Name="PipetteToggleButton"
                             Checked="PipetteToggleButton_Checked"
                             Label="{Binding Texts.VapourSynthPreviewPipetteButton}"
@@ -1673,7 +1782,7 @@
                             x:Name="CropToggleButton"
                             Checked="CropToggleButton_Checked"
                             Label="{Binding Texts.VapourSynthPreviewCropButton}"
-                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewCropButton}"
+                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewCropTooltip}"
                             Unchecked="CropToggleButton_Unchecked">
                             <AppBarToggleButton.Icon>
                                 <SymbolIcon Symbol="Cut" />
@@ -1683,7 +1792,7 @@
                             x:Name="FramePropsToggleButton"
                             Checked="FramePropsToggleButton_Checked"
                             Label="{Binding Texts.VapourSynthPreviewInspectorButton}"
-                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewInspectorButton}"
+                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewInspectorTooltip}"
                             Unchecked="FramePropsToggleButton_Unchecked">
                             <AppBarToggleButton.Icon>
                                 <SymbolIcon Symbol="List" />
@@ -1712,7 +1821,7 @@
                             x:Name="ReturnToEditorButton"
                             Click="ReturnToEditorButton_Click"
                             Label="{Binding Texts.VapourSynthPreviewExitButton}"
-                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewExitButton}">
+                            ToolTipService.ToolTip="{Binding Texts.VapourSynthPreviewExitTooltip}">
                             <AppBarButton.Icon>
                                 <SymbolIcon Symbol="Back" />
                             </AppBarButton.Icon>

@@ -1666,7 +1666,13 @@ public sealed partial class OverviewView : UserControl
             return;
         }
 
-        var ignorePreflightChecks = false;
+        var preflight = composerViewModel.AnalyzeCurrentJobForQueue();
+        if (!string.IsNullOrWhiteSpace(preflight.ValidationError))
+        {
+            await ShowMessageAsync(composerViewModel.Texts.ErrorCannotQueueTitle, preflight.ValidationError);
+            return;
+        }
+
         var preflightReport = composerViewModel.RefreshVideoPreflightNow();
         if (preflightReport.HasIssues)
         {
@@ -1684,18 +1690,13 @@ public sealed partial class OverviewView : UserControl
             if (choice == PreflightConfirmChoice.FixAndProceed)
             {
                 composerViewModel.ApplyAllVideoPreflightFixes();
+                preflight = composerViewModel.AnalyzeCurrentJobForQueue();
+                if (!string.IsNullOrWhiteSpace(preflight.ValidationError))
+                {
+                    await ShowMessageAsync(composerViewModel.Texts.ErrorCannotQueueTitle, preflight.ValidationError);
+                    return;
+                }
             }
-            else if (choice == PreflightConfirmChoice.IgnoreAndProceed)
-            {
-                ignorePreflightChecks = true;
-            }
-        }
-
-        var preflight = composerViewModel.AnalyzeCurrentJobForQueue(ignorePreflightChecks: ignorePreflightChecks);
-        if (!string.IsNullOrWhiteSpace(preflight.ValidationError))
-        {
-            await ShowMessageAsync(composerViewModel.Texts.ErrorCannotQueueTitle, preflight.ValidationError);
-            return;
         }
 
         if (preflight.RunningOutputConflict is not null)
@@ -1726,7 +1727,7 @@ public sealed partial class OverviewView : UserControl
             }
         }
 
-        var error = await composerViewModel.QueueCurrentJobAsync(startImmediately, preflight, ignorePreflightChecks);
+        var error = await composerViewModel.QueueCurrentJobAsync(startImmediately, preflight);
         if (!string.IsNullOrWhiteSpace(error))
         {
             await ShowMessageAsync(composerViewModel.Texts.ErrorCannotQueueTitle, error);

@@ -12,9 +12,8 @@ public enum EncodePreflightFixKind
     DisableVsDebugSwitches,
     SwitchX265ToMain10,
     RemoveConflictingColorArgs,
-    ClearUhdParameters,
+    ClearHdrLeftoverArgs,
     RemoveOverriddenPanelArgs,
-    RemoveAv1anForbiddenArgs,
     ClearAutoProbeResolution
 }
 

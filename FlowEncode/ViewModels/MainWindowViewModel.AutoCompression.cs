@@ -457,6 +457,7 @@ public partial class MainWindowViewModel
         OnPropertyChanged(nameof(AutoCompressionProgressLabel));
         OnPropertyChanged(nameof(AutoCompressionProgressHint));
         OnPropertyChanged(nameof(AutoCompressionProgressHintVisibility));
+        NotifyAutoConstraintChanged();
     }
 
     internal string? ValidateAutoCompressionForStart(out string? existingOutputPath) =>
@@ -472,6 +473,15 @@ public partial class MainWindowViewModel
         try
         {
             var request = CreateAutoCompressionRequest(requireSourceExists: true, overwriteOutput: false);
+            var formatError = VideoFormatCompatibility.GetAutoCompressionFormatError(
+                request.EncoderKind,
+                GetAutoSourceMetadata(request.SourcePath),
+                CurrentLanguagePreference);
+            if (!string.IsNullOrWhiteSpace(formatError))
+            {
+                return formatError;
+            }
+
             preparedRequest = request;
             existingOutputPath = File.Exists(request.OutputPath) ? request.OutputPath : null;
             return null;
@@ -726,6 +736,7 @@ public partial class MainWindowViewModel
 
     private void RefreshAutoCompressionCommandPreview()
     {
+        NotifyAutoConstraintChanged();
         ScheduleAutoPreflightRefresh();
         if (_isAutoCompressionRunning)
         {

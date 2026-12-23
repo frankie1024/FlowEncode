@@ -9,5 +9,4 @@ public sealed record EncodingJobRequest(
     EncoderArchitecture PreferredArchitecture,
     bool UseAv1anParallelVideoEncoding = false,
     int? Av1anParallelWorkers = null,
-    bool OverwriteOutput = true,
-    bool IgnorePreflightChecks = false);
+    bool OverwriteOutput = true);

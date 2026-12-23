@@ -36,6 +36,14 @@ public enum PreviewPlaneMode
     V
 }
 
+public enum PreviewAlphaMode
+{
+    None,
+    MaskTint,
+    Checkerboard,
+    AlphaPlane
+}
+
 public sealed record PreviewRenderOptions(
     PreviewPlaneMode PlaneMode = PreviewPlaneMode.Rgb,
     bool ToneMapHdr = false,
@@ -43,12 +51,14 @@ public sealed record PreviewRenderOptions(
     bool SeparateFields = false,
     bool LegalRangeAlert = false,
     double SubpixelOffsetX = 0.0,
-    double SubpixelOffsetY = 0.0)
+    double SubpixelOffsetY = 0.0,
+    PreviewAlphaMode AlphaMode = PreviewAlphaMode.None)
 {
     public static PreviewRenderOptions Default { get; } = new();
 
     public bool IsDefault =>
         PlaneMode == PreviewPlaneMode.Rgb
+        && AlphaMode == PreviewAlphaMode.None
         && !ToneMapHdr
         && !SeparateFields
         && !LegalRangeAlert
@@ -61,6 +71,14 @@ public sealed record PreviewRenderOptions(
         PreviewPlaneMode.U => "u",
         PreviewPlaneMode.V => "v",
         _ => "rgb"
+    };
+
+    public string ToAlphaModeWireValue() => AlphaMode switch
+    {
+        PreviewAlphaMode.MaskTint => "mask_tint",
+        PreviewAlphaMode.Checkerboard => "checkerboard",
+        PreviewAlphaMode.AlphaPlane => "alpha_plane",
+        _ => "none"
     };
 
     public static bool IsHdrTransferProperties(IReadOnlyList<VapourSynthPreviewFrameProperty>? properties)

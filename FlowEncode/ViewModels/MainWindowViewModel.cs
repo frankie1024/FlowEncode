@@ -1638,8 +1638,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
     internal Task<string?> QueueCurrentJobAsync(
         bool startImmediately = false,
-        QueueJobPreflightResult? preflight = null,
-        bool ignorePreflightChecks = false)
+        QueueJobPreflightResult? preflight = null)
     {
         if (_isChangingWorkspaceRoot)
         {
@@ -1649,7 +1648,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         try
         {
             var hasRunningJob = GetRunningEncodingJobCount() >= GetMaxConcurrentEncodingJobCount();
-            preflight ??= AnalyzeCurrentJobForQueue(ignorePreflightChecks: ignorePreflightChecks);
+            preflight ??= AnalyzeCurrentJobForQueue();
             if (!string.IsNullOrWhiteSpace(preflight.ValidationError))
             {
                 return Task.FromResult<string?>(preflight.ValidationError);
@@ -1660,9 +1659,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 return Task.FromResult<string?>(Texts.QueueOutputPathRunningConflictMessage(preflight.RunningOutputConflict.SourceFileName, preflight.BaseOutputPath));
             }
 
-            var request = CreateDraftRequest(
-                finalOutputPathOverride: preflight.FinalOutputPath,
-                ignorePreflightChecks: ignorePreflightChecks);
+            var request = CreateDraftRequest(finalOutputPathOverride: preflight.FinalOutputPath);
             var job = new EncodingJobItemViewModel(
                 request,
                 Texts.Pick("正在生成实际执行命令...", "Resolving the actual command..."),
@@ -1724,14 +1721,13 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         }
     }
 
-    internal QueueJobPreflightResult AnalyzeCurrentJobForQueue(bool requireSourceExists = true, bool ignorePreflightChecks = false)
+    internal QueueJobPreflightResult AnalyzeCurrentJobForQueue(bool requireSourceExists = true)
     {
         try
         {
             var baseRequest = CreateDraftRequest(
                 requireSourceExists: requireSourceExists,
-                uniquifyOutputPath: false,
-                ignorePreflightChecks: ignorePreflightChecks);
+                uniquifyOutputPath: false);
             var finalOutputPath = ResolveUniqueOutputPath(baseRequest.OutputPath);
             var duplicateJob = Jobs.FirstOrDefault(job => IsDuplicateJobRequest(job.Request, baseRequest));
             var runningOutputConflict = Jobs.FirstOrDefault(job =>
@@ -2430,8 +2426,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     private EncodingJobRequest CreateDraftRequest(
         bool requireSourceExists = true,
         bool uniquifyOutputPath = true,
-        string? finalOutputPathOverride = null,
-        bool ignorePreflightChecks = false)
+        string? finalOutputPathOverride = null)
     {
         if (_activeProfile is null)
         {
@@ -2487,14 +2482,10 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             UseAv1anParallelVideoEncoding,
             UseAv1anParallelVideoEncoding && Av1anParallelWorkers > 0
                 ? (int?)Math.Round(Av1anParallelWorkers, MidpointRounding.AwayFromZero)
-                : null,
-            IgnorePreflightChecks: ignorePreflightChecks);
+                : null);
 
         RequestValidation.ValidateEncodingJobRequest(request);
-        if (!ignorePreflightChecks)
-        {
-            EnsureRequestConstraintsSatisfied(request);
-        }
+        EnsureRequestConstraintsSatisfied(request);
         return request;
     }
 
@@ -2713,7 +2704,16 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             }
         }
 
-        return GetProfileConstraintError(_activeProfile) ?? string.Empty;
+        var profileConstraint = GetProfileConstraintError(_activeProfile);
+        if (!string.IsNullOrWhiteSpace(profileConstraint))
+        {
+            return profileConstraint;
+        }
+
+        return VideoFormatCompatibility.GetVideoEncodeFormatError(
+            _activeProfile,
+            GetDraftSourceMetadata(SourcePath),
+            CurrentLanguagePreference) ?? string.Empty;
     }
 
     private string? GetRequestConstraintError(EncodingJobRequest request)
@@ -2741,10 +2741,19 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         var parameterError = SvtAv1ProfileConstraints.GetParameterError(request.Profile);
         if (parameterError is not null) return parameterError;
 
-        return GetArgumentConflictError(
+        var argumentConflict = GetArgumentConflictError(
             request.Profile.Kind,
             request.Profile.AdditionalArguments,
             request.Profile.UhdParameters);
+        if (argumentConflict is not null)
+        {
+            return argumentConflict;
+        }
+
+        return VideoFormatCompatibility.GetVideoEncodeFormatError(
+            request.Profile,
+            GetDraftSourceMetadata(request.SourcePath),
+            CurrentLanguagePreference);
     }
 
     private string? GetArgumentConflictError(
@@ -2775,11 +2784,14 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
     internal async Task PrepareEncodingSourceAsync(string sourcePath, IProgress<string>? progress = null)
     {
+        _sourceMetadataService.InvalidateScriptCache(sourcePath);
         await _jobRunner.ValidateSourceAsync(sourcePath, progress);
         SourcePath = sourcePath;
         CancelPendingDraftInputRefresh();
         ApplyDraftInputPaths();
         SetDraftInputRefreshPending(false);
+        RefreshDraftMetadataFromCacheIfAvailable();
+        RefreshVideoPreflightNow();
 
         if (_activeProfile is not null)
         {
@@ -2833,6 +2845,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             PreviewTitle = Texts.ActualCommandTitle(profile.Name);
             PreviewCommandLine = displayCommand;
             PreviewNotes = resolvedNotes;
+            RefreshDraftMetadataFromCacheIfAvailable();
         }
         catch (Exception ex)
         {
@@ -2842,6 +2855,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             }
 
             PreviewNotes = $"{Texts.PipelinePreviewNotes(profile.Kind)}{Environment.NewLine}{Environment.NewLine}{Texts.ActualDraftNotReadyMessage(ex.Message)}";
+            RefreshDraftMetadataFromCacheIfAvailable();
         }
     }
 
@@ -3322,10 +3336,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         OnPropertyChanged(nameof(OutputNamingDisplayText));
         OnPropertyChanged(nameof(CurrentEncodePreflightOptions));
         OnPropertyChanged(nameof(EncodePreflightEnabled));
-        OnPropertyChanged(nameof(PreflightCheckVapourSynthDebug));
-        OnPropertyChanged(nameof(PreflightCheckFormatMismatch));
-        OnPropertyChanged(nameof(PreflightCheckColorAndHdr));
-        OnPropertyChanged(nameof(PreflightCheckArgumentConflicts));
         WorkspaceRootPath = configuredWorkspaceRootPath;
         _hasCompletedSetupGuide = settings.HasSeenSetupGuide;
         _manualToolPaths = new Dictionary<string, string>(settings.EffectiveManualToolPaths, StringComparer.OrdinalIgnoreCase);

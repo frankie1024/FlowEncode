@@ -149,7 +149,10 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                     string.IsNullOrWhiteSpace(output.HdrTransferName) ? null : output.HdrTransferName,
                     output.SubsamplingW,
                     output.SubsamplingH,
-                    output.HasEmbeddedFrameInfo))
+                    output.HasEmbeddedFrameInfo,
+                    output.HasAlpha,
+                    string.IsNullOrWhiteSpace(output.AlphaFormatName) ? null : output.AlphaFormatName,
+                    output.AlphaBitsPerSample))
                 .OrderBy(static output => output.Index)
                 .ToArray()
                 ?? [];
@@ -259,7 +262,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                 Math.Abs(effectiveOptions.SubpixelOffsetY) >= 0.0001 ? effectiveOptions.SubpixelOffsetY : null,
                 playback ? true : null,
                 playback && secondary ? true : null,
-                includeProperties ? null : false);
+                includeProperties ? null : false,
+                effectiveOptions.AlphaMode == PreviewAlphaMode.None ? null : effectiveOptions.ToAlphaModeWireValue());
             var commandJson = JsonSerializer.Serialize(command, JsonOptions);
             HostResponseDto response;
             try
@@ -470,7 +474,10 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
                 response.Plane1Normalized,
                 response.Plane2Name,
                 response.Plane2Raw,
-                response.Plane2Normalized);
+                response.Plane2Normalized,
+                response.AlphaRaw,
+                response.AlphaNormalized,
+                response.AlphaBitsPerSample);
         }
         finally
         {
@@ -1315,7 +1322,8 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         double? SubpixelOffsetY = null,
         bool? Playback = null,
         bool? Secondary = null,
-        bool? IncludeProperties = null);
+        bool? IncludeProperties = null,
+        string? AlphaMode = null);
 
     private sealed record TemporalAlignCommandDto(
         string Command,
@@ -1482,6 +1490,12 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
 
         public double? Plane2Normalized { get; set; }
 
+        public double? AlphaRaw { get; set; }
+
+        public double? AlphaNormalized { get; set; }
+
+        public int? AlphaBitsPerSample { get; set; }
+
         public int ExportedCount { get; set; }
 
         public string? EncoderUsed { get; set; }
@@ -1598,6 +1612,12 @@ public sealed class VapourSynthPreviewService : IVapourSynthPreviewService
         public int SubsamplingH { get; set; }
 
         public bool HasEmbeddedFrameInfo { get; set; }
+
+        public bool HasAlpha { get; set; }
+
+        public string? AlphaFormatName { get; set; }
+
+        public int AlphaBitsPerSample { get; set; }
     }
 
     private sealed class HostPropertyDto

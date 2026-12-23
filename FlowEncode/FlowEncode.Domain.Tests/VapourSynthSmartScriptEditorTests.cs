@@ -869,11 +869,9 @@ public sealed class VapourSynthSmartScriptEditorTests
         Assert.IsFalse(offReport.HasManualDebugOverlay);
 
         const string riskyScript = """
-            from vstools import core, depth
+            from vstools import core
             src = core.lsmas.LWLibavSource("a.mkv")
-            src16 = depth(src, 16)
-            cropped = src16.std.CropRel(left=1, right=0, top=2, bottom=2)
-            annotated = cropped.sub.Subtitle("debug")
+            annotated = src.text.Text("debug")
             annotated.set_output(0)
             src.set_output(1)
             """;
@@ -883,15 +881,15 @@ public sealed class VapourSynthSmartScriptEditorTests
         Assert.IsTrue(riskyReport.HasManualDebugOverlay);
         Assert.IsTrue(riskyReport.HasMultipleOutputs);
         Assert.AreEqual(2, riskyReport.OutputCount);
-        Assert.IsTrue(riskyReport.HasLikely16BitOutput);
-        Assert.IsTrue(riskyReport.HasOddCropForSubsampled);
 
-        // Dithering down to 10-bit clears the 16-bit warning.
-        var ditheredScript = riskyScript.Replace(
-            "annotated.set_output(0)",
-            "out10 = depth(annotated, 10, dither_type=\"error_diffusion\")\nout10.set_output(0)",
-            StringComparison.Ordinal);
-        Assert.IsFalse(VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(ditheredScript).HasLikely16BitOutput);
+        // Hardsubbing via sub.Subtitle should NOT be flagged as a debug overlay.
+        const string hardsubScript = """
+            from vstools import core
+            src = core.lsmas.LWLibavSource("a.mkv")
+            subbed = src.sub.Subtitle("dialogue.ass")
+            subbed.set_output(0)
+            """;
+        Assert.IsFalse(VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(hardsubScript).HasManualDebugOverlay);
 
         // Bare FrameInfo(...) / frame_info(...) imports should also be detected, while function definitions should not.
         const string bareFrameInfoScript = """
@@ -1106,8 +1104,47 @@ public sealed class VapourSynthSmartScriptEditorTests
 
         var report = VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(repairedScript);
         Assert.AreEqual(1, report.OutputCount);
-        Assert.IsFalse(report.HasOddCropForSubsampled);
         Assert.IsFalse(report.HasAnyIssue);
+    }
+
+    [TestMethod]
+    public void AnalyzeEncodePreflight_HandlesVsviewPreviewGuardAndUnguardedImports()
+    {
+        var guardedVsviewScript = string.Join('\n',
+            "import vapoursynth as vs",
+            "core = vs.core",
+            "src = core.std.BlankClip(width=1920, height=1080)",
+            "flt = src.std.FlipVertical()",
+            "try:",
+            "    from vsview.api.info import is_preview",
+            "except ImportError:",
+            "    is_preview = lambda: False",
+            "if is_preview():",
+            "    from vsview import set_output",
+            "    set_output(src, 'Source')",
+            "    set_output(flt, 'Filtered')",
+            "else:",
+            "    flt.set_output(0)");
+
+        var guardedReport = VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(guardedVsviewScript);
+        Assert.AreEqual(1, guardedReport.OutputCount);
+        Assert.IsFalse(guardedReport.HasMultipleOutputs);
+        Assert.IsFalse(guardedReport.HasUnguardedVsviewImport);
+        Assert.IsFalse(guardedReport.HasAnyIssue);
+
+        var unguardedVsviewScript = string.Join('\n',
+            "from vsview import set_output",
+            "import vapoursynth as vs",
+            "src = vs.core.std.BlankClip()",
+            "flt = src.std.FlipVertical()",
+            "set_output(src, 'Source')",
+            "set_output(flt, 'Filtered')");
+
+        var unguardedReport = VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(unguardedVsviewScript);
+        Assert.AreEqual(2, unguardedReport.OutputCount);
+        Assert.IsTrue(unguardedReport.HasMultipleOutputs);
+        Assert.IsTrue(unguardedReport.HasUnguardedVsviewImport);
+        Assert.IsTrue(unguardedReport.HasAdvisoryWarnings);
     }
 
     [TestMethod]

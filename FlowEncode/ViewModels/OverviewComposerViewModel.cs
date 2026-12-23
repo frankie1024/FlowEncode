@@ -138,11 +138,7 @@ public sealed class OverviewComposerViewModel : ModuleViewModelBase
 
     public EncodePreflightReport VideoPreflightReport => Owner.VideoPreflightReport;
 
-    public bool HasVideoPreflightIssues => Owner.HasVideoPreflightIssues;
-
     public Visibility VideoPreflightVisibility => Owner.VideoPreflightVisibility;
-
-    public bool VideoPreflightHasHighRisk => Owner.VideoPreflightHasHighRisk;
 
     public string VideoPreflightSummaryText => Owner.VideoPreflightSummaryText;
 
@@ -206,17 +202,16 @@ public sealed class OverviewComposerViewModel : ModuleViewModelBase
         return Owner.ApplyUserTemplateToEncodingDraftAsync(template);
     }
 
-    public QueueJobPreflightResult AnalyzeCurrentJobForQueue(bool requireSourceExists = true, bool ignorePreflightChecks = false)
+    public QueueJobPreflightResult AnalyzeCurrentJobForQueue(bool requireSourceExists = true)
     {
-        return Owner.AnalyzeCurrentJobForQueue(requireSourceExists, ignorePreflightChecks);
+        return Owner.AnalyzeCurrentJobForQueue(requireSourceExists);
     }
 
     public Task<string?> QueueCurrentJobAsync(
         bool startImmediately = false,
-        QueueJobPreflightResult? preflight = null,
-        bool ignorePreflightChecks = false)
+        QueueJobPreflightResult? preflight = null)
     {
-        return Owner.QueueCurrentJobAsync(startImmediately, preflight, ignorePreflightChecks);
+        return Owner.QueueCurrentJobAsync(startImmediately, preflight);
     }
 
     public string? ImportHdrParametersFromText(string rawText)

@@ -24,12 +24,11 @@ public sealed record VapourSynthEncodePreflightReport(
     bool HasActiveManagedFrameInfo,
     bool HasManualDebugOverlay,
     int OutputCount,
-    bool HasLikely16BitOutput,
-    bool HasOddCropForSubsampled)
+    bool HasUnguardedVsviewImport = false)
 {
     public bool HasMultipleOutputs => OutputCount > 1 && !HasActiveAbCompare;
     public bool HasAutoFixableIssues => HasActiveSampling || HasActiveAbCompare || HasActiveManagedFrameInfo;
-    public bool HasAdvisoryWarnings => HasManualDebugOverlay || HasMultipleOutputs || HasLikely16BitOutput || HasOddCropForSubsampled;
+    public bool HasAdvisoryWarnings => HasManualDebugOverlay || HasMultipleOutputs || HasUnguardedVsviewImport;
     public bool HasAnyIssue => HasAutoFixableIssues || HasAdvisoryWarnings;
 }
 
@@ -42,27 +41,7 @@ public static partial class VapourSynthSmartScriptEditor
         RegexOptions.Compiled | RegexOptions.Multiline);
 
     private static readonly Regex ManualDebugOverlayRegex = new(
-        @"(?:(?<!\bdef[ \t]+)\b(?:FrameInfo|frame_info)\s*\(|\.(?:sub\.Subtitle|text\.(?:Text|ClipInfo|FrameNum|FrameProps))\s*\()",
-        RegexOptions.Compiled);
-
-    private static readonly Regex Promote16BitRegex = new(
-        @"(?:\bdepth\s*\([^)]*,\s*16\b|\bbitdepth\s*\([^)]*\bbits\s*=\s*16\b|\bformat\s*=\s*(?:[A-Za-z_]\w*\.)?(?:YUV420P16|YUV422P16|YUV444P16|GRAY16|RGB48)\b)",
-        RegexOptions.Compiled);
-
-    private static readonly Regex DownConvertDepthRegex = new(
-        @"(?:\bdepth\s*\([^)]*,\s*(?:8|10|12)\b|\bbitdepth\s*\([^)]*\bbits\s*=\s*(?:8|10|12)\b|\bformat\s*=\s*(?:[A-Za-z_]\w*\.)?(?:YUV420P8|YUV420P10|YUV420P12|YUV422P8|YUV422P10|YUV444P8|YUV444P10|GRAY8|GRAY10)\b)",
-        RegexOptions.Compiled);
-
-    private static readonly Regex NonSubsampledFormatRegex = new(
-        @"\b(?:YUV444|RGB24|RGB27|RGB30|RGB48|RGBH|RGBS|GRAY8|GRAY9|GRAY10|GRAY12|GRAY14|GRAY16|GRAYH|GRAYS)\b",
-        RegexOptions.Compiled);
-
-    private static readonly Regex CropCallRegex = new(
-        @"\.std\.Crop(?:Rel|Abs)?\s*\(",
-        RegexOptions.Compiled);
-
-    private static readonly Regex CropDimensionArgRegex = new(
-        @"\b(?:left|right|top|bottom|width|height)\s*=\s*(?<val>\d+)\b",
+        @"(?:(?<!\bdef[ \t]+)\b(?:FrameInfo|frame_info)\s*\(|\.(?:text\.(?:Text|ClipInfo|FrameNum|FrameProps))\s*\()",
         RegexOptions.Compiled);
 
     private static readonly Regex PureLiteralRhsRegex = new(
@@ -73,6 +52,26 @@ public static partial class VapourSynthSmartScriptEditor
 
     private static readonly Regex CallChainSummaryRegex = new(
         @"(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*\(",
+        RegexOptions.Compiled);
+
+    private static readonly Regex PreviewGuardIfRegex = new(
+        @"^if\b.*\bis_preview\s*\(\s*\)\s*:",
+        RegexOptions.Compiled);
+
+    private static readonly Regex TryHeaderRegex = new(
+        @"^try\s*:",
+        RegexOptions.Compiled);
+
+    private static readonly Regex VsviewImportRegex = new(
+        @"^(?:import\s+vsview\b|from\s+vsview(?:\.[A-Za-z_]\w*)*\s+import\b)",
+        RegexOptions.Compiled);
+
+    private static readonly Regex HelperSetOutputRegex = new(
+        @"^(?:vsview(?:\.api)?\.)?set_output\s*\((?<args>.*)\)\s*$",
+        RegexOptions.Compiled);
+
+    private static readonly Regex ExplicitIndexArgRegex = new(
+        @"\bindex\s*=\s*(?<idx>\d+)\b",
         RegexOptions.Compiled);
 
     public static bool IsFrameInfoEnabled(string script) =>
@@ -138,12 +137,13 @@ public static partial class VapourSynthSmartScriptEditor
 
         var hasManualOverlay = false;
         var outputIndices = new HashSet<int>();
-        var isLikely16Bit = false;
-        var hasNonSubsampled = false;
-        var hasOddCrop = false;
+        var hasUnguardedVsviewImport = false;
 
         var inManagedFrameInfoIf = false;
         var managedIfIndent = 0;
+        var inPreviewGuardIf = false;
+        var previewGuardIndent = 0;
+        var tryBlockIndents = new Stack<int>();
 
         for (var i = 0; i < lines.Count; i++)
         {
@@ -160,6 +160,29 @@ public static partial class VapourSynthSmartScriptEditor
                 inManagedFrameInfoIf = false;
             }
 
+            if (inPreviewGuardIf && indent <= previewGuardIndent)
+            {
+                inPreviewGuardIf = false;
+            }
+
+            while (tryBlockIndents.Count > 0 && indent <= tryBlockIndents.Peek())
+            {
+                tryBlockIndents.Pop();
+            }
+
+            if (TryHeaderRegex.IsMatch(trimmedStart))
+            {
+                tryBlockIndents.Push(indent);
+                continue;
+            }
+
+            if (PreviewGuardIfRegex.IsMatch(trimmedStart))
+            {
+                inPreviewGuardIf = true;
+                previewGuardIndent = indent;
+                continue;
+            }
+
             if (managedFrameInfoVar is not null
                 && Regex.IsMatch(trimmedStart, $@"^if[ \t]+{Regex.Escape(managedFrameInfoVar)}_enabled[ \t]*:"))
             {
@@ -170,46 +193,34 @@ public static partial class VapourSynthSmartScriptEditor
 
             var endIdx = FindStatementEndLineIndex(lines, i);
             var combinedCode = string.Join(" ", lines.Skip(i).Take(endIdx - i + 1).Select(StripCommentsAndStrings));
+            var combinedTrimmed = combinedCode.Trim();
 
-            var setOutputMatch = SetOutputMethodRegex.Match(rawLine);
-            if (setOutputMatch.Success)
+            if (!inPreviewGuardIf && tryBlockIndents.Count == 0 && VsviewImportRegex.IsMatch(combinedTrimmed))
             {
-                outputIndices.Add(ParseSetOutputIndex(setOutputMatch.Groups["args"].Value));
+                hasUnguardedVsviewImport = true;
+            }
+
+            if (!inPreviewGuardIf)
+            {
+                var helperSetOutputMatch = HelperSetOutputRegex.Match(combinedTrimmed);
+                if (helperSetOutputMatch.Success)
+                {
+                    var helperIdx = ParseHelperSetOutputIndex(helperSetOutputMatch.Groups["args"].Value, outputIndices);
+                    outputIndices.Add(helperIdx);
+                }
+                else
+                {
+                    var setOutputMatch = SetOutputMethodRegex.Match(rawLine);
+                    if (setOutputMatch.Success)
+                    {
+                        outputIndices.Add(ParseSetOutputIndex(setOutputMatch.Groups["args"].Value));
+                    }
+                }
             }
 
             if (!inManagedFrameInfoIf && ManualDebugOverlayRegex.IsMatch(combinedCode))
             {
                 hasManualOverlay = true;
-            }
-
-            if (NonSubsampledFormatRegex.IsMatch(combinedCode))
-            {
-                hasNonSubsampled = true;
-            }
-
-            if (!hasNonSubsampled
-                && !combinedCode.Contains("_fe_repair_alpha", StringComparison.Ordinal)
-                && CropCallRegex.IsMatch(combinedCode))
-            {
-                foreach (Match argMatch in CropDimensionArgRegex.Matches(combinedCode))
-                {
-                    if (int.TryParse(argMatch.Groups["val"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var val)
-                        && val % 2 != 0)
-                    {
-                        hasOddCrop = true;
-                        break;
-                    }
-                }
-            }
-
-            var restoresInputFormat = Regex.IsMatch(combinedCode, @"\.format\.id\b");
-            if (DownConvertDepthRegex.IsMatch(combinedCode))
-            {
-                isLikely16Bit = false;
-            }
-            else if (Promote16BitRegex.IsMatch(combinedCode) && !restoresInputFormat)
-            {
-                isLikely16Bit = true;
             }
 
             i = endIdx;
@@ -221,8 +232,28 @@ public static partial class VapourSynthSmartScriptEditor
             HasActiveManagedFrameInfo: hasManagedFrameInfo,
             HasManualDebugOverlay: hasManualOverlay,
             OutputCount: outputIndices.Count,
-            HasLikely16BitOutput: isLikely16Bit,
-            HasOddCropForSubsampled: hasOddCrop);
+            HasUnguardedVsviewImport: hasUnguardedVsviewImport);
+    }
+
+    private static int ParseHelperSetOutputIndex(string argsText, IReadOnlySet<int> existingIndices)
+    {
+        var explicitMatch = ExplicitIndexArgRegex.Match(argsText);
+        if (explicitMatch.Success
+            && int.TryParse(explicitMatch.Groups["idx"].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var explicitIdx))
+        {
+            return explicitIdx;
+        }
+
+        // Check if the 2nd positional argument is an integer literal, e.g. set_output(clip, 1).
+        var parts = argsText.Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length >= 2
+            && !parts[1].Contains('=', StringComparison.Ordinal)
+            && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var positionalIdx))
+        {
+            return positionalIdx;
+        }
+
+        return existingIndices.Count == 0 ? 0 : existingIndices.Max() + 1;
     }
 
     public static IReadOnlyList<SmartScriptPipelineNode> ExtractPipelineNodes(string script)

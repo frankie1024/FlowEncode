@@ -68,9 +68,8 @@ public sealed class CachedSourceMetadataService : ISourceMetadataSnapshotService
             return Task.FromResult<SourceVideoMetadataSnapshot?>(ToSnapshot(cached, pipelineKind));
         }
 
-        // Never cold-launch Python/vspipe or AviSynth for script files during editing/preflight:
-        // heavy filters (QTGMC/BM3D/BestSource) could spike RAM/CPU/disk IO.
-        if (pipelineKind is InputPipelineKind.VapourSynth or InputPipelineKind.AviSynth or InputPipelineKind.RawYuvFile)
+        // Raw YUV files have no container header and cannot be probed automatically.
+        if (pipelineKind == InputPipelineKind.RawYuvFile)
         {
             return Task.FromResult<SourceVideoMetadataSnapshot?>(null);
         }

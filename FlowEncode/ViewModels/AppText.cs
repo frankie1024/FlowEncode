@@ -470,31 +470,28 @@ public sealed class AppText
     public string VapourSynthTemplateAppliedStatus(string name) => IsChinese
         ? $"已从模板新建脚本：{name}"
         : $"Created new script from template: {name}";
-    public string VapourSynthEncodePreflightTitle => Pick("压制前预检", "Encode Preflight");
+    public string VapourSynthEncodePreflightTitle => Pick("压制前检查", "Encode Preflight");
     public string VapourSynthEncodePreflightIntro => Pick(
-        "当前脚本检测到以下可能影响成片的项目：",
-        "The current script has items that may affect the final encode:");
+        "当前脚本存在以下可能影响成片输出的配置项：",
+        "The current script contains items that may affect final encode output:");
     public string VapourSynthEncodePreflightSamplingItem => Pick(
-        "• 已开启样片取样：直接压制只会输出样片片段（可自动关闭）。",
-        "• Clip Sampling is enabled: encoding now will output only sampled segments (can be disabled automatically).");
+        "• 已启用样片取样：直接压制将仅输出抽样片段（可自动关闭）。",
+        "• Clip Sampling is active: encoding now will output only sampled segments (auto-fixable).");
     public string VapourSynthEncodePreflightAbItem => Pick(
-        "• 已开启 A/B 前后对比：脚本当前输出的是对比分支（可自动还原）。",
-        "• A/B Before/After Compare is active: the script outputs comparison clips (can be restored automatically).");
+        "• 已启用 A/B 前后对比：脚本当前输出对比分支（可自动还原）。",
+        "• A/B Compare is active: the script outputs comparison branches (auto-fixable).");
     public string VapourSynthEncodePreflightFrameInfoItem => Pick(
-        "• 已开启 FrameInfo 帧信息叠加：会将帧信息叠加写入成片（可自动关闭）。",
-        "• FrameInfo overlay is enabled: frame metadata will be burned into the encode (can be disabled automatically).");
+        "• 已启用 FrameInfo 叠加：帧信息将被烧录至输出画面（可自动关闭）。",
+        "• FrameInfo overlay is active: frame metadata will be burned into the output (auto-fixable).");
     public string VapourSynthEncodePreflightManualOverlayItem => Pick(
-        "• 检测到手动调用的 FrameInfo / Subtitle / Text 叠加，请确认是否为正式压制所需。",
-        "• Detected a manual FrameInfo / Subtitle / Text overlay. Confirm it is intended for the final encode.");
+        "• 检测到帧信息或文本叠加滤镜（FrameInfo / text.*），正式压制前请确认是否保留。",
+        "• Detected frame info or text overlay filters (FrameInfo / text.*). Confirm whether they are intended for the final encode.");
     public string VapourSynthEncodePreflightMultiOutputItem(int count) => IsChinese
-        ? $"• 检测到 {count} 处 set_output()，压制只会使用 0 号输出。"
-        : $"• Found {count} set_output() calls. Encoding will only use output index 0.";
-    public string VapourSynthEncodePreflight16BitItem => Pick(
-        "• 脚本末尾疑似输出 16-bit，多数编码器需要 8-bit 或 10-bit 输入。",
-        "• The script appears to output 16-bit without dithering down; most encoders expect 8-bit or 10-bit input.");
-    public string VapourSynthEncodePreflightOddCropItem => Pick(
-        "• 检测到奇数裁切像素，在 YUV 4:2:0 画面上会导致裁切报错。",
-        "• Detected an odd crop value, which fails on YUV 4:2:0 video.");
+        ? $"• 检测到 {count} 个 set_output 输出节点，编码管线默认读取索引 0 的输出。"
+        : $"• Detected {count} set_output nodes. The encoding pipeline reads output index 0 by default.";
+    public string VapourSynthEncodePreflightUnguardedVsviewItem => Pick(
+        "• 检测到顶层直接导入 vsview：仅内置预览提供兼容层；若本地环境未安装 vsview，vspipe 压制将报错。建议使用 try/except ImportError 包裹，或改用原生 clip.set_output()。",
+        "• Detected an unconditional top-level vsview import: only the built-in preview provides a shim, and vspipe encoding fails if vsview is not installed locally. Wrap the import in try/except ImportError or use clip.set_output().");
     public string VapourSynthEncodePreflightAutoFixButton => Pick("修复并继续", "Fix & Proceed");
     public string VapourSynthEncodePreflightContinueButton => Pick("忽略并继续", "Ignore & Proceed");
     public string VapourSynthSmartToggleAbCompareItem => Pick("切换当前行前后对比（A/B）", "Toggle Filter Before/After Compare (A/B)");
@@ -655,9 +652,37 @@ public sealed class AppText
             : $"HDR source detected ({transferName}). Preview tone mapping is off by default.");
     public string VapourSynthPreviewHdrBannerEnableButton => Pick("开启映射", "Enable");
     public string VapourSynthPreviewHdrBannerDismissButton => Pick("关闭提示", "Dismiss");
+    public string VapourSynthPreviewAlphaBannerPrefix => "Alpha";
+    public string VapourSynthPreviewAlphaModeLabel(PreviewAlphaMode mode) => mode switch
+    {
+        PreviewAlphaMode.MaskTint => Pick("遮罩", "Mask"),
+        PreviewAlphaMode.Checkerboard => Pick("棋盘格", "Checker"),
+        PreviewAlphaMode.AlphaPlane => Pick("灰度", "Plane"),
+        _ => "RGB"
+    };
+    public string VapourSynthPreviewAlphaBannerTooltip => Pick(
+        "当前输出包含 Alpha 通道。点击按钮或按 A（Shift+A 逆序）切换：RGB / 洋红遮罩叠层 / 棋盘格透明 / Alpha 灰度。",
+        "Output includes an alpha channel. Click or press A (Shift+A reverse) to cycle: RGB / Mask tint / Checkerboard / Alpha plane.");
+    public string VapourSynthPreviewAlphaModeStatus(PreviewAlphaMode mode) => mode switch
+    {
+        PreviewAlphaMode.MaskTint => Pick("Alpha 视图：遮罩叠层（洋红 45%）", "Alpha view: Mask overlay (45% magenta)"),
+        PreviewAlphaMode.Checkerboard => Pick("Alpha 视图：棋盘格透明合成", "Alpha view: Checkerboard composite"),
+        PreviewAlphaMode.AlphaPlane => Pick("Alpha 视图：Alpha 灰度平面", "Alpha view: Alpha grayscale plane"),
+        _ => Pick("Alpha 视图：RGB 原画", "Alpha view: RGB original")
+    };
+    public string VapourSynthPreviewLoupeButton => Pick("放大镜", "Loupe");
+    public string VapourSynthPreviewLoupeTooltip => Pick(
+        "悬浮放大镜（按住 Z 临时查看，Shift+Z 常驻；Z+滚轮或 [ / ] 调倍率，对比模式按 M 切双镜/单镜，左键锚定）",
+        "Pixel loupe (hold Z for temporary, Shift+Z to toggle; Z+wheel or [ / ] for zoom, M for A|B dual/single, click to pin)");
+    public string VapourSynthPreviewLoupePinnedTag => Pick("已锚定", "Pinned");
+    public string VapourSynthPreviewReloadTooltip => Pick("从编辑器重新加载脚本 (F5 / Ctrl+R)", "Reload script from editor (F5 / Ctrl+R)");
+    public string VapourSynthPreviewCropTooltip => Pick("裁切助手与遮罩预览", "Crop assistant and overlay preview");
+    public string VapourSynthPreviewInspectorTooltip => Pick("打开侧边检查器（对比篮 / 最差帧 / 场景 / 帧属性）", "Toggle inspector panel (Basket / Worst frames / Scenes / Frame properties)");
+    public string VapourSynthPreviewShortcutsButtonTooltip => Pick("查看快捷键说明 (F1)", "View keyboard shortcuts (F1)");
+    public string VapourSynthPreviewExitTooltip => Pick("返回编辑器 (Esc)", "Return to editor (Esc)");
     public string VapourSynthPreviewSeparateFieldsToggle => Pick("分场检查（顶/底场）", "Separate Fields (Top/Bottom)");
     public string VapourSynthPreviewResetFiltersMenu => Pick("重置全部预览滤镜", "Reset Preview Filters");
-    public string VapourSynthPreviewExportMenuTooltip => Pick("保存当前帧，或展开选择复制与批量导出", "Save current frame, or open menu to copy or export all outputs");
+    public string VapourSynthPreviewExportMenuTooltip => Pick("保存当前帧 (S / Ctrl+S)，或展开复制 (Ctrl+C) 与批量导出", "Save current frame (S / Ctrl+S), or open menu to copy (Ctrl+C) or export");
     public string VapourSynthPreviewCompareHeader => Pick("对比", "Compare");
     public string VapourSynthPreviewCompareHint => Pick(
         "按 C 切换对比模式，按住 Tab 瞬切 A/B，按 X 交换 A/B，Alt+, / Alt+. 调 B 路帧偏移。",
@@ -2579,28 +2604,30 @@ public sealed class AppText
 
     public string EncodePreflightHeader => Pick("压制前预检", "Encode Preflight");
     public string EncodePreflightTooltip => Pick(
-        "在入队或压制前检查常见配置与脚本问题；无问题时自动隐藏，发现问题可一键修复或忽略继续。",
-        "Checks for common configuration and script issues before starting. Hidden when clean; issues can be fixed or ignored.");
+        "在入队或压制前检查常见脚本与参数风险；无异常时自动隐藏，检出项可一键修复或忽略继续。",
+        "Checks for common script and parameter risks before starting. Hidden when clean; findings can be fixed or ignored.");
     public string EncodePreflightRulesButton => Pick("规则", "Rules");
     public string EncodePreflightRulesDialogTitle => Pick("压制前预检规则", "Encode Preflight Rules");
     public string EncodePreflightRulesDialogHint => Pick(
-        "按需开关单个检查项；检出项均可在执行时忽略继续。",
-        "Toggle individual checks as needed. Any detected issue can still be ignored when starting an encode.");
-    public string PreflightRuleVsDebugTitle => Pick("VS 脚本调试残留", "VS Script Debug Leftovers");
-    public string PreflightRuleVsDebugDetail => Pick("检测样片取样、A/B 对比、FrameInfo / 文字叠加与多 set_output", "Detects clip sampling, A/B compare, FrameInfo/overlays, and multiple outputs");
-    public string PreflightRuleFormatTitle => Pick("位深与色度失配", "Bit Depth & Chroma Mismatch");
-    public string PreflightRuleFormatDetail => Pick("检测 16-bit 输出未降位深、RGB 进 Y4M、SVT-AV1 非 10-bit/4:2:0 与奇数裁切", "Detects 16-bit output, RGB into Y4M, SVT-AV1 non-10-bit/4:2:0, and odd crops");
-    public string PreflightRuleColorTitle => Pick("HDR / SDR 色彩参数混用", "HDR / SDR Color Mismatch");
-    public string PreflightRuleColorDetail => Pick("检测 HDR 源配 8-bit 或残留 bt709；SDR 源残留 HDR 参数", "Detects HDR source on 8-bit or bt709 flags; SDR source with HDR flags");
-    public string PreflightRuleArgsTitle => Pick("参数冲突与重复覆盖", "Argument Conflicts & Overrides");
-    public string PreflightRuleArgsDetail => Pick("检测附加参数覆盖面板选项、正反开关冲突与 Av1an 禁用码控参数", "Detects duplicate panel flags, conflicting switches, and forbidden Av1an rate-control flags");
+        "按需启用以下风险检查项（硬性格式或参数错误将始终阻断执行）；预检风险均可在执行时忽略继续。",
+        "Toggle advisory checks below. Hard format or argument errors always block execution; advisory findings can be ignored.");
+    public string PreflightRuleVsDebugTitle => Pick("VS 脚本调试与输出检查", "VS Script Debug & Output Checks");
+    public string PreflightRuleVsDebugDetail => Pick("检测样片取样、A/B 对比、帧信息叠加、多 set_output 与顶层 vsview 导入", "Detects clip sampling, A/B compare, frame overlays, multiple outputs, and unguarded vsview imports");
+    public string PreflightRuleColorTitle => Pick("HDR / SDR 色彩与位深配置", "HDR / SDR Color & Bit-Depth Checks");
+    public string PreflightRuleColorDetail => Pick("检测 HDR 片源配 8-bit 或残留 SDR 色彩标记，以及 SDR 片源残留 HDR 参数", "Detects 8-bit or SDR color flags on HDR sources, and HDR parameters on SDR sources");
+    public string PreflightRuleArgsTitle => Pick("参数覆盖与探测配置", "Argument Overrides & Probe Settings");
+    public string PreflightRuleArgsDetail => Pick("检测自定义参数覆盖面板选项，以及自动压制探测分辨率高于片源", "Detects custom arguments duplicating UI controls and probe resolutions exceeding the source");
     public string PreflightFixAllButton => Pick("全部修复", "Fix All");
-    public string PreflightConfirmTitle => Pick("压制前预检发现潜在问题", "Preflight Found Potential Issues");
+    public string PreflightConfirmTitle => Pick("压制前检查", "Encode Preflight");
     public string PreflightConfirmMessage => Pick(
-        "可自动修复后再执行，或忽略并继续压制。",
-        "Auto-fix these issues first, or ignore them and proceed.");
+        "检测到以下配置或脚本风险。可应用建议修复，或忽略后继续执行。",
+        "The following configuration or script risks were detected. Apply the suggested fixes, or ignore and proceed.");
     public string PreflightFixAndProceedButton => Pick("修复并继续", "Fix & Proceed");
     public string PreflightIgnoreAndProceedButton => Pick("忽略并继续", "Ignore & Proceed");
+    public string AutoConstraintForbiddenRateControlError => Pick(
+        "目标质量模式下由 Av1an 按场景自动搜索量化参数，请移除视频参数中的码控选项（--crf / --qp / --bitrate 等）；如需限制范围，请使用 --qp-range。",
+        "In target-quality mode, Av1an selects quantizers per scene. Remove rate-control options (--crf / --qp / --bitrate, etc.) from video parameters; use --qp-range to bound the search.");
+    public string AutoConstraintStripRateControlButton => Pick("移除冲突码控参数", "Remove conflicting flags");
     public string PreflightSummary(int highRiskCount, int warningCount)
     {
         if (IsChinese)

@@ -295,7 +295,6 @@ internal static class NamingAndPreflightDialogs
         string ownerName)
     {
         var vsToggle = CreateRuleToggle(current.CheckVapourSynthDebug, texts);
-        var formatToggle = CreateRuleToggle(current.CheckFormatMismatch, texts);
         var colorToggle = CreateRuleToggle(current.CheckColorAndHdr, texts);
         var argsToggle = CreateRuleToggle(current.CheckArgumentConflicts, texts);
 
@@ -308,7 +307,6 @@ internal static class NamingAndPreflightDialogs
             TextWrapping = TextWrapping.Wrap
         });
         content.Children.Add(BuildRuleRow(texts.PreflightRuleVsDebugTitle, texts.PreflightRuleVsDebugDetail, vsToggle));
-        content.Children.Add(BuildRuleRow(texts.PreflightRuleFormatTitle, texts.PreflightRuleFormatDetail, formatToggle));
         content.Children.Add(BuildRuleRow(texts.PreflightRuleColorTitle, texts.PreflightRuleColorDetail, colorToggle));
         content.Children.Add(BuildRuleRow(texts.PreflightRuleArgsTitle, texts.PreflightRuleArgsDetail, argsToggle));
 
@@ -332,7 +330,6 @@ internal static class NamingAndPreflightDialogs
         return current with
         {
             CheckVapourSynthDebug = vsToggle.IsOn,
-            CheckFormatMismatch = formatToggle.IsOn,
             CheckColorAndHdr = colorToggle.IsOn,
             CheckArgumentConflicts = argsToggle.IsOn
         };
