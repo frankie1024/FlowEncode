@@ -120,32 +120,19 @@ public sealed class LocalAppSettingsServiceTests
     }
 
     [TestMethod]
-    public void SaveAndLoad_PersistsAndNormalizesSlowPicsPreferences()
+    public void SaveAndLoad_PersistsAndNormalizesVsScopeExecutablePath()
     {
         var paths = CreatePaths();
         var service = new LocalAppSettingsService(paths);
         var updated = AppSettings.Default with
         {
-            SlowPicsPreferences = new SlowPicsPreferences(
-                PublicByDefault: true,
-                NsfwByDefault: true,
-                AppendPictureTypeToImageName: false,
-                RemoveAfterDays: 999,
-                DefaultTmdbType: "movie",
-                DefaultTags: "  anime, encode  ",
-                BrowserId: "  browser-123  ")
+            VsScopeExecutablePath = @"  D:\Tools\VSScope\VSScope.exe  "
         };
 
         service.Save(updated);
 
-        var reloaded = new LocalAppSettingsService(paths).Load().EffectiveSlowPicsPreferences;
-        Assert.IsTrue(reloaded.PublicByDefault);
-        Assert.IsTrue(reloaded.NsfwByDefault);
-        Assert.IsFalse(reloaded.AppendPictureTypeToImageName);
-        Assert.AreEqual(365, reloaded.RemoveAfterDays);
-        Assert.AreEqual("Movie", reloaded.DefaultTmdbType);
-        Assert.AreEqual("anime, encode", reloaded.DefaultTags);
-        Assert.AreEqual("browser-123", reloaded.BrowserId);
+        var reloaded = new LocalAppSettingsService(paths).Load();
+        Assert.AreEqual(@"D:\Tools\VSScope\VSScope.exe", reloaded.VsScopeExecutablePath);
     }
 
     private void AssertNoTemporaryFiles(string targetPath)

@@ -69,6 +69,88 @@ public sealed class LocalExternalToolServiceTests
     }
 
     [TestMethod]
+    public void IsManagedVsScopeAssetName_MatchesWindowsX64DesktopZipOnly()
+    {
+        Assert.IsTrue(LocalExternalToolService.IsManagedVsScopeAssetName("VSScope-0.1.0-win-x64.zip"));
+        Assert.IsTrue(LocalExternalToolService.IsManagedVsScopeAssetName("vsscope-1.2.3-windows-x64.zip"));
+        Assert.IsFalse(LocalExternalToolService.IsManagedVsScopeAssetName("VSScope-0.1.0-linux-x64.tar.gz"));
+        Assert.IsFalse(LocalExternalToolService.IsManagedVsScopeAssetName("vsscope-0.1.0-py3-none-win_amd64.whl"));
+        Assert.IsFalse(LocalExternalToolService.IsManagedVsScopeAssetName("VSScope-0.1.0-win-x64.zip.sha256"));
+        Assert.IsFalse(LocalExternalToolService.IsManagedVsScopeAssetName("VSScope-0.1.0-win-arm64.zip"));
+    }
+
+    [TestMethod]
+    public async Task LatestVsScopePackage_SelectsWindowsX64ArchiveWithSha256Digest()
+    {
+        using var root = new SharedTaskCoordinatorTests.TestRoot();
+        Environment.SetEnvironmentVariable("FLOWENCODE_VSSCOPE_RELEASE_REPO", null);
+        var digest = new string('b', 64);
+        var factory = new VsScopeReleaseFixture(digest);
+        using var service = new LocalExternalToolService(new LocalAppPaths(root.Path), factory);
+
+        var package = await service.GetLatestPackageAsync(ExternalToolKind.VsScope, useBaseline: false);
+
+        Assert.IsNotNull(package);
+        Assert.AreEqual(ExternalToolKind.VsScope, package.Kind);
+        Assert.AreEqual("0.1.0", package.ReleaseName);
+        Assert.AreEqual("VSScope-0.1.0-win-x64.zip", package.AssetName);
+        Assert.AreEqual(digest, package.Sha256);
+        Assert.IsTrue(package.IsAutomatic);
+        CollectionAssert.AreEqual(new[] { "/repos/frankie1024/VSScope/releases" }, factory.Paths);
+    }
+
+    private sealed class VsScopeReleaseFixture(string digest) : HttpMessageHandler, IFlowEncodeHttpClientFactory
+    {
+        public List<string> Paths { get; } = [];
+        public HttpClient CreateClient(FlowEncodeHttpClientProfile profile) => new(this, disposeHandler: false);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Paths.Add(request.RequestUri!.AbsolutePath);
+            if (request.RequestUri.AbsolutePath != "/repos/frankie1024/VSScope/releases")
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new[]
+                {
+                    new
+                    {
+                        tag_name = "v0.1.0",
+                        name = "VSScope v0.1.0",
+                        draft = false,
+                        prerelease = false,
+                        html_url = "https://github.com/frankie1024/VSScope/releases/tag/v0.1.0",
+                        published_at = "2026-12-25T10:00:00Z",
+                        assets = new[]
+                        {
+                            new
+                            {
+                                name = "vsscope-0.1.0-py3-none-win_amd64.whl",
+                                digest = "sha256:" + new string('1', 64),
+                                browser_download_url = "https://github.com/frankie1024/VSScope/releases/download/v0.1.0/vsscope-0.1.0-py3-none-win_amd64.whl"
+                            },
+                            new
+                            {
+                                name = "VSScope-0.1.0-linux-x64.tar.gz",
+                                digest = "sha256:" + new string('2', 64),
+                                browser_download_url = "https://github.com/frankie1024/VSScope/releases/download/v0.1.0/VSScope-0.1.0-linux-x64.tar.gz"
+                            },
+                            new
+                            {
+                                name = "VSScope-0.1.0-win-x64.zip",
+                                digest = "sha256:" + digest,
+                                browser_download_url = "https://github.com/frankie1024/VSScope/releases/download/v0.1.0/VSScope-0.1.0-win-x64.zip"
+                            }
+                        }
+                    }
+                }))
+            });
+        }
+    }
+
+    [TestMethod]
     [DataRow("v1.0-rc1")]
     [DataRow("v1.0-rc")]
     [DataRow("v1.0.rc2")]

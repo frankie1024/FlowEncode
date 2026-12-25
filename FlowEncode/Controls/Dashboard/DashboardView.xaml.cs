@@ -171,7 +171,7 @@ public sealed partial class DashboardView : UserControl
 
         var cardHeight = columnCount >= 3 ? 176 : 164;
         DashboardDemuxButton.MinHeight = cardHeight;
-        DashboardVapourSynthButton.MinHeight = cardHeight;
+        DashboardVsScopeButton.MinHeight = cardHeight;
         DashboardVideoEncodeButton.MinHeight = cardHeight;
         DashboardAudioButton.MinHeight = cardHeight;
         DashboardAutoCompressionButton.MinHeight = cardHeight;
@@ -191,7 +191,7 @@ public sealed partial class DashboardView : UserControl
         ConfigureDashboardRows(rowCount, stretchToViewport);
 
         ArrangeDashboardCard(DashboardDemuxButton, 0, columnCount);
-        ArrangeDashboardCard(DashboardVapourSynthButton, 1, columnCount);
+        ArrangeDashboardCard(DashboardVsScopeButton, 1, columnCount);
         ArrangeDashboardCard(DashboardVideoEncodeButton, 2, columnCount);
         ArrangeDashboardCard(DashboardAudioButton, 3, columnCount);
         ArrangeDashboardCard(DashboardAutoCompressionButton, 4, columnCount);
@@ -207,7 +207,7 @@ public sealed partial class DashboardView : UserControl
 
     private void UpdateCardDensity()
     {
-        foreach (var card in new[] { DashboardDemuxButton, DashboardVapourSynthButton, DashboardVideoEncodeButton,
+        foreach (var card in new[] { DashboardDemuxButton, DashboardVsScopeButton, DashboardVideoEncodeButton,
                      DashboardAudioButton, DashboardAutoCompressionButton, DashboardSettingsButton })
         {
             if (card.Content is not Grid content || card.ActualWidth <= 0 || card.ActualHeight <= 0) continue;
@@ -291,6 +291,14 @@ public sealed partial class DashboardView : UserControl
         if (sender is FrameworkElement { Tag: string tag })
         {
             Host?.NavigateToShellSection(tag);
+        }
+    }
+
+    private async void DashboardVsScopeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (Host is not null)
+        {
+            await Host.LaunchVsScopeAsync();
         }
     }
 }

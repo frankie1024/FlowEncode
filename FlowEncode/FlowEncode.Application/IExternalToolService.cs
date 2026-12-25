@@ -18,6 +18,17 @@ public interface IExternalToolService
     Task<IReadOnlyList<ExternalToolUpdatePackage>> GetBaselinePackagesAsync(CancellationToken cancellationToken = default)
         => GetAvailableUpdatesAsync(cancellationToken);
 
+    async Task<ExternalToolUpdatePackage?> GetLatestPackageAsync(
+        ExternalToolKind kind,
+        bool useBaseline,
+        CancellationToken cancellationToken = default)
+    {
+        var packages = useBaseline
+            ? await GetBaselinePackagesAsync(cancellationToken)
+            : await GetAvailableUpdatesAsync(cancellationToken);
+        return packages.FirstOrDefault(package => package.Kind == kind);
+    }
+
     Task<string> InstallUpdateAsync(
         ExternalToolUpdatePackage package,
         CancellationToken cancellationToken = default,

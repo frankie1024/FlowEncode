@@ -30,26 +30,6 @@
     <Content Include="Assets\Wide310x150Logo*.png" />
   </ItemGroup>
   <ItemGroup>
-    <Content Remove="Assets\VapourSynthEditor\**\*" />
-    <None Remove="Assets\VapourSynthEditor\**\*" />
-    <!-- The Python editor uses Monaco's AMD entry point and its eager contributions. -->
-    <_EditorAsset Include="Assets\VapourSynthEditor\**\*"
-                      Exclude="Assets\VapourSynthEditor\vendor\monaco\vs\**\*;Assets\VapourSynthEditor\**\__pycache__\**\*;Assets\VapourSynthEditor\**\*.pyc;Assets\VapourSynthEditor\**\*.pyo" />
-    <None Include="@(_EditorAsset);
-                   Assets\VapourSynthEditor\vendor\monaco\vs\loader.js;
-                   Assets\VapourSynthEditor\vendor\monaco\vs\nls.messages-loader.js;
-                   Assets\VapourSynthEditor\vendor\monaco\vs\editor\editor.main.*;
-                   Assets\VapourSynthEditor\vendor\monaco\vs\editor.api-*.js;
-                   Assets\VapourSynthEditor\vendor\monaco\vs\workers-*.js;
-                   Assets\VapourSynthEditor\vendor\monaco\vs\assets\editor.worker-*.js;
-                   Assets\VapourSynthEditor\vendor\monaco\vs\python-*.js;
-                   Assets\VapourSynthEditor\vendor\monaco\vs\monaco.contribution-*.js;
-                   Assets\VapourSynthEditor\vendor\monaco\vs\basic-languages\monaco.contribution.js">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </None>
-  </ItemGroup>
-  <ItemGroup>
     <Content Update="Assets\FlowEncodeHammer.png">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
@@ -87,7 +67,6 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Graphics.Win2D" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
-    <PackageReference Include="Microsoft.Web.WebView2" GeneratePathProperty="true" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" />
     <PackageReference Include="Microsoft.WindowsAppSDK" />
   </ItemGroup>
@@ -118,31 +97,6 @@
     <PropertyGroup>
       <UseXamlCompilerExecutable>false</UseXamlCompilerExecutable>
     </PropertyGroup>
-  </Target>
-  <Target Name="ExcludeVapourSynthEditorAssetsFromPri"
-          AfterTargets="GetPriOutputs"
-          BeforeTargets="_GenerateProjectPriConfigurationFiles">
-    <ItemGroup>
-      <_VapourSynthEditorPriOutputs Include="@(PriOutputs)"
-                                    Condition="$([System.String]::Copy('%(PriOutputs.TargetPath)').Replace('/','\\').StartsWith('Assets\\VapourSynthEditor\\')) or $([System.String]::Copy('%(PriOutputs.Identity)').Replace('/','\\').Contains('\\Assets\\VapourSynthEditor\\'))" />
-      <PriOutputs Remove="@(_VapourSynthEditorPriOutputs)" />
-    </ItemGroup>
-  </Target>
-  <Target Name="NormalizeWebView2BuildOutput"
-          AfterTargets="Build"
-          Condition="'$(Platform)' == 'x64' and '$(PkgMicrosoft_Web_WebView2)' != ''">
-    <PropertyGroup>
-      <WebView2CoreSourcePath>$(PkgMicrosoft_Web_WebView2)runtimes\win-x64\native_uap\Microsoft.Web.WebView2.Core.dll</WebView2CoreSourcePath>
-      <WebView2LoaderSourcePath>$(PkgMicrosoft_Web_WebView2)runtimes\win-x64\native\WebView2Loader.dll</WebView2LoaderSourcePath>
-    </PropertyGroup>
-    <Copy SourceFiles="$(WebView2CoreSourcePath)"
-          DestinationFiles="$(OutDir)Microsoft.Web.WebView2.Core.dll"
-          SkipUnchangedFiles="false"
-          Condition="Exists('$(WebView2CoreSourcePath)')" />
-    <Copy SourceFiles="$(WebView2LoaderSourcePath)"
-          DestinationFiles="$(OutDir)WebView2Loader.dll"
-          SkipUnchangedFiles="false"
-          Condition="Exists('$(WebView2LoaderSourcePath)')" />
   </Target>
   <Target Name="CleanPublishedRuntimeArtifacts" AfterTargets="Publish">
     <ItemGroup>

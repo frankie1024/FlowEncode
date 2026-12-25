@@ -6,7 +6,6 @@ internal static class MainShellSections
 {
     public const string Dashboard = "dashboard";
     public const string BluRayDemux = "bluray-demux";
-    public const string VapourSynthWorkspace = "vapoursynth-workspace";
     public const string Overview = "overview";
     public const string Templates = "templates";
     public const string AudioProcessing = "audio-process";
@@ -19,7 +18,6 @@ internal static class MainShellSections
         {
             Dashboard => Dashboard,
             BluRayDemux => BluRayDemux,
-            VapourSynthWorkspace => VapourSynthWorkspace,
             Overview => Overview,
             Templates => Templates,
             AudioProcessing => AudioProcessing,

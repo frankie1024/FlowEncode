@@ -21,7 +21,7 @@ public enum RegisteredToolKind
     OpusExt,
     VapourSynthUtilityPlugins,
     PythonModuleNumpy,
-    PythonModuleJediLsp,
     VapourSynthVshipPlugin,
-    Ffvship
+    Ffvship,
+    VsScope
 }

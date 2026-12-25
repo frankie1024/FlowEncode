@@ -18,7 +18,7 @@ public enum SetupDependencyKind
     Dee,
     OpusExt,
     VapourSynthUtilityPlugins,
-    PythonLsp,
-    VshipPlugin,
-    Ffvship
+    VshipPlugin = 20,
+    Ffvship,
+    VsScope
 }

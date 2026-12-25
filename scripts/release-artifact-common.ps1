@@ -66,8 +66,7 @@ function Get-ReleaseAssetAllowList {
 
 function Get-ReleaseAssetDirectoryAllowList {
     return @(
-        "ThirdPartyNotices",
-        "VapourSynthEditor"
+        "ThirdPartyNotices"
     )
 }
 

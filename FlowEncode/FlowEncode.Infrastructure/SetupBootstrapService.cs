@@ -186,12 +186,12 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             SetupDependencyKind.Awsmfunc => InstallPythonPackageAsync(kind, "awsmfunc", progress, cancellationToken, useBaseline),
             SetupDependencyKind.Vsjetpack => InstallPythonPackageAsync(kind, VapourSynthToolchainPolicy.VsjetpackPackageSpec, progress, cancellationToken),
             SetupDependencyKind.VapourSynthUtilityPlugins => InstallVapourSynthUtilityPluginsAsync(progress, cancellationToken),
-            SetupDependencyKind.PythonLsp => InstallPythonLspAsync(progress, cancellationToken),
             SetupDependencyKind.FfmpegBundle => InstallLatestToolAsync(ExternalToolKind.Ffmpeg, kind, progress, cancellationToken, useBaseline),
             SetupDependencyKind.X264 => InstallLatestEncoderAsync(EncoderKind.X264, kind, progress, cancellationToken, useBaseline),
             SetupDependencyKind.X265 => InstallLatestEncoderAsync(EncoderKind.X265, kind, progress, cancellationToken, useBaseline),
             SetupDependencyKind.SvtAv1 => InstallLatestEncoderAsync(EncoderKind.SvtAv1, kind, progress, cancellationToken, useBaseline),
             SetupDependencyKind.Av1an => InstallLatestToolAsync(ExternalToolKind.Av1an, kind, progress, cancellationToken, useBaseline),
+            SetupDependencyKind.VsScope => InstallLatestToolAsync(ExternalToolKind.VsScope, kind, progress, cancellationToken, useBaseline: false),
             _ => Task.FromException(new InvalidOperationException("This dependency does not support automatic installation in the setup guide."))
         });
 
@@ -200,8 +200,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             or SetupDependencyKind.VapourSynth
             or SetupDependencyKind.Awsmfunc
             or SetupDependencyKind.Vsjetpack
-            or SetupDependencyKind.VapourSynthUtilityPlugins
-            or SetupDependencyKind.PythonLsp)
+            or SetupDependencyKind.VapourSynthUtilityPlugins)
         {
             pythonPath = await ResolvePreferredPythonAsync(cancellationToken);
         }
@@ -221,12 +220,12 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             SetupDependencyKind.VapourSynth => UninstallPythonPackageAsync(kind, "vapoursynth", progress, cancellationToken),
             SetupDependencyKind.Awsmfunc => UninstallPythonPackageAsync(kind, "awsmfunc", progress, cancellationToken),
             SetupDependencyKind.Vsjetpack => UninstallPythonPackageAsync(kind, "vsjetpack", progress, cancellationToken),
-            SetupDependencyKind.PythonLsp => UninstallPythonLspAsync(progress, cancellationToken),
             SetupDependencyKind.FfmpegBundle => UninstallManagedToolAsync(ExternalToolKind.Ffmpeg, kind, progress, cancellationToken),
             SetupDependencyKind.X264 => UninstallManagedEncoderAsync(EncoderKind.X264, kind, progress, cancellationToken),
             SetupDependencyKind.X265 => UninstallManagedEncoderAsync(EncoderKind.X265, kind, progress, cancellationToken),
             SetupDependencyKind.SvtAv1 => UninstallManagedEncoderAsync(EncoderKind.SvtAv1, kind, progress, cancellationToken),
             SetupDependencyKind.Av1an => UninstallManagedToolAsync(ExternalToolKind.Av1an, kind, progress, cancellationToken),
+            SetupDependencyKind.VsScope => UninstallManagedToolAsync(ExternalToolKind.VsScope, kind, progress, cancellationToken),
             SetupDependencyKind.Avs2PipeMod or
             SetupDependencyKind.DgDemux or
             SetupDependencyKind.Eac3To or
@@ -241,11 +240,6 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
 
     public bool CanUninstall(SetupDependencyKind kind)
     {
-        if (kind == SetupDependencyKind.PythonLsp)
-        {
-            return PythonLspBootstrapper.HasManagedPackage;
-        }
-
         if (kind == SetupDependencyKind.VshipPlugin)
         {
             return VshipPluginPackage.HasManagedInstallation(_paths.SettingsRootPath);
@@ -347,7 +341,6 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             BuildVsjetpackStatus(readiness, localContext.CompatiblePythonReady),
             BuildVapourSynthUtilityPluginsStatus(readiness, localContext.CompatiblePythonReady),
             BuildToolStatus(readiness, SetupDependencyKind.VshipPlugin, RegisteredToolKind.VapourSynthVshipPlugin),
-            BuildPythonLspStatus(readiness, localContext.CompatiblePythonReady),
             BuildFfmpegBundleStatus(readiness, toolUpdates),
             BuildEncoderStatus(readiness, RegisteredToolKind.X264, encoderUpdates),
             BuildEncoderStatus(readiness, RegisteredToolKind.X265, encoderUpdates),
@@ -359,7 +352,8 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             BuildToolStatus(readiness, SetupDependencyKind.Eac3To, RegisteredToolKind.Eac3To),
             BuildToolStatus(readiness, SetupDependencyKind.Deew, RegisteredToolKind.Deew),
             localContext.DeeStatus,
-            BuildToolStatus(readiness, SetupDependencyKind.OpusExt, RegisteredToolKind.OpusExt)
+            BuildToolStatus(readiness, SetupDependencyKind.OpusExt, RegisteredToolKind.OpusExt),
+            BuildToolStatus(readiness, SetupDependencyKind.VsScope, RegisteredToolKind.VsScope, toolUpdates, installSupported: true)
         };
 
         return new SetupDependencyStatusReport(checkedAt, dependencies.Select(status =>
@@ -511,24 +505,6 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             PythonPackages: probe.PythonPackages);
     }
 
-    private static SetupDependencyStatus BuildPythonLspStatus(
-        EnvironmentReadinessReport readiness,
-        bool targetPythonReady)
-    {
-        var probe = GetToolResult(readiness, RegisteredToolKind.PythonModuleJediLsp);
-        return new SetupDependencyStatus(
-            SetupDependencyKind.PythonLsp,
-            probe.State,
-            probe.DetectedVersion,
-            string.Empty,
-            false,
-            probe.ExecutablePath,
-            probe.ReleaseUrl,
-            true,
-            targetPythonReady,
-            BuildToolDetail(probe));
-    }
-
     private SetupDependencyStatus BuildVsjetpackStatus(
         EnvironmentReadinessReport readiness,
         bool targetPythonReady)
@@ -627,9 +603,12 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         bool installSupported = false)
     {
         var probe = GetToolResult(readiness, toolKind);
-        var latestPackage = dependencyKind == SetupDependencyKind.Av1an
-            ? toolUpdates?.FirstOrDefault(static package => package.Kind == ExternalToolKind.Av1an)
-            : null;
+        var latestPackage = dependencyKind switch
+        {
+            SetupDependencyKind.Av1an => toolUpdates?.FirstOrDefault(static package => package.Kind == ExternalToolKind.Av1an),
+            SetupDependencyKind.VsScope => toolUpdates?.FirstOrDefault(static package => package.Kind == ExternalToolKind.VsScope),
+            _ => null
+        };
 
         return new SetupDependencyStatus(
             dependencyKind,
@@ -872,47 +851,6 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         ReportProgress(progress, kind, 100, "Required VapourSynth plugins are installed.");
     }
 
-    private async Task InstallPythonLspAsync(
-        IProgress<SetupInstallProgress>? progress,
-        CancellationToken cancellationToken)
-    {
-        const SetupDependencyKind kind = SetupDependencyKind.PythonLsp;
-        var pythonPath = await ResolveCompatiblePythonAsync(cancellationToken);
-        ReportProgress(progress, kind, 20, "Installing jedi-language-server...");
-        using var bootstrapper = new PythonLspBootstrapper(PythonLspBootstrapper.DefaultRuntimeRootPath);
-        await bootstrapper.EnsurePackagePathAsync(pythonPath, cancellationToken);
-        ReportProgress(progress, kind, 100, "Python LSP is ready.");
-    }
-
-    private static async Task UninstallPythonLspAsync(
-        IProgress<SetupInstallProgress>? progress,
-        CancellationToken cancellationToken)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        const SetupDependencyKind kind = SetupDependencyKind.PythonLsp;
-        var packagesPath = PythonLspBootstrapper.DefaultPackagesPath;
-        var installLock = PythonLspBootstrapper.GetInstallLock(packagesPath);
-        await installLock.WaitAsync(cancellationToken);
-        try
-        {
-            await Task.Run(() =>
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                ReportProgress(progress, kind, 30, "Removing Python LSP packages...");
-                if (Directory.Exists(packagesPath))
-                {
-                    Directory.Delete(packagesPath, recursive: true);
-                }
-
-                ReportProgress(progress, kind, 100, "Python LSP packages were removed.");
-            }, cancellationToken);
-        }
-        finally
-        {
-            installLock.Release();
-        }
-    }
-
     private async Task InstallLatestEncoderAsync(
         EncoderKind encoderKind,
         SetupDependencyKind dependencyKind,
@@ -942,12 +880,16 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         bool useBaseline = true)
     {
         ReportProgress(progress, dependencyKind, 10, "Checking tool package...");
-        var package = (await (useBaseline ? _externalToolService.GetBaselinePackagesAsync(cancellationToken) : _externalToolService.GetAvailableUpdatesAsync(cancellationToken)))
-            .FirstOrDefault(item => item.Kind == toolKind && item.IsAutomatic)
-            ?? throw new InvalidOperationException(
-                toolKind == ExternalToolKind.Av1an
-                    ? "当前未找到可自动安装的 Av1an 安装包，请手动导入 av1an.exe。"
-                    : $"No automatic package was found for {toolKind.ToDisplayName()}.");
+        var package = await _externalToolService.GetLatestPackageAsync(toolKind, useBaseline, cancellationToken);
+        if (package is not { IsAutomatic: true })
+        {
+            throw new InvalidOperationException(toolKind switch
+            {
+                ExternalToolKind.Av1an => "当前未找到可自动安装的 Av1an 安装包，请手动导入 av1an.exe。",
+                ExternalToolKind.VsScope => "当前未找到可自动安装的 VSScope 发布包，请确认 GitHub Releases 已发布 Windows x64 压缩包或手动定位 VSScope.exe。",
+                _ => $"No automatic package was found for {toolKind.ToDisplayName()}."
+            });
+        }
 
         ReportProgress(progress, dependencyKind, 35, $"Installing {package.ReleaseName}...");
         var downloadProgress = new Progress<PackageDownloadProgress>(download =>
@@ -1002,9 +944,13 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             cancellationToken,
             timeoutMs: 20_000);
         var detectedVersion = FirstMeaningfulLine(versionResult.CombinedOutput);
-        var dependencyKind = package.Kind == ExternalToolKind.Ffmpeg
-            ? SetupDependencyKind.FfmpegBundle
-            : SetupDependencyKind.Av1an;
+        var dependencyKind = package.Kind switch
+        {
+            ExternalToolKind.Ffmpeg => SetupDependencyKind.FfmpegBundle,
+            ExternalToolKind.Av1an => SetupDependencyKind.Av1an,
+            ExternalToolKind.VsScope => SetupDependencyKind.VsScope,
+            _ => throw new ArgumentOutOfRangeException(nameof(package), package.Kind, null)
+        };
         if (!IsInstalledVersionVerified(dependencyKind, detectedVersion, package.ReleaseName))
         {
             throw new InvalidOperationException(
@@ -1020,6 +966,17 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             }
 
             await RunProcessAsync(ffprobePath, ["-version"], cancellationToken, timeoutMs: 20_000);
+            return;
+        }
+
+        if (package.Kind == ExternalToolKind.VsScope)
+        {
+            var workerPath = Path.Combine(Path.GetDirectoryName(installedPath) ?? string.Empty, "vsscope-worker.exe");
+            if (!File.Exists(workerPath))
+            {
+                throw new InvalidOperationException("VSScope update completed, but vsscope-worker.exe was not deployed.");
+            }
+
             return;
         }
 

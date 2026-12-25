@@ -32,7 +32,6 @@ public sealed partial class OverviewView : UserControl
     private bool _compactForms;
     private bool _isGpuQualitySpotCheckRunning;
     private OverviewQueueViewModel? _subscribedQueueViewModel;
-    private VapourSynthWorkspaceViewModel? _subscribedWorkspaceViewModel;
 
     internal IOverviewViewHost? Host { get; set; }
 
@@ -136,7 +135,6 @@ public sealed partial class OverviewView : UserControl
 
         _isLoaded = true;
         AttachQueueViewModel(QueueViewModel);
-        AttachWorkspaceViewModel(App.GetService<VapourSynthWorkspaceViewModel>());
         UpdateSelectedJobProgressVisualState();
         if (_hasAppliedLayout)
         {
@@ -149,48 +147,6 @@ public sealed partial class OverviewView : UserControl
         _isLoaded = false;
         _lastProgressVisualState = null;
         AttachQueueViewModel(null);
-        AttachWorkspaceViewModel(null);
-    }
-
-    private void AttachWorkspaceViewModel(VapourSynthWorkspaceViewModel? workspaceViewModel)
-    {
-        if (ReferenceEquals(_subscribedWorkspaceViewModel, workspaceViewModel))
-        {
-            UpdatePreviewActionBanner();
-            return;
-        }
-
-        if (_subscribedWorkspaceViewModel is not null)
-        {
-            _subscribedWorkspaceViewModel.PropertyChanged -= WorkspaceViewModel_PropertyChanged;
-        }
-
-        _subscribedWorkspaceViewModel = workspaceViewModel;
-        if (_subscribedWorkspaceViewModel is not null)
-        {
-            _subscribedWorkspaceViewModel.PropertyChanged += WorkspaceViewModel_PropertyChanged;
-        }
-
-        UpdatePreviewActionBanner();
-    }
-
-    private void WorkspaceViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (string.IsNullOrEmpty(e.PropertyName)
-            || e.PropertyName is nameof(VapourSynthWorkspaceViewModel.IsScriptActionRunning)
-                or nameof(VapourSynthWorkspaceViewModel.ScriptActionStatusText))
-        {
-            DispatcherQueue.TryEnqueue(UpdatePreviewActionBanner);
-        }
-    }
-
-    private void UpdatePreviewActionBanner()
-    {
-        var workspace = _subscribedWorkspaceViewModel;
-        var isRunning = workspace is { IsScriptActionRunning: true };
-        PreviewActionStatusBanner.Visibility = isRunning ? Visibility.Visible : Visibility.Collapsed;
-        PreviewActionProgressRing.IsActive = isRunning;
-        PreviewActionStatusText.Text = isRunning ? workspace!.ScriptActionStatusText : string.Empty;
     }
 
     private void OverviewView_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
@@ -1033,20 +989,12 @@ public sealed partial class OverviewView : UserControl
             && hasSourceForCompare
             && !string.IsNullOrWhiteSpace(job.OutputPath)
             && File.Exists(job.OutputPath);
-        var isPreviewBusy = (_subscribedWorkspaceViewModel ?? App.GetService<VapourSynthWorkspaceViewModel>()).IsScriptActionRunning;
-        var compareLabel = jobCanCompareWithSource && isPreviewBusy
-            ? texts.JobMenuCompareWithSourceBusy
-            : texts.JobMenuCompareWithSource;
         var compareMenuItem = CreateMenuItem(
-            compareLabel,
+            texts.JobMenuCompareWithSource,
             Symbol.View,
             CompareJobWithSourceMenuItem_Click,
             job,
-            jobCanCompareWithSource && !isPreviewBusy);
-        if (jobCanCompareWithSource && isPreviewBusy)
-        {
-            ToolTipService.SetToolTip(compareMenuItem, texts.JobMenuCompareWithSourceBusyToolTip);
-        }
+            jobCanCompareWithSource);
         flyout.Items.Add(compareMenuItem);
         var jobCanGpuQualityCheck = job.State == EncodingJobState.Completed
             && !string.IsNullOrWhiteSpace(job.SourcePath)
@@ -1097,6 +1045,19 @@ public sealed partial class OverviewView : UserControl
         await RunGuardedAsync(nameof(GpuQualityCheckMenuItem_Click), () => RunGpuQualitySpotCheckAsync(job));
     }
 
+    private async void OpenSourceInVsScopeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (Host is null)
+        {
+            return;
+        }
+
+        await RunGuardedAsync(
+            nameof(OpenSourceInVsScopeButton_Click),
+            () => Host.OpenInVsScopeAsync(ComposerViewModel?.SourcePath),
+            ViewModel?.Texts.VsScopeLaunchFailedTitle);
+    }
+
     private async Task OpenJobComparePreviewAsync(EncodingJobItemViewModel job, int? initialFrameNumber)
     {
         var hasSourceForCompare = !string.IsNullOrWhiteSpace(job.SourcePath)
@@ -1109,27 +1070,10 @@ public sealed partial class OverviewView : UserControl
         }
 
         var mainWindow = App.GetService<MainWindow>();
-        var texts = ViewModel?.Texts ?? mainWindow.ViewModel.Texts;
-        var workspaceViewModel = _subscribedWorkspaceViewModel ?? App.GetService<VapourSynthWorkspaceViewModel>();
-        if (workspaceViewModel.IsScriptActionRunning)
-        {
-            await ShowMessageAsync(texts.JobMenuCompareWithSource, texts.JobMenuCompareWithSourceBusyToolTip);
-            return;
-        }
-
-        var sourceFileName = Path.GetFileName(job.SourcePath);
-        var isVapourSynthSource = job.EncodedSourceScriptSnapshot is not null
-            || Path.GetExtension(job.SourcePath).Equals(".vpy", StringComparison.OrdinalIgnoreCase)
-            || Path.GetExtension(job.SourcePath).Equals(".py", StringComparison.OrdinalIgnoreCase);
         await mainWindow.OpenQuickComparePreviewAsync(
             job.SourcePath,
             job.OutputPath,
-            texts.CompareSourceOutputLabel(sourceFileName),
-            texts.CompareEncodedOutputLabel(Path.GetFileName(job.OutputPath)),
             sourceAScriptSnapshot: job.EncodedSourceScriptSnapshot,
-            preferredOutputIndexA: 0,
-            labelFiltered: isVapourSynthSource ? texts.CompareFilteredOutputLabel(sourceFileName) : null,
-            encodingProfile: job.Request.Profile,
             initialFrameNumber: initialFrameNumber);
     }
 

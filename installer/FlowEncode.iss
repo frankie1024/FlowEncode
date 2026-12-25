@@ -28,9 +28,6 @@
 #ifndef SourceDir
   #define SourceDir "."
 #endif
-#ifndef WebView2BootstrapperFile
-  #define WebView2BootstrapperFile ""
-#endif
 #ifndef VisualCppRedistUrl
   #define VisualCppRedistUrl "https://aka.ms/vs/17/release/vc_redist.x64.exe"
 #endif
@@ -46,8 +43,6 @@
 #ifndef WizardSmallImageFile
   #define WizardSmallImageFile ""
 #endif
-#define VapourSynthProgId "FlowEncode.VapourSynthScript"
-#define VapourSynthFileTypeName "VapourSynth Script"
 #define AppId "{{679B3447-8856-4CA5-99F4-291221F43274}"
 
 [Setup]
@@ -88,43 +83,22 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
-Name: "associatevpy"; Description: "Associate .vpy files with {#AppDisplayName}"; GroupDescription: "Additional tasks:"; Flags: checkedonce
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "\mcp\*"; Flags: ignoreversion recursesubdirs createallsubdirs
-#if WebView2BootstrapperFile != ""
-Source: "{#WebView2BootstrapperFile}"; Flags: dontcopy
-#endif
 
 [Icons]
 Name: "{autoprograms}\{#AppDisplayName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"
 Name: "{autodesktop}\{#AppDisplayName}"; Filename: "{app}\{#AppExeName}"; WorkingDir: "{app}"; Tasks: desktopicon
-
-[Registry]
-Root: HKA; Subkey: "Software\Classes\.vpy"; ValueType: string; ValueName: ""; ValueData: "{#VapourSynthProgId}"; Tasks: associatevpy; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.vpy"; Flags: uninsdeletekeyifempty
-Root: HKA; Subkey: "Software\Classes\.vpy\OpenWithProgids"; ValueType: string; ValueName: "{#VapourSynthProgId}"; ValueData: ""; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.vpy\OpenWithProgids"; Flags: uninsdeletekeyifempty
-Root: HKA; Subkey: "Software\Classes\.vpy\ShellNew"; ValueType: string; ValueName: ""; ValueData: ""; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.vpy\ShellNew"; ValueType: string; ValueName: "FileName"; ValueData: "{app}\Assets\VapourSynthScript.vpy"; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\.vpy\ShellNew"; Flags: uninsdeletekeyifempty
-Root: HKA; Subkey: "Software\Classes\{#VapourSynthProgId}"; ValueType: string; ValueName: ""; ValueData: "{#VapourSynthFileTypeName}"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\{#VapourSynthProgId}\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\{#VapourSynthProgId}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#AppDisplayName}"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; ValueType: string; ValueName: ".vpy"; ValueData: ""; Flags: uninsdeletevalue
-Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\SupportedTypes"; Flags: uninsdeletekeyifempty
-Root: HKA; Subkey: "Software\Classes\Applications\{#AppExeName}\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""; Flags: uninsdeletekey
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#AppDisplayName}}"; Flags: nowait postinstall skipifsilent; Check: ShouldLaunchApplication
 
 [Code]
 const
-  PrerequisiteCount = 3;
+  PrerequisiteCount = 2;
   PrerequisiteVisualCpp = 0;
   PrerequisiteWindowsAppRuntime = 1;
-  PrerequisiteWebView2 = 2;
 
   PrerequisiteStateInstalled = 0;
   PrerequisiteStateMissing = 1;
@@ -137,8 +111,6 @@ const
   VisualCppRedistName = 'vc_redist.x64.exe';
   WindowsAppRuntimeInstallerUrl = '{#WindowsAppRuntimeInstallerUrl}';
   WindowsAppRuntimeInstallerName = 'WindowsAppRuntimeInstall-x64.exe';
-  WebView2RuntimeClientGuid = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
-  WebView2BootstrapperName = 'MicrosoftEdgeWebView2Setup.exe';
 
 var
   PrerequisitePage: TInputOptionWizardPage;
@@ -147,6 +119,27 @@ var
   PrerequisiteStates: array[0..PrerequisiteCount - 1] of Integer;
   PrerequisiteVersions: array[0..PrerequisiteCount - 1] of string;
   AllowApplicationLaunch: Boolean;
+
+procedure RemoveLegacyVapourSynthRegistrationForRoot(const RootKey: Integer);
+var
+  CurrentProgId: string;
+  TemplatePath: string;
+begin
+  { Only clean FlowEncode's own legacy .vpy association; never touch VSScope or other editors. }
+  if RegQueryStringValue(RootKey, 'Software\Classes\.vpy', '', CurrentProgId) and
+     (CompareText(CurrentProgId, 'FlowEncode.VapourSynthScript') = 0) then
+    RegDeleteValue(RootKey, 'Software\Classes\.vpy', '');
+
+  RegDeleteValue(RootKey, 'Software\Classes\.vpy\OpenWithProgids', 'FlowEncode.VapourSynthScript');
+
+  if RegQueryStringValue(RootKey, 'Software\Classes\.vpy\ShellNew', 'FileName', TemplatePath) and
+     (Pos('vapoursynthscript.vpy', Lowercase(TemplatePath)) > 0) and
+     (Pos('flowencode', Lowercase(TemplatePath)) > 0) then
+    RegDeleteKeyIncludingSubkeys(RootKey, 'Software\Classes\.vpy\ShellNew');
+
+  RegDeleteKeyIncludingSubkeys(RootKey, 'Software\Classes\FlowEncode.VapourSynthScript');
+  RegDeleteKeyIncludingSubkeys(RootKey, 'Software\Classes\Applications\FlowEncode.exe');
+end;
 
 procedure RemoveLegacyShellNewRegistration();
 var
@@ -165,6 +158,9 @@ begin
      RegQueryStringValue(HKCU, 'Software\Classes\VapourSynthScript', '', MenuText) and
      ((MenuText = 'VapourSynth Script') or (MenuText = 'VapourSynth 视频脚本')) then
     RegDeleteKeyIncludingSubkeys(HKCU, 'Software\Classes\VapourSynthScript');
+
+  RemoveLegacyVapourSynthRegistrationForRoot(HKLM);
+  RemoveLegacyVapourSynthRegistrationForRoot(HKCU);
 end;
 
 function IsPlainDirectory(const Path: String): Boolean;
@@ -234,39 +230,28 @@ begin
   RemoveDir(Root);
 end;
 
+procedure RemoveLegacyEditorFiles();
+var
+  EditorDir: string;
+begin
+  EditorDir := ExpandConstant('{app}\Assets\VapourSynthEditor');
+  if IsPlainDirectory(EditorDir) then
+    DelTree(EditorDir, True, True, True);
+
+  DeleteFile(ExpandConstant('{app}\Microsoft.Web.WebView2.Core.dll'));
+  DeleteFile(ExpandConstant('{app}\Microsoft.Web.WebView2.WinForms.dll'));
+  DeleteFile(ExpandConstant('{app}\Microsoft.Web.WebView2.Wpf.dll'));
+  DeleteFile(ExpandConstant('{app}\WebView2Loader.dll'));
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssInstall then
   begin
     RemoveLegacyShellNewRegistration();
     RemoveLegacyBridge();
+    RemoveLegacyEditorFiles();
   end;
-end;
-
-function GetWebView2MachineClientKeyPath(): string;
-begin
-  if IsWin64 then
-    Result := 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\' + WebView2RuntimeClientGuid
-  else
-    Result := 'SOFTWARE\Microsoft\EdgeUpdate\Clients\' + WebView2RuntimeClientGuid;
-end;
-
-function GetWebView2UserClientKeyPath(): string;
-begin
-  Result := 'Software\Microsoft\EdgeUpdate\Clients\' + WebView2RuntimeClientGuid;
-end;
-
-function ReadInstalledWebView2Version(const RootKey: Integer; const SubKeyName: string): string;
-begin
-  if not RegQueryStringValue(RootKey, SubKeyName, 'pv', Result) then
-    Result := '';
-end;
-
-function IsValidInstalledWebView2Version(const VersionText: string): Boolean;
-begin
-  Result :=
-    (Trim(VersionText) <> '') and
-    (CompareText(Trim(VersionText), '0.0.0.0') <> 0);
 end;
 
 function GetPrerequisiteName(const Index: Integer): string;
@@ -276,8 +261,6 @@ begin
       Result := 'Microsoft Visual C++ Redistributable x64';
     PrerequisiteWindowsAppRuntime:
       Result := 'Windows App Runtime 2.7 x64';
-    PrerequisiteWebView2:
-      Result := 'Microsoft Edge WebView2 Runtime';
   else
     Result := 'Unknown prerequisite';
   end;
@@ -290,8 +273,6 @@ begin
       Result := 'Required for the WinUI desktop app runtime.';
     PrerequisiteWindowsAppRuntime:
       Result := 'Required for the unpackaged Windows App SDK host.';
-    PrerequisiteWebView2:
-      Result := 'Required for the integrated VapourSynth editor surface.';
   else
     Result := '';
   end;
@@ -319,8 +300,6 @@ begin
       Result := VisualCppRedistName;
     PrerequisiteWindowsAppRuntime:
       Result := WindowsAppRuntimeInstallerName;
-    PrerequisiteWebView2:
-      Result := WebView2BootstrapperName;
   else
     Result := '';
   end;
@@ -345,8 +324,6 @@ begin
       Result := '/install /passive /norestart';
     PrerequisiteWindowsAppRuntime:
       Result := '';
-    PrerequisiteWebView2:
-      Result := '/install';
   else
     Result := '';
   end;
@@ -562,34 +539,6 @@ begin
   end;
 end;
 
-procedure DetectWebView2Prerequisite;
-var
-  InstalledVersion: string;
-begin
-  InstalledVersion := ReadInstalledWebView2Version(HKLM, GetWebView2MachineClientKeyPath());
-  if IsValidInstalledWebView2Version(InstalledVersion) then
-  begin
-    PrerequisiteStates[PrerequisiteWebView2] := PrerequisiteStateInstalled;
-    PrerequisiteVersions[PrerequisiteWebView2] := Trim(InstalledVersion);
-    Log('Detected per-machine WebView2 Runtime: ' + PrerequisiteVersions[PrerequisiteWebView2]);
-    exit;
-  end;
-
-  InstalledVersion := ReadInstalledWebView2Version(HKCU, GetWebView2UserClientKeyPath());
-  if IsValidInstalledWebView2Version(InstalledVersion) then
-  begin
-    PrerequisiteStates[PrerequisiteWebView2] := PrerequisiteStateInstalled;
-    PrerequisiteVersions[PrerequisiteWebView2] := Trim(InstalledVersion);
-    Log('Detected per-user WebView2 Runtime: ' + PrerequisiteVersions[PrerequisiteWebView2]);
-  end
-  else
-  begin
-    PrerequisiteStates[PrerequisiteWebView2] := PrerequisiteStateMissing;
-    PrerequisiteVersions[PrerequisiteWebView2] := '';
-    Log('WebView2 Runtime was not detected.');
-  end;
-end;
-
 procedure DetectSinglePrerequisite(const Index: Integer);
 begin
   case Index of
@@ -597,8 +546,6 @@ begin
       DetectVisualCppPrerequisite;
     PrerequisiteWindowsAppRuntime:
       DetectWindowsAppRuntimePrerequisite;
-    PrerequisiteWebView2:
-      DetectWebView2Prerequisite;
   end;
 end;
 
@@ -606,7 +553,6 @@ procedure DetectPrerequisites;
 begin
   DetectSinglePrerequisite(PrerequisiteVisualCpp);
   DetectSinglePrerequisite(PrerequisiteWindowsAppRuntime);
-  DetectSinglePrerequisite(PrerequisiteWebView2);
   AllowApplicationLaunch :=
     (PrerequisiteStates[PrerequisiteVisualCpp] = PrerequisiteStateInstalled) and
     (PrerequisiteStates[PrerequisiteWindowsAppRuntime] = PrerequisiteStateInstalled);
@@ -636,7 +582,6 @@ begin
     'Setup checked the Windows runtime components used by FlowEncode.' + #13#10#13#10 +
     BuildPrerequisiteStatusLine(PrerequisiteVisualCpp) + #13#10#13#10 +
     BuildPrerequisiteStatusLine(PrerequisiteWindowsAppRuntime) + #13#10#13#10 +
-    BuildPrerequisiteStatusLine(PrerequisiteWebView2) + #13#10#13#10 +
     'Choose how Setup should continue:' + #13#10 +
     '- Install missing prerequisites now: recommended.' + #13#10 +
     '- Skip prerequisite installation: Setup will continue, but the app may not start or some features may be unavailable.' + #13#10#13#10 +
@@ -711,24 +656,6 @@ var
 begin
   InstallerPath := '';
   FailureDetail := '';
-
-  if Index = PrerequisiteWebView2 then
-  begin
-#if WebView2BootstrapperFile == ""
-    FailureDetail := 'The WebView2 bootstrapper was not compiled into this Setup build.';
-    Result := False;
-    exit;
-#else
-    ExtractTemporaryFile(WebView2BootstrapperName);
-    InstallerPath := ExpandConstant('{tmp}\') + WebView2BootstrapperName;
-    Result := FileExists(InstallerPath);
-    if not Result then
-      FailureDetail := 'The embedded WebView2 bootstrapper could not be extracted.';
-    if Result and not VerifyMicrosoftSignedInstaller(InstallerPath, FailureDetail) then
-      Result := False;
-    exit;
-#endif
-  end;
 
   Url := GetPrerequisiteDownloadUrl(Index);
   BaseName := GetPrerequisiteInstallerName(Index);

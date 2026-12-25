@@ -314,7 +314,7 @@
                     </Grid>
                 </Button>
 
-                <Button x:Name="DashboardVapourSynthButton" Grid.Row="0" Grid.Column="1" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavVapourSynthWorkspace}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardCardButton_Click" Tag="vapoursynth-workspace">
+                <Button x:Name="DashboardVsScopeButton" Grid.Row="0" Grid.Column="1" MinHeight="188" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.NavVsScope}" Style="{StaticResource DashboardCardButtonStyle}" Click="DashboardVsScopeButton_Click">
                     <Grid RowSpacing="{StaticResource AppSpacingL}">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -329,8 +329,8 @@
                         </Border>
 
                         <StackPanel Grid.Row="1" Spacing="{StaticResource AppSpacingS}">
-                            <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppHeadlineFontSize}" FontWeight="SemiBold" Text="{Binding Texts.NavVapourSynthWorkspace}" TextWrapping="WrapWholeWords" />
-                            <TextBlock Foreground="{ThemeResource SubtleTextBrush}" MaxLines="3" Text="{Binding Texts.DashboardVapourSynthCardDescription}" TextTrimming="CharacterEllipsis" TextWrapping="WrapWholeWords" />
+                            <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppHeadlineFontSize}" FontWeight="SemiBold" Text="{Binding Texts.NavVsScope}" TextWrapping="WrapWholeWords" />
+                            <TextBlock Foreground="{ThemeResource SubtleTextBrush}" MaxLines="3" Text="{Binding Texts.DashboardVsScopeCardDescription}" TextTrimming="CharacterEllipsis" TextWrapping="WrapWholeWords" />
                         </StackPanel>
 
                         <Grid Grid.Row="2" ColumnSpacing="{StaticResource AppSpacingM}">
@@ -338,7 +338,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <SymbolIcon Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Symbol="Forward" />
+                            <FontIcon Grid.Column="1" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE8A7;" />
                         </Grid>
                     </Grid>
                 </Button>

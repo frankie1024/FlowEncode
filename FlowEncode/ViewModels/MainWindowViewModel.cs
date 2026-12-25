@@ -50,7 +50,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     private readonly ISetupBootstrapService _setupBootstrapService;
     private readonly IAppUpdateService _appUpdateService;
     private readonly ISourceMetadataSnapshotService _sourceMetadataService;
-    private readonly IVapourSynthPreviewService _vapourSynthPreviewService;
     private readonly CliEnvironmentIntegrationService _cliEnvironmentIntegrationService;
 
     private readonly LocalAppPaths _appPaths;
@@ -100,6 +99,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
     private IReadOnlyDictionary<string, string> _manualToolPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
     private string _workspaceRootPath = string.Empty;
     private string? _preparedWorkspaceRootPath;
+    private string _vsScopeExecutablePath = string.Empty;
     private AppUpdateCheckResult? _lastAppUpdateResult;
     private string? _lastAppUpdateErrorMessage;
     private EncodingJobItemViewModel? _selectedJob;
@@ -147,7 +147,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         ISetupBootstrapService setupBootstrapService,
         IAppUpdateService appUpdateService,
         ISourceMetadataSnapshotService sourceMetadataService,
-        IVapourSynthPreviewService vapourSynthPreviewService,
         CliEnvironmentIntegrationService cliEnvironmentIntegrationService,
         TaskCoordinator taskCoordinator)
     {
@@ -173,7 +172,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         _setupBootstrapService = setupBootstrapService;
         _appUpdateService = appUpdateService;
         _sourceMetadataService = sourceMetadataService;
-        _vapourSynthPreviewService = vapourSynthPreviewService;
         _cliEnvironmentIntegrationService = cliEnvironmentIntegrationService;
 
         _statusText = _texts.QueuePreparing;
@@ -1521,6 +1519,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                 QueueCompletionAction = QueueCompletionAction,
                 OutputNamingTemplate = OutputNamingTemplateText,
                 EncodePreflight = CurrentEncodePreflightOptions,
+                VsScopeExecutablePath = _vsScopeExecutablePath,
                 DeewOptions = pendingDeew ?? currentSettings.DeewOptions
             });
 
@@ -3332,6 +3331,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         QueueCompletionAction = settings.QueueCompletionAction;
         _outputNamingTemplate = settings.OutputNamingTemplate?.Trim() ?? string.Empty;
         _encodePreflightOptions = settings.EffectiveEncodePreflight;
+        _vsScopeExecutablePath = settings.VsScopeExecutablePath?.Trim() ?? string.Empty;
         OnPropertyChanged(nameof(OutputNamingTemplateText));
         OnPropertyChanged(nameof(OutputNamingDisplayText));
         OnPropertyChanged(nameof(CurrentEncodePreflightOptions));
@@ -3446,7 +3446,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             || _isCheckingUpdates
             || _isDownloadingAppUpdateInstaller
             || _isWritingSystemPath
-            || _vapourSynthPreviewService.HasActiveSession
             || Volatile.Read(ref _templateLibraryMutationCount) > 0
             || SetupGuideModule.IsSetupGuideInstallRunning
             || SetupGuideModule.IsRefreshingSetupGuide
@@ -4447,6 +4446,18 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             .OrderByDescending(binary => binary.Architecture == preferredArchitecture)
             .ThenBy(binary => binary.Source)
             .FirstOrDefault();
+    }
+
+    internal void ApplyVsScopeExecutablePathAndSave(string? path)
+    {
+        var normalized = path?.Trim() ?? string.Empty;
+        if (string.Equals(_vsScopeExecutablePath, normalized, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _vsScopeExecutablePath = normalized;
+        SaveSettings();
     }
 }
 

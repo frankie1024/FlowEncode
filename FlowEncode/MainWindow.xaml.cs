@@ -15,7 +15,6 @@ using FlowEncode.Controls.Overview;
 using FlowEncode.Controls.Shared;
 using FlowEncode.Controls.Settings;
 using FlowEncode.Controls.Templates;
-using FlowEncode.Controls.VapourSynth;
 using FlowEncode.Domain;
 using FlowEncode.Infrastructure;
 using FlowEncode.ViewModels;
@@ -30,7 +29,7 @@ using WinRT.Interop;
 
 namespace FlowEncode;
 
-public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNavigationHost, IDashboardViewHost, ITemplatesViewHost, IOverviewViewHost
+public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNavigationHost, IDashboardViewHost, IOverviewViewHost
 {
     private const int WindowMessageSetIcon = 0x0080;
     private const int WindowIconSmall = 0;
@@ -40,8 +39,10 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
     private const int SystemColorGrayText = 17;
     private const double StackedWorkspaceWidth = 960;
     private const double CompactFormsWidth = 700;
+    private const string LaunchVsScopeNavigationTag = "launch-vsscope";
     private readonly AppLaunchActivation _launchActivation;
     private readonly LocalAppSettingsService _localAppSettingsService;
+    private readonly IVsScopeBridgeService _vsScopeBridgeService;
     private readonly IAppDiagnostics _diagnostics;
     private readonly SemaphoreSlim _externalVapourSynthOpenLock = new(1, 1);
     private readonly TaskCompletionSource<bool> _windowReadyCompletionSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -71,8 +72,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
 
     private DashboardView? DashboardPanel => GetShellSectionControl<DashboardView>(MainShellSections.Dashboard);
 
-    private VapourSynthWorkspaceView? VapourSynthWorkspacePanel => GetShellSectionControl<VapourSynthWorkspaceView>(MainShellSections.VapourSynthWorkspace);
-
     private OverviewView? OverviewPanel => GetShellSectionControl<OverviewView>(MainShellSections.Overview);
 
     private TemplatesView? TemplatesPanel => GetShellSectionControl<TemplatesView>(MainShellSections.Templates);
@@ -91,16 +90,18 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         MainWindowViewModel viewModel,
         AppLaunchActivation launchActivation,
         LocalAppSettingsService localAppSettingsService,
+        IVsScopeBridgeService vsScopeBridgeService,
         IAppDiagnostics diagnostics)
     {
         ViewModel = viewModel;
         _launchActivation = launchActivation;
         _localAppSettingsService = localAppSettingsService;
+        _vsScopeBridgeService = vsScopeBridgeService;
         _diagnostics = diagnostics;
         InitializeComponent();
         _shellSectionDefinitions = BuildShellSectionDefinitions();
         _shellSections = new MainWindowShellSectionController(ShellContentHost, CreateShellSectionControl, OnShellSectionLoaded);
-        ViewModel.RuntimeChanged += OnRuntimeChanged;
+        _vsScopeBridgeService.EncodeScriptReceived += OnVsScopeEncodeScriptReceivedAsync;
         ViewModel.SetupGuideModule.PropertyChanged += SetupGuideModule_PropertyChanged;
         ViewModel.PropertyChanged += ViewModel_SetupGuideHostPropertyChanged;
         if (ViewModel.SetupGuideModule.IsSetupGuideOpen)
@@ -126,7 +127,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
 
         if (_launchActivation.HasRequestedVapourSynthFile)
         {
-            SelectNavigationItem(MainShellSections.VapourSynthWorkspace);
+            SelectNavigationItem(MainShellSections.Overview);
         }
     }
 
@@ -154,11 +155,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
 
         try
         {
-            if (!await PrepareVapourSynthWorkspaceForCloseAsync())
-            {
-                return;
-            }
-
             if (hasRunningWork)
             {
                 var confirmed = await ShowConfirmationAsync(
@@ -176,7 +172,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
                 await ViewModel.CancelRunningJobsForShutdownAsync();
             }
 
-            await CloseVapourSynthPreviewForShutdownAsync();
             _isShutdownConfirmed = true;
             PrepareForClose();
             Close();
@@ -205,10 +200,10 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
             await ShowRecoveredSettingsNoticeIfNeededAsync();
             await ShowRecoveredWorkspaceNoticeIfNeededAsync();
             ApplyTheme(ViewModel.SettingsModule.CurrentThemePreference);
-            ApplyVapourSynthWorkspacePresentationIfLoaded();
-            if (_launchActivation.HasRequestedVapourSynthFile)
+            if (_launchActivation.HasRequestedVapourSynthFile
+                && _launchActivation.RequestedVapourSynthFilePath is { } requestedScriptPath)
             {
-                SelectNavigationItem(MainShellSections.VapourSynthWorkspace);
+                NavigateToEncodingPage(requestedScriptPath);
             }
 
             InitializeTemplateLibrarySelectionIfLoaded();
@@ -274,18 +269,13 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
                 ShellSectionLifetime.Sticky,
                 () => CreateSectionView<BluRayDemuxView>(ViewModel.BluRayDemuxModule),
                 static (control, _, contentPadding, stackedWorkspace, compactForms) => ((BluRayDemuxView)control).ApplyLayout(stackedWorkspace, compactForms, contentPadding)),
-            [MainShellSections.VapourSynthWorkspace] = new(
-                ShellSectionLifetime.Sticky,
-                () => CreateSectionView<VapourSynthWorkspaceView>(),
-                null,
-                (_, window) => window.ApplyVapourSynthWorkspacePresentationIfLoaded()),
             [MainShellSections.Overview] = new(
                 ShellSectionLifetime.Sticky,
                 () => CreateSectionView<OverviewView>(ViewModel.OverviewModule, view => view.Host = this),
                 static (control, width, contentPadding, stackedWorkspace, compactForms) => ((OverviewView)control).ApplyLayout(stackedWorkspace, compactForms, width < OverviewRateValueStackedWidth, contentPadding)),
             [MainShellSections.Templates] = new(
                 ShellSectionLifetime.Sticky,
-                () => CreateSectionView<TemplatesView>(ViewModel.TemplatesModule, view => view.Host = this),
+                () => CreateSectionView<TemplatesView>(ViewModel.TemplatesModule),
                 static (control, _, contentPadding, stackedWorkspace, compactForms) => ((TemplatesView)control).ApplyLayout(stackedWorkspace, compactForms, contentPadding),
                 (_, window) => window.InitializeTemplateLibrarySelectionIfLoaded()),
             [MainShellSections.AudioProcessing] = new(
@@ -339,8 +329,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         return await _shellSections.WaitForMaterializedAsync(tag);
     }
 
-    private bool? _pendingTemplatesVapourSynthSnippetsTab;
-
     private void ShowShellSection(string tag)
     {
         _activeShellSectionTag = MainShellSections.Normalize(tag);
@@ -353,20 +341,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         _shellSections.Show(_activeShellSectionTag, transitionKind);
     }
 
-    private void ApplyVapourSynthWorkspacePresentationIfLoaded()
-    {
-        if (VapourSynthWorkspacePanel is null)
-        {
-            return;
-        }
-
-        VapourSynthWorkspacePanel.ViewModel.ApplyLanguage(ViewModel.SettingsModule.CurrentLanguagePreference);
-        VapourSynthWorkspacePanel.UpdateEditorPresentation(RootLayout.ActualTheme);
-        VapourSynthWorkspacePanel.UpdatePreviewPresentation(
-            ViewModel.SettingsModule.CurrentLanguagePreference,
-            ViewModel.SettingsModule.CurrentThemePreference);
-    }
-
     private void InitializeTemplateLibrarySelectionIfLoaded()
     {
         if (TemplatesPanel is null)
@@ -375,26 +349,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         }
 
         TemplatesPanel.InitializeSelectionIfLoaded();
-    }
-
-    private async Task<bool> PrepareVapourSynthWorkspaceForCloseAsync()
-    {
-        if (VapourSynthWorkspacePanel is null)
-        {
-            return true;
-        }
-
-        return await VapourSynthWorkspacePanel.PrepareForAppCloseAsync(RootLayout.XamlRoot);
-    }
-
-    private async Task CloseVapourSynthPreviewForShutdownAsync()
-    {
-        if (VapourSynthWorkspacePanel is null)
-        {
-            return;
-        }
-
-        await VapourSynthWorkspacePanel.ClosePreviewWindowForAppShutdownAsync();
     }
 
     private async void RootLayout_DragOver(object sender, DragEventArgs e)
@@ -442,12 +396,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
             if (droppedFiles.Count == 2 && IsQuickCompareFilePair(droppedFiles[0].Path, droppedFiles[1].Path))
             {
                 e.AcceptedOperation = DataPackageOperation.Copy;
-                var firstPath = droppedFiles[0].Path;
-                var isScriptFirst = AppLaunchActivation.ClassifyFilePath(firstPath) == DragDropPayloadType.Script;
-                await OpenQuickComparePreviewAsync(
-                    firstPath,
-                    droppedFiles[1].Path,
-                    labelFiltered: isScriptFirst ? ViewModel.Texts.CompareFilteredOutputLabel(Path.GetFileName(firstPath)) : null);
+                await CompareInVsScopeAsync([droppedFiles[0].Path, droppedFiles[1].Path]);
                 return;
             }
 
@@ -467,16 +416,8 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
                 switch (payloadType)
                 {
                     case DragDropPayloadType.Script:
-                        await HandleExternalVapourSynthOpenAsync(firstFile.Path);
-                        break;
                     case DragDropPayloadType.Video:
                         NavigateToEncodingPage(firstFile.Path);
-                        break;
-                    case DragDropPayloadType.VapourSynthVideo:
-                        if (VapourSynthWorkspacePanel is { } workspace)
-                        {
-                            await workspace.CreateScriptFromDroppedVideoAsync(firstFile.Path);
-                        }
                         break;
                     case DragDropPayloadType.Audio:
                         NavigateToAudioProcessingPage(firstFile.Path);
@@ -510,74 +451,333 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
     private void RootLayout_ActualThemeChanged(FrameworkElement sender, object args)
     {
         ApplyTitleBarColors(sender.ActualTheme);
-        if (VapourSynthWorkspacePanel is not null)
+    }
+
+    public async Task LaunchVsScopeAsync()
+    {
+        try
         {
-            VapourSynthWorkspacePanel.UpdateEditorPresentation(sender.ActualTheme);
+            var theme = ViewModel.SettingsModule.CurrentThemePreference;
+            var result = await _vsScopeBridgeService.LaunchOrFocusAsync(theme);
+            await HandleVsScopeLaunchResultAsync(
+                result,
+                locatedPath => _vsScopeBridgeService.LaunchOrFocusAsync(theme, locatedPath));
+        }
+        catch (Exception ex)
+        {
+            await ReportNonFatalWindowExceptionAsync("Failed to launch VSScope", ViewModel.Texts.VsScopeLaunchFailedTitle, ex);
+        }
+    }
+
+    public async Task OpenInVsScopeAsync(string? filePath, int? frame = null, bool autoPreview = false)
+    {
+        try
+        {
+            var theme = ViewModel.SettingsModule.CurrentThemePreference;
+            var result = string.IsNullOrWhiteSpace(filePath)
+                ? await _vsScopeBridgeService.LaunchOrFocusAsync(theme)
+                : await _vsScopeBridgeService.OpenFileAsync(filePath, theme, frame, autoPreview);
+            await HandleVsScopeLaunchResultAsync(
+                result,
+                locatedPath => string.IsNullOrWhiteSpace(filePath)
+                    ? _vsScopeBridgeService.LaunchOrFocusAsync(theme, locatedPath)
+                    : _vsScopeBridgeService.OpenFileAsync(filePath, theme, frame, autoPreview, locatedPath));
+        }
+        catch (Exception ex)
+        {
+            await ReportNonFatalWindowExceptionAsync("Failed to open file in VSScope", ViewModel.Texts.VsScopeLaunchFailedTitle, ex);
+        }
+    }
+
+    public async Task CompareInVsScopeAsync(IReadOnlyList<string> paths, int? frame = null)
+    {
+        try
+        {
+            var theme = ViewModel.SettingsModule.CurrentThemePreference;
+            var result = await _vsScopeBridgeService.CompareAsync(paths, theme, frame);
+            await HandleVsScopeLaunchResultAsync(
+                result,
+                locatedPath => _vsScopeBridgeService.CompareAsync(paths, theme, frame, locatedPath));
+        }
+        catch (Exception ex)
+        {
+            await ReportNonFatalWindowExceptionAsync("Failed to open VSScope compare", ViewModel.Texts.CompareWithSourceFailedTitle, ex);
         }
     }
 
     public async Task OpenQuickComparePreviewAsync(
         string sourceAPath,
         string sourceBPath,
-        string? labelA = null,
-        string? labelB = null,
         VapourSynthScriptSnapshot? sourceAScriptSnapshot = null,
-        int? preferredOutputIndexA = null,
-        string? labelFiltered = null,
-        EncodingProfile? encodingProfile = null,
         int? initialFrameNumber = null)
     {
-        try
+        var resolvedSourceA = _vsScopeBridgeService.ResolveCompareSourcePath(sourceAPath, sourceAScriptSnapshot);
+        if (string.IsNullOrWhiteSpace(resolvedSourceA) || string.IsNullOrWhiteSpace(sourceBPath) || !File.Exists(sourceBPath))
         {
-            var workspaceViewModel = App.GetService<VapourSynthWorkspaceViewModel>();
-            if (workspaceViewModel.IsScriptActionRunning)
+            await ShowMessageAsync(ViewModel.Texts.CompareWithSourceFailedTitle, ViewModel.Texts.CompareWithSourceFailedMessage);
+            return;
+        }
+
+        await CompareInVsScopeAsync([resolvedSourceA, sourceBPath], initialFrameNumber);
+    }
+
+    private async Task HandleVsScopeLaunchResultAsync(
+        VsScopeLaunchResult result,
+        Func<string, Task<VsScopeLaunchResult>> retryWithPath)
+    {
+        if (result.Succeeded)
+        {
+            return;
+        }
+
+        if (result.MissingExecutable)
+        {
+            var texts = ViewModel.Texts;
+            var releaseLink = new HyperlinkButton
             {
-                await ShowMessageAsync(
-                    ViewModel.Texts.JobMenuCompareWithSource,
-                    ViewModel.Texts.JobMenuCompareWithSourceBusyToolTip);
+                Content = texts.VsScopeReleasePageLink,
+                Padding = new Thickness(0, 4, 0, 0)
+            };
+            releaseLink.Click += (_, _) => OpenUrl(IVsScopeBridgeService.ReleaseUrl);
+
+            var contentPanel = new StackPanel { Spacing = 8 };
+            contentPanel.Children.Add(new TextBlock
+            {
+                Text = texts.VsScopeNotFoundMessage,
+                TextWrapping = TextWrapping.Wrap
+            });
+            contentPanel.Children.Add(releaseLink);
+
+            var dialog = new ContentDialog
+            {
+                XamlRoot = RootLayout.XamlRoot,
+                RequestedTheme = RootLayout.ActualTheme,
+                Title = texts.VsScopeNotFoundTitle,
+                Content = contentPanel,
+                PrimaryButtonText = texts.VsScopeInstallNowButton,
+                SecondaryButtonText = texts.VsScopeLocateButton,
+                CloseButtonText = texts.CancelButton,
+                DefaultButton = ContentDialogButton.Primary
+            };
+
+            var choice = await WindowInteractionHelper.ShowContentDialogAsync(dialog, nameof(MainWindow));
+            if (choice == ContentDialogResult.Primary)
+            {
+                var installedPath = await InstallVsScopeWithProgressDialogAsync();
+                if (!string.IsNullOrWhiteSpace(installedPath))
+                {
+                    var retryInstalled = await retryWithPath(installedPath);
+                    if (!retryInstalled.Succeeded)
+                    {
+                        await ShowMessageAsync(
+                            texts.VsScopeLaunchFailedTitle,
+                            string.IsNullOrWhiteSpace(retryInstalled.ErrorMessage) ? texts.CompareWithSourceFailedMessage : retryInstalled.ErrorMessage);
+                    }
+                }
+
                 return;
             }
 
-            EnsureShellSectionControl(MainShellSections.VapourSynthWorkspace);
-            if (VapourSynthWorkspacePanel is not null)
+            if (choice != ContentDialogResult.Secondary)
             {
-                var result = await VapourSynthWorkspacePanel.OpenQuickComparePreviewAsync(
-                    sourceAPath,
-                    sourceBPath,
-                    labelA,
-                    labelB,
-                    sourceAScriptSnapshot,
-                    preferredOutputIndexA,
-                    labelFiltered,
-                    encodingProfile,
-                    initialFrameNumber);
-                if (result.Busy)
-                {
-                    await ShowMessageAsync(
-                        ViewModel.Texts.JobMenuCompareWithSource,
-                        ViewModel.Texts.JobMenuCompareWithSourceBusyToolTip);
-                }
-                else if (!result.Opened)
-                {
-                    var detail = string.IsNullOrWhiteSpace(result.ErrorMessage)
-                        ? ViewModel.Texts.CompareWithSourceFailedMessage
-                        : result.ErrorMessage;
-                    await ShowMessageAsync(ViewModel.Texts.CompareWithSourceFailedTitle, detail);
-                }
+                return;
             }
+
+            var pickedPath = WindowInteractionHelper.PickOpenFilePath(
+                WindowNative.GetWindowHandle(this),
+                texts.VsScopePickExecutableTitle,
+                string.Empty,
+                new NativeFileDialogHelper.FileDialogFilter(
+                    texts.VsScopeExecutableFilterDescription,
+                    "VSScope.exe;vsscope.exe;vsscope.cmd"));
+            if (string.IsNullOrWhiteSpace(pickedPath))
+            {
+                return;
+            }
+
+            var pinError = await ViewModel.SetupGuideModule.PinSetupDependencyBinaryAsync(SetupDependencyKind.VsScope, pickedPath);
+            if (!string.IsNullOrWhiteSpace(pinError))
+            {
+                ViewModel.ApplyVsScopeExecutablePathAndSave(pickedPath);
+            }
+
+            var retryResult = await retryWithPath(pickedPath);
+            if (!retryResult.Succeeded)
+            {
+                await ShowMessageAsync(
+                    texts.VsScopeLaunchFailedTitle,
+                    string.IsNullOrWhiteSpace(retryResult.ErrorMessage) ? texts.CompareWithSourceFailedMessage : retryResult.ErrorMessage);
+            }
+
+            return;
+        }
+
+        await ShowMessageAsync(
+            ViewModel.Texts.VsScopeLaunchFailedTitle,
+            string.IsNullOrWhiteSpace(result.ErrorMessage) ? ViewModel.Texts.CompareWithSourceFailedMessage : result.ErrorMessage);
+    }
+
+    private async Task<string?> InstallVsScopeWithProgressDialogAsync()
+    {
+        var texts = ViewModel.Texts;
+        using var cts = new CancellationTokenSource();
+
+        var statusText = new TextBlock
+        {
+            Text = texts.VsScopePreparingInstallStatus,
+            TextWrapping = TextWrapping.Wrap
+        };
+        var progressBar = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            IsIndeterminate = true
+        };
+        var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
+        panel.Children.Add(statusText);
+        panel.Children.Add(progressBar);
+
+        var progressDialog = new ContentDialog
+        {
+            XamlRoot = RootLayout.XamlRoot,
+            RequestedTheme = RootLayout.ActualTheme,
+            Title = texts.VsScopeInstallingTitle,
+            Content = panel,
+            CloseButtonText = texts.CancelButton
+        };
+
+        var dialogClosed = false;
+        progressDialog.CloseButtonClick += (_, _) =>
+        {
+            try { cts.Cancel(); } catch (ObjectDisposedException) { }
+        };
+
+        var installTask = ViewModel.SetupGuideModule.InstallVsScopeAsync(
+            update =>
+            {
+                DispatcherQueue.TryEnqueue(() =>
+                {
+                    if (dialogClosed)
+                    {
+                        return;
+                    }
+
+                    progressBar.IsIndeterminate = update.IsIndeterminate;
+                    if (!update.IsIndeterminate)
+                    {
+                        progressBar.Value = Math.Clamp(update.Percent, 0, 100);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(update.StatusText))
+                    {
+                        statusText.Text = update.StatusText;
+                    }
+                });
+            },
+            cts.Token);
+
+        _ = installTask.ContinueWith(
+            _ => DispatcherQueue.TryEnqueue(() =>
+            {
+                if (!dialogClosed)
+                {
+                    progressDialog.Hide();
+                }
+            }),
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
+
+        await WindowInteractionHelper.ShowContentDialogAsync(progressDialog, nameof(MainWindow));
+        dialogClosed = true;
+
+        string? installError;
+        try
+        {
+            installError = await installTask;
+        }
+        catch (OperationCanceledException)
+        {
+            ViewModel.StatusText = texts.VsScopeInstallCancelledStatus;
+            return null;
         }
         catch (Exception ex)
         {
-            await ReportNonFatalWindowExceptionAsync("Failed to open quick compare preview", ViewModel.Texts.CompareWithSourceFailedTitle, ex);
+            installError = ex.Message;
         }
+
+        if (!string.IsNullOrWhiteSpace(installError))
+        {
+            var errorDialog = new ContentDialog
+            {
+                XamlRoot = RootLayout.XamlRoot,
+                RequestedTheme = RootLayout.ActualTheme,
+                Title = texts.VsScopeInstallFailedTitle,
+                Content = new TextBlock
+                {
+                    Text = installError,
+                    TextWrapping = TextWrapping.Wrap
+                },
+                PrimaryButtonText = texts.OkButton,
+                SecondaryButtonText = texts.VsScopeDownloadButton,
+                DefaultButton = ContentDialogButton.Primary
+            };
+
+            var errorChoice = await WindowInteractionHelper.ShowContentDialogAsync(errorDialog, nameof(MainWindow));
+            if (errorChoice == ContentDialogResult.Secondary)
+            {
+                OpenUrl(IVsScopeBridgeService.ReleaseUrl);
+            }
+
+            return null;
+        }
+
+        var detected = _vsScopeBridgeService.DetectExecutable();
+        if (!detected.IsAvailable || string.IsNullOrWhiteSpace(detected.ExecutablePath))
+        {
+            await ShowMessageAsync(texts.VsScopeInstallFailedTitle, texts.CompareWithSourceFailedMessage);
+            return null;
+        }
+
+        return detected.ExecutablePath;
+    }
+
+    private Task<string?> OnVsScopeEncodeScriptReceivedAsync(VsScopeEncodeScriptRequest request)
+    {
+        var tcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fileName = Path.GetFileName(request.OriginalScriptPath ?? request.ResolvedScriptPath);
+
+        if (!DispatcherQueue.TryEnqueue(() =>
+            {
+                try
+                {
+                    NavigateToEncodingPage(request.ResolvedScriptPath);
+                    ViewModel.StatusText = ViewModel.Texts.VsScopeBridgeLoadedStatus(fileName);
+                    tcs.TrySetResult(ViewModel.Texts.VsScopeBridgeLoadedReply(fileName));
+                }
+                catch (Exception ex)
+                {
+                    _diagnostics.WriteException(
+                        nameof(MainWindow),
+                        "Handle VSScope encode script bridge request",
+                        ex,
+                        AppDiagnosticSeverity.Error);
+                    tcs.TrySetResult(ex.Message);
+                }
+            }))
+        {
+            tcs.TrySetResult("FlowEncode UI unavailable");
+        }
+
+        return tcs.Task;
     }
 
     private static bool IsQuickCompareFilePair(string pathA, string pathB)
     {
-        var typeA = AppLaunchActivation.ClassifyFilePath(pathA, forVapourSynthWorkspace: true);
-        var typeB = AppLaunchActivation.ClassifyFilePath(pathB, forVapourSynthWorkspace: true);
-        var isVideoA = typeA is DragDropPayloadType.Video or DragDropPayloadType.VapourSynthVideo;
-        var isVideoB = typeB is DragDropPayloadType.Video or DragDropPayloadType.VapourSynthVideo;
+        var typeA = AppLaunchActivation.ClassifyFilePath(pathA);
+        var typeB = AppLaunchActivation.ClassifyFilePath(pathB);
+        var isVideoA = typeA == DragDropPayloadType.Video;
+        var isVideoB = typeB == DragDropPayloadType.Video;
         var validA = isVideoA || typeA == DragDropPayloadType.Script;
         var validB = isVideoB || typeB == DragDropPayloadType.Script;
         return validA && validB && (isVideoA || isVideoB);
@@ -596,15 +796,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         try
         {
             await _windowReadyCompletionSource.Task;
-            ActivateAndBringToFront();
-            SelectNavigationItem(MainShellSections.VapourSynthWorkspace);
-            if (await WaitForShellSectionMaterializedAsync(MainShellSections.VapourSynthWorkspace)
-                && VapourSynthWorkspacePanel is not null)
-            {
-                await VapourSynthWorkspacePanel.OpenExternalDocumentAsync(normalizedPath);
-            }
-
-            ActivateAndBringToFront();
+            NavigateToEncodingPage(normalizedPath);
         }
         catch (Exception ex)
         {
@@ -619,8 +811,17 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
     public void NavigateToEncodingPage(string sourcePath)
     {
         ViewModel.SourcePath = sourcePath;
-        SelectNavigationItem("overview");
+        SelectNavigationItem(MainShellSections.Overview);
         ActivateAndBringToFront();
+    }
+
+    private async void ShellNavigationView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (ReferenceEquals(args.InvokedItemContainer, VsScopeNavItem)
+            || string.Equals(args.InvokedItemContainer?.Tag?.ToString(), LaunchVsScopeNavigationTag, StringComparison.Ordinal))
+        {
+            await LaunchVsScopeAsync();
+        }
     }
 
     private async void ShellNavigationView_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
@@ -632,19 +833,15 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
                 : args.SelectedItemContainer?.Tag?.ToString()
                 ?? (ShellNavigationView.SelectedItem as NavigationViewItem)?.Tag?.ToString()
                 ?? MainShellSections.Dashboard;
+            if (string.Equals(tag, LaunchVsScopeNavigationTag, StringComparison.Ordinal))
+            {
+                return;
+            }
+
             await NavigateToShellSectionAsync(tag);
             if (string.Equals(MainShellSections.Normalize(tag), MainShellSections.Templates, StringComparison.Ordinal))
             {
-                if (_pendingTemplatesVapourSynthSnippetsTab is bool showSnippetsTab)
-                {
-                    _pendingTemplatesVapourSynthSnippetsTab = null;
-                    TemplatesPanel?.SelectVapourSynthSection(showSnippetsTab);
-                }
-                else
-                {
-                    TemplatesPanel?.SelectEncodingProfilesSection();
-                    TemplatesPanel?.RestoreCurrentTemplateSelection();
-                }
+                TemplatesPanel?.RestoreCurrentTemplateSelection();
             }
         }
         catch (Exception ex)
@@ -1044,12 +1241,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         _setupGuideOverlay.Visibility = ViewModel.SetupGuideModule.SetupGuideVisibility;
     }
 
-    private void OnRuntimeChanged()
-    {
-        App.GetService<IVapourSynthWorkspaceLanguageService>().InvalidateCaches();
-        VapourSynthWorkspacePanel?.RefreshRuntime();
-    }
-
     private void SetupGuideModule_PropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         if (string.IsNullOrEmpty(e.PropertyName)
@@ -1364,7 +1555,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
             {
                 ApplyTitleBarColors(RootLayout.ActualTheme);
                 ViewModel.RefreshTemplateLibraryView();
-                ApplyVapourSynthWorkspacePresentationIfLoaded();
             }
             catch (Exception ex)
             {
@@ -1474,8 +1664,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
     }
 
     private DragDropPayloadType ClassifyDroppedFilePath(string filePath) =>
-        AppLaunchActivation.ClassifyFilePath(filePath,
-            forVapourSynthWorkspace: string.Equals(_activeShellSectionTag, MainShellSections.VapourSynthWorkspace, StringComparison.Ordinal));
+        AppLaunchActivation.ClassifyFilePath(filePath);
 
     private void ResetActiveDragState()
     {
@@ -1545,7 +1734,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         {
             DragDropPayloadType.Script => (texts.DragDropScriptOverlayTitle, texts.DragDropScriptOverlayHint),
             DragDropPayloadType.Video => (texts.DragDropVideoOverlayTitle, texts.DragDropVideoOverlayHint),
-            DragDropPayloadType.VapourSynthVideo => (texts.DragDropVapourSynthVideoOverlayTitle, texts.DragDropVapourSynthVideoOverlayHint),
             DragDropPayloadType.Audio => (texts.DragDropAudioOverlayTitle, texts.DragDropAudioOverlayHint),
             DragDropPayloadType.BluRayFolder => (texts.DragDropBluRayOverlayTitle, texts.DragDropBluRayOverlayHint),
             DragDropPayloadType.DemuxMkv => (texts.DragDropDemuxMkvOverlayTitle, texts.DragDropDemuxMkvOverlayHint),
@@ -1590,7 +1778,6 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
 
             ApplyTheme(ViewModel.SettingsModule.CurrentThemePreference);
             UpdateSettingsNavigationItem();
-            ApplyVapourSynthWorkspacePresentationIfLoaded();
 
             var workspaceRootChanged = !string.Equals(
                 previousWorkspaceRootPath,
@@ -1637,6 +1824,11 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         return OpenSetupGuideAsync();
     }
 
+    Task IOverviewViewHost.OpenInVsScopeAsync(string? filePath, int? frame, bool autoPreview)
+    {
+        return OpenInVsScopeAsync(filePath, frame, autoPreview);
+    }
+
     void IShellNavigationHost.NavigateToShellSection(string tag)
     {
         SelectNavigationItem(tag);
@@ -1647,56 +1839,9 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         SelectNavigationItem(tag);
     }
 
-    async Task ITemplatesViewHost.OpenVapourSynthScriptTemplateAsync(VapourSynthUserScriptTemplate template)
+    Task IDashboardViewHost.LaunchVsScopeAsync()
     {
-        SelectNavigationItem(MainShellSections.VapourSynthWorkspace);
-        if (await WaitForShellSectionMaterializedAsync(MainShellSections.VapourSynthWorkspace)
-            && VapourSynthWorkspacePanel is not null)
-        {
-            await VapourSynthWorkspacePanel.OpenScriptTemplateAsync(template);
-        }
-    }
-
-    async Task ITemplatesViewHost.InsertVapourSynthUserSnippetAsync(VapourSynthUserSnippet snippet)
-    {
-        SelectNavigationItem(MainShellSections.VapourSynthWorkspace);
-        if (await WaitForShellSectionMaterializedAsync(MainShellSections.VapourSynthWorkspace)
-            && VapourSynthWorkspacePanel is not null)
-        {
-            await VapourSynthWorkspacePanel.InsertUserSnippetAsync(snippet);
-        }
-    }
-
-    async Task ITemplatesViewHost.NotifyVapourSynthUserLibraryChangedAsync()
-    {
-        if (VapourSynthWorkspacePanel is not null)
-        {
-            await VapourSynthWorkspacePanel.ReloadUserLibraryAsync();
-        }
-    }
-
-    public async Task OpenTemplatesPageForVapourSynthAsync(bool showSnippetsTab)
-    {
-        var isAlreadySelected = (ShellNavigationView.SelectedItem as NavigationViewItem)?.Tag?.ToString() is string currentTag
-            && string.Equals(MainShellSections.Normalize(currentTag), MainShellSections.Templates, StringComparison.Ordinal);
-        if (isAlreadySelected)
-        {
-            _pendingTemplatesVapourSynthSnippetsTab = null;
-            if (await WaitForShellSectionMaterializedAsync(MainShellSections.Templates))
-            {
-                TemplatesPanel?.SelectVapourSynthSection(showSnippetsTab);
-            }
-            return;
-        }
-
-        _pendingTemplatesVapourSynthSnippetsTab = showSnippetsTab;
-        SelectNavigationItem(MainShellSections.Templates);
-        await WaitForShellSectionMaterializedAsync(MainShellSections.Templates);
-    }
-
-    public void NotifyTemplatesVapourSynthLibraryChanged()
-    {
-        TemplatesPanel?.RefreshVapourSynthUserLibrary();
+        return LaunchVsScopeAsync();
     }
 
     private void ApplyEmbeddedAppIcon()
@@ -1897,7 +2042,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
 
         _closeCleanupCompleted = true;
         Activated -= MainWindow_Activated;
-        ViewModel.RuntimeChanged -= OnRuntimeChanged;
+        _vsScopeBridgeService.EncodeScriptReceived -= OnVsScopeEncodeScriptReceivedAsync;
         ViewModel.SetupGuideModule.PropertyChanged -= SetupGuideModule_PropertyChanged;
         ViewModel.PropertyChanged -= ViewModel_SetupGuideHostPropertyChanged;
         RootLayout.ActualThemeChanged -= RootLayout_ActualThemeChanged;

@@ -36,8 +36,7 @@ public sealed class LocalAppPaths
         SettingsPath = Path.Combine(SettingsRootPath, "settings.json");
         SetupGuideCachePath = Path.Combine(SettingsRootPath, "setup-guide-cache.json");
         EnvironmentOwnershipPath = Path.Combine(SettingsRootPath, "environment-ownership.json");
-        VapourSynthUserLibraryPath = Path.Combine(SettingsRootPath, "vapoursynth-user-library.json");
-        SlowPicsAuthPath = Path.Combine(SettingsRootPath, "slowpics-auth.dat");
+        VsScopeHandoffRootPath = Path.Combine(DataRootPath, "vsscope-handoff");
 
         var configuredWorkspaceRootPath = ReadConfiguredWorkspaceRootPath(localApplicationDataPath);
         var workspaceRootPath = ResolveStartupWorkspaceRootPath(
@@ -93,9 +92,7 @@ public sealed class LocalAppPaths
 
     public string EnvironmentOwnershipPath { get; }
 
-    public string VapourSynthUserLibraryPath { get; }
-
-    public string SlowPicsAuthPath { get; }
+    public string VsScopeHandoffRootPath { get; }
 
     public string GetManagedExternalToolDirectory(ExternalToolKind kind)
     {
@@ -103,6 +100,7 @@ public sealed class LocalAppPaths
         {
             ExternalToolKind.Ffmpeg => "ffmpeg",
             ExternalToolKind.Av1an => "av1an",
+            ExternalToolKind.VsScope => "vsscope",
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
         });
     }

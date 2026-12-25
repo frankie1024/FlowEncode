@@ -18,7 +18,6 @@ public static class RegisteredToolKindExtensions
             RegisteredToolKind.PythonModuleVsjetpack => "vsjetpack",
             RegisteredToolKind.VapourSynthUtilityPlugins => "vapoursynth-fillborders / vsfpng",
             RegisteredToolKind.PythonModuleNumpy => "numpy",
-            RegisteredToolKind.PythonModuleJediLsp => "jedi-language-server",
             RegisteredToolKind.Avs2PipeMod => "Avs2Pipemod",
             RegisteredToolKind.Av1an => "Av1an",
             RegisteredToolKind.DgDemux => "DGDemux",
@@ -28,6 +27,7 @@ public static class RegisteredToolKindExtensions
             RegisteredToolKind.OpusExt => "Opus Encoder",
             RegisteredToolKind.VapourSynthVshipPlugin => "Vship (VapourSynth)",
             RegisteredToolKind.Ffvship => "FFVship",
+            RegisteredToolKind.VsScope => "VSScope",
             _ => kind.ToString()
         };
     }

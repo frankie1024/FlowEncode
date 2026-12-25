@@ -22,9 +22,9 @@
     <meta property="og:title" content="FlowEncode - Windows Video Encoding, Audio Transcoding &amp; VapourSynth Frontend">
     <meta
       property="og:description"
-      content="A Windows x64 desktop frontend for video encoding, audio transcoding, Blu-ray/MKV demuxing, and VapourSynth script editing and A/B comparison."
+      content="A Windows x64 desktop frontend for video encoding, audio transcoding, Blu-ray/MKV demuxing, and bidirectional VSScope integration for VapourSynth workflows."
     >
-    <meta property="og:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-vs-compare-en.png">
+    <meta property="og:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-dashboard-en.png">
     <meta property="og:url" content="https://frankie1024.github.io/FlowEncode/en/">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="FlowEncode - Windows Video Encoding, Audio Transcoding &amp; VapourSynth Frontend">
@@ -32,7 +32,7 @@
       name="twitter:description"
       content="A Windows x64 desktop frontend for video encoding, audio transcoding, Blu-ray/MKV demuxing, and VapourSynth workflows."
     >
-    <meta name="twitter:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-vs-compare-en.png">
+    <meta name="twitter:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-dashboard-en.png">
     <script>
       (() => {
         const theme = window.localStorage.getItem("flowencode-theme");
@@ -82,7 +82,7 @@
           <p class="eyebrow">Windows x64 desktop frontend</p>
           <h1>FlowEncode</h1>
           <p class="lead">
-            Encode video, transcode audio, extract Blu-ray or MKV tracks, and edit and compare VapourSynth scripts on Windows x64.
+            Encode video, transcode audio, extract Blu-ray or MKV tracks, and pair bidirectionally with VSScope for VapourSynth editing and visual comparison on Windows x64.
           </p>
           <p class="lead secondary">
             Supports x264, x265, SVT-AV1, Av1an, FFmpeg, VapourSynth, deew, DGDemux, and eac3to, with reusable templates and a unified job queue.
@@ -112,8 +112,8 @@
         </div>
         <figure class="hero-media">
           <img
-            src="../assets/flowencode-vs-compare-en.png"
-            alt="FlowEncode VapourSynth Wipe Split preview comparing a 10-bit filtered output against the source frame with A/B metadata HUDs"
+            src="../assets/flowencode-dashboard-en.png"
+            alt="FlowEncode dark-mode Dashboard bringing together Demux, VSScope integration, Video Encode, Audio Transcode, and Auto Encode"
           >
         </figure>
       </section>
@@ -133,53 +133,7 @@
       <section id="showcase" class="section" aria-labelledby="showcase-title">
         <div class="section-heading">
           <p class="eyebrow">Spotlight</p>
-          <h2 id="showcase-title">VapourSynth Editor &amp; Visual Comparison</h2>
-        </div>
-
-        <div class="showcase-stack">
-          <article class="showcase-feature">
-            <div class="showcase-copy">
-              <span class="showcase-badge">Live A/B Comparison · Animated Demo</span>
-              <h3>Wipe Split, Side-by-Side, Difference &amp; Flicker</h3>
-              <p>
-                Inspect filter chains and finished encodes right inside the preview window without switching to external players. Dual HUD overlays track frame index, pixel format, bit depth, and picture type for both outputs.
-              </p>
-              <ul class="showcase-points">
-                <li>Press C to cycle Wipe Split, Side-by-Side, Difference map, and Flicker modes, with automatic frame alignment and crop overlay.</li>
-                <li>Press F / Shift+F to cycle planes and diagnostic filters for checking banding, noise, aliasing, and edge artifacts.</li>
-                <li>Press B to save frames to the comparison basket, or batch-sample by brightness and I / P / B picture type for offline HTML, PNG, or optional slow.pics export.</li>
-              </ul>
-            </div>
-            <figure class="showcase-media">
-              <img
-                src="../assets/flowencode-vs-compare-demo-en.gif"
-                alt="FlowEncode preview demo showing Wipe Split dragging, Side-by-Side view, and Difference map"
-              >
-              <figcaption>Sweeping the Wipe divider across filtered vs. source output, then switching to Side-by-Side and Difference map.</figcaption>
-            </figure>
-          </article>
-
-          <article class="showcase-feature reverse">
-            <figure class="showcase-media">
-              <img
-                src="../assets/flowencode-vs-editor-en.png"
-                alt="FlowEncode VapourSynth editor showing pipeline node breadcrumbs, syntax highlighting, and script tools"
-              >
-              <figcaption>Multi-tab .vpy / .py editor with automatic filter-chain breadcrumbs and instant node preview.</figcaption>
-            </figure>
-            <div class="showcase-copy">
-              <span class="showcase-badge">VapourSynth Editor</span>
-              <h3>Built-in Script Editor &amp; Pipeline Debugging</h3>
-              <p>
-                Drop a video to generate a .vpy draft, then edit filters, inspect intermediate stages, run automated checks, and hand off directly to encoding.
-              </p>
-              <ul class="showcase-points">
-                <li>Automatically parses filter-chain nodes; press Shift+F5 to preview up to the variable at your cursor without rewriting set_output.</li>
-                <li>Includes a plugin/function browser, chained LSP completion with Quick Fixes, smart filter snippet insertion, and auto-reload preview on save.</li>
-                <li>Built-in detection for black borders, dirty borders, banding, aliasing, interlacing, and Blu-ray .mpls seams; F9 can automatically disable clip sampling and FrameInfo before encoding.</li>
-              </ul>
-            </div>
-          </article>
+          <h2 id="showcase-title">Encoding Workbench &amp; Bidirectional VSScope Integration</h2>
         </div>
 
         <div class="gallery-grid">
@@ -190,18 +144,18 @@
             >
             <figcaption>
               <h3>Av1an Target-Quality Auto Encode &amp; GPU QC</h3>
-              <p>Encode to VMAF, SSIMULACRA2, XPSNR, or Butteraugli targets with P5 / P95 weak-frame probing and CRF bounds, then spot-check finished outputs with FFVship GPU metrics and open the worst frames directly in A/B preview.</p>
+              <p>Encode to VMAF, SSIMULACRA2, XPSNR, or Butteraugli targets with P5 / P95 weak-frame probing and CRF bounds, then spot-check finished outputs with FFVship GPU metrics and jump straight to the worst frame in VSScope.</p>
             </figcaption>
           </figure>
 
           <figure class="gallery-card">
             <img
               src="../assets/flowencode-dashboard-en.png"
-              alt="FlowEncode dark-mode Dashboard bringing together Demux, VapourSynth, Video Encode, Audio Transcode, and Auto Encode"
+              alt="FlowEncode dark-mode Dashboard bringing together Demux, VSScope integration, Video Encode, Audio Transcode, and Auto Encode"
             >
             <figcaption>
-              <h3>Unified Workspace &amp; Guided Toolchain Setup</h3>
-              <p>Demuxing, VapourSynth, Video Encode, Audio Transcode, and Auto Encode live in one adaptive WinUI 3 desktop app with built-in installation and updates for public tools.</p>
+              <h3>Unified Workspace &amp; VSScope Bridge</h3>
+              <p>Demuxing, Video Encode, Audio Transcode, and Auto Encode live in one adaptive WinUI 3 desktop app paired bidirectionally with standalone <a href="https://github.com/frankie1024/VSScope">VSScope</a> for script editing, Vulkan preview, A/B comparison, and F9 encode handoff.</p>
             </figcaption>
           </figure>
         </div>
@@ -214,8 +168,8 @@
         </div>
         <div class="feature-grid">
           <article>
-            <h3>VapourSynth workspace</h3>
-            <p>Embedded .vpy / .py editor and multi-mode A/B preview with LSP completion, node preview, automated issue detection, basket sampling, and offline HTML / PNG / slow.pics export.</p>
+            <h3>VSScope integration</h3>
+            <p>Launch or reuse standalone VSScope for .vpy editing, Vulkan preview, and multi-mode A/B comparison, with drag-and-drop Quick Compare, Compare with Source, FFVship worst-frame jump, and F9 send-to-encode.</p>
           </article>
           <article>
             <h3>Video encoding queue</h3>
@@ -231,11 +185,11 @@
           </article>
           <article>
             <h3>Templates &amp; setup guide</h3>
-            <p>Manage .profile encoding templates, VS script templates, and filter snippets; check, install, or update supported public tools, import existing tools, and register tools to system PATH.</p>
+            <p>Manage .profile encoding templates; check, install, or update supported public tools, detect or import VSScope and existing binaries, and register CLI tools to system PATH.</p>
           </article>
           <article>
             <h3>Local processing</h3>
-            <p>All media processing runs locally; frames are uploaded to slow.pics only when confirmed in the comparison basket. Configure your workspace path in Settings.</p>
+            <p>All media processing runs locally with no uploads and no WebView2 Runtime required. Configure your workspace path freely in Settings.</p>
           </article>
         </div>
       </section>
@@ -290,7 +244,7 @@
           <span>Python 3.13+ x64</span>
           <span>vsjetpack[full]</span>
           <span>awsmfunc</span>
-          <span>Python LSP</span>
+          <span>VSScope</span>
           <span>DGDemux</span>
           <span>eac3to</span>
           <span>deew</span>

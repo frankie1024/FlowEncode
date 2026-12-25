@@ -122,9 +122,10 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition x:Name="SourcePathInputColumn" Width="*" />
                                                 <ColumnDefinition x:Name="SourcePathActionColumn" Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock
-                                                Grid.ColumnSpan="2"
+                                                Grid.ColumnSpan="3"
                                                 FontSize="{StaticResource AppCaptionFontSize}"
                                                 Foreground="{ThemeResource SubtleTextBrush}"
                                                 Text="{Binding Texts.SourceHeader}" />
@@ -146,6 +147,20 @@
                                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                                     <SymbolIcon Symbol="OpenFile" />
                                                     <TextBlock Text="{Binding Texts.BrowseButton}" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button
+                                                x:Name="OpenSourceInVsScopeButton"
+                                                Grid.Row="1"
+                                                Grid.Column="2"
+                                                Style="{StaticResource StandardButtonStyle}"
+                                                AutomationProperties.Name="{Binding Texts.OpenInVsScopeButton}"
+                                                ToolTipService.ToolTip="{Binding Texts.OpenInVsScopeTooltip}"
+                                                Click="OpenSourceInVsScopeButton_Click"
+                                                VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
+                                                    <SymbolIcon Symbol="Edit" />
+                                                    <TextBlock Text="{Binding Texts.OpenInVsScopeButton}" />
                                                 </StackPanel>
                                             </Button>
                                         </Grid>
@@ -776,35 +791,6 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
-
-                                <Border
-                                    x:Name="PreviewActionStatusBanner"
-                                    Grid.Row="0"
-                                    Padding="12,8"
-                                    Background="{ThemeResource CardBrush}"
-                                    BorderBrush="{ThemeResource AppDividerBrush}"
-                                    BorderThickness="0,0,0,1"
-                                    Visibility="Collapsed">
-                                    <Grid ColumnSpacing="{StaticResource AppSpacingS}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <ProgressRing
-                                            x:Name="PreviewActionProgressRing"
-                                            Width="16"
-                                            Height="16"
-                                            VerticalAlignment="Center"
-                                            IsActive="False" />
-                                        <TextBlock
-                                            x:Name="PreviewActionStatusText"
-                                            Grid.Column="1"
-                                            VerticalAlignment="Center"
-                                            AutomationProperties.LiveSetting="Polite"
-                                            FontSize="{StaticResource AppSmallFontSize}"
-                                            TextWrapping="Wrap" />
-                                    </Grid>
-                                </Border>
 
                                 <Grid x:Name="QueueTableHeader" Grid.Row="1" Padding="12,8" Background="{ThemeResource HeroSecondaryBrush}">
                                     <Grid.ColumnDefinitions>

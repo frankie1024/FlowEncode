@@ -81,6 +81,8 @@ public partial class App : Microsoft.UI.Xaml.Application
         var launchActivation = GetService<AppLaunchActivation>();
         launchActivation.SetRequestedVapourSynthFilePath(ResolveRequestedVapourSynthFilePath());
 
+        GetService<IVsScopeBridgeService>().StartBridgeServer();
+
         _window = GetService<MainWindow>();
         _window.Closed += MainWindow_Closed;
 
@@ -134,15 +136,8 @@ public partial class App : Microsoft.UI.Xaml.Application
         services.AddSingleton<IAutoCompressionRunner, CoordinatedAutoCompressionRunner>();
         services.AddSingleton<IGpuQualitySpotCheckRunner, FfvshipQualitySpotCheckRunner>();
         services.AddSingleton<IEncoderUpdateService, GitHubReleaseEncoderUpdateService>();
-        services.AddSingleton<IVapourSynthWorkspaceService, VapourSynthWorkspaceService>();
-        services.AddSingleton<IVapourSynthWorkspaceLanguageService, VapourSynthWorkspaceLanguageService>();
-        services.AddSingleton<IVapourSynthPreviewService, VapourSynthPreviewService>();
-        services.AddSingleton<ISlowPicsUploadService, SlowPicsUploadService>();
-        services.AddSingleton<PreviewBasketStore>();
+        services.AddSingleton<IVsScopeBridgeService, VsScopeBridgeService>();
         services.AddSingleton<MainWindowViewModel>();
-        services.AddSingleton<VapourSynthWorkspaceViewModel>();
-        services.AddTransient<VapourSynthPreviewWindowViewModel>();
-        services.AddTransient<VapourSynthPreviewWindow>();
         services.AddSingleton<MainWindow>();
 
         return services.BuildServiceProvider();

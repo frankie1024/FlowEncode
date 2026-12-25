@@ -15,22 +15,22 @@
 
   <p>
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4">
-    <img alt="Version" src="https://img.shields.io/badge/version-3.7.0-167a7f">
+    <img alt="Version" src="https://img.shields.io/badge/version-3.8.0-167a7f">
     <img alt="License" src="https://img.shields.io/badge/license-GPL--3.0--only-blue">
   </p>
 </div>
 
 ---
 
-Use FlowEncode on Windows x64 to encode video, transcode audio, extract Blu-ray or MKV tracks, and edit and compare VapourSynth scripts. Save frequently used settings as templates and run multiple jobs from one queue.
+Use FlowEncode on Windows x64 to encode video, transcode audio, extract Blu-ray or MKV tracks, and pair bidirectionally with the standalone [VSScope](https://github.com/frankie1024/VSScope) workbench for VapourSynth script editing, Vulkan preview, and A/B comparison. Save frequently used settings as templates and run multiple jobs from one queue.
 
 Get the installer or portable ZIP from [GitHub Releases](https://github.com/frankie1024/FlowEncode/releases). On first launch, follow the in-app guide to set up the tools you need.
 
-![FlowEncode VapourSynth Wipe Split comparison preview](./docs/assets/flowencode-vs-compare-en.png)
+![FlowEncode dark-mode Dashboard](./docs/assets/flowencode-dashboard-en.png)
 
 ## Table of Contents
 
-- [VapourSynth Editor & Visual Comparison](#vapoursynth-editor--visual-comparison)
+- [Bidirectional VSScope Integration & Screenshots](#bidirectional-vsscope-integration--screenshots)
 - [Feature Overview](#feature-overview)
 - [Common Workflows](#common-workflows)
 - [Supported Toolchain](#supported-toolchain)
@@ -39,25 +39,14 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 - [Development and Build](#development-and-build)
 - [Feedback and License](#feedback-and-license)
 
-## VapourSynth Editor & Visual Comparison
+## Bidirectional VSScope Integration & Screenshots
 
-### Live Multi-Mode A/B Comparison & Basket
+Starting in `v3.8.0`, VapourSynth script editing, Vulkan live preview, multi-mode A/B comparison, and basket export are handled by the standalone **[VSScope](https://github.com/frankie1024/VSScope)** workbench, connected to FlowEncode over a local named-pipe bridge:
 
-![FlowEncode Wipe Split, Side-by-Side, and Difference map comparison demo](./docs/assets/flowencode-vs-compare-demo-en.gif)
-
-- Press `C` to cycle **Wipe Split, Side-by-Side, Difference map, and Flicker** modes and sweep the divider across filtered or encoded outputs against the source. Dual HUDs track frame number, pixel format, bit depth, and picture type for both streams.
-- Includes automatic frame alignment, crop overlay, and `F` / `Shift+F` cycling through planes and diagnostic filters.
-- Press `B` to bookmark frames into the comparison basket, or batch-sample by brightness and I / P / B picture type to export offline HTML, PNGs, or upload to slow.pics on confirmation.
-
-### Built-in VapourSynth Editor & Pipeline Node Preview
-
-![FlowEncode VapourSynth editor with filter-chain node breadcrumbs](./docs/assets/flowencode-vs-editor-en.png)
-
-- Multi-tab `.vpy` / `.py` editing with a plugin/function browser, chained completion, diagnostics with Quick Fixes, and auto-reload preview on save. Drop any video to generate a draft script.
-- Automatically parses filter-chain nodes into a clickable pipeline bar; press `Shift+F5` to preview up to the variable at your cursor without editing `set_output`.
-- Built-in detection for black borders, dirty borders, banding, aliasing, interlacing, and Blu-ray `.mpls` seams. Pressing `F9` to start encoding can automatically disable clip sampling, A/B compare, and FrameInfo overlay.
-
-### More Screenshots
+- **One-click launch & instance reuse**: Open or focus VSScope directly from the sidebar, Dashboard, **Edit in VSScope** on Video Encode, **Compare with Source** on completed jobs, or **Inspect Worst Frame** in FFVship spot-checks—automatically syncing theme preference and target frame index.
+- **Send back to encode with `F9`**: Press `F9` in VSScope after preflight to hand the script straight back to FlowEncode's Video Encode page and bring it to the front. Unsaved or auto-fixed scripts are staged while preserving the original script's working directory.
+- **Drag-and-drop Quick Compare**: Drop two videos or scripts onto FlowEncode to launch VSScope directly in A/B compare mode.
+- **One-click install & update**: Detect, install, update, or pin `VSScope.exe` directly under **Settings → Environment & Dependencies → Demux / Other Dependencies**, or click **Install VSScope Now** from the launch prompt on first use. WebView2 Runtime and Python LSP are no longer required.
 
 <table>
   <tr>
@@ -74,20 +63,21 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 
 | Module | Description |
 | --- | --- |
-| Video Encode | Encode with `x264`, `x265`, or `SVT-AV1`, import HDR metadata, customize output naming rules, run encode preflight checks, and preview or copy commands. |
+| Video Encode | Encode with `x264`, `x265`, or `SVT-AV1`, import HDR metadata, customize output naming rules, run encode preflight checks, preview or copy commands, and jump to VSScope to edit scripts. |
 | Auto Encode | Encode to a target quality with `Av1an`, with output naming and preflight checks. Available metrics depend on the active `Av1an` build and installed metric plugins. |
 | Audio Transcode | Convert to FLAC, AC-3, DDP, AC-4, AAC, TrueHD, or Opus, or measure loudness. With `deew ≥5.7.3` and `harletty ≥0.9.0`, convert DTS:X and Auro-3D tracks to Atmos or AC-4 IMS. |
 | Blu-ray / MKV Demux | Extract video, audio, subtitles, and chapters from Blu-ray folders or folders containing `.mkv` files. |
-| VapourSynth | Multi-tab `.vpy` / `.py` editing with LSP completion, filter-chain node preview, automatic issue detection, multi-mode A/B comparison, and batch frame export. |
-| Queue and Templates | Manage jobs in batches, follow live progress and logs, and reuse `.profile` encoding templates, VS script templates, and filter snippets. |
-| Environment and Settings | Check, install, or import tools, and configure workspace, output naming, preflight rules, concurrency, language, and theme. |
+| VSScope Integration | Bidirectional bridge with standalone [VSScope](https://github.com/frankie1024/VSScope) for `.vpy` editing, Vulkan preview, multi-mode A/B comparison, finished-encode verification, and `F9` encode handoff. |
+| Queue and Templates | Manage jobs in batches, follow live progress and logs, open finished encodes in VSScope against the source, and reuse `.profile` encoding templates. |
+| Environment and Settings | Check, install, or import tools (including VSScope detection and path pinning), and configure workspace, output naming, preflight rules, concurrency, language, and theme. |
 
 ## Common Workflows
 
 - **Start an encode or transcode.** Drop a video, audio file, or script onto the main window. Optionally configure Output Naming (`{name}`, `{res}`, `{hdr}`, `{bitdepth}`, `{encoder}`, `{quality}`; `{hdr}` is included for HDR only) and Encode Preflight (hidden when clean; issues can be fixed or ignored) under **Settings → Behavior**, then run or queue the job.
-- **Auto Encode and weak-frame checks.** Start with a short clip containing dark scenes, motion, and fine textures. Under **Advanced Probing**, enable **Weak frames (P5 / P95)** and optionally bound the quantizer search range (`--qp-range`, e.g. `16-28`). The log highlights the starting frames of chunks with the largest shortfalls for visual inspection.
+- **Edit scripts and hand off to encoding.** Click **VSScope** from the sidebar or Dashboard, refine filters and preview in VSScope, then press `F9` to send the script directly into FlowEncode's Video Encode page.
+- **Auto Encode and weak-frame checks.** Start with a short clip containing dark scenes, motion, and fine textures. Under **Advanced Probing**, enable **Weak frames (P5 / P95)** and optionally bound the quantizer search range (`--qp-range`, e.g. `16-28`). The log highlights the starting frames of chunks with the largest shortfalls, and FFVship spot-checks can open the worst frame directly in VSScope.
 - **Extract tracks and chapters.** Open a Blu-ray folder with `DGDemux` or `eac3to`; for folders containing `.mkv` files, use `eac3to`.
-- **Compare results quickly.** Drop two videos or scripts onto the main window to open an A/B comparison, then bookmark or batch-sample frames to export offline HTML or PNGs.
+- **Compare results quickly.** Drop two videos or scripts onto the main window, or click **Compare with Source** on a completed job, to launch VSScope in A/B compare mode.
 - **Run jobs together.** All jobs share one concurrency limit by default. Enable **Separate audio and demux limits** under **Settings → Behavior** to reserve 1 extra slot each for audio transcode and Blu-ray demux. Parallel Av1an encodes still run exclusively among video jobs.
 
 ## Supported Toolchain
@@ -100,10 +90,10 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 | Blu-ray / MKV demuxing | `DGDemux`, `eac3to` |
 | Audio transcoding | `eac3to`, `deew`, `opusenc`, `FFmpeg`; DD (AC-3), DDP, AC-4, TrueHD, and DEE AAC tasks require a user-supplied, properly licensed `Dolby Encoding Engine (DEE)` |
 | Media probing & pipelines | `FFmpeg`, `FFprobe` |
-| Script runtime | `Python 3.13+ x64` (3.14 recommended), `VapourSynth R82` (with `numpy`), `vsjetpack[full]`, `awsmfunc`, optional `Python LSP` (`jedi-language-server`) |
+| Script runtime & workbench | `Python 3.13+ x64` (3.14 recommended), `VapourSynth R82` (with `numpy`), `vsjetpack[full]`, `awsmfunc`, standalone [VSScope](https://github.com/frankie1024/VSScope) |
 | Input bridges | `VSPipe`, `Avs2PipeMod` |
 
-Install or update `Python`, `VapourSynth`, `vsjetpack[full]`, `awsmfunc`, `Python LSP`, `FFmpeg`, `Av1an`, and video encoders from Settings. Obtain `Avs2PipeMod`, `DGDemux`, `eac3to`, `deew`, `DEE`, `opusenc`, and `Vship` / `FFVship` separately and import them in Settings. Installing `awsmfunc` also installs `vapoursynth-fillborders` and `vsfpng`.
+Install or update `Python`, `VapourSynth`, `vsjetpack[full]`, `awsmfunc`, `VSScope`, `FFmpeg`, `Av1an`, and video encoders from Settings. Obtain `Avs2PipeMod`, `DGDemux`, `eac3to`, `deew`, `DEE`, `opusenc`, and `Vship` / `FFVship` separately and import them in Settings. Installing `awsmfunc` also installs `vapoursynth-fillborders` and `vsfpng`.
 
 ## Installation and Runtime Requirements
 
@@ -125,7 +115,6 @@ Requires Windows 10 version 1809 or later on x64. The installer checks for these
 | --- | --- |
 | Microsoft Visual C++ Redistributable x64 | Provides native C++ runtime libraries required by desktop components. |
 | Windows App Runtime 2.7.2 x64 | Provides the WinUI 3 desktop application framework runtime. |
-| Microsoft Edge WebView2 Runtime | Hosts the built-in VapourSynth script editor. |
 
 ### Workspace and system PATH
 
@@ -133,7 +122,7 @@ Choose a workspace in Settings to store downloads, tools, encoders, and template
 
 ## Local Data and Privacy
 
-All media processing runs locally. FlowEncode sends selected frames to slow.pics only when you confirm the upload in the comparison basket. App data lives in `%LocalAppData%\FlowEncode\data`. Custom `.profile` templates are stored in the workspace `Templates` folder.
+All media processing runs locally; FlowEncode does not upload your media files or scripts. App data lives in `%LocalAppData%\FlowEncode\data`. Custom `.profile` templates are stored in the workspace `Templates` folder.
 
 ## Development and Build
 

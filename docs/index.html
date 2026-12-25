@@ -22,9 +22,9 @@
     <meta property="og:title" content="FlowEncode - Windows 视频压制、音频转码与 VapourSynth 前端">
     <meta
       property="og:description"
-      content="面向 Windows x64 的桌面前端，用于视频压制、音频转码、蓝光/MKV 解复用与 VapourSynth 脚本编辑和对比预览。"
+      content="面向 Windows x64 的桌面前端，用于视频压制、音频转码、蓝光/MKV 解复用，并与 VSScope 双向联动完成 VapourSynth 脚本编辑和对比预览。"
     >
-    <meta property="og:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-vs-compare.png">
+    <meta property="og:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-dashboard.png">
     <meta property="og:url" content="https://frankie1024.github.io/FlowEncode/">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="FlowEncode - Windows 视频压制、音频转码与 VapourSynth 前端">
@@ -32,7 +32,7 @@
       name="twitter:description"
       content="面向 Windows x64 的视频压制、音频转码、蓝光/MKV 解复用与 VapourSynth 桌面前端。"
     >
-    <meta name="twitter:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-vs-compare.png">
+    <meta name="twitter:image" content="https://frankie1024.github.io/FlowEncode/assets/flowencode-dashboard.png">
     <script>
       (() => {
         const theme = window.localStorage.getItem("flowencode-theme");
@@ -107,7 +107,7 @@
           <p class="eyebrow">Windows x64 桌面压制前端</p>
           <h1>FlowEncode</h1>
           <p class="lead">
-            在 Windows x64 上压制视频、转码音频、提取蓝光或 MKV 轨道，也可以编辑 VapourSynth 脚本并对比预览。
+            在 Windows x64 上压制视频、转码音频、提取蓝光或 MKV 轨道，并与独立工作台 VSScope 双向联动完成 VapourSynth 脚本编辑与画质对比。
           </p>
           <p class="lead secondary">
             支持 x264、x265、SVT-AV1、Av1an、FFmpeg、VapourSynth、deew、DGDemux 与 eac3to，常用参数可存为模板并由统一队列调度。
@@ -137,8 +137,8 @@
         </div>
         <figure class="hero-media">
           <img
-            src="./assets/flowencode-vs-compare.png"
-            alt="FlowEncode VapourSynth 卷帘对比预览界面，并排展示 10-bit 滤镜输出与原片 A/B 帧信息"
+            src="./assets/flowencode-dashboard.png"
+            alt="FlowEncode 深色模式主工作台，整合解复用、VSScope 联动、视频压制、音频转码与自动压制"
           >
         </figure>
       </section>
@@ -157,53 +157,7 @@
       <section id="showcase" class="section" aria-labelledby="showcase-title">
         <div class="section-heading">
           <p class="eyebrow">核心亮点</p>
-          <h2 id="showcase-title">VapourSynth 编辑器与多模式画质对比</h2>
-        </div>
-
-        <div class="showcase-stack">
-          <article class="showcase-feature">
-            <div class="showcase-copy">
-              <span class="showcase-badge">A/B 实时对比 · 动态演示</span>
-              <h3>卷帘、并排、差异图与闪烁对比</h3>
-              <p>
-                无需切换至外部播放器或脚本工具，在预览窗口中直接核对滤镜前后与压制成片效果。顶部同步显示双路帧号、色彩格式、位深与帧类型。
-              </p>
-              <ul class="showcase-points">
-                <li>按 C 在卷帘、左右并排、差异图与闪烁模式间切换，支持自动帧对齐与裁切遮罩叠加。</li>
-                <li>按 F / Shift+F 切换平面与诊断滤镜，快速检查色带、噪点、锯齿和边缘异常。</li>
-                <li>按 B 收藏当前帧到对比篮，也支持按亮度和 I / P / B 帧类型批量抽帧，导出离线 HTML、PNG 或确认后上传 slow.pics。</li>
-              </ul>
-            </div>
-            <figure class="showcase-media">
-              <img
-                src="./assets/flowencode-vs-compare-demo.gif"
-                alt="FlowEncode 预览窗口演示：拖动卷帘分割线、切换左右并排与差异图"
-              >
-              <figcaption>拖动卷帘分割线核对去色带与锐化效果，随后切换左右并排和差异图。</figcaption>
-            </figure>
-          </article>
-
-          <article class="showcase-feature reverse">
-            <figure class="showcase-media">
-              <img
-                src="./assets/flowencode-vs-editor.png"
-                alt="FlowEncode VapourSynth 编辑器界面，展示滤镜链节点导航、代码高亮与工具栏"
-              >
-              <figcaption>内置多标签脚本编辑器，自动解析滤镜链节点并支持直接预览当前节点。</figcaption>
-            </figure>
-            <div class="showcase-copy">
-              <span class="showcase-badge">VapourSynth 编辑器</span>
-              <h3>为压制脚本设计的编辑器与管线调试</h3>
-              <p>
-                拖入视频即可生成 .vpy 草稿，在同一窗口内完成滤镜编写、节点预览、问题排查和压制交接。
-              </p>
-              <ul class="showcase-points">
-                <li>自动解析滤镜链变量路径，按 Shift+F5 直接预览光标所在节点，无需手动修改 set_output。</li>
-                <li>支持插件与函数浏览器、链式 LSP 补全与快速修复、智能插入滤镜片段及保存时自动重载预览。</li>
-                <li>内置黑边、脏边、色带、锯齿、隔行检测与蓝光 .mpls 接缝检查；按 F9 转入压制时可自动关闭样片取样与 FrameInfo。</li>
-              </ul>
-            </div>
-          </article>
+          <h2 id="showcase-title">压制工作台与 VSScope 双向联动</h2>
         </div>
 
         <div class="gallery-grid">
@@ -214,18 +168,18 @@
             >
             <figcaption>
               <h3>Av1an 目标画质自动压制与 GPU 质检</h3>
-              <p>支持 VMAF、SSIMULACRA2、XPSNR 和 Butteraugli 目标画质、P5 / P95 弱帧探测与 CRF 范围限制；成片可用 FFVship 进行 GPU 抽检并直接定位最差帧做 A/B 对比。</p>
+              <p>支持 VMAF、SSIMULACRA2、XPSNR 和 Butteraugli 目标画质、P5 / P95 弱帧探测与 CRF 范围限制；成片可用 FFVship 进行 GPU 抽检并一键拉起 VSScope 定位最差帧做 A/B 对比。</p>
             </figcaption>
           </figure>
 
           <figure class="gallery-card">
             <img
               src="./assets/flowencode-dashboard.png"
-              alt="FlowEncode 深色模式主工作台，整合解复用、VapourSynth、视频压制、音频转码与自动压制"
+              alt="FlowEncode 深色模式主工作台，整合解复用、VSScope 联动、视频压制、音频转码与自动压制"
             >
             <figcaption>
-              <h3>统一工作台与工具链引导</h3>
-              <p>解复用、VapourSynth、视频压制、音频转码与自动压制集中在同一深浅自适应 WinUI 3 桌面窗口，应用内即可安装、更新或导入所需工具链。</p>
+              <h3>统一工作台与 VSScope 联动</h3>
+              <p>解复用、视频压制、音频转码与自动压制集中在同一 WinUI 3 桌面窗口，与独立 <a href="https://github.com/frankie1024/VSScope">VSScope</a> 双向联动完成脚本编辑、Vulkan 预览、成片对比与 F9 回传压制。</p>
             </figcaption>
           </figure>
         </div>
@@ -238,8 +192,8 @@
         </div>
         <div class="feature-grid">
           <article>
-            <h3>VapourSynth 工作区</h3>
-            <p>内置 .vpy / .py 编辑器与多模式 A/B 对比预览，支持 LSP 补全、节点预览、自动画面检测、对比篮抽帧以及离线 HTML / PNG / slow.pics 导出。</p>
+            <h3>VSScope 双向联动</h3>
+            <p>一键拉起或复用独立 VSScope 进行 .vpy 脚本编辑、Vulkan 预览与多模式 A/B 对比；支持双文件拖入快比、成片对比原片、FFVship 最差帧跳转及按 F9 一键送回压制。</p>
           </article>
           <article>
             <h3>视频压制队列</h3>
@@ -255,11 +209,11 @@
           </article>
           <article>
             <h3>模板库与环境引导</h3>
-            <p>管理 .profile 压制模板、VS 脚本模板和滤镜片段；内置引导可检查、安装或更新公开工具链，导入已有工具并写入系统 PATH。</p>
+            <p>管理 .profile 压制模板；内置引导可检查、安装或更新公开工具链，检测或导入 VSScope 及已有工具，并写入系统 PATH。</p>
           </article>
           <article>
             <h3>本地处理</h3>
-            <p>所有媒体处理均在本地执行，仅在对比篮确认上传时发送所选画面至 slow.pics；可在设置中自由指定工作目录。</p>
+            <p>所有媒体处理均在本地执行，不上传媒体或脚本；无需 WebView2 Runtime，可在设置中自由指定工作目录。</p>
           </article>
         </div>
       </section>
@@ -314,7 +268,7 @@
           <span>Python 3.13+ x64</span>
           <span>vsjetpack[full]</span>
           <span>awsmfunc</span>
-          <span>Python LSP</span>
+          <span>VSScope</span>
           <span>DGDemux</span>
           <span>eac3to</span>
           <span>deew</span>

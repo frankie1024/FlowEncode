@@ -11,8 +11,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-$webView2BootstrapperUrl = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
-
 function Resolve-PathOrThrow {
     param(
         [string]$Path,
@@ -64,81 +62,6 @@ function Resolve-VersionInfoVersion {
     }
 
     throw "VersionInfoVersion could not be resolved from version '$Text'."
-}
-
-function Save-WebView2Bootstrapper {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$DestinationPath
-    )
-
-    Write-Host "Downloading WebView2 bootstrapper: $webView2BootstrapperUrl"
-    try {
-        Invoke-WebRequest `
-            -Uri $webView2BootstrapperUrl `
-            -OutFile $DestinationPath `
-            -MaximumRedirection 8
-    }
-    catch {
-        $curlPath = (Get-Command curl.exe -ErrorAction SilentlyContinue).Source
-        if ([string]::IsNullOrWhiteSpace($curlPath)) {
-            throw
-        }
-
-        Write-Host "Invoke-WebRequest failed, retrying with curl.exe"
-        & $curlPath `
-            --fail `
-            --location `
-            --silent `
-            --show-error `
-            --output $DestinationPath `
-            $webView2BootstrapperUrl
-
-        if ($LASTEXITCODE -ne 0) {
-            throw
-        }
-    }
-
-    if (-not (Test-Path $DestinationPath)) {
-        throw "WebView2 bootstrapper download failed: $DestinationPath"
-    }
-
-    $downloadedFile = Get-Item -LiteralPath $DestinationPath
-    if ($downloadedFile.Length -le 0) {
-        throw "WebView2 bootstrapper download produced an empty file: $DestinationPath"
-    }
-
-    Test-MicrosoftAuthenticodeSignature -Path $DestinationPath -Label "WebView2 bootstrapper"
-}
-
-function Test-MicrosoftAuthenticodeSignature {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$Path,
-        [Parameter(Mandatory = $true)]
-        [string]$Label
-    )
-
-    $signature = Get-AuthenticodeSignature -LiteralPath $Path
-    if ($null -eq $signature) {
-        throw "$Label does not have an Authenticode signature: $Path"
-    }
-
-    if ($signature.Status -ne [System.Management.Automation.SignatureStatus]::Valid) {
-        throw "$Label signature is not valid: $($signature.Status). $($signature.StatusMessage)"
-    }
-
-    $certificate = $signature.SignerCertificate
-    if ($null -eq $certificate) {
-        throw "$Label does not have a signer certificate: $Path"
-    }
-
-    $subject = $certificate.Subject
-    if ($subject -notlike "*O=Microsoft Corporation*" -and $subject -notlike "*CN=Microsoft Corporation*") {
-        throw "$Label signer is not Microsoft Corporation: $subject"
-    }
-
-    Write-Host "$Label signature verified: $subject"
 }
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -193,8 +116,6 @@ if ((Test-Path -LiteralPath $resolvedStagingRoot) -and ((Get-Item -LiteralPath $
     throw "Installer staging directory is a reparse point: $resolvedStagingRoot"
 }
 $payloadRoot = Join-Path $stagingRoot "payload"
-$prerequisitesRoot = Join-Path $stagingRoot "prerequisites"
-$webView2BootstrapperPath = Join-Path $prerequisitesRoot "MicrosoftEdgeWebView2Setup.exe"
 $outputExePath = Join-Path $resolvedOutputRoot "$resolvedArtifactName.exe"
 $versionInfoVersion = Resolve-VersionInfoVersion -Text $Version
 
@@ -218,17 +139,14 @@ if (Test-Path $stagingRoot) {
 }
 
 New-Item -ItemType Directory -Path $payloadRoot -Force | Out-Null
-New-Item -ItemType Directory -Path $prerequisitesRoot -Force | Out-Null
 
 try {
     Copy-Item -Path (Join-Path $resolvedSourceDirectoryPath "*") -Destination $payloadRoot -Recurse -Force
     Sanitize-ReleaseLayout -RootPath $payloadRoot
-    Save-WebView2Bootstrapper -DestinationPath $webView2BootstrapperPath
 
     & $isccPath `
         "/Qp" `
         "/DSourceDir=$payloadRoot" `
-        "/DWebView2BootstrapperFile=$webView2BootstrapperPath" `
         "/DOutputDir=$resolvedOutputRoot" `
         "/DOutputBaseName=$resolvedArtifactName" `
         "/DAppName=$AppName" `

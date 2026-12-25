@@ -10,7 +10,7 @@ public sealed record SetupGuideCacheSnapshot(
     string EnvironmentSignature = "",
     DateTimeOffset? EnvironmentCheckedAt = null)
 {
-    public const int CurrentSchemaVersion = 8;
+    public const int CurrentSchemaVersion = 9;
 }
 
 public sealed record SetupGuideCacheStatusReport(

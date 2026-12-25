@@ -123,11 +123,22 @@ public sealed class SystemPathIntegrationTests
                 File.WriteAllText(executable, "test");
             }
 
+            var vsScopeDirectory = Path.Combine(root, "VSScope");
+            Directory.CreateDirectory(vsScopeDirectory);
+            var vsScopePath = Path.Combine(vsScopeDirectory, "VSScope.exe");
+            File.WriteAllText(vsScopePath, "test");
+
             var report = new EnvironmentReadinessReport(DateTimeOffset.Now,
-                [Probe(RegisteredToolKind.Dee, pinnedPath), Probe(RegisteredToolKind.Python, pythonPath), Probe(RegisteredToolKind.Ffprobe, Path.Combine(ffmpegDirectory, "missing.exe"))], []);
+                [
+                    Probe(RegisteredToolKind.Dee, pinnedPath),
+                    Probe(RegisteredToolKind.Python, pythonPath),
+                    Probe(RegisteredToolKind.Ffprobe, Path.Combine(ffmpegDirectory, "missing.exe")),
+                    Probe(RegisteredToolKind.VsScope, vsScopePath)
+                ], []);
             var directories = new CliEnvironmentIntegrationService(paths).BuildSystemPathEntries(report);
 
             CollectionAssert.AreEquivalent(new[] { ffmpegDirectory, x265Directory, pinnedDirectory, pythonDirectory, Path.Combine(pythonDirectory, "Scripts") }, directories.ToArray());
+            Assert.IsFalse(directories.Contains(vsScopeDirectory));
             Assert.IsFalse(directories.Contains(paths.GetManagedExternalToolDirectory(ExternalToolKind.Av1an)));
             Assert.IsFalse(directories.Contains(paths.ToolsRootPath));
         }

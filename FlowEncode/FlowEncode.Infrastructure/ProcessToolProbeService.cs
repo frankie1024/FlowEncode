@@ -300,7 +300,6 @@ public sealed class ProcessToolProbeService : IToolProbeService
             RegisteredToolKind.PythonModuleVsjetpack => VsjetpackFullProbeScript,
             RegisteredToolKind.PythonModuleAwsmfunc => AwsmfuncProbeScript,
             RegisteredToolKind.PythonModuleNumpy => NumpyProbeScript,
-            RegisteredToolKind.PythonModuleJediLsp => JediLspProbeScript,
             RegisteredToolKind.VapourSynthUtilityPlugins => VapourSynthUtilityPluginsProbeScript,
             RegisteredToolKind.VapourSynthVshipPlugin => VapourSynthVshipPluginProbeScript,
             _ => string.Join(
@@ -329,7 +328,6 @@ public sealed class ProcessToolProbeService : IToolProbeService
             IReadOnlyList<string> probeArguments = definition.Kind switch
             {
                 RegisteredToolKind.VapourSynthUtilityPlugins => ["-c", script, .. LocalVapourSynthPluginList.Read(_paths)],
-                RegisteredToolKind.PythonModuleJediLsp => ["-c", script, PythonLspBootstrapper.DefaultPackagesPath],
                 _ => ["-c", script]
             };
             var startInfo = CreatePythonModuleProcessStartInfo(candidate.Path, probeArguments);
@@ -433,35 +431,6 @@ public sealed class ProcessToolProbeService : IToolProbeService
         except metadata.PackageNotFoundError:
             version = 'Detected'
         import numpy
-        print(version)
-        """;
-
-    internal const string JediLspProbeScript = """
-        import importlib.metadata as metadata
-        import importlib.util
-        import os
-        import sys
-
-        extra_path = sys.argv[1] if len(sys.argv) > 1 else ''
-        spec = importlib.util.find_spec('jedi_language_server')
-        search_paths = None
-        if spec is None and extra_path and os.path.isdir(extra_path):
-            sys.path.insert(0, extra_path)
-            spec = importlib.util.find_spec('jedi_language_server')
-            search_paths = [extra_path]
-
-        if spec is None:
-            sys.exit(3)
-
-        version = 'Detected'
-        try:
-            version = metadata.version('jedi-language-server')
-        except metadata.PackageNotFoundError:
-            if search_paths:
-                for dist in metadata.distributions(path=search_paths):
-                    if (dist.metadata.get('Name') or '').lower() == 'jedi-language-server':
-                        version = dist.version
-                        break
         print(version)
         """;
 
@@ -1027,13 +996,6 @@ public sealed class ProcessToolProbeService : IToolProbeService
             AppendCandidateFingerprint(builder, candidate.Path, candidate.Source, candidate.SourceLabel);
         }
 
-        if (definition.Kind == RegisteredToolKind.PythonModuleJediLsp)
-        {
-            builder.Append("lsp-packages:")
-                .Append(PythonLspBootstrapper.HasManagedPackage)
-                .AppendLine();
-        }
-
         return builder.ToString();
     }
 
@@ -1331,6 +1293,13 @@ public sealed class ProcessToolProbeService : IToolProbeService
                     new[] { _paths.GetManagedExternalToolDirectory(ExternalToolKind.Ffmpeg), _paths.ToolsRootPath },
                 RegisteredToolKind.Av1an =>
                     new[] { _paths.GetManagedExternalToolDirectory(ExternalToolKind.Av1an), _paths.ToolsRootPath },
+                RegisteredToolKind.VsScope =>
+                    new[]
+                    {
+                        _paths.GetManagedExternalToolDirectory(ExternalToolKind.VsScope),
+                        Path.Combine(_paths.ToolsRootPath, "imported", "vsscope"),
+                        _paths.ToolsRootPath
+                    },
                 _ => new[] { _paths.ToolsRootPath }
             };
             foreach (var fileName in definition.ExecutableNames)
@@ -1342,6 +1311,17 @@ public sealed class ProcessToolProbeService : IToolProbeService
                     {
                         yield return new ToolCandidate(candidatePath, ToolDetectionSource.LocalTools, "tools");
                     }
+                }
+            }
+        }
+
+        if (definition.Kind == RegisteredToolKind.VsScope)
+        {
+            foreach (var (candidatePath, label) in VsScopeBridgeService.EnumerateSpecialCandidates(_paths))
+            {
+                if (seen.Add(candidatePath))
+                {
+                    yield return new ToolCandidate(candidatePath, ToolDetectionSource.SpecialLocation, label);
                 }
             }
         }
@@ -1583,9 +1563,6 @@ public sealed class ProcessToolProbeService : IToolProbeService
             case RegisteredToolKind.PythonModuleNumpy:
                 Add("numpy");
                 break;
-            case RegisteredToolKind.PythonModuleJediLsp:
-                Add("jedi-language-server");
-                break;
         }
 
         Add(definition.ProbeValue);
@@ -1607,8 +1584,23 @@ public sealed class ProcessToolProbeService : IToolProbeService
             RegisteredToolKind.OpusExt => TryExtractOpusEncoderVersion(processOutput),
             RegisteredToolKind.Deew => DeewToolchain.ReadReportedVersion(processOutput),
             RegisteredToolKind.Ffvship => TryExtractFfvshipVersion(processOutput),
+            RegisteredToolKind.VsScope => TryExtractVsScopeVersion(processOutput),
             _ => string.Empty
         };
+    }
+
+    private static string TryExtractVsScopeVersion(string output)
+    {
+        foreach (var line in EnumerateMeaningfulLines(output))
+        {
+            var match = Regex.Match(line, @"\bvsscope\s+v?(?<version>\d+(?:\.\d+)+(?:-[^\s]+)?)", RegexOptions.IgnoreCase);
+            if (match.Success)
+            {
+                return match.Groups["version"].Value;
+            }
+        }
+
+        return string.Empty;
     }
 
     private static string TryExtractVapourSynthCoreVersion(string output)

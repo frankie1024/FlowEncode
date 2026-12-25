@@ -13,21 +13,28 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private const string ManagedAv1anRepositoryOverrideVariable = "FLOWENCODE_AV1AN_RELEASE_REPO";
+    private const string ManagedVsScopeRepositoryOverrideVariable = "FLOWENCODE_VSSCOPE_RELEASE_REPO";
     private static readonly string[] ManagedAv1anRepositoryCandidates =
     [
         "frankie1024/Av1an"
+    ];
+    private static readonly string[] ManagedVsScopeRepositoryCandidates =
+    [
+        "frankie1024/VSScope"
     ];
 
     private static readonly IReadOnlyDictionary<ExternalToolKind, string[]> ExecutableNames = new Dictionary<ExternalToolKind, string[]>
     {
         [ExternalToolKind.Av1an] = ["av1an.exe", "Av1an.exe"],
-        [ExternalToolKind.Ffmpeg] = ["ffmpeg.exe", "ffmpeg64.exe"]
+        [ExternalToolKind.Ffmpeg] = ["ffmpeg.exe", "ffmpeg64.exe"],
+        [ExternalToolKind.VsScope] = ["VSScope.exe", "vsscope.exe"]
     };
 
     private static readonly IReadOnlyDictionary<ExternalToolKind, string[]> EnvironmentVariableNames = new Dictionary<ExternalToolKind, string[]>
     {
         [ExternalToolKind.Av1an] = ["FLOWENCODE_AV1AN", "AV1AN_PATH", "AV1AN_EXE", "AV1AN"],
-        [ExternalToolKind.Ffmpeg] = ["FLOWENCODE_FFMPEG", "FFMPEG_PATH", "FFMPEG_EXE", "FFMPEG"]
+        [ExternalToolKind.Ffmpeg] = ["FLOWENCODE_FFMPEG", "FFMPEG_PATH", "FFMPEG_EXE", "FFMPEG"],
+        [ExternalToolKind.VsScope] = ["FLOWENCODE_VSSCOPE", "VSSCOPE_EXE", "VSSCOPE_PATH"]
     };
 
     private readonly LocalAppPaths _paths;
@@ -142,6 +149,24 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
 
                     break;
                 }
+                case ExternalToolKind.VsScope:
+                {
+                    if (!string.IsNullOrWhiteSpace(sourceDirectory) && Directory.Exists(sourceDirectory))
+                    {
+                        foreach (var file in Directory.EnumerateFiles(sourceDirectory, "*", SearchOption.AllDirectories))
+                        {
+                            cancellationToken.ThrowIfCancellationRequested();
+                            var relative = Path.GetRelativePath(sourceDirectory, file);
+                            await CopyFileAsync(file, Path.Combine(stagingDirectory, relative), cancellationToken);
+                        }
+                    }
+                    else
+                    {
+                        await CopyFileAsync(sourcePath, Path.Combine(stagingDirectory, "VSScope.exe"), cancellationToken);
+                    }
+
+                    break;
+                }
                 default:
                     throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
             }
@@ -160,22 +185,45 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
     public async Task<IReadOnlyList<ExternalToolUpdatePackage>> GetBaselinePackagesAsync(CancellationToken cancellationToken = default)
         => await GetPackagesAsync(useBaseline: true, cancellationToken);
 
+    public Task<ExternalToolUpdatePackage?> GetLatestPackageAsync(
+        ExternalToolKind kind,
+        bool useBaseline,
+        CancellationToken cancellationToken = default)
+    {
+        return kind switch
+        {
+            ExternalToolKind.Av1an => useBaseline
+                ? TryGetManagedAv1anPackageFromRepositoryAsync("frankie1024/Av1an", cancellationToken, "v" + ToolchainBaseline.VersionFor(SetupDependencyKind.Av1an))
+                : GetAv1anPackageAsync(cancellationToken),
+            ExternalToolKind.Ffmpeg => GetFfmpegPackageAsync(cancellationToken, useBaseline),
+            ExternalToolKind.VsScope => GetVsScopePackageAsync(cancellationToken),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
+        };
+    }
+
     private async Task<IReadOnlyList<ExternalToolUpdatePackage>> GetPackagesAsync(bool useBaseline, CancellationToken cancellationToken)
     {
         var packages = new List<ExternalToolUpdatePackage>();
 
-        var av1an = useBaseline
-            ? await TryGetManagedAv1anPackageFromRepositoryAsync("frankie1024/Av1an", cancellationToken, "v" + ToolchainBaseline.VersionFor(SetupDependencyKind.Av1an))
-            : await GetAv1anPackageAsync(cancellationToken);
+        var av1an = await GetLatestPackageAsync(ExternalToolKind.Av1an, useBaseline, cancellationToken);
         if (av1an is not null)
         {
             packages.Add(av1an);
         }
 
-        var ffmpeg = await GetFfmpegPackageAsync(cancellationToken, useBaseline);
+        var ffmpeg = await GetLatestPackageAsync(ExternalToolKind.Ffmpeg, useBaseline, cancellationToken);
         if (ffmpeg is not null)
         {
             packages.Add(ffmpeg);
+        }
+
+        if (!useBaseline)
+        {
+            var vsScope = await GetLatestPackageAsync(ExternalToolKind.VsScope, useBaseline: false, cancellationToken);
+            if (vsScope is not null)
+            {
+                packages.Add(vsScope);
+            }
         }
 
         return packages;
@@ -225,6 +273,7 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
             {
                 ExternalToolKind.Av1an => InstallAv1anFromExtracted(extractRoot, package.ReleaseName),
                 ExternalToolKind.Ffmpeg => InstallFfmpegFromExtracted(extractRoot, package.ReleaseName),
+                ExternalToolKind.VsScope => InstallVsScopeFromExtracted(extractRoot, package.ReleaseName),
                 _ => throw new ArgumentOutOfRangeException()
             };
 
@@ -259,7 +308,34 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
             var managedDirectory = _paths.GetManagedExternalToolDirectory(kind);
             if (Directory.Exists(managedDirectory))
             {
-                Directory.Delete(managedDirectory, recursive: true);
+                try
+                {
+                    Directory.Delete(managedDirectory, recursive: true);
+                }
+                catch (Exception ex) when (kind == ExternalToolKind.VsScope && ex is IOException or UnauthorizedAccessException)
+                {
+                    throw new InvalidOperationException(
+                        "无法删除 VSScope 文件，请先关闭正在运行的 VSScope 后再重试。",
+                        ex);
+                }
+            }
+
+            if (kind == ExternalToolKind.VsScope)
+            {
+                var legacyImported = Path.Combine(_paths.ToolsRootPath, "imported", "vsscope");
+                if (Directory.Exists(legacyImported))
+                {
+                    try
+                    {
+                        Directory.Delete(legacyImported, recursive: true);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        throw new InvalidOperationException(
+                            "无法删除 VSScope 文件，请先关闭正在运行的 VSScope 后再重试。",
+                            ex);
+                    }
+                }
             }
         }, cancellationToken);
     }
@@ -489,6 +565,77 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
         return FfmpegReleasePolicy.SelectPackage(await response.Content.ReadAsStringAsync(cancellationToken), useBaseline);
     }
 
+    private async Task<ExternalToolUpdatePackage?> GetVsScopePackageAsync(CancellationToken cancellationToken)
+    {
+        foreach (var repository in GetManagedVsScopeRepositoryCandidates())
+        {
+            var package = await TryGetManagedVsScopePackageFromRepositoryAsync(repository, cancellationToken);
+            if (package is not null)
+            {
+                return package;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<ExternalToolUpdatePackage?> TryGetManagedVsScopePackageFromRepositoryAsync(
+        string repository,
+        CancellationToken cancellationToken)
+    {
+        using var response = await _apiHttpClient.GetAsync(
+            $"https://api.github.com/repos/{repository}/releases?per_page=20",
+            cancellationToken);
+
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+
+        await using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken);
+        var releases = await JsonSerializer.DeserializeAsync<List<GitHubRelease>>(contentStream, JsonOptions, cancellationToken);
+        if (releases is null || releases.Count == 0)
+        {
+            return null;
+        }
+
+        var candidates = releases
+            .Where(static release => IsStableGitHubRelease(release))
+            .SelectMany(release => (release.Assets ?? [])
+                .Where(static asset => IsManagedVsScopeAssetName(asset.Name))
+                .Select(asset => new { Release = release, Asset = asset }))
+            .OrderByDescending(static candidate => candidate.Release.PublishedAt)
+            .ThenByDescending(static candidate => ScoreManagedVsScopeAssetName(candidate.Asset.Name))
+            .ToList();
+
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        var selected = candidates[0];
+        var sha256 = PackageIntegrityVerifier.NormalizeSha256Digest(selected.Asset.Digest);
+        var isAutomatic = !string.IsNullOrWhiteSpace(sha256);
+        var notes = "使用 VSScope 官方 Windows x64 桌面发布包。";
+        if (!isAutomatic)
+        {
+            notes += " 当前资源未提供 SHA256 摘要，已禁用自动安装。";
+        }
+
+        return new ExternalToolUpdatePackage(
+            ExternalToolKind.VsScope,
+            ResolveGitHubReleaseLabel(selected.Release),
+            selected.Asset.Name,
+            selected.Release.HtmlUrl,
+            selected.Asset.BrowserDownloadUrl,
+            selected.Release.PublishedAt,
+            notes,
+            sha256,
+            isAutomatic);
+    }
+
     private string InstallAv1anFromExtracted(string extractRoot, string expectedVersion)
     {
         var av1anPath = Directory
@@ -521,16 +668,42 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
         return InstallManagedDirectory(sourceDirectory, ExternalToolKind.Ffmpeg, expectedVersion);
     }
 
+    private string InstallVsScopeFromExtracted(string extractRoot, string expectedVersion)
+    {
+        var vsScopePath = Directory
+            .EnumerateFiles(extractRoot, "*.exe", SearchOption.AllDirectories)
+            .FirstOrDefault(static path => Path.GetFileName(path).Equals("VSScope.exe", StringComparison.OrdinalIgnoreCase));
+        if (string.IsNullOrWhiteSpace(vsScopePath))
+        {
+            throw new FileNotFoundException("压缩包内未找到 VSScope.exe。");
+        }
+
+        var sourceDirectory = Path.GetDirectoryName(vsScopePath)
+            ?? throw new InvalidOperationException("无法解析 VSScope.exe 所在目录。");
+
+        return InstallManagedDirectory(sourceDirectory, ExternalToolKind.VsScope, expectedVersion);
+    }
+
     private string InstallManagedDirectory(
         string sourceDirectory,
         ExternalToolKind kind,
         string? expectedVersion)
     {
         var targetDirectory = _paths.GetManagedExternalToolDirectory(kind);
-        ManagedDirectoryInstaller.ReplaceDirectoryByMove(
-            sourceDirectory,
-            targetDirectory,
-            stagedDirectory => ValidateStagedToolDirectory(stagedDirectory, kind, expectedVersion));
+        try
+        {
+            ManagedDirectoryInstaller.ReplaceDirectoryByMove(
+                sourceDirectory,
+                targetDirectory,
+                stagedDirectory => ValidateStagedToolDirectory(stagedDirectory, kind, expectedVersion));
+        }
+        catch (Exception ex) when (kind == ExternalToolKind.VsScope && ex is IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(
+                "无法替换 VSScope 文件，请先关闭正在运行的 VSScope 后再重试。",
+                ex);
+        }
+
         return GetLocalToolPath(kind);
     }
 
@@ -545,14 +718,27 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
             throw new FileNotFoundException($"The staged {kind.ToDisplayName()} executable is missing.", executablePath);
         }
 
+        if (kind == ExternalToolKind.VsScope)
+        {
+            var workerPath = Path.Combine(stagedDirectory, "vsscope-worker.exe");
+            if (!File.Exists(workerPath))
+            {
+                throw new FileNotFoundException("The staged VSScope package does not contain vsscope-worker.exe.", workerPath);
+            }
+        }
+
         var versionResult = RunValidationProbe(
             executablePath,
             kind == ExternalToolKind.Ffmpeg ? "-version" : "--version");
         if (!string.IsNullOrWhiteSpace(expectedVersion))
         {
-            var dependencyKind = kind == ExternalToolKind.Ffmpeg
-                ? SetupDependencyKind.FfmpegBundle
-                : SetupDependencyKind.Av1an;
+            var dependencyKind = kind switch
+            {
+                ExternalToolKind.Ffmpeg => SetupDependencyKind.FfmpegBundle,
+                ExternalToolKind.Av1an => SetupDependencyKind.Av1an,
+                ExternalToolKind.VsScope => SetupDependencyKind.VsScope,
+                _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
+            };
             var detectedVersion = FirstMeaningfulLine(versionResult);
             if (!OperatingSystem.IsWindows()
                 || !SetupBootstrapService.IsInstalledVersionVerified(dependencyKind, detectedVersion, expectedVersion))
@@ -573,7 +759,7 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
             FfmpegCapabilityProbe.ValidatePair(executablePath, ffprobePath);
             FfmpegCapabilityProbe.RequireVideo(executablePath);
         }
-        else
+        else if (kind == ExternalToolKind.Av1an)
         {
             _ = RunValidationProbe(executablePath, "--protocol-version");
         }
@@ -913,6 +1099,92 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
         }
 
         return normalized.Contains("av1an", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static IReadOnlyList<string> GetManagedVsScopeRepositoryCandidates()
+    {
+        var result = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var overrideRepository = Environment.GetEnvironmentVariable(ManagedVsScopeRepositoryOverrideVariable);
+        if (!string.IsNullOrWhiteSpace(overrideRepository))
+        {
+            var normalizedOverride = overrideRepository.Trim().Trim('/');
+            if (seen.Add(normalizedOverride))
+            {
+                result.Add(normalizedOverride);
+            }
+        }
+
+        foreach (var candidate in ManagedVsScopeRepositoryCandidates)
+        {
+            if (seen.Add(candidate))
+            {
+                result.Add(candidate);
+            }
+        }
+
+        return result;
+    }
+
+    internal static bool IsManagedVsScopeAssetName(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var normalized = value.Trim();
+        if (normalized.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase)
+            || normalized.EndsWith(".whl", StringComparison.OrdinalIgnoreCase)
+            || normalized.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!normalized.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!normalized.Contains("vsscope", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (normalized.Contains("linux", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("macos", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("darwin", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("arm64", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return normalized.Contains("win-x64", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("win_x64", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("win64", StringComparison.OrdinalIgnoreCase)
+            || normalized.Contains("windows", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static int ScoreManagedVsScopeAssetName(string value)
+    {
+        var score = 0;
+        if (value.Contains("win-x64", StringComparison.OrdinalIgnoreCase))
+        {
+            score += 300;
+        }
+        else if (value.Contains("win_x64", StringComparison.OrdinalIgnoreCase)
+                 || value.Contains("win64", StringComparison.OrdinalIgnoreCase))
+        {
+            score += 200;
+        }
+
+        if (value.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            score += 100;
+        }
+
+        return score;
     }
 
     private static int ScoreManagedAv1anAssetName(string value)

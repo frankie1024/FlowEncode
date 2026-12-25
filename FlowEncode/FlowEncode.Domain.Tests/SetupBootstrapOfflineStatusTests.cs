@@ -64,18 +64,13 @@ public sealed class SetupBootstrapOfflineStatusTests
                 {
                     State = ReadinessState.Partial,
                     PythonPackages = utilityPlugins
-                },
-                Tool(RegisteredToolKind.PythonModuleJediLsp, "0.43.1")], []);
+                }], []);
 
         var report = await service.GetLocalStatusReportAsync(readiness);
 
         Assert.AreEqual("3.14.10 x64", report.Dependencies.Single(item => item.Kind == SetupDependencyKind.Python312).InstalledVersion);
         Assert.AreEqual(ReadinessState.Ready, report.Dependencies.Single(item => item.Kind == SetupDependencyKind.VapourSynth).State);
         Assert.AreEqual("1.3.5", report.Dependencies.Single(item => item.Kind == SetupDependencyKind.Awsmfunc).InstalledVersion);
-        var lsp = report.Dependencies.Single(item => item.Kind == SetupDependencyKind.PythonLsp);
-        Assert.AreEqual(ReadinessState.Ready, lsp.State);
-        Assert.AreEqual("0.43.1", lsp.InstalledVersion);
-        Assert.IsTrue(lsp.IsInstallEnabled);
         var jet = report.Dependencies.Single(item => item.Kind == SetupDependencyKind.Vsjetpack);
         Assert.AreEqual("3.0.0", jet.InstalledVersion);
         Assert.AreEqual(string.Empty, jet.LatestVersion);
@@ -104,9 +99,7 @@ public sealed class SetupBootstrapOfflineStatusTests
             [Tool(RegisteredToolKind.Python, ReadinessState.Ready, "3.14.10 x64"),
                 Tool(RegisteredToolKind.Pip, ReadinessState.Ready, "25.0"),
                 Tool(RegisteredToolKind.Vspipe, ReadinessState.Ready, "R82"),
-                Tool(RegisteredToolKind.PythonModuleNumpy, ReadinessState.Missing, ""),
-                new ToolProbeResult(RegisteredToolKind.PythonModuleJediLsp, ReadinessState.Missing,
-                    ToolDetectionSource.None, "", "", "", "", "")], []);
+                Tool(RegisteredToolKind.PythonModuleNumpy, ReadinessState.Missing, "")], []);
 
         var report = await service.GetLocalStatusReportAsync(readiness);
 
@@ -114,10 +107,6 @@ public sealed class SetupBootstrapOfflineStatusTests
         Assert.AreEqual(ReadinessState.Partial, vs.State);
         Assert.IsFalse(ToolchainBaseline.IsRecommendedInstallation(vs));
         StringAssert.Contains(vs.Detail, "numpy");
-        var lsp = report.Dependencies.Single(item => item.Kind == SetupDependencyKind.PythonLsp);
-        Assert.AreEqual(ReadinessState.Missing, lsp.State);
-        Assert.AreEqual(string.Empty, lsp.ExecutablePath);
-        Assert.IsTrue(lsp.IsInstallEnabled);
     }
 
     [TestMethod]

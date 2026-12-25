@@ -101,7 +101,7 @@ public sealed class VersionMetadataScriptTests
             Assert.IsTrue(File.Exists(hammerPath), "FlowEncodeHammer.png must be preserved.");
             Assert.IsTrue(File.Exists(templatePath), "VapourSynthScript.vpy must be preserved.");
             Assert.IsTrue(File.Exists(yacompNoticePath), "Assets\\ThirdPartyNotices\\yacomp.txt must be preserved.");
-            Assert.IsTrue(File.Exists(editorIndexPath), "Assets\\VapourSynthEditor\\index.html must be preserved.");
+            Assert.IsFalse(Directory.Exists(editorDir), "Legacy Assets\\VapourSynthEditor should be removed.");
             Assert.IsFalse(File.Exists(unusedLogoPath), "Unused StoreLogo.png should be removed.");
             Assert.IsFalse(Directory.Exists(extraDir), "Unused asset directory should be removed.");
         }

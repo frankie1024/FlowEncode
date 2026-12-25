@@ -259,44 +259,6 @@ public static partial class VapourSynthSmartScriptEditor
             AddedImport: addedImport);
     }
 
-    public static SmartScriptEditResult ApplyReplaceRanges(
-        string script,
-        int outputIndex,
-        IReadOnlyList<PreviewSceneRange> ranges,
-        string filteredVariable = "flt")
-    {
-        var lines = SplitLines(script ?? string.Empty, out var newline);
-        var addedImport = EnsureFromImportSymbol(lines, "vstools", "replace_ranges", out var resolvedFunc);
-        var target = ResolveOutputTarget(string.Join(newline, lines), outputIndex);
-        addedImport |= EnsureBaseClipIfMissing(lines, ref target, out var appendOutputAfterInsert);
-        var oldVar = target.VariableName;
-        var boundNames = CollectBoundIdentifiers(lines, oldVar, resolvedFunc, filteredVariable);
-        var targetVar = ranges.Count > 0 ? ResolveUniqueVariableName("replaced", boundNames) : oldVar;
-
-        var statements = new List<string>(2);
-        if (!IsVariableDefinedBefore(lines, filteredVariable, target.SetOutputLineIndex))
-        {
-            statements.Add($"{filteredVariable} = {oldVar}  # 在此替换为目标滤镜处理后的画面");
-        }
-
-        var formatted = PreviewSceningFormatter.FormatReplaceRanges(ranges, oldVar, filteredVariable, targetVar);
-        if (!string.Equals(resolvedFunc, "replace_ranges", StringComparison.Ordinal))
-        {
-            formatted = formatted.Replace("= replace_ranges(", $"= {resolvedFunc}(", StringComparison.Ordinal);
-        }
-
-        statements.Add(formatted);
-        var insertAt = InsertBeforeOutput(lines, target.SetOutputLineIndex, statements);
-        FinalizeOutputLine(lines, target, insertAt, statements.Count, oldVar, targetVar, appendOutputAfterInsert);
-
-        return new SmartScriptEditResult(
-            string.Join(newline, lines),
-            insertAt + 1,
-            targetVar,
-            UpdatedInPlace: false,
-            AddedImport: addedImport);
-    }
-
     public static SmartScriptEditResult ApplyMaskedMerge(
         string script,
         int outputIndex,
@@ -586,53 +548,6 @@ public static partial class VapourSynthSmartScriptEditor
             targetVar,
             UpdatedInPlace: false,
             AddedImport: addedImport);
-    }
-
-    public static bool IsSupportedVideoSourcePath(string filePath) => VideoSourceExtensions.Contains(Path.GetExtension(filePath));
-
-    public static SmartScriptEditResult BuildVideoSourceScript(string videoFilePath) =>
-        BuildVideoSourceScriptForPath(Path.GetFullPath(videoFilePath));
-
-    public static string BuildVideoSourceTemplate() => BuildVideoSourceScriptForPath("source.mkv").UpdatedScript;
-
-    private static SmartScriptEditResult BuildVideoSourceScriptForPath(string path)
-    {
-        var literal = path.Any(static character => character is '"' or '\r' or '\n') || path.EndsWith('\\')
-            ? JsonSerializer.Serialize(path)
-            : $"R\"{path}\"";
-        var script = string.Join('\n',
-            "from vstools import core",
-            "",
-            VapourSynthVideoSourceLoader.Python,
-            "",
-            $"file = {literal}",
-            "src = _flowencode_load_video(file)",
-            "src.set_output()");
-        return new SmartScriptEditResult(script, script.Count(static c => c == '\n'), "src", UpdatedInPlace: false, AddedImport: true);
-    }
-
-    public static string? FindGeneratedVideoSourcePath(string script)
-    {
-        var matches = GeneratedVideoSourcePathRegex.Matches(script);
-        if (matches.Count != 1)
-        {
-            return null;
-        }
-
-        var literal = matches[0].Groups["literal"].Value;
-        if (literal[0] is 'r' or 'R')
-        {
-            return literal[2..^1];
-        }
-
-        try
-        {
-            return JsonSerializer.Deserialize<string>(literal);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
     }
 
     private const string AbCompareMarker = "# [FlowEncode A/B]";

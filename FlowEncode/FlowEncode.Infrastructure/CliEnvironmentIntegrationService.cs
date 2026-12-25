@@ -121,6 +121,7 @@ public sealed class CliEnvironmentIntegrationService
             .Where(static directory => Directory.Exists(directory)
                 && Directory.EnumerateFiles(directory, "*.exe", SearchOption.TopDirectoryOnly).Any());
         var detectedDirectories = readiness.Tools
+            .Where(static tool => tool.Kind != RegisteredToolKind.VsScope)
             .Select(static tool => tool.ExecutablePath)
             .Where(static path => File.Exists(path)
                 && Path.GetExtension(path).Equals(".exe", StringComparison.OrdinalIgnoreCase))

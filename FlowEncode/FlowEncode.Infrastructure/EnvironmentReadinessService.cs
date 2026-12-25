@@ -107,8 +107,8 @@ public sealed class EnvironmentReadinessService : IEnvironmentReadinessService
         {
             inputs.AppendLine(string.Join('|', LocalVapourSynthPluginList.Read(_paths)));
             inputs.AppendLine(VshipPluginPackage.HasManagedInstallation(_paths.SettingsRootPath).ToString());
+            inputs.AppendLine(string.Join('|', VsScopeBridgeService.EnumerateSpecialCandidates(_paths).Select(static c => c.Path)));
         }
-        inputs.AppendLine(PythonLspBootstrapper.HasManagedPackage.ToString());
         inputs.AppendLine(string.Join('|', Enum.GetValues<SetupDependencyKind>().Select(ToolchainBaseline.VersionFor)));
         var configuration = Hash(inputs.ToString());
         inputs.Clear();

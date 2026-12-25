@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using FlowEncode.Application;
 using FlowEncode.Domain;
 
 namespace FlowEncode;
@@ -14,8 +13,7 @@ public enum DragDropPayloadType
     Audio,
     BluRayFolder,
     DemuxMkv,
-    CompareVideos,
-    VapourSynthVideo
+    CompareVideos
 }
 
 public sealed class AppLaunchActivation
@@ -83,16 +81,13 @@ public sealed class AppLaunchActivation
         }
     }
 
-    public static DragDropPayloadType ClassifyFilePath(string filePath, bool forVapourSynthWorkspace = false)
+    public static DragDropPayloadType ClassifyFilePath(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath))
             return DragDropPayloadType.Unsupported;
 
         if (IsSupportedScriptExtension(filePath))
             return DragDropPayloadType.Script;
-
-        if (forVapourSynthWorkspace && VapourSynthSmartScriptEditor.IsSupportedVideoSourcePath(filePath))
-            return DragDropPayloadType.VapourSynthVideo;
 
         if (IsSupportedVideoExtension(filePath))
             return DragDropPayloadType.Video;

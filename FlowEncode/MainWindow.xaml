@@ -38,11 +38,19 @@
             IsEnabled="{x:Bind ViewModel.IsWorkspaceRootChangeIdle, Mode=OneWay}"
             IsSettingsVisible="True"
             OpenPaneLength="172"
+            ItemInvoked="ShellNavigationView_ItemInvoked"
             SelectionChanged="ShellNavigationView_SelectionChanged">
             <NavigationView.MenuItems>
                 <NavigationViewItem AutomationProperties.Name="{x:Bind ViewModel.Texts.NavDashboard, Mode=OneWay}" Content="{x:Bind ViewModel.Texts.NavDashboard, Mode=OneWay}" Icon="Home" IsSelected="True" Tag="dashboard" />
                 <NavigationViewItem AutomationProperties.Name="{x:Bind ViewModel.Texts.NavBluRayDemux, Mode=OneWay}" Content="{x:Bind ViewModel.Texts.NavBluRayDemux, Mode=OneWay}" Icon="Library" Tag="bluray-demux" />
-                <NavigationViewItem AutomationProperties.Name="{x:Bind ViewModel.Texts.NavVapourSynthWorkspace, Mode=OneWay}" Content="{x:Bind ViewModel.Texts.NavVapourSynthWorkspace, Mode=OneWay}" Icon="Edit" Tag="vapoursynth-workspace" />
+                <NavigationViewItem
+                    x:Name="VsScopeNavItem"
+                    AutomationProperties.Name="{x:Bind ViewModel.Texts.NavVsScope, Mode=OneWay}"
+                    Content="{x:Bind ViewModel.Texts.NavVsScope, Mode=OneWay}"
+                    Icon="Edit"
+                    SelectsOnInvoked="False"
+                    Tag="launch-vsscope"
+                    ToolTipService.ToolTip="{x:Bind ViewModel.Texts.NavVsScopeTooltip, Mode=OneWay}" />
                 <NavigationViewItem AutomationProperties.Name="{x:Bind ViewModel.Texts.NavOverview, Mode=OneWay}" Content="{x:Bind ViewModel.Texts.NavOverview, Mode=OneWay}" Icon="Video" Tag="overview" />
                 <NavigationViewItem AutomationProperties.Name="{x:Bind ViewModel.Texts.NavTemplates, Mode=OneWay}" Content="{x:Bind ViewModel.Texts.NavTemplates, Mode=OneWay}" Icon="AllApps" Tag="templates" />
                 <NavigationViewItem AutomationProperties.Name="{x:Bind ViewModel.Texts.NavAudioProcessing, Mode=OneWay}" Content="{x:Bind ViewModel.Texts.NavAudioProcessing, Mode=OneWay}" Icon="Audio" Tag="audio-process" />

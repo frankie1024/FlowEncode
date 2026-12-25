@@ -62,7 +62,7 @@ public sealed class VapourSynthSmartScriptEditorTests
     [TestMethod]
     public void EnsureVapourSynthRuntime_RecognizesFromVstoolsCoreWithoutDuplicatingCore()
     {
-        var draft = VapourSynthSmartScriptEditor.BuildVideoSourceScript("movie.mkv").UpdatedScript;
+        const string draft = "from vstools import core\nsrc = core.lsmas.LWLibavSource(\"movie.mkv\")\nsrc.set_output()";
 
         var cropped = VapourSynthSmartScriptEditor.ApplyCrop(draft, 0, isAbsolute: false, left: 0, top: 20, widthOrRight: 0, heightOrBottom: 20);
 
@@ -234,67 +234,6 @@ public sealed class VapourSynthSmartScriptEditorTests
     }
 
     [TestMethod]
-    public void BuildVideoSourceScript_UsesLwLibavAndPreservesTheSourcePath()
-    {
-        var path = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "蓝光样片's track.AVC"));
-        var draft = VapourSynthSmartScriptEditor.BuildVideoSourceScript(path);
-
-        StringAssert.Contains(draft.UpdatedScript, $"file = R\"{path}\"");
-        Assert.AreEqual("src = _flowencode_load_video(file)", draft.UpdatedScript.Split('\n')[draft.TargetLineNumber - 1]);
-        StringAssert.Contains(draft.UpdatedScript, "def _flowencode_load_video(path):");
-        Assert.AreEqual(path, VapourSynthSmartScriptEditor.FindGeneratedVideoSourcePath(draft.UpdatedScript));
-        Assert.AreEqual(path, VapourSynthSmartScriptEditor.FindGeneratedVideoSourcePath(draft.UpdatedScript.ReplaceLineEndings("\r\n")));
-    }
-
-    [TestMethod]
-    public void BuildVideoSourceScript_TriesLsmasBeforeFfms2AndBestSourceForElementaryVc1()
-    {
-        var path = Path.GetFullPath("track.VC1");
-        var draft = VapourSynthSmartScriptEditor.BuildVideoSourceScript(path);
-
-        var script = draft.UpdatedScript;
-        var lsmas = script.IndexOf("('lsmas.LWLibavSource'", StringComparison.Ordinal);
-        var ffms2 = script.IndexOf("('ffms2.Source'", StringComparison.Ordinal);
-        var bestSource = script.IndexOf("('vssource.BestSource'", StringComparison.Ordinal);
-        Assert.IsTrue(lsmas >= 0 && lsmas < ffms2 && ffms2 < bestSource);
-        StringAssert.Contains(script, "clip.get_frame(0)");
-        Assert.AreEqual(path, VapourSynthSmartScriptEditor.FindGeneratedVideoSourcePath(draft.UpdatedScript));
-    }
-
-    [TestMethod]
-    public void FindGeneratedVideoSourcePath_PreservesLegacyBestSourceAndRejectsAmbiguousScripts()
-    {
-        const string legacy = """src = vss.BestSource().source(r"old.mkv", bits=None)""";
-        const string lsmasVss = """src = vss.LSMAS().source(r"clip.mkv", bits=None)""";
-        const string inlineLsmas = """src = core.lsmas.LWLibavSource(r"direct.mkv")""";
-        var draft = VapourSynthSmartScriptEditor.BuildVideoSourceScript("new.mkv");
-
-        Assert.AreEqual("old.mkv", VapourSynthSmartScriptEditor.FindGeneratedVideoSourcePath(legacy));
-        Assert.AreEqual("clip.mkv", VapourSynthSmartScriptEditor.FindGeneratedVideoSourcePath(lsmasVss));
-        Assert.AreEqual("direct.mkv", VapourSynthSmartScriptEditor.FindGeneratedVideoSourcePath(inlineLsmas));
-        Assert.IsNull(VapourSynthSmartScriptEditor.FindGeneratedVideoSourcePath($"{legacy}\n{draft.UpdatedScript}"));
-    }
-
-    [TestMethod]
-    [DataRow("movie.MKV", true)]
-    [DataRow("track.avc", true)]
-    [DataRow("track.hevc", true)]
-    [DataRow("track.vc1", true)]
-    [DataRow("track.m2v", true)]
-    [DataRow("encode.264", true)]
-    [DataRow("encode.265", true)]
-    [DataRow("encode.ivf", true)]
-    [DataRow("legacy.avs", false)]
-    [DataRow("raw.yuv", false)]
-    [DataRow("playlist.mpls", false)]
-    [DataRow("audio.flac", false)]
-    [DataRow("script.vpy", false)]
-    public void IsSupportedVideoSourcePath_RecognizesVideoWithoutCapturingOtherDrops(string fileName, bool expected)
-    {
-        Assert.AreEqual(expected, VapourSynthSmartScriptEditor.IsSupportedVideoSourcePath(fileName));
-    }
-
-    [TestMethod]
     public void ToggleBeforeAfterCompare_WrapsInPlaceAndDerivedFiltersAndRestoresCleanly()
     {
         var script = """
@@ -344,47 +283,7 @@ public sealed class VapourSynthSmartScriptEditorTests
     }
 
     [TestMethod]
-    public void StubGenerator_EmitsValidPyiWithCoreAndBoundVideoNodePlugins()
-    {
-        var snapshot = new VapourSynthLanguageFeaturesSnapshot(
-            IsRuntimeReady: true,
-            RuntimeSummary: "VapourSynth R82 / 2 plugins",
-            CoreMembers: [new VapourSynthCoreMemberDescriptor("resize", "namespace", "zimg", "Resize")],
-            Namespaces:
-            [
-                new VapourSynthPluginNamespaceDescriptor(
-                    "resize",
-                    "com.vapoursynth.resize",
-                    "Resize",
-                    [
-                        new VapourSynthPluginFunctionDescriptor(
-                            "Spline36",
-                            "core.resize.Spline36",
-                            "Spline36(clip, width=None, height=None, format=None)",
-                            "VideoNode",
-                            [
-                                new VapourSynthFunctionParameterDescriptor("clip", "clip", ""),
-                                new VapourSynthFunctionParameterDescriptor("width", "width=None", ""),
-                                new VapourSynthFunctionParameterDescriptor("height", "height=None", ""),
-                                new VapourSynthFunctionParameterDescriptor("format", "format=None", "")
-                            ],
-                            "Zimg Spline36")
-                    ])
-            ],
-            VsConstants: [new VapourSynthCoreMemberDescriptor("YUV420P10", "enumMember", "PresetVideoFormat = 3000012", "10-bit 4:2:0")]);
-
-        var stub = VapourSynthStubGenerator.GenerateStub(snapshot);
-        StringAssert.Contains(stub, "YUV420P10: int");
-        StringAssert.Contains(stub, "class _Plugin_resize:");
-        StringAssert.Contains(stub, "def Spline36(self, clip: Any = ..., width: Any = ..., height: Any = ..., format: Any = ..., **kwargs: Any) -> 'VideoNode':");
-        StringAssert.Contains(stub, "class _BoundPlugin_resize:");
-        StringAssert.Contains(stub, "def Spline36(self, width: Any = ..., height: Any = ..., format: Any = ..., **kwargs: Any) -> 'VideoNode':");
-        StringAssert.Contains(stub, "    resize: _BoundPlugin_resize");
-        StringAssert.Contains(stub, "    resize: _Plugin_resize");
-    }
-
-    [TestMethod]
-    public void ApplyReplaceRangesAndMaskedMerge_AutoDefineFltWhenMissingAndReuseWhenPresent()
+    public void ApplyMaskedMerge_AutoDefinesFltWhenMissing()
     {
         var scriptNoFlt = """
             import vapoursynth as vs
@@ -393,39 +292,11 @@ public sealed class VapourSynthSmartScriptEditorTests
             sample10.set_output(0)
             """;
 
-        var r1 = VapourSynthSmartScriptEditor.ApplyReplaceRanges(
-            scriptNoFlt,
-            outputIndex: 0,
-            [new PreviewSceneRange(733, 1979)]);
-        Assert.AreEqual("replaced", r1.ResolvedVariableName);
-        StringAssert.Contains(r1.UpdatedScript, "from vstools import replace_ranges");
-        StringAssert.Contains(r1.UpdatedScript, "flt = sample10");
-        StringAssert.Contains(r1.UpdatedScript, "replaced = replace_ranges(sample10, flt, [(733, 1979)])");
-        StringAssert.Contains(r1.UpdatedScript, "replaced.set_output(0)");
-        Assert.IsTrue(r1.UpdatedScript.IndexOf("flt = sample10") < r1.UpdatedScript.IndexOf("replace_ranges(sample10"));
-
         var m1 = VapourSynthSmartScriptEditor.ApplyMaskedMerge(scriptNoFlt, outputIndex: 0);
         Assert.AreEqual("merged", m1.ResolvedVariableName);
         StringAssert.Contains(m1.UpdatedScript, "flt = sample10");
         StringAssert.Contains(m1.UpdatedScript, "merged = core.std.MaskedMerge(flt, sample10, mask)");
         StringAssert.Contains(m1.UpdatedScript, "merged.set_output(0)");
-
-        var scriptWithFlt = """
-            import vapoursynth as vs
-            core = vs.core
-            sample10 = core.lsmas.LWLibavSource("a.mkv")
-            flt = core.placebo.Deband(sample10)
-            sample10.set_output(0)
-            """;
-
-        var r2 = VapourSynthSmartScriptEditor.ApplyReplaceRanges(
-            scriptWithFlt,
-            outputIndex: 0,
-            [new PreviewSceneRange(10, 20)]);
-        Assert.AreEqual("replaced", r2.ResolvedVariableName);
-        Assert.IsFalse(r2.UpdatedScript.Contains("flt = sample10"));
-        StringAssert.Contains(r2.UpdatedScript, "replaced = replace_ranges(sample10, flt, [(10, 20)])");
-        StringAssert.Contains(r2.UpdatedScript, "replaced.set_output(0)");
     }
 
     [TestMethod]
@@ -458,25 +329,7 @@ public sealed class VapourSynthSmartScriptEditorTests
         StringAssert.Contains(hdr.UpdatedScript, "format=v.YUV444P16");
         Assert.IsFalse(hdr.UpdatedScript.Contains("import vapoursynth as vs"));
 
-        // 3. Aliased from-import (replace_ranges as rfs) -> reuses alias without duplicating import
-        var aliasedRfs = """
-            import vapoursynth as vs
-            from vstools import replace_ranges as rfs
-            core = vs.core
-            src = core.lsmas.LWLibavSource("a.mkv")
-            src.set_output()
-            """;
-        var rfsResult = VapourSynthSmartScriptEditor.ApplyReplaceRanges(
-            aliasedRfs,
-            outputIndex: 0,
-            [new PreviewSceneRange(10, 20)]);
-        Assert.IsFalse(rfsResult.AddedImport);
-        Assert.AreEqual("replaced", rfsResult.ResolvedVariableName);
-        StringAssert.Contains(rfsResult.UpdatedScript, "flt = src");
-        StringAssert.Contains(rfsResult.UpdatedScript, "replaced = rfs(src, flt, [(10, 20)])");
-        StringAssert.Contains(rfsResult.UpdatedScript, "replaced.set_output()");
-
-        // 4. Script with only set_output() and no clip assignment -> scaffolds BlankClip and inserts filter BEFORE set_output()
+        // 3. Script with only set_output() and no clip assignment -> scaffolds BlankClip and inserts filter BEFORE set_output()
         var onlyOutput = """
             import vapoursynth as vs
             core = vs.core
@@ -559,9 +412,6 @@ public sealed class VapourSynthSmartScriptEditorTests
         var closeParenIdx = res.UpdatedScript.IndexOf(")", StringComparison.Ordinal);
         var defIdx = res.UpdatedScript.IndexOf("def helper():", StringComparison.Ordinal);
         Assert.IsTrue(importIdx > closeParenIdx && importIdx < defIdx);
-
-        var rfs = VapourSynthSmartScriptEditor.ApplyReplaceRanges(script, 0, [new PreviewSceneRange(10, 20)]);
-        Assert.IsFalse(rfs.AddedImport);
     }
 
     [TestMethod]
@@ -579,46 +429,9 @@ public sealed class VapourSynthSmartScriptEditorTests
     }
 
     [TestMethod]
-    public void StubGenerator_AvoidsDuplicateSelfKwargsAndDanglingBareStar()
-    {
-        var snapshot = new VapourSynthLanguageFeaturesSnapshot(
-            IsRuntimeReady: true,
-            RuntimeSummary: "test",
-            CoreMembers: [],
-            Namespaces:
-            [
-                new VapourSynthPluginNamespaceDescriptor(
-                    "edge",
-                    "com.test.edge",
-                    "Edge",
-                    [
-                        new VapourSynthPluginFunctionDescriptor(
-                            "Weird",
-                            "core.edge.Weird",
-                            "Weird(self, args, kwargs, *, from)",
-                            "VideoNode",
-                            [
-                                new VapourSynthFunctionParameterDescriptor("self", "self", ""),
-                                new VapourSynthFunctionParameterDescriptor("args", "args", ""),
-                                new VapourSynthFunctionParameterDescriptor("kwargs", "kwargs", ""),
-                                new VapourSynthFunctionParameterDescriptor("", "*", ""),
-                                new VapourSynthFunctionParameterDescriptor("from", "from", "")
-                            ],
-                            "Edge case params")
-                    ])
-            ],
-            VsConstants: []);
-
-        var stub = VapourSynthStubGenerator.GenerateStub(snapshot);
-        StringAssert.Contains(stub, "def Weird(self, args: Any = ..., kwargs: Any = ..., **_vs_kwargs: Any) -> 'VideoNode':");
-        Assert.IsFalse(stub.Contains("self, self:"));
-        Assert.IsFalse(stub.Contains("*, **"));
-    }
-
-    [TestMethod]
     public void SmartInsert_AfterSmartSampling_AssignsDistinctSemanticVariablesAndDeduplicates()
     {
-        var draft = VapourSynthSmartScriptEditor.BuildVideoSourceScript(@"F:\yp\tr\00001 PID 4113.avc").UpdatedScript;
+        const string draft = "from vstools import core\nsrc = core.lsmas.LWLibavSource(R\"F:\\yp\\tr\\00001 PID 4113.avc\")\nsrc.set_output()";
         var sampled = VapourSynthSmartScriptEditor.ToggleSmartSampling(draft);
         Assert.AreEqual("sample", sampled.ResolvedVariableName);
 
@@ -732,95 +545,6 @@ public sealed class VapourSynthSmartScriptEditorTests
     }
 
     [TestMethod]
-    public void FilterTemplates_AllDefineSemanticOutputsWithoutShadowingOwnImports()
-    {
-        static string? LocateFilterTemplates([System.Runtime.CompilerServices.CallerFilePath] string sourceFilePath = "")
-        {
-            var startDirectories = new[]
-            {
-                Path.GetDirectoryName(sourceFilePath),
-                AppContext.BaseDirectory,
-                Environment.CurrentDirectory
-            };
-
-            foreach (var start in startDirectories)
-            {
-                if (string.IsNullOrWhiteSpace(start))
-                {
-                    continue;
-                }
-
-                for (var dir = new DirectoryInfo(start); dir is not null; dir = dir.Parent)
-                {
-                    var candidate = Path.Combine(dir.FullName, "FlowEncode", "Assets", "VapourSynthEditor", "filter-templates.json");
-                    if (File.Exists(candidate))
-                    {
-                        return candidate;
-                    }
-
-                    var direct = Path.Combine(dir.FullName, "Assets", "VapourSynthEditor", "filter-templates.json");
-                    if (File.Exists(direct))
-                    {
-                        return direct;
-                    }
-                }
-            }
-
-            return null;
-        }
-
-        var templatePath = LocateFilterTemplates();
-        Assert.IsNotNull(templatePath, "Could not locate filter-templates.json.");
-
-        using var document = JsonDocument.Parse(File.ReadAllText(templatePath));
-        var baseScript = VapourSynthSmartScriptEditor.ToggleSmartSampling(
-            VapourSynthSmartScriptEditor.BuildVideoSourceScript("movie.mkv").UpdatedScript).UpdatedScript;
-
-        var count = 0;
-        foreach (var item in document.RootElement.EnumerateArray())
-        {
-            count++;
-            var id = item.GetProperty("id").GetString()!;
-            Assert.IsTrue(item.TryGetProperty("output", out var outputProp), $"Template '{id}' is missing an 'output' variable name.");
-            var output = outputProp.GetString();
-            Assert.IsFalse(string.IsNullOrWhiteSpace(output), $"Template '{id}' has an empty 'output' variable name.");
-            Assert.IsTrue(Regex.IsMatch(output, @"^[A-Za-z_][A-Za-z0-9_]*$"), $"Template '{id}' output '{output}' is not a valid Python identifier.");
-
-            var module = item.TryGetProperty("module", out var m) ? m.GetString() : null;
-            var alias = item.TryGetProperty("alias", out var a) ? a.GetString() : null;
-            var symbol = item.TryGetProperty("symbol", out var s) ? s.GetString() : null;
-            Assert.AreNotEqual(symbol, output, $"Template '{id}' output '{output}' shadows its imported symbol.");
-            Assert.AreNotEqual(alias, output, $"Template '{id}' output '{output}' shadows its imported alias.");
-
-            static string ExpandDefaults(string text) => Regex.Replace(text, @"\{\d+:([^{}]*)\}", "$1")
-                .Replace("{clip}", "{var}", StringComparison.Ordinal);
-
-            var expression = ExpandDefaults(item.GetProperty("expression").GetString()!);
-            var setup = item.TryGetProperty("setup", out var setupProp)
-                ? setupProp.EnumerateArray().Select(e => ExpandDefaults(e.GetString()!)).ToArray()
-                : null;
-
-            var applied = VapourSynthSmartScriptEditor.ApplyFilterTemplate(
-                baseScript,
-                outputIndex: 0,
-                expressionTemplateWithPlaceholder: expression,
-                importModule: alias is null ? null : module,
-                importAlias: alias,
-                fromModule: symbol is null ? null : module,
-                fromSymbol: symbol,
-                derivedVariableName: output,
-                setup: setup);
-
-            Assert.AreEqual(output, applied.ResolvedVariableName, $"Template '{id}' did not resolve to its semantic output variable.");
-            StringAssert.Contains(applied.UpdatedScript, $"{output} = ", $"Template '{id}' did not assign to '{output}'.");
-            StringAssert.Contains(applied.UpdatedScript, $"{output}.set_output()", $"Template '{id}' did not rewire set_output to '{output}'.");
-            Assert.IsFalse(applied.UpdatedScript.Contains("sample.set_output()", StringComparison.Ordinal), $"Template '{id}' left sample.set_output() intact.");
-        }
-
-        Assert.IsTrue(count >= 25, $"Expected at least 25 filter templates, found {count}.");
-    }
-
-    [TestMethod]
     public void ToggleFrameInfo_InsertsManagedBlockWithClipTitleAndPreservesEditsOnToggle()
     {
         const string script = """
@@ -850,7 +574,7 @@ public sealed class VapourSynthSmartScriptEditorTests
     [TestMethod]
     public void AnalyzeEncodePreflight_DetectsManagedDebugItemsAndAdvisoryRisks()
     {
-        var baseScript = VapourSynthSmartScriptEditor.BuildVideoSourceScript("movie.mkv").UpdatedScript;
+        const string baseScript = "from vstools import core\nsrc = core.lsmas.LWLibavSource(\"movie.mkv\")\nsrc.set_output()";
         var cleanReport = VapourSynthSmartScriptEditor.AnalyzeEncodePreflight(baseScript);
         Assert.IsFalse(cleanReport.HasAnyIssue);
 
@@ -922,7 +646,7 @@ public sealed class VapourSynthSmartScriptEditorTests
     [TestMethod]
     public void PipelineOutlineAndTemporaryNodePreview_ExtractsStagesAndTruncatesDownstreamFilters()
     {
-        var draft = VapourSynthSmartScriptEditor.BuildVideoSourceScript("movie.mkv").UpdatedScript;
+        const string draft = "from vstools import core\nsrc = core.lsmas.LWLibavSource(\"movie.mkv\")\nsrc.set_output()";
         var sampled = VapourSynthSmartScriptEditor.ToggleSmartSampling(draft).UpdatedScript;
         var denoised = VapourSynthSmartScriptEditor.ApplyFilterTemplate(
             sampled, 0, "{symbol}(backend={symbol}.Backend.CPU).denoise({var}, sigma=2.0)",
@@ -949,144 +673,6 @@ public sealed class VapourSynthSmartScriptEditorTests
         StringAssert.Contains(tempPreview, "sample.set_output(0)");
         Assert.IsFalse(tempPreview.Contains("DFTTest(", StringComparison.Ordinal));
         Assert.IsFalse(tempPreview.Contains("f3k_deband(", StringComparison.Ordinal));
-    }
-
-    [TestMethod]
-    public void UserLibraryStore_PersistsSnippetsAndTemplatesAndAppliesSmartRenaming()
-    {
-        var tempFile = Path.Combine(Path.GetTempPath(), $"fe-user-lib-{Guid.NewGuid():N}.json");
-        try
-        {
-            var doc = VapourSynthUserLibraryStore.AddOrUpdateSnippet(
-                tempFile,
-                "my_denoise",
-                "DFTTest(backend=DFTTest.Backend.CPU).denoise({clip}, sigma=1.5)",
-                outputVariable: "denoise",
-                importLine: "from vsdenoise import DFTTest");
-            doc = VapourSynthUserLibraryStore.AddOrUpdateScriptTemplate(
-                tempFile,
-                "Anime BD Base",
-                "from vstools import core\nsrc = core.std.BlankClip()\nsrc.set_output()");
-
-            var reloaded = VapourSynthUserLibraryStore.Load(tempFile);
-            Assert.AreEqual(1, reloaded.Snippets.Count);
-            Assert.AreEqual(1, reloaded.ScriptTemplates.Count);
-
-            var baseScript = VapourSynthSmartScriptEditor.ToggleSmartSampling(
-                VapourSynthSmartScriptEditor.BuildVideoSourceScript("ep01.mkv").UpdatedScript).UpdatedScript;
-            var applied = VapourSynthUserLibraryStore.ApplyUserSnippet(baseScript, reloaded.Snippets[0]);
-            Assert.AreEqual("denoise", applied.ResolvedVariableName);
-            StringAssert.Contains(applied.UpdatedScript, "from vsdenoise import DFTTest");
-            StringAssert.Contains(applied.UpdatedScript, "denoise = DFTTest(backend=DFTTest.Backend.CPU).denoise(sample, sigma=1.5)");
-            StringAssert.Contains(applied.UpdatedScript, "denoise.set_output()");
-
-            var appliedTwice = VapourSynthUserLibraryStore.ApplyUserSnippet(applied.UpdatedScript, reloaded.Snippets[0]);
-            Assert.AreEqual("denoise2", appliedTwice.ResolvedVariableName);
-            StringAssert.Contains(appliedTwice.UpdatedScript, "denoise2.set_output()");
-
-            var afterRemove = VapourSynthUserLibraryStore.RemoveSnippet(tempFile, reloaded.Snippets[0].Id);
-            Assert.AreEqual(0, afterRemove.Snippets.Count);
-            Assert.AreEqual(1, afterRemove.ScriptTemplates.Count);
-        }
-        finally
-        {
-            if (File.Exists(tempFile))
-            {
-                File.Delete(tempFile);
-            }
-        }
-    }
-
-    [TestMethod]
-    public void UserLibraryStore_SupportsPinSortingAndRenamePreservingPin()
-    {
-        var tempFile = Path.Combine(Path.GetTempPath(), $"fe-user-lib-pin-{Guid.NewGuid():N}.json");
-        try
-        {
-            VapourSynthUserLibraryStore.AddOrUpdateSnippet(tempFile, "alpha", "{clip}.std.FlipHorizontal()", "flipped");
-            var doc = VapourSynthUserLibraryStore.AddOrUpdateSnippet(tempFile, "zeta", "{clip}.std.FlipVertical()", "vflipped");
-            CollectionAssert.AreEqual(new[] { "alpha", "zeta" }, doc.Snippets.Select(s => s.Name).ToArray());
-
-            var zetaId = doc.Snippets[1].Id;
-            var pinned = VapourSynthUserLibraryStore.ToggleSnippetPin(tempFile, zetaId);
-            CollectionAssert.AreEqual(new[] { "zeta", "alpha" }, pinned.Snippets.Select(s => s.Name).ToArray());
-            Assert.IsTrue(pinned.Snippets[0].IsPinned);
-
-            // Renaming by existingId preserves IsPinned and does not duplicate the entry.
-            var renamed = VapourSynthUserLibraryStore.AddOrUpdateSnippet(
-                tempFile,
-                "zeta_renamed",
-                "{clip}.std.FlipVertical()",
-                "vflipped",
-                existingId: zetaId);
-            Assert.AreEqual(2, renamed.Snippets.Count);
-            Assert.AreEqual("zeta_renamed", renamed.Snippets[0].Name);
-            Assert.IsTrue(renamed.Snippets[0].IsPinned);
-
-            // Script templates also sort pinned items to the top.
-            VapourSynthUserLibraryStore.AddOrUpdateScriptTemplate(tempFile, "A_Base", "src.set_output()");
-            var withTpls = VapourSynthUserLibraryStore.AddOrUpdateScriptTemplate(tempFile, "Z_Favorite", "out.set_output()");
-            var zId = withTpls.ScriptTemplates[1].Id;
-            var pinnedTpls = VapourSynthUserLibraryStore.ToggleScriptTemplatePin(tempFile, zId);
-            CollectionAssert.AreEqual(new[] { "Z_Favorite", "A_Base" }, pinnedTpls.ScriptTemplates.Select(t => t.Name).ToArray());
-            Assert.IsTrue(pinnedTpls.ScriptTemplates[0].IsPinned);
-        }
-        finally
-        {
-            if (File.Exists(tempFile))
-            {
-                File.Delete(tempFile);
-            }
-        }
-    }
-
-    [TestMethod]
-    public void UserLibraryStore_NormalizesBareCrRewritesAliasesAndHoistsComplexImports()
-    {
-        var tempFile = Path.Combine(Path.GetTempPath(), $"fe-user-lib-cr-{Guid.NewGuid():N}.json");
-        try
-        {
-            // Simulate WinUI multiline TextBox bare '\r' line breaks and multi-line call + existing module alias.
-            var doc = VapourSynthUserLibraryStore.AddOrUpdateSnippet(
-                tempFile,
-                "multi_cr",
-                "tmp = vsd.DFTTest().denoise({clip})\r"
-                + "vsd.bm3d(\r"
-                + "    tmp,\r"
-                + "    sigma=1.2\r"
-                + ")",
-                outputVariable: "denoised",
-                importLine: "import vsdenoise as vsd");
-
-            Assert.IsFalse(doc.Snippets[0].Code.Contains('\r'));
-
-            var script = "from vstools import core\nimport vsdenoise as vd\nsrc = core.std.BlankClip()\nsrc.set_output(0)\n";
-            var applied = VapourSynthUserLibraryStore.ApplyUserSnippet(script, doc.Snippets[0]);
-            StringAssert.Contains(applied.UpdatedScript, "tmp = vd.DFTTest().denoise(src)");
-            StringAssert.Contains(applied.UpdatedScript, "denoised = vd.bm3d(");
-            StringAssert.Contains(applied.UpdatedScript, "denoised.set_output(0)");
-            Assert.IsFalse(applied.UpdatedScript.Contains("vsd.", StringComparison.Ordinal));
-
-            // Multi-symbol from-import is hoisted near imports and deduplicated.
-            var multiImportSnippet = new VapourSynthUserSnippet(
-                "s2",
-                "multi_imp",
-                "DFTTest().denoise({clip})",
-                "flt",
-                "from vsdenoise import DFTTest, bm3d");
-            var first = VapourSynthUserLibraryStore.ApplyUserSnippet(script, multiImportSnippet);
-            var second = VapourSynthUserLibraryStore.ApplyUserSnippet(first.UpdatedScript, multiImportSnippet);
-            Assert.AreEqual(1, second.UpdatedScript.Split("from vsdenoise import DFTTest, bm3d").Length - 1);
-            Assert.IsTrue(second.UpdatedScript.IndexOf("from vsdenoise import DFTTest, bm3d", StringComparison.Ordinal)
-                < second.UpdatedScript.IndexOf("src = core.std.BlankClip()", StringComparison.Ordinal));
-        }
-        finally
-        {
-            if (File.Exists(tempFile))
-            {
-                File.Delete(tempFile);
-            }
-        }
     }
 
     [TestMethod]
@@ -1408,29 +994,6 @@ public sealed class VapourSynthSmartScriptEditorTests
 
         StringAssert.Contains(fromTailNode.UpdatedScript, "fix = core.edgefixer.Continuity(cropped, top=1)");
         StringAssert.Contains(fromTailNode.UpdatedScript, "fix.set_output()");
-    }
-
-    [TestMethod]
-    public void ApplyUserSnippet_MidPipeline_RewiresDownstreamReferences()
-    {
-        var script = string.Join('\n',
-            "from vstools import core",
-            "src = core.std.BlankClip()",
-            "cropped = src.std.CropRel(top=2)",
-            "cropped.set_output()");
-
-        var snippet = new VapourSynthUserSnippet(
-            Id: "s1",
-            Name: "CustomFix",
-            Code: "core.edgefixer.Continuity({clip}, top=1, bottom=1)",
-            OutputVariable: "fix");
-
-        var edited = VapourSynthUserLibraryStore.ApplyUserSnippet(script, snippet, insertAtLineNumber: 2);
-
-        Assert.AreEqual("fix", edited.ResolvedVariableName);
-        StringAssert.Contains(edited.UpdatedScript, "fix = core.edgefixer.Continuity(src, top=1, bottom=1)");
-        StringAssert.Contains(edited.UpdatedScript, "cropped = fix.std.CropRel(top=2)");
-        StringAssert.Contains(edited.UpdatedScript, "cropped.set_output()");
     }
 
     [TestMethod]
