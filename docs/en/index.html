@@ -6,11 +6,11 @@
     <title>FlowEncode - Windows x64 Video Encoding, Av1an Target-Quality &amp; Blu-ray/Audio GUI</title>
     <meta
       name="description"
-      content="FlowEncode is a native Windows x64 WinUI 3 desktop frontend for x264, x265, SVT-AV1, Av1an target-quality encoding (VMAF/SSIMULACRA2), FFVship GPU QC, Dolby Atmos/FLAC/Opus audio transcoding, Blu-ray/MKV demuxing, and bidirectional VSScope VapourSynth workflows."
+      content="FlowEncode is a native Windows x64 WinUI 3 encoding suite uniting x264, x265, SVT-AV1, Av1an target-quality encoding (VMAF/SSIMULACRA2), FFVship GPU QC, Dolby Atmos/FLAC/Opus audio, Blu-ray/MKV demuxing, and 1-click companion VSScope for Rust + Vulkan 1.3 HDR preview, A/B comparison, 36-frame auto-diagnosis, Scening, and slow.pics export."
     >
     <meta
       name="keywords"
-      content="FlowEncode, Windows video encoding GUI, BDRip encoder, Av1an GUI, target quality encoding, VMAF, SSIMULACRA2, FFVship, VapourSynth frontend, VSScope, FFmpeg GUI, x264, x265, SVT-AV1, Dolby Atmos, deew, DGDemux, WinUI 3"
+      content="FlowEncode, VSScope, Windows video encoding GUI, BDRip encoder, Av1an GUI, target quality encoding, VMAF, SSIMULACRA2, CAMBI, FFVship, VapourSynth IDE, Vulkan HDR preview, A/B video comparison, slow.pics, Scening, FFmpeg GUI, x264, x265, SVT-AV1, Dolby Atmos, deew, DGDemux, WinUI 3"
     >
     <meta name="author" content="frankie1024">
     <meta name="robots" content="index,follow">
@@ -152,7 +152,31 @@
       <section id="showcase" class="section" aria-labelledby="showcase-title">
         <div class="section-heading">
           <p class="eyebrow">Spotlight</p>
-          <h2 id="showcase-title">Encoding Workbench &amp; Bidirectional VSScope Integration</h2>
+          <h2 id="showcase-title">Encoding Workbench × VSScope Vulkan HDR Preview &amp; A/B Comparison</h2>
+        </div>
+
+        <div class="showcase-stack">
+          <article class="showcase-feature">
+            <div class="showcase-copy">
+              <span class="showcase-badge">Companion Workbench · 1-Click In-App Install</span>
+              <h3>VSScope: Rust + Vulkan 1.3+ HDR Preview, A/B Compare &amp; VapourSynth IDE</h3>
+              <p>
+                Evolved directly from FlowEncode's built-in editor, standalone <a href="https://github.com/frankie1024/VSScope">VSScope</a> brings crash-isolated Rust <code>VSCore</code> evaluation and a zero-copy Vulkan pipeline with zero WebView2 overhead—press F9 to hand scripts straight back to FlowEncode.
+              </p>
+              <ul class="showcase-points">
+                <li><strong>Color-accurate HDR / DV preview</strong>: Cross-vendor GPU zero-copy presentation with HDR10 PQ/HLG tone mapping (BT.2390, Mobius, Reinhard, Nit Map), Dolby Vision detection, Dual A|B Pixel Loupe, 2×2 Split Planes, live Histogram HUD, and 4-mode Alpha.</li>
+                <li><strong>Pro GPU A/B comparison &amp; 36-frame auto-diagnosis</strong>: Wipe, Side-by-Side, Difference, and Blink modes, spatiotemporal Auto-Align (ΔB + subpixel shift), PSNR / SSIM / CAMBI worst-frame &amp; banding scans, draggable crop, and black-bar / dirty-edge / combing / aliasing detection.</li>
+                <li><strong>IDE + Scening + slow.pics</strong>: Drop-in vsview / vspreview shims (0–9 output switching), sticky filter-chain node preview (Shift+F5), Python IntelliSense, Blu-ray .mpls seam checks, qpfile / Zones Scening, and Offline HTML / PNG / slow.pics export.</li>
+              </ul>
+            </div>
+            <figure class="showcase-media">
+              <img
+                src="https://raw.githubusercontent.com/frankie1024/VSScope/main/docs/assets/social-preview.jpg"
+                alt="VSScope — FlowEncode's companion VapourSynth IDE and Vulkan HDR A/B Comparison Workbench"
+              >
+              <figcaption>One-click SHA256-verified install inside FlowEncode with seamless bidirectional F9 encode handoff.</figcaption>
+            </figure>
+          </article>
         </div>
 
         <div class="gallery-grid">
@@ -173,8 +197,8 @@
               alt="FlowEncode dark-mode Dashboard bringing together Demux, VSScope integration, Video Encode, Audio Transcode, and Auto Encode"
             >
             <figcaption>
-              <h3>Unified Workspace &amp; VSScope Bridge</h3>
-              <p>Demuxing, Video Encode, Audio Transcode, and Auto Encode live in one adaptive WinUI 3 desktop app paired bidirectionally with standalone <a href="https://github.com/frankie1024/VSScope">VSScope</a> for script editing, Vulkan preview, A/B comparison, and F9 encode handoff.</p>
+              <h3>Unified WinUI 3 Workspace &amp; One-Click Setup</h3>
+              <p>Demuxing, Video Encode, Audio Transcode, and Auto Encode live in one adaptive desktop app with one-click install and updates for Python, VapourSynth, FFmpeg, Av1an, encoders, and VSScope.</p>
             </figcaption>
           </figure>
         </div>
@@ -187,8 +211,8 @@
         </div>
         <div class="feature-grid">
           <article>
-            <h3>VSScope integration</h3>
-            <p>Launch or reuse standalone VSScope for .vpy editing, Vulkan preview, and multi-mode A/B comparison, with drag-and-drop Quick Compare, Compare with Source, FFVship worst-frame jump, and F9 send-to-encode.</p>
+            <h3>VSScope IDE &amp; visual QC</h3>
+            <p>Dedicated Rust + Vulkan 1.3+ workbench: HDR10/DV preview, GPU A/B compare, Auto-Align, PSNR/SSIM/CAMBI, 36-frame auto-diagnosis, Scening, offline HTML/slow.pics export, and F9 send-to-encode.</p>
           </article>
           <article>
             <h3>Video encoding queue</h3>

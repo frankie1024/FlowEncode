@@ -134,11 +134,12 @@ License: GPL-3.0-only
 LicenseUrl: https://github.com/$repo/blob/main/LICENSE
 ShortDescription: Native WinUI 3 GUI for x264/x265/SVT-AV1, Av1an target-quality encoding, audio transcoding, Blu-ray demux & VSScope.
 Description: >-
-  FlowEncode is a native Windows x64 WinUI 3 desktop workbench uniting x264,
+  FlowEncode is a native Windows x64 WinUI 3 encoding suite uniting x264,
   x265, and SVT-AV1 video encoding, Av1an target-quality auto encoding (VMAF /
   SSIMULACRA2 / Butteraugli), FFVship GPU spot-checks, Dolby Atmos / FLAC / Opus
   audio transcoding, Blu-ray/MKV demuxing, guided one-click toolchain setup, and
-  bidirectional VSScope integration for VapourSynth editing and A/B comparison.
+  1-click companion VSScope for Rust + Vulkan 1.3 HDR preview, GPU A/B
+  comparison, 36-frame auto-diagnosis, Scening, and slow.pics export.
 Moniker: flowencode
 Tags:
 - av1
@@ -178,10 +179,10 @@ License: GPL-3.0-only
 LicenseUrl: https://github.com/$repo/blob/main/LICENSE
 ShortDescription: 一站式 Windows x64 WinUI 3 视频压制、Av1an 目标画质编码、蓝光解复用与音频转码前端。
 Description: >-
-  FlowEncode 是面向 Windows x64 的原生 WinUI 3 桌面压制工作台，整合 x264、x265 与 SVT-AV1
+  FlowEncode 是面向 Windows x64 的原生 WinUI 3 压制套件，整合 x264、x265 与 SVT-AV1
   视频压制、Av1an 目标画质自动编码（VMAF / SSIMULACRA2 / Butteraugli）、FFVship GPU 质检、
-  杜比 Atmos / FLAC / Opus 音频转码、蓝光与 MKV 解复用、一键工具链引导，以及与独立 VSScope
-  的双向联动。
+  杜比 Atmos / FLAC / Opus 音频转码、蓝光与 MKV 解复用、一键工具链引导，以及应用内一键安装的伴侣
+  VSScope（Rust + Vulkan 1.3 HDR 预览、GPU A/B 对比、36 帧自动诊断、Scening 与 slow.pics 导出）。
 Tags:
 - av1
 - av1an

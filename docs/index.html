@@ -6,11 +6,11 @@
     <title>FlowEncode - Windows 视频压制、Av1an 目标画质自动编码与蓝光音频前端</title>
     <meta
       name="description"
-      content="FlowEncode 是面向 Windows x64 的原生 WinUI 3 视频压制与影音前端，支持 x264/x265/SVT-AV1、Av1an 目标画质自动编码（VMAF/SSIMULACRA2）、FFVship GPU 质检、杜比 Atmos/FLAC/Opus 音频转码、蓝光/MKV 解复用及与 VSScope 双向联动。"
+      content="FlowEncode 是面向 Windows x64 的原生 WinUI 3 视频压制与影音套件，整合 x264/x265/SVT-AV1、Av1an 目标画质自动编码（VMAF/SSIMULACRA2）、FFVship GPU 质检、杜比 Atmos/FLAC/Opus 音频转码、蓝光/MKV 解复用，并与伴侣工作台 VSScope 深度联动提供 Rust + Vulkan 1.3 HDR 预览、多模式 A/B 对比、36 帧自动诊断、Scening 与 slow.pics 导出。"
     >
     <meta
       name="keywords"
-      content="FlowEncode, Windows 视频压制 GUI, BDRip 工具, Av1an GUI, 目标画质压制, VMAF, SSIMULACRA2, FFVship, VapourSynth 前端, VSScope, FFmpeg 工作流, x264, x265, SVT-AV1, Dolby Atmos, deew, DGDemux, WinUI 3"
+      content="FlowEncode, VSScope, Windows 视频压制 GUI, BDRip 工具, Av1an GUI, 目标画质压制, VMAF, SSIMULACRA2, CAMBI, FFVship, VapourSynth IDE, Vulkan HDR 预览, A/B 画质对比, slow.pics, Scening, FFmpeg 工作流, x264, x265, SVT-AV1, Dolby Atmos, deew, DGDemux, WinUI 3"
     >
     <meta name="author" content="frankie1024">
     <meta name="robots" content="index,follow">
@@ -176,7 +176,31 @@
       <section id="showcase" class="section" aria-labelledby="showcase-title">
         <div class="section-heading">
           <p class="eyebrow">核心亮点</p>
-          <h2 id="showcase-title">压制工作台与 VSScope 双向联动</h2>
+          <h2 id="showcase-title">编码工作台 × VSScope Vulkan HDR 预览与画质对比</h2>
+        </div>
+
+        <div class="showcase-stack">
+          <article class="showcase-feature">
+            <div class="showcase-copy">
+              <span class="showcase-badge">伴侣工作台 · 应用内一键安装</span>
+              <h3>VSScope：Rust + Vulkan 1.3+ HDR 预览、A/B 对比与脚本 IDE</h3>
+              <p>
+                脱胎于 FlowEncode 内置核心的独立伴侣工作台 <a href="https://github.com/frankie1024/VSScope">VSScope</a> 采用进程崩溃隔离与零拷贝 Vulkan 管线，彻底告别 WebView2 内存开销，按 F9 一键将脚本送回 FlowEncode 压制。
+              </p>
+              <ul class="showcase-points">
+                <li><strong>色彩准确的 HDR / DV 预览</strong>：跨 N/A/I 显卡零拷贝直出，支持 HDR10 PQ/HLG 色调映射（BT.2390 / Mobius / Reinhard / Nit Map）、Dolby Vision 检测、双镜像素放大镜、2×2 平面视图、实时直方图与 4 模式 Alpha。</li>
+                <li><strong>专业 A/B 对比与 36 帧自动诊断</strong>：GPU 卷帘 / 并排 / 差异图 / 闪烁对比、时空自动对齐（ΔB + 亚像素位移）、PSNR / SSIM / CAMBI 最差帧与色带扫描、可拖拽裁切及黑边 / 脏边 / 拉丝 / 锯齿自动诊断。</li>
+                <li><strong>IDE + Scening + slow.pics 全闭环</strong>：兼容 vsview / vspreview（0–9 瞬切输出）、滤镜链节点预览（Shift+F5）、Python IntelliSense、蓝光 .mpls 接缝检测、qpfile / Zones Scening 与离线 HTML / PNG / slow.pics 导出。</li>
+              </ul>
+            </div>
+            <figure class="showcase-media">
+              <img
+                src="https://raw.githubusercontent.com/frankie1024/VSScope/main/docs/assets/social-preview.jpg"
+                alt="VSScope — FlowEncode 伴侣 VapourSynth IDE 与 Vulkan HDR 对比工作台"
+              >
+              <figcaption>在 FlowEncode 内一键下载校验安装 VSScope，编辑、预览、对比与 F9 回传压制一体协同。</figcaption>
+            </figure>
+          </article>
         </div>
 
         <div class="gallery-grid">
@@ -197,8 +221,8 @@
               alt="FlowEncode 深色模式主工作台，整合解复用、VSScope 联动、视频压制、音频转码与自动压制"
             >
             <figcaption>
-              <h3>统一工作台与 VSScope 联动</h3>
-              <p>解复用、视频压制、音频转码与自动压制集中在同一 WinUI 3 桌面窗口，与独立 <a href="https://github.com/frankie1024/VSScope">VSScope</a> 双向联动完成脚本编辑、Vulkan 预览、成片对比与 F9 回传压制。</p>
+              <h3>统一 WinUI 3 工作台与一键工具链</h3>
+              <p>解复用、视频压制、音频转码与自动压制集中在同一深浅自适应窗口，内置 Python、VapourSynth、FFmpeg、Av1an、编码器与 VSScope 一键安装与更新。</p>
             </figcaption>
           </figure>
         </div>
@@ -211,8 +235,8 @@
         </div>
         <div class="feature-grid">
           <article>
-            <h3>VSScope 双向联动</h3>
-            <p>一键拉起或复用独立 VSScope 进行 .vpy 脚本编辑、Vulkan 预览与多模式 A/B 对比；支持双文件拖入快比、成片对比原片、FFVship 最差帧跳转及按 F9 一键送回压制。</p>
+            <h3>VSScope 脚本与画质对比</h3>
+            <p>独立 Rust + Vulkan 1.3+ 工作台：HDR10/DV 预览、多模式 GPU A/B 对比、Auto-Align、PSNR/SSIM/CAMBI、36 帧自动诊断、Scening、离线 HTML/slow.pics 导出与 F9 回传压制。</p>
           </article>
           <article>
             <h3>视频压制队列</h3>
