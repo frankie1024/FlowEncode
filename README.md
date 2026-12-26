@@ -64,7 +64,7 @@
 
 <p align="center">
   <a href="https://github.com/frankie1024/VSScope">
-    <img src="https://raw.githubusercontent.com/frankie1024/VSScope/main/docs/assets/social-preview.jpg" alt="VSScope — FlowEncode 伴侣 VapourSynth IDE 与 Vulkan HDR 对比工作台" width="100%" />
+    <img src="./docs/assets/vsscope-social-preview.jpg" alt="VSScope — FlowEncode 伴侣 VapourSynth IDE 与 Vulkan HDR 对比工作台" width="100%" />
   </a>
 </p>
 
