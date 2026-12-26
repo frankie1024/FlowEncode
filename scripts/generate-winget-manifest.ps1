@@ -132,24 +132,29 @@ PackageName: FlowEncode
 PackageUrl: https://frankie1024.github.io/FlowEncode/
 License: GPL-3.0-only
 LicenseUrl: https://github.com/$repo/blob/main/LICENSE
-ShortDescription: Windows x64 desktop frontend for video encoding, audio transcoding, and VapourSynth workflows.
+ShortDescription: Native WinUI 3 GUI for x264/x265/SVT-AV1, Av1an target-quality encoding, audio transcoding, Blu-ray demux & VSScope.
 Description: >-
-  FlowEncode is a WinUI 3 desktop frontend for Windows x64 that brings together
-  x264, x265, and SVT-AV1 video encoding, Av1an target-quality auto encoding,
-  audio transcoding, Blu-ray/MKV demuxing, toolchain management, and bidirectional
-  VSScope integration for VapourSynth script editing and A/B comparison.
+  FlowEncode is a native Windows x64 WinUI 3 desktop workbench uniting x264,
+  x265, and SVT-AV1 video encoding, Av1an target-quality auto encoding (VMAF /
+  SSIMULACRA2 / Butteraugli), FFVship GPU spot-checks, Dolby Atmos / FLAC / Opus
+  audio transcoding, Blu-ray/MKV demuxing, guided one-click toolchain setup, and
+  bidirectional VSScope integration for VapourSynth editing and A/B comparison.
 Moniker: flowencode
 Tags:
 - av1
 - av1an
+- bdrip
 - bluray
 - encoding
 - ffmpeg
+- gui
+- hdr
 - mkv
+- ssimulacra2
 - svt-av1
 - vapoursynth
-- video
 - vmaf
+- vsscope
 - x264
 - x265
 ReleaseNotesUrl: $releaseNotesUrl
@@ -171,21 +176,28 @@ PackageName: FlowEncode
 PackageUrl: https://frankie1024.github.io/FlowEncode/
 License: GPL-3.0-only
 LicenseUrl: https://github.com/$repo/blob/main/LICENSE
-ShortDescription: 面向 Windows x64 的视频压制、音频转码与 VapourSynth 桌面前端。
+ShortDescription: 一站式 Windows x64 WinUI 3 视频压制、Av1an 目标画质编码、蓝光解复用与音频转码前端。
 Description: >-
-  FlowEncode 是面向 Windows x64 的 WinUI 3 桌面前端，整合 x264、x265 与 SVT-AV1 视频压制、
-  Av1an 目标画质自动压制、音频转码、蓝光与 MKV 解复用、工具链管理，以及与独立
-  VSScope 工作台的双向联动，用于 VapourSynth 脚本编辑与画质对比。
+  FlowEncode 是面向 Windows x64 的原生 WinUI 3 桌面压制工作台，整合 x264、x265 与 SVT-AV1
+  视频压制、Av1an 目标画质自动编码（VMAF / SSIMULACRA2 / Butteraugli）、FFVship GPU 质检、
+  杜比 Atmos / FLAC / Opus 音频转码、蓝光与 MKV 解复用、一键工具链引导，以及与独立 VSScope
+  的双向联动。
 Tags:
 - av1
 - av1an
+- bdrip
 - ffmpeg
+- hdr
+- ssimulacra2
 - svt-av1
 - vapoursynth
 - vmaf
+- vsscope
 - x264
 - x265
 - 视频压制
+- 蓝光解复用
+- 音频转码
 ReleaseNotesUrl: $releaseNotesUrl
 ManifestType: locale
 ManifestVersion: $schemaVersion
