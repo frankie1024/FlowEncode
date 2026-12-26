@@ -104,7 +104,7 @@ public sealed partial class CommandPreviewBox : UserControl
     public string ResolvedPlaceholderText =>
         !string.IsNullOrWhiteSpace(PlaceholderText)
             ? PlaceholderText
-            : Texts?.CommandPreviewEmptyPlaceholder ?? "当前还没有可显示的命令。";
+            : (Texts ?? AppText.Fallback).CommandPreviewEmptyPlaceholder;
 
     private static void OnTextChanged(DependencyObject dependencyObject, DependencyPropertyChangedEventArgs args)
     {
@@ -134,10 +134,11 @@ public sealed partial class CommandPreviewBox : UserControl
 
     private void CopyCommandButton_Click(object sender, RoutedEventArgs e)
     {
+        var texts = Texts ?? AppText.Fallback;
         var command = Text;
         if (string.IsNullOrWhiteSpace(command))
         {
-            ShowStatus(Texts?.CommandPreviewCopyUnavailableStatus ?? "当前没有可复制的命令。");
+            ShowStatus(texts.CommandPreviewCopyUnavailableStatus);
             SyncCopyState();
             return;
         }
@@ -151,7 +152,7 @@ public sealed partial class CommandPreviewBox : UserControl
         catch (Exception ex)
         {
             TryWriteClipboardFailure("SetContent", ex);
-            ShowStatus(Texts?.CommandPreviewCopyFailedStatus(ex.Message) ?? $"复制命令失败：{ex.Message}");
+            ShowStatus(texts.CommandPreviewCopyFailedStatus(ex.Message));
             return;
         }
 
@@ -164,7 +165,7 @@ public sealed partial class CommandPreviewBox : UserControl
             TryWriteClipboardFailure("Flush", ex, AppDiagnosticSeverity.Warning);
         }
 
-        ShowStatus(Texts?.CommandPreviewCopiedStatus ?? "命令已复制。");
+        ShowStatus(texts.CommandPreviewCopiedStatus);
     }
 
     private void SyncCopyState()
@@ -174,7 +175,7 @@ public sealed partial class CommandPreviewBox : UserControl
             return;
         }
 
-        var copyButtonText = Texts?.CommandPreviewCopyButton ?? "复制命令";
+        var copyButtonText = (Texts ?? AppText.Fallback).CommandPreviewCopyButton;
         CopyCommandButtonLabelTextBlock.Text = copyButtonText;
         CopyCommandButton.IsEnabled = IsCopyEnabled && !string.IsNullOrWhiteSpace(Text);
         ToolTipService.SetToolTip(CopyCommandButton, copyButtonText);

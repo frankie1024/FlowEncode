@@ -170,7 +170,7 @@ public sealed partial class BluRayDemuxView : UserControl
 
         var folderPath = WindowInteractionHelper.PickFolderPath(
             WindowInteractionHelper.GetMainWindowHandle(),
-            discViewModel.Texts.ChooseFolderButton,
+            discViewModel.Texts.SelectBluRaySourceFolderDialogTitle,
             discViewModel.BluRayDemuxSourcePath);
         if (folderPath is not null)
         {
@@ -199,7 +199,7 @@ public sealed partial class BluRayDemuxView : UserControl
 
         var folderPath = WindowInteractionHelper.PickFolderPath(
             WindowInteractionHelper.GetMainWindowHandle(),
-            discViewModel.Texts.ChooseFolderButton,
+            discViewModel.Texts.SelectOutputDirectoryDialogTitle,
             discViewModel.BluRayDemuxOutputPath);
         if (folderPath is not null)
         {
@@ -260,13 +260,13 @@ public sealed partial class BluRayDemuxView : UserControl
 
     private Task RunGuardedAsync(string actionName, Func<Task> action)
     {
-        var texts = ViewModel?.Texts;
+        var texts = ViewModel?.Texts ?? AppText.Fallback;
         return UiActionGuard.RunAsync(
             this,
             nameof(BluRayDemuxView),
             actionName,
-            texts?.ErrorCannotStartBluRayDemuxTitle ?? "无法启动蓝光解复用",
-            texts?.OkButton ?? "确定",
+            texts.ErrorCannotStartBluRayDemuxTitle,
+            texts.OkButton,
             action);
     }
 

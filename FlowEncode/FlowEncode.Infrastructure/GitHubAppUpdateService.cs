@@ -21,15 +21,24 @@ public sealed class GitHubAppUpdateService : IAppUpdateService, IDisposable
     private readonly LocalAppPaths _paths;
     private readonly HttpClient _apiHttpClient;
     private readonly HttpClient _downloadHttpClient;
+    private readonly IAppSettingsService? _settingsService;
 
-    public GitHubAppUpdateService(LocalAppPaths paths, IFlowEncodeHttpClientFactory httpClientFactory)
+    public GitHubAppUpdateService(
+        LocalAppPaths paths,
+        IFlowEncodeHttpClientFactory httpClientFactory,
+        IAppSettingsService? settingsService = null)
     {
         ArgumentNullException.ThrowIfNull(httpClientFactory);
 
         _paths = paths;
         _apiHttpClient = httpClientFactory.CreateClient(FlowEncodeHttpClientProfile.Api);
         _downloadHttpClient = httpClientFactory.CreateClient(FlowEncodeHttpClientProfile.Download);
+        _settingsService = settingsService;
     }
+
+    private AppLanguage GetLanguage() => _settingsService?.Load().Language ?? AppLanguage.Chinese;
+
+    private string T(string en, string zh) => GetLanguage() == AppLanguage.English ? en : zh;
 
     public async Task<AppUpdateCheckResult> CheckForUpdatesAsync(CancellationToken cancellationToken = default)
     {
@@ -137,15 +146,19 @@ public sealed class GitHubAppUpdateService : IAppUpdateService, IDisposable
     {
         ArgumentNullException.ThrowIfNull(updateResult);
 
+        var language = GetLanguage();
+        var packageLabel = T("App update installer", "应用更新安装包");
         if (!updateResult.CanDownloadInstaller)
         {
-            throw new InvalidOperationException("当前版本未提供可校验的安装包，无法执行自动更新。");
+            throw new InvalidOperationException(T(
+                "No verifiable installer was published for this release; automatic update is unavailable.",
+                "当前版本未提供可校验的安装包，无法执行自动更新。"));
         }
 
         var installerAssetName = Path.GetFileName(updateResult.InstallerAssetName);
         if (string.IsNullOrWhiteSpace(installerAssetName))
         {
-            throw new InvalidOperationException("更新安装包名称无效。");
+            throw new InvalidOperationException(T("The update installer filename is invalid.", "更新安装包名称无效。"));
         }
 
         var versionFolderName = SanitizePathSegment(updateResult.LatestVersion);
@@ -160,7 +173,8 @@ public sealed class GitHubAppUpdateService : IAppUpdateService, IDisposable
                     downloadPath,
                     updateResult.InstallerSha256!,
                     cancellationToken,
-                    "应用更新安装包");
+                    packageLabel,
+                    language);
                 progress?.Report(1.0);
                 CleanupOldAppUpdateFolders(downloadDirectory);
                 return downloadPath;
@@ -168,7 +182,7 @@ public sealed class GitHubAppUpdateService : IAppUpdateService, IDisposable
             catch (Exception ex)
             {
                 WriteDiagnostic($"Cached installer verification failed for '{downloadPath}'. {ex.GetType().Name}: {ex.Message}");
-                BestEffortCleanup.DeleteFile(downloadPath, $"失效安装包 '{Path.GetFileName(downloadPath)}'", WriteDiagnostic);
+                BestEffortCleanup.DeleteFile(downloadPath, $"cached installer '{Path.GetFileName(downloadPath)}'", WriteDiagnostic);
             }
         }
 
@@ -180,7 +194,8 @@ public sealed class GitHubAppUpdateService : IAppUpdateService, IDisposable
                 downloadPath,
                 updateResult.InstallerSha256!,
                 cancellationToken,
-                "应用更新安装包");
+                packageLabel,
+                language);
             progress?.Report(1.0);
             CleanupOldAppUpdateFolders(downloadDirectory);
             return downloadPath;
@@ -188,7 +203,7 @@ public sealed class GitHubAppUpdateService : IAppUpdateService, IDisposable
         catch (Exception ex)
         {
             WriteDiagnostic($"Downloaded installer verification failed for '{downloadPath}'. {ex.GetType().Name}: {ex.Message}");
-            BestEffortCleanup.DeleteFile(downloadPath, $"无效安装包 '{Path.GetFileName(downloadPath)}'", WriteDiagnostic);
+            BestEffortCleanup.DeleteFile(downloadPath, $"invalid installer '{Path.GetFileName(downloadPath)}'", WriteDiagnostic);
 
             throw;
         }

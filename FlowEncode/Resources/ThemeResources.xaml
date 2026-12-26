@@ -3,9 +3,8 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <!--
-        Standard WinUI 3 / Fluent 2 theme tokens mapped to system XamlControlsResources.
-        Legacy app keys remain as semantic aliases so existing views stay consistent across
-        Light, Dark, and HighContrast themes.
+        WinUI 3 / Fluent 2 theme tokens mapped to system XamlControlsResources,
+        with semantic brush aliases shared across Light, Dark, and HighContrast themes.
     -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">

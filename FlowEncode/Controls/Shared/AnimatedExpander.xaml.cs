@@ -1,5 +1,5 @@
 using System;
-using System.Globalization;
+using System.ComponentModel;
 using FlowEncode.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -14,12 +14,12 @@ namespace FlowEncode.Controls.Shared;
 
 public sealed partial class AnimatedExpander : UserControl
 {
-    // Expand/collapse duration and easing come from the shared Motion tokens (App.xaml).
-    // Before UI-01 this was a literal 220ms constant; MotionEmphasis is 240ms.
+    // Fallback duration matching MotionEmphasis (240ms) when application resources are unavailable.
     private static readonly TimeSpan FallbackExpandCollapseMilliseconds = TimeSpan.FromMilliseconds(240);
     private Storyboard? _currentStoryboard;
     private RotateTransform? _chevronRotateTransform;
     private RectangleGeometry? _contentClipGeometry;
+    private INotifyPropertyChanged? _observedDataContext;
     private bool _isLoaded;
 
     public static readonly DependencyProperty HeaderContentProperty = DependencyProperty.Register(
@@ -55,7 +55,7 @@ public sealed partial class AnimatedExpander : UserControl
     public AnimatedExpander()
     {
         InitializeComponent();
-        DataContextChanged += (_, _) => UpdateChevronAccessibility(IsExpanded);
+        DataContextChanged += AnimatedExpander_DataContextChanged;
         Loaded += AnimatedExpander_Loaded;
         Unloaded += AnimatedExpander_Unloaded;
     }
@@ -107,6 +107,7 @@ public sealed partial class AnimatedExpander : UserControl
     private void AnimatedExpander_Loaded(object sender, RoutedEventArgs e)
     {
         _isLoaded = true;
+        AttachDataContext(DataContext);
         EnsureVisualHelpers();
         ApplyImmediateState(IsExpanded);
     }
@@ -114,6 +115,7 @@ public sealed partial class AnimatedExpander : UserControl
     private void AnimatedExpander_Unloaded(object sender, RoutedEventArgs e)
     {
         _isLoaded = false;
+        AttachDataContext(null);
         // Settle an interrupted expansion before the cached page is detached.
         // Reloading it must not resume with a partial body height or hover state.
         ApplyImmediateState(IsExpanded);
@@ -461,27 +463,59 @@ public sealed partial class AnimatedExpander : UserControl
         UpdateChevronAccessibility(isExpanded);
     }
 
+    private void AnimatedExpander_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
+    {
+        AttachDataContext(args.NewValue);
+        UpdateChevronAccessibility(IsExpanded);
+    }
+
+    private void AttachDataContext(object? dataContext)
+    {
+        if (ReferenceEquals(_observedDataContext, dataContext))
+        {
+            return;
+        }
+
+        if (_observedDataContext is not null)
+        {
+            _observedDataContext.PropertyChanged -= ObservedDataContext_PropertyChanged;
+            _observedDataContext = null;
+        }
+
+        if (dataContext is INotifyPropertyChanged observable)
+        {
+            _observedDataContext = observable;
+            _observedDataContext.PropertyChanged += ObservedDataContext_PropertyChanged;
+        }
+    }
+
+    private void ObservedDataContext_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == "Texts")
+        {
+            UpdateChevronAccessibility(IsExpanded);
+        }
+    }
+
     private void UpdateChevronAccessibility(bool isExpanded)
     {
-        var isChinese = ResolveIsChinese();
-        var label = isExpanded
-            ? (isChinese ? "折叠" : "Collapse")
-            : (isChinese ? "展开" : "Expand");
+        var texts = ResolveTexts();
+        var label = isExpanded ? texts.CollapseButton : texts.ExpandButton;
         ToolTipService.SetToolTip(ChevronButton, label);
         AutomationProperties.SetName(ChevronButton, label);
     }
 
-    private bool ResolveIsChinese()
+    private AppText ResolveTexts()
     {
         if (DataContext is not null)
         {
             var textsProperty = DataContext.GetType().GetProperty("Texts");
             if (textsProperty?.GetValue(DataContext) is AppText texts)
             {
-                return texts.IsChinese;
+                return texts;
             }
         }
 
-        return CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
+        return AppText.Fallback;
     }
 }

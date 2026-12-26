@@ -663,8 +663,8 @@ internal sealed class ParallelVideoEncodingAv1anRunner
 
         return T(
             language,
-            $"post-encode report: {frames} frames, {fps} fps, {bitrate} kb/s, output {size}",
-            $"压制后报告：{frames} frames，{fps} fps，{bitrate} kb/s，输出 {size}");
+            $"post-encode report: {frames} frames, {fps} fps, {bitrate} kbps, output {size}",
+            $"压制后报告：{frames} frames，{fps} fps，{bitrate} kbps，输出 {size}");
     }
 
     private static double? TryGetDurationSeconds(SourceVideoInfo? sourceInfo)

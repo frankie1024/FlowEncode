@@ -121,7 +121,7 @@ public sealed partial class SetupGuideOverlayView : UserControl
             this,
             nameof(SetupGuideOverlayView),
             "Failed to refresh setup guide",
-            viewModel.Texts.ErrorSaveFailedTitle,
+            viewModel.Texts.ErrorRefreshFailedTitle,
             () => viewModel.RefreshSetupGuideAsync());
     }
 
@@ -138,7 +138,7 @@ public sealed partial class SetupGuideOverlayView : UserControl
             this,
             nameof(SetupGuideOverlayView),
             "Failed to check setup dependency updates",
-            viewModel.Texts.ErrorSaveFailedTitle,
+            viewModel.Texts.ErrorUpdateCheckFailedTitle,
             () => viewModel.CheckSetupDependencyUpdatesAsync(viewModel.IsSetupGuideOpen));
     }
 
@@ -300,7 +300,7 @@ public sealed partial class SetupGuideOverlayView : UserControl
             this,
             nameof(SetupGuideOverlayView),
             "Failed to synchronize setup guide page scroll",
-            viewModel.Texts.ErrorSaveFailedTitle,
+            viewModel.Texts.ErrorOperationFailedTitle,
             async () =>
             {
                 await Task.Yield();

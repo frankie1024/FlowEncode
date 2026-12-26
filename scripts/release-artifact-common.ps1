@@ -59,15 +59,12 @@ function Get-ReleaseOptionalRuntimeFilePatterns {
 
 function Get-ReleaseAssetAllowList {
     return @(
-        "FlowEncodeHammer.png",
-        "VapourSynthScript.vpy"
+        "FlowEncodeHammer.png"
     )
 }
 
 function Get-ReleaseAssetDirectoryAllowList {
-    return @(
-        "ThirdPartyNotices"
-    )
+    return @()
 }
 
 function Remove-UnwantedSatelliteResourceDirectories {

@@ -43,7 +43,7 @@ Get the installer or portable ZIP from [GitHub Releases](https://github.com/fran
 
 Starting in `v3.8.0`, VapourSynth script editing, Vulkan live preview, multi-mode A/B comparison, and basket export are handled by the standalone **[VSScope](https://github.com/frankie1024/VSScope)** workbench, connected to FlowEncode over a local named-pipe bridge:
 
-- **One-click launch & instance reuse**: Open or focus VSScope directly from the sidebar, Dashboard, **Edit in VSScope** on Video Encode, **Compare with Source** on completed jobs, or **Inspect Worst Frame** in FFVship spot-checks—automatically syncing theme preference and target frame index.
+- **One-click launch & instance reuse**: Open or focus VSScope directly from the sidebar, Dashboard, the **VSScope** button on Video Encode, **Compare with Source** on completed jobs, or **Compare Worst Frame** in FFVship spot-checks—automatically syncing theme preference and target frame index.
 - **Send back to encode with `F9`**: Press `F9` in VSScope after preflight to hand the script straight back to FlowEncode's Video Encode page and bring it to the front. Unsaved or auto-fixed scripts are staged while preserving the original script's working directory.
 - **Drag-and-drop Quick Compare**: Drop two videos or scripts onto FlowEncode to launch VSScope directly in A/B compare mode.
 - **One-click install & update**: Detect, install, update, or pin `VSScope.exe` directly under **Settings → Environment & Dependencies → Demux / Other Dependencies**, or click **Install VSScope Now** from the launch prompt on first use. WebView2 Runtime and Python LSP are no longer required.

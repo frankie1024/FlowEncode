@@ -48,7 +48,7 @@ public sealed class EncodingJobItemViewModel : ObservableObject
         _language = language;
         _state = EncodingJobState.Queued;
         _summary = T("等待编码器空闲", "Waiting for the encoder");
-        _detailLine = T("作业已加入队列。", "Job queued.");
+        _detailLine = T("任务已加入队列。", "Job queued.");
         _sourcePreparationText = string.Empty;
         _logFilePath = string.Empty;
     }
@@ -163,7 +163,7 @@ public sealed class EncodingJobItemViewModel : ObservableObject
 
             if (BitrateKbps.HasValue)
             {
-                segments.Add($"{BitrateKbps.Value:0.00} kb/s");
+                segments.Add($"{BitrateKbps.Value:0.00} kbps");
             }
 
             return string.Join("   ", segments);
@@ -342,7 +342,7 @@ public sealed class EncodingJobItemViewModel : ObservableObject
     public string StateLabel => State switch
     {
         EncodingJobState.Queued => T("排队中", "Queued"),
-        EncodingJobState.Running => T("编码中", "Running"),
+        EncodingJobState.Running => T("进行中", "Running"),
         EncodingJobState.Completed => T("已完成", "Completed"),
         EncodingJobState.Failed => T("失败", "Failed"),
         EncodingJobState.Cancelled => T("已取消", "Cancelled"),
@@ -356,7 +356,20 @@ public sealed class EncodingJobItemViewModel : ObservableObject
             return;
         }
 
+        var wasInitialQueuedSummary = State == EncodingJobState.Queued
+            && (_summary is "等待编码器空闲" or "Waiting for the encoder");
+        var wasInitialQueuedDetail = State == EncodingJobState.Queued
+            && (_detailLine is "任务已加入队列。" or "Job queued.");
+
         _language = language;
+        if (wasInitialQueuedSummary)
+        {
+            Summary = T("等待编码器空闲", "Waiting for the encoder");
+        }
+        if (wasInitialQueuedDetail)
+        {
+            DetailLine = T("任务已加入队列。", "Job queued.");
+        }
         OnPropertyChanged(nameof(PipelineLabel));
         OnPropertyChanged(nameof(StateLabel));
         OnPropertyChanged(nameof(ProgressPercentLabel));

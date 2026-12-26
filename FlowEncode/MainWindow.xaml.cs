@@ -211,7 +211,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         }
         catch (Exception ex)
         {
-            await ReportNonFatalWindowExceptionAsync("Failed to initialize main window", ViewModel.Texts.ErrorSaveFailedTitle, ex);
+            await ReportNonFatalWindowExceptionAsync("Failed to initialize main window", ViewModel.Texts.ErrorInitializationFailedTitle, ex);
         }
         finally
         {
@@ -589,7 +589,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
                 string.Empty,
                 new NativeFileDialogHelper.FileDialogFilter(
                     texts.VsScopeExecutableFilterDescription,
-                    "VSScope.exe;vsscope.exe;vsscope.cmd"));
+                    "VSScope.exe;vsscope.cmd"));
             if (string.IsNullOrWhiteSpace(pickedPath))
             {
                 return;
@@ -766,7 +766,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
                 }
             }))
         {
-            tcs.TrySetResult("FlowEncode UI unavailable");
+            tcs.TrySetResult(ViewModel.Texts.VsScopeBridgeUiUnavailableReply);
         }
 
         return tcs.Task;

@@ -260,7 +260,7 @@ begin
     PrerequisiteVisualCpp:
       Result := 'Microsoft Visual C++ Redistributable x64';
     PrerequisiteWindowsAppRuntime:
-      Result := 'Windows App Runtime 2.7 x64';
+      Result := 'Windows App Runtime 2.7.2 x64';
   else
     Result := 'Unknown prerequisite';
   end;
@@ -519,13 +519,13 @@ begin
     begin
       PrerequisiteStates[PrerequisiteWindowsAppRuntime] := PrerequisiteStateInstalled;
       PrerequisiteVersions[PrerequisiteWindowsAppRuntime] := VersionText;
-      Log('Detected Windows App Runtime 2.7 x64: ' + VersionText);
+      Log('Detected Windows App Runtime 2.7.2 x64: ' + VersionText);
     end
     else
     begin
       PrerequisiteStates[PrerequisiteWindowsAppRuntime] := PrerequisiteStateMissing;
       PrerequisiteVersions[PrerequisiteWindowsAppRuntime] := '';
-      Log('Windows App Runtime 2.7 x64 was not detected.');
+      Log('Windows App Runtime 2.7.2 x64 was not detected.');
     end;
   end
   else
@@ -533,9 +533,9 @@ begin
     PrerequisiteStates[PrerequisiteWindowsAppRuntime] := PrerequisiteStateUnknown;
     PrerequisiteVersions[PrerequisiteWindowsAppRuntime] := '';
     if FailureDetail <> '' then
-      Log('Windows App Runtime 2.7 x64 detection failed: ' + FailureDetail)
+      Log('Windows App Runtime 2.7.2 x64 detection failed: ' + FailureDetail)
     else
-      Log('Windows App Runtime 2.7 x64 detection failed.');
+      Log('Windows App Runtime 2.7.2 x64 detection failed.');
   end;
 end;
 

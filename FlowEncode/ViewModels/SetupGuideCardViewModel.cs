@@ -8,6 +8,7 @@ namespace FlowEncode.ViewModels;
 
 public sealed class SetupGuideCardViewModel : ObservableObject
 {
+    private AppText _texts;
     private string _title;
     private string _description;
     private string _summary;
@@ -24,7 +25,7 @@ public sealed class SetupGuideCardViewModel : ObservableObject
         IEnumerable<SetupGuideDependencyItemViewModel> items,
         bool isExpanded = false)
     {
-        Texts = texts;
+        _texts = texts;
         _title = title;
         _description = description;
         _summary = summary;
@@ -33,7 +34,11 @@ public sealed class SetupGuideCardViewModel : ObservableObject
         Update(title, description, summary, items);
     }
 
-    public AppText Texts { get; }
+    public AppText Texts
+    {
+        get => _texts;
+        private set => SetProperty(ref _texts, value);
+    }
 
     public string Title
     {
@@ -102,6 +107,7 @@ public sealed class SetupGuideCardViewModel : ObservableObject
 
     public void UpdateFrom(SetupGuideCardViewModel source)
     {
+        Texts = source.Texts;
         Update(source.Title, source.Description, source.Summary, source.Items);
     }
 

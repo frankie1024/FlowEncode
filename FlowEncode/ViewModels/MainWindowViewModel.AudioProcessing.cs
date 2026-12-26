@@ -665,7 +665,8 @@ public partial class MainWindowViewModel
                     UsesCompactAudioProcessingLog(_activeAudioProcessingMode)
                         ? LastMeaningfulAudioProcessingStageLine(result.Log, result.Summary)
                         : LastMeaningfulAudioProcessingLine(AudioProcessingLog, result.Summary));
-                AudioProcessingStatusText = result.LoudnessDb.HasValue ? Texts.Pick($"实测响度：{result.LoudnessDb:0.##} dB", $"Measured loudness: {result.LoudnessDb:0.##} dB")
+                AudioProcessingStatusText = result.LoudnessDb.HasValue
+                    ? Texts.DeewMeasuredLoudnessStatus(result.LoudnessDb.Value)
                     : Texts.AudioProcessingCompletedStatus(Texts.AudioWorkflowLabel(_activeAudioProcessingMode ?? SelectedAudioWorkflow?.Value ?? AudioProcessingMode.Ddp));
                 StatusText = AudioProcessingStatusText;
                 return null;
@@ -939,7 +940,7 @@ public partial class MainWindowViewModel
         return SplitCommandLineArguments(AudioProcessingAdditionalArguments);
     }
 
-    private static IReadOnlyList<string> SplitCommandLineArguments(string value)
+    private IReadOnlyList<string> SplitCommandLineArguments(string value)
     {
         try
         {
@@ -947,7 +948,7 @@ public partial class MainWindowViewModel
         }
         catch (InvalidOperationException)
         {
-            throw new InvalidOperationException("eac3to 额外参数中的引号未闭合。");
+            throw new InvalidOperationException(Texts.Eac3ToUnclosedQuoteError);
         }
     }
 
@@ -1766,6 +1767,8 @@ public partial class MainWindowViewModel
             || line.Contains("exception", StringComparison.OrdinalIgnoreCase)
             || line.Contains("traceback", StringComparison.OrdinalIgnoreCase)
             || line.Contains("not found", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("exit code", StringComparison.OrdinalIgnoreCase)
+            || line.Contains("cancel", StringComparison.OrdinalIgnoreCase)
             || line.Contains("退出代码", StringComparison.OrdinalIgnoreCase)
             || line.Contains("取消", StringComparison.OrdinalIgnoreCase);
     }

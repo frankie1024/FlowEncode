@@ -107,8 +107,7 @@ public sealed class DeewOptionsViewModel : ObservableObject
 
     public DeewOptions Build(ICollection<string>? warnings = null)
     {
-        // Legacy panel values for the four removed controls are kept out of desktop requests.
-        // Normalize still applies explicit advanced arguments.
+        // Only forward active panel fields; Normalize still applies explicit advanced arguments.
         var o = _options with
         {
             DdpMode = DdpModeVisibility == Visibility.Visible ? _options.DdpMode : null,
@@ -167,7 +166,7 @@ public sealed class DeewOptionsViewModel : ObservableObject
             if (Atmos && !profile.Options.MeasureOnly) warnings.Add(Texts.Pick("Atmos 为实验性功能。", "Atmos is an experimental feature."));
             var channels = DeewOutputNaming.ChannelLabel(profile);
             if (string.IsNullOrEmpty(channels))
-                channels = profile.OutputSlots == 0 ? Texts.DeewSpatialAudioLabel : Texts.Pick($"{profile.OutputSlots} 声道位", $"{profile.OutputSlots} channels");
+                channels = profile.OutputSlots == 0 ? Texts.DeewSpatialAudioLabel : Texts.Pick($"{profile.OutputSlots} 声道", $"{profile.OutputSlots} channels");
             var bitrate = profile.EffectiveBitrateKbps is int kbps ? $"{kbps} kbps" : Texts.DeewLosslessLabel;
             var mode = profile.HasEncodingMode ? $" · {profile.Mode}" : "";
             EffectiveDescription = profile.Options.MeasureOnly ? Texts.Pick("测量原始输入响度，忽略输出格式和编码设置，不生成媒体文件", "Measure the original source; output format and encoding settings are ignored; no media output")

@@ -38,10 +38,6 @@
       <CopyToOutputDirectory>Never</CopyToOutputDirectory>
       <CopyToPublishDirectory>Never</CopyToPublishDirectory>
     </Content>
-    <None Update="Assets\VapourSynthScript.vpy;Assets\ThirdPartyNotices\yacomp.txt">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
-    </None>
   </ItemGroup>
   <ItemGroup>
     <!-- Ignore stale generated sources when a nested project is removed or renamed. -->

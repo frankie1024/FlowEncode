@@ -39,7 +39,7 @@ body:
       description: 这个建议主要涉及 FlowEncode 的哪个部分？
       options:
         - 工作台 / 导航
-        - VapourSynth 工作区
+        - VSScope 联动
         - 视频压制
         - 自动压制 / Av1an
         - 音频转码

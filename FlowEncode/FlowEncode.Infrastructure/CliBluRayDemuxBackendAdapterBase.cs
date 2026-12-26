@@ -11,12 +11,20 @@ public abstract class CliBluRayDemuxBackendAdapterBase : IBluRayDemuxBackendAdap
     private const string TempWorkspaceFolderName = ".flowencode-temp";
     private const int MaxLogLength = 240_000;
     private readonly IToolProbeService _toolProbeService;
+    private readonly IAppSettingsService? _settingsService;
     private readonly ConcurrentDictionary<Guid, ManagedProcessExecution> _activeExecutions = new();
 
-    protected CliBluRayDemuxBackendAdapterBase(IToolProbeService toolProbeService)
+    protected CliBluRayDemuxBackendAdapterBase(
+        IToolProbeService toolProbeService,
+        IAppSettingsService? settingsService = null)
     {
         _toolProbeService = toolProbeService;
+        _settingsService = settingsService;
     }
+
+    protected AppLanguage GetLanguage() => _settingsService?.Load().Language ?? AppLanguage.Chinese;
+
+    protected string T(string en, string zh) => GetLanguage() == AppLanguage.English ? en : zh;
 
     public abstract BluRayDemuxBackend Backend { get; }
 
@@ -55,7 +63,7 @@ public abstract class CliBluRayDemuxBackendAdapterBase : IBluRayDemuxBackendAdap
         }
 
         throw new InvalidOperationException(string.IsNullOrWhiteSpace(result.FailureReason)
-            ? $"未找到可用的 {kind.ToDisplayName()}。"
+            ? T($"No usable {kind.ToDisplayName()} was found.", $"未找到可用的 {kind.ToDisplayName()}。")
             : result.FailureReason);
     }
 
@@ -304,9 +312,10 @@ public abstract class CliBluRayDemuxBackendAdapterBase : IBluRayDemuxBackendAdap
 
         if (!hasExitCode)
         {
+            var exitStateUnavailable = T("Unable to read the process exit status.", "无法读取进程退出状态。");
             var exitStateUnavailableDetail = string.IsNullOrWhiteSpace(lastMeaningfulLine)
-                ? "无法读取进程退出状态。"
-                : $"{lastMeaningfulLine}{Environment.NewLine}无法读取进程退出状态。";
+                ? exitStateUnavailable
+                : $"{lastMeaningfulLine}{Environment.NewLine}{exitStateUnavailable}";
 
             progress?.Report(new BluRayDemuxProgress(
                 request.JobId,

@@ -53,8 +53,8 @@ public sealed class FfvshipQualitySpotCheckRunner : IGpuQualitySpotCheckRunner
         {
             return T(
                 language,
-                $"FFVship reads container and Y4M videos directly and does not open {extension} inputs. Use \"Compare with Source\" to inspect script outputs in VapourSynth preview.",
-                $"FFVship 直接读取视频容器或 Y4M 文件，不支持 {extension} 输入。脚本任务请直接使用「与源文件对比」在 VapourSynth 预览中查看。");
+                $"FFVship reads container and Y4M videos directly and does not open {extension} inputs. Use \"Compare with Source\" to inspect script outputs in VSScope.",
+                $"FFVship 直接读取视频容器或 Y4M 文件，不支持 {extension} 输入。脚本任务请直接使用「与源文件对比」在 VSScope 中查看。");
         }
 
         return null;
@@ -432,7 +432,7 @@ public sealed class FfvshipQualitySpotCheckRunner : IGpuQualitySpotCheckRunner
         return T(
             language,
             $"GPU QC ({metricName}, {result.SampledFrameCount} samples, {samplingText}, {elapsedSeconds}s): {summaryLabel} {result.SummaryScore:0.##}, {tailLabel} {result.WeakTailScore:0.##}, worst {result.WorstScore:0.##} at frame {result.WorstFrameIndex}",
-            $"GPU 画质抽检（{metricName}，共 {result.SampledFrameCount} 帧，{samplingText}，耗时 {elapsedSeconds}s）：{summaryLabel} {result.SummaryScore:0.##}，{tailLabel} {result.WeakTailScore:0.##}，最差 {result.WorstScore:0.##}（帧 {result.WorstFrameIndex}）");
+            $"GPU 画质抽检（{metricName}，共 {result.SampledFrameCount} 帧，{samplingText}，耗时 {elapsedSeconds}s）：{summaryLabel} {result.SummaryScore:0.##}，{tailLabel} {result.WeakTailScore:0.##}，最差 {result.WorstScore:0.##}（第 {result.WorstFrameIndex} 帧）");
     }
 
     private void WriteDiagnostic(string message)

@@ -581,7 +581,7 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
                 currentState,
                 null,
                 T(language, "Encoding cancelled", "编码已取消"),
-                T(language, "The job was cancelled by the user.", "作业已被用户取消。")));
+                T(language, "The job was cancelled by the user.", "任务已被用户取消。")));
 
             var cancelledLog = visibleLogBuilder.ToString();
 
@@ -657,8 +657,8 @@ public sealed class LocalEncodingJobRunner : IEncodingJobRunner
 
         throw new FileNotFoundException(T(
             GetLanguage(),
-            $"No usable {request.Profile.Kind.ToDisplayName()} executable was found. Import it or update it from the toolchain page first.",
-            $"未找到 {request.Profile.Kind.ToDisplayName()} 可执行文件。请先在工具链页面导入或自动更新编码器。"));
+            $"No usable {request.Profile.Kind.ToDisplayName()} executable was found. Install or import it under Settings → Environment & Dependencies first.",
+            $"未找到 {request.Profile.Kind.ToDisplayName()} 可执行文件。请在「设置 → 环境与依赖」中安装或导入编码器。"));
     }
 
     private EncodingExecutionPlan BuildPlan(

@@ -8,17 +8,14 @@ FlowEncode's own source code is distributed under `GPL-3.0-only`. That license a
 
 | Component | Role | License / Terms |
 | --- | --- | --- |
-| Monaco Editor | Bundled editor assets under `FlowEncode/Assets/VapourSynthEditor/vendor/monaco` | MIT |
 | CommunityToolkit.Mvvm | MVVM helpers | MIT |
 | Microsoft.Extensions.Hosting | Application hosting and dependency injection | MIT |
-| Microsoft.Graphics.Win2D | GPU-accelerated preview filters and composition rendering | MIT |
+| Microsoft.Graphics.Win2D | Composition geometry and progress visual effects | MIT |
 | SharpCompress | Archive handling | MIT |
 | Tomlyn | TOML parsing and editing for deew configuration | BSD-2-Clause |
 | Microsoft.WindowsAppSDK | Windows app framework package/runtime | Microsoft license terms for the package and runtime |
 | Microsoft.Windows.SDK.BuildTools | Windows SDK build tooling | Microsoft license terms |
-| Microsoft.Web.WebView2 / WebView2 Runtime | WebView2 host used by the built-in VapourSynth editor | Microsoft license terms |
 | Microsoft.NET.Test.Sdk / MSTest | Test-only packages | MIT |
-| yacomp | Solar curve adapted for VapourSynth preview filters | [MIT notice](../FlowEncode/Assets/ThirdPartyNotices/yacomp.txt) |
 
 ## Public External Toolchain
 
@@ -26,11 +23,11 @@ FlowEncode's own source code is distributed under `GPL-3.0-only`. That license a
 | --- | --- | --- |
 | Python 3.13+ x64 (3.14 recommended) | Script runtime | Python Software Foundation License |
 | VapourSynth / VSPipe | Script runtime and pipe output | LGPL-2.1-or-later |
-| NumPy | Array runtime installed alongside VapourSynth for preview and repair analysis | BSD-3-Clause |
+| NumPy | Array runtime installed alongside VapourSynth | BSD-3-Clause |
 | awsmfunc | VapourSynth helper package | MIT |
 | vsjetpack (vs-jetpack) | VapourSynth helper package | MIT |
-| jedi-language-server | Optional Python LSP for the VapourSynth editor | MIT |
 | VapourSynth plugins | Required and optional processing plugins (`vapoursynth-fillborders`, `vsfpng`, etc.) | Follow each plugin's own license |
+| VSScope | Standalone VapourSynth script editor, Vulkan preview, and A/B comparison workbench | GPL-3.0-only |
 | x264 | Video encoder | GPL-2.0-or-later |
 | x265 | Video encoder | GPL-2.0-or-later or commercial license, depending on distribution |
 | SVT-AV1 | Video encoder | BSD-3-Clause-Clear + AOM Patent License 1.0 |
@@ -38,7 +35,7 @@ FlowEncode's own source code is distributed under `GPL-3.0-only`. That license a
 | Av1an | Target-quality encoding orchestration | GPL-3.0-only |
 | Avs2PipeMod | `.avs` input bridge | GPL-3.0 |
 
-FlowEncode's setup guide supports automatic installation or updates for Python, VapourSynth (with `numpy`), `vsjetpack[full]`, `awsmfunc`, optional `Python LSP` (`jedi-language-server`), VapourSynth plugins listed under Other Plugins, FFmpeg / FFprobe, x264, x265, SVT-AV1, and compatible Av1an packages. Other command-line tools are detected, configured by path, or manually imported only.
+FlowEncode's setup guide supports automatic installation or updates for Python, VapourSynth (with `numpy`), `vsjetpack[full]`, `awsmfunc`, VapourSynth plugins listed under Other Plugins, VSScope, FFmpeg / FFprobe, x264, x265, SVT-AV1, and compatible Av1an packages. Other command-line tools are detected, configured by path, or manually imported only.
 
 ## Optional User-Supplied Tools
 

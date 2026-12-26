@@ -84,6 +84,8 @@ public sealed class AutoCompressionFormViewModel : ModuleViewModelBase
         set => Owner.AutoCompressionWorkers = value;
     }
 
+    public string AutoCompressionWorkersDisplayText => Owner.AutoCompressionWorkersDisplayText;
+
     public double AutoCompressionProbingRate
     {
         get => Owner.AutoCompressionProbingRate;

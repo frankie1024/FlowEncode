@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using FlowEncode.Domain;
 
 namespace FlowEncode.Infrastructure;
 
@@ -19,47 +20,59 @@ internal static class PackageIntegrityVerifier
         string filePath,
         string expectedHash,
         CancellationToken cancellationToken,
-        string packageLabel)
+        string packageLabel,
+        AppLanguage language = AppLanguage.Chinese)
     {
+        var en = language == AppLanguage.English;
         if (!File.Exists(filePath))
         {
-            throw new FileNotFoundException($"{packageLabel} 下载文件不存在。", filePath);
+            throw new FileNotFoundException(
+                en ? $"The downloaded file for {packageLabel} was not found." : $"{packageLabel} 下载文件不存在。",
+                filePath);
         }
 
         var normalizedExpectedHash = NormalizeSha256Digest(expectedHash)
-            ?? throw new InvalidOperationException($"{packageLabel} 缺少可用的 SHA256 摘要，已停止安装。");
+            ?? throw new InvalidOperationException(
+                en ? $"{packageLabel} does not provide a usable SHA256 digest. Installation was cancelled." : $"{packageLabel} 缺少可用的 SHA256 摘要，已停止安装。");
         await using var stream = File.OpenRead(filePath);
         var hash = await SHA256.HashDataAsync(stream, cancellationToken);
         var actualHash = Convert.ToHexString(hash).ToLowerInvariant();
 
         if (!string.Equals(actualHash, normalizedExpectedHash, StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException($"{packageLabel} 的 SHA256 校验失败，已停止安装。");
+            throw new InvalidOperationException(
+                en ? $"SHA256 verification failed for {packageLabel}. Installation was cancelled." : $"{packageLabel} 的 SHA256 校验失败，已停止安装。");
         }
     }
 
     public static void VerifyAuthenticodeSignature(
         string filePath,
         IReadOnlyCollection<string> expectedPublishers,
-        string packageLabel)
+        string packageLabel,
+        AppLanguage language = AppLanguage.Chinese)
     {
+        var en = language == AppLanguage.English;
         if (!File.Exists(filePath))
         {
-            throw new FileNotFoundException($"{packageLabel} 下载文件不存在。", filePath);
+            throw new FileNotFoundException(
+                en ? $"The downloaded file for {packageLabel} was not found." : $"{packageLabel} 下载文件不存在。",
+                filePath);
         }
 
         using var winTrustState = new WinTrustFileState(filePath);
         var verifyResult = WinVerifyTrust(IntPtr.Zero, WinTrustActionGenericVerifyV2, winTrustState.DataPointer);
         if (verifyResult != 0)
         {
-            throw new InvalidOperationException($"{packageLabel} 的 Authenticode 签名校验失败，已停止安装。");
+            throw new InvalidOperationException(
+                en ? $"Authenticode signature verification failed for {packageLabel}. Installation was cancelled." : $"{packageLabel} 的 Authenticode 签名校验失败，已停止安装。");
         }
 
         try
         {
             if (X509Certificate2.GetCertContentType(filePath) != X509ContentType.Authenticode)
             {
-                throw new InvalidOperationException($"{packageLabel} 缺少可验证的签名信息，已停止安装。");
+                throw new InvalidOperationException(
+                    en ? $"{packageLabel} does not have a verifiable signature. Installation was cancelled." : $"{packageLabel} 缺少可验证的签名信息，已停止安装。");
             }
 
             // X509CertificateLoader does not parse Authenticode signatures embedded in PE binaries.
@@ -76,12 +89,16 @@ internal static class PackageIntegrityVerifier
             if (!publisherMatched)
             {
                 throw new InvalidOperationException(
-                    $"{packageLabel} 的签名发布者不符合预期，检测到发布者：{simpleName}。");
+                    en
+                        ? $"Unexpected Authenticode publisher for {packageLabel}: {simpleName}."
+                        : $"{packageLabel} 的签名发布者不符合预期，检测到发布者：{simpleName}。");
             }
         }
         catch (CryptographicException exception)
         {
-            throw new InvalidOperationException($"{packageLabel} 缺少可验证的签名信息，已停止安装。", exception);
+            throw new InvalidOperationException(
+                en ? $"{packageLabel} does not have a verifiable signature. Installation was cancelled." : $"{packageLabel} 缺少可验证的签名信息，已停止安装。",
+                exception);
         }
     }
 

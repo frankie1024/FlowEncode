@@ -89,13 +89,6 @@
                                     FontWeight="SemiBold"
                                     Text="{Binding Texts.ComposerTitle}"
                                     VerticalAlignment="Center" />
-                                <ComboBox
-                                    x:Name="SavedTemplatesQuickSelect"
-                                    Grid.Column="1"
-                                    Visibility="Collapsed"
-                                    DisplayMemberPath="Name"
-                                    ItemsSource="{Binding UserTemplates}"
-                                    SelectionChanged="SavedTemplatesQuickSelect_SelectionChanged" />
                             </Grid>
                         </Border>
 

@@ -40,7 +40,7 @@ public sealed class VersionMetadataScriptTests
     }
 
     [TestMethod]
-    public void SanitizeReleaseLayout_PreservesRequiredAssetsAndThirdPartyNotices()
+    public void SanitizeReleaseLayout_PreservesRequiredAssetsAndRemovesLegacyFiles()
     {
         var repoRoot = FindRepositoryRoot();
         var scriptPath = Path.Combine(repoRoot, "scripts", "release-artifact-common.ps1");
@@ -59,16 +59,16 @@ public sealed class VersionMetadataScriptTests
             Directory.CreateDirectory(extraDir);
 
             var hammerPath = Path.Combine(assetsRoot, "FlowEncodeHammer.png");
-            var templatePath = Path.Combine(assetsRoot, "VapourSynthScript.vpy");
+            var legacyTemplatePath = Path.Combine(assetsRoot, "VapourSynthScript.vpy");
             var unusedLogoPath = Path.Combine(assetsRoot, "StoreLogo.png");
-            var yacompNoticePath = Path.Combine(thirdPartyNoticesDir, "yacomp.txt");
+            var legacyYacompNoticePath = Path.Combine(thirdPartyNoticesDir, "yacomp.txt");
             var editorIndexPath = Path.Combine(editorDir, "index.html");
             var extraFilePath = Path.Combine(extraDir, "junk.txt");
 
             File.WriteAllText(hammerPath, "icon");
-            File.WriteAllText(templatePath, string.Empty);
+            File.WriteAllText(legacyTemplatePath, string.Empty);
             File.WriteAllText(unusedLogoPath, "unused");
-            File.WriteAllText(yacompNoticePath, "MIT");
+            File.WriteAllText(legacyYacompNoticePath, "MIT");
             File.WriteAllText(editorIndexPath, "<html/>");
             File.WriteAllText(extraFilePath, "junk");
 
@@ -99,8 +99,8 @@ public sealed class VersionMetadataScriptTests
                 $"Sanitize-ReleaseLayout failed.{Environment.NewLine}STDOUT:{Environment.NewLine}{standardOutput}{Environment.NewLine}STDERR:{Environment.NewLine}{standardError}");
 
             Assert.IsTrue(File.Exists(hammerPath), "FlowEncodeHammer.png must be preserved.");
-            Assert.IsTrue(File.Exists(templatePath), "VapourSynthScript.vpy must be preserved.");
-            Assert.IsTrue(File.Exists(yacompNoticePath), "Assets\\ThirdPartyNotices\\yacomp.txt must be preserved.");
+            Assert.IsFalse(File.Exists(legacyTemplatePath), "Legacy VapourSynthScript.vpy should be removed.");
+            Assert.IsFalse(Directory.Exists(thirdPartyNoticesDir), "Legacy Assets\\ThirdPartyNotices should be removed.");
             Assert.IsFalse(Directory.Exists(editorDir), "Legacy Assets\\VapourSynthEditor should be removed.");
             Assert.IsFalse(File.Exists(unusedLogoPath), "Unused StoreLogo.png should be removed.");
             Assert.IsFalse(Directory.Exists(extraDir), "Unused asset directory should be removed.");

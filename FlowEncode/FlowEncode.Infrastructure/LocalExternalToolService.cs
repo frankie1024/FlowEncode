@@ -40,16 +40,25 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
     private readonly LocalAppPaths _paths;
     private readonly HttpClient _apiHttpClient;
     private readonly HttpClient _downloadHttpClient;
+    private readonly IAppSettingsService? _settingsService;
 
-    public LocalExternalToolService(LocalAppPaths paths, IFlowEncodeHttpClientFactory httpClientFactory)
+    public LocalExternalToolService(
+        LocalAppPaths paths,
+        IFlowEncodeHttpClientFactory httpClientFactory,
+        IAppSettingsService? settingsService = null)
     {
         ArgumentNullException.ThrowIfNull(httpClientFactory);
 
         _paths = paths;
         _apiHttpClient = httpClientFactory.CreateClient(FlowEncodeHttpClientProfile.Api);
         _downloadHttpClient = httpClientFactory.CreateClient(FlowEncodeHttpClientProfile.Download);
+        _settingsService = settingsService;
         MigrateLegacyManagedFiles();
     }
+
+    private AppLanguage GetLanguage() => _settingsService?.Load().Language ?? AppLanguage.Chinese;
+
+    private string T(string en, string zh) => GetLanguage() == AppLanguage.English ? en : zh;
 
     public IReadOnlyList<DiscoveredExternalToolBinary> DiscoverSystemBinaries()
     {
@@ -234,9 +243,12 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
         CancellationToken cancellationToken = default,
         IProgress<PackageDownloadProgress>? downloadProgress = null)
     {
+        var language = GetLanguage();
         if (string.IsNullOrWhiteSpace(package.Sha256))
         {
-            throw new InvalidOperationException("更新包未提供 SHA256 摘要，已拒绝自动安装。请改为手动下载并完成校验。");
+            throw new InvalidOperationException(T(
+                "This package does not provide a SHA256 digest; automatic installation was refused. Download and verify it manually instead.",
+                "更新包未提供 SHA256 摘要，已拒绝自动安装。请改为手动下载并完成校验。"));
         }
 
         var downloadPath = Path.Combine(_paths.DownloadsRootPath, package.AssetName);
@@ -254,7 +266,8 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
             downloadPath,
             package.Sha256,
             cancellationToken,
-            "外部工具更新包");
+            T("External tool package", "外部工具更新包"),
+            language);
 
             if (downloadPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             {
@@ -315,7 +328,7 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
                 catch (Exception ex) when (kind == ExternalToolKind.VsScope && ex is IOException or UnauthorizedAccessException)
                 {
                     throw new InvalidOperationException(
-                        "无法删除 VSScope 文件，请先关闭正在运行的 VSScope 后再重试。",
+                        T("Unable to delete VSScope files. Close any running VSScope window and try again.", "无法删除 VSScope 文件，请先关闭正在运行的 VSScope 后再重试。"),
                         ex);
                 }
             }
@@ -332,7 +345,7 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
                         throw new InvalidOperationException(
-                            "无法删除 VSScope 文件，请先关闭正在运行的 VSScope 后再重试。",
+                            T("Unable to delete VSScope files. Close any running VSScope window and try again.", "无法删除 VSScope 文件，请先关闭正在运行的 VSScope 后再重试。"),
                             ex);
                     }
                 }
@@ -534,10 +547,10 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
         var sha256 = PackageIntegrityVerifier.NormalizeSha256Digest(selected.Asset.Digest);
         if (baselineTag is not null && sha256 != "ded80fced3cbcbd80ee31fe6243eca6c8970c48367a47064a61698e2e288df6b") return null;
         var isAutomatic = !string.IsNullOrWhiteSpace(sha256);
-        var notes = "使用 FlowEncode 兼容的 Av1an 托管发布包。";
+        var notes = T("Uses the FlowEncode-compatible managed Av1an release package.", "使用 FlowEncode 兼容的 Av1an 托管发布包。");
         if (!isAutomatic)
         {
-            notes += " 当前资源未提供 SHA256 摘要，已禁用自动安装。";
+            notes += T(" No SHA256 digest was published for this asset; automatic installation is disabled.", " 当前资源未提供 SHA256 摘要，已禁用自动安装。");
         }
 
         return new ExternalToolUpdatePackage(
@@ -618,10 +631,10 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
         var selected = candidates[0];
         var sha256 = PackageIntegrityVerifier.NormalizeSha256Digest(selected.Asset.Digest);
         var isAutomatic = !string.IsNullOrWhiteSpace(sha256);
-        var notes = "使用 VSScope 官方 Windows x64 桌面发布包。";
+        var notes = T("Uses the official VSScope Windows x64 desktop release package.", "使用 VSScope 官方 Windows x64 桌面发布包。");
         if (!isAutomatic)
         {
-            notes += " 当前资源未提供 SHA256 摘要，已禁用自动安装。";
+            notes += T(" No SHA256 digest was published for this asset; automatic installation is disabled.", " 当前资源未提供 SHA256 摘要，已禁用自动安装。");
         }
 
         return new ExternalToolUpdatePackage(
@@ -644,11 +657,11 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
 
         if (string.IsNullOrWhiteSpace(av1anPath))
         {
-            throw new FileNotFoundException("压缩包内未找到 av1an.exe。");
+            throw new FileNotFoundException(T("av1an.exe was not found in the archive.", "压缩包内未找到 av1an.exe。"));
         }
 
         var sourceDirectory = Path.GetDirectoryName(av1anPath)
-            ?? throw new InvalidOperationException("Unable to resolve the av1an.exe directory.");
+            ?? throw new InvalidOperationException(T("Unable to resolve the av1an.exe directory.", "无法解析 av1an.exe 所在目录。"));
         return InstallManagedDirectory(sourceDirectory, ExternalToolKind.Av1an, expectedVersion);
     }
 
@@ -659,11 +672,11 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
             .FirstOrDefault();
         if (string.IsNullOrWhiteSpace(ffmpegPath))
         {
-            throw new FileNotFoundException("压缩包内未找到 ffmpeg.exe。");
+            throw new FileNotFoundException(T("ffmpeg.exe was not found in the archive.", "压缩包内未找到 ffmpeg.exe。"));
         }
 
         var sourceDirectory = Path.GetDirectoryName(ffmpegPath)
-            ?? throw new InvalidOperationException("无法解析 ffmpeg.exe 所在目录。");
+            ?? throw new InvalidOperationException(T("Unable to resolve the ffmpeg.exe directory.", "无法解析 ffmpeg.exe 所在目录。"));
 
         return InstallManagedDirectory(sourceDirectory, ExternalToolKind.Ffmpeg, expectedVersion);
     }
@@ -675,11 +688,11 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
             .FirstOrDefault(static path => Path.GetFileName(path).Equals("VSScope.exe", StringComparison.OrdinalIgnoreCase));
         if (string.IsNullOrWhiteSpace(vsScopePath))
         {
-            throw new FileNotFoundException("压缩包内未找到 VSScope.exe。");
+            throw new FileNotFoundException(T("VSScope.exe was not found in the archive.", "压缩包内未找到 VSScope.exe。"));
         }
 
         var sourceDirectory = Path.GetDirectoryName(vsScopePath)
-            ?? throw new InvalidOperationException("无法解析 VSScope.exe 所在目录。");
+            ?? throw new InvalidOperationException(T("Unable to resolve the VSScope.exe directory.", "无法解析 VSScope.exe 所在目录。"));
 
         return InstallManagedDirectory(sourceDirectory, ExternalToolKind.VsScope, expectedVersion);
     }
@@ -700,7 +713,7 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
         catch (Exception ex) when (kind == ExternalToolKind.VsScope && ex is IOException or UnauthorizedAccessException)
         {
             throw new InvalidOperationException(
-                "无法替换 VSScope 文件，请先关闭正在运行的 VSScope 后再重试。",
+                T("Unable to replace VSScope files. Close any running VSScope window and try again.", "无法替换 VSScope 文件，请先关闭正在运行的 VSScope 后再重试。"),
                 ex);
         }
 

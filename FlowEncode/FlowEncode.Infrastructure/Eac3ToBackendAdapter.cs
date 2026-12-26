@@ -52,8 +52,9 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
     public Eac3ToBackendAdapter(
         IToolProbeService toolProbeService,
         LocalAppPaths appPaths,
-        TimeProvider? clock = null)
-        : base(toolProbeService)
+        TimeProvider? clock = null,
+        IAppSettingsService? settingsService = null)
+        : base(toolProbeService, settingsService)
     {
         _appPaths = appPaths;
         var lifetime = TimeSpan.FromSeconds(30);
@@ -118,15 +119,15 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
 
         if (capture.ExitCode != 0)
         {
-            throw new InvalidOperationException(FirstEac3ToMeaningfulLine(lines, "eac3to 无法读取蓝光目录。"));
+            throw new InvalidOperationException(FirstEac3ToMeaningfulLine(lines, T("eac3to could not read the Blu-ray folder.", "eac3to 无法读取蓝光目录。")));
         }
 
         if (playlists.Count == 0)
         {
             var detail = FirstEac3ToMeaningfulLine(lines, string.Empty);
             throw new InvalidOperationException(string.IsNullOrWhiteSpace(detail)
-                ? "eac3to 未返回可用播放列表。"
-                : $"eac3to 未返回可用播放列表（{detail}）。");
+                ? T("eac3to returned no usable playlists.", "eac3to 未返回可用播放列表。")
+                : T($"eac3to returned no usable playlists ({detail}).", $"eac3to 未返回可用播放列表（{detail}）。"));
         }
 
         var result = playlists.AsReadOnly();
@@ -166,13 +167,13 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
         var lines = NormalizeEac3ToOutputLines(capture.Output);
         if (capture.ExitCode != 0)
         {
-            throw new InvalidOperationException(FirstEac3ToMeaningfulLine(lines, "eac3to 无法读取播放列表。"));
+            throw new InvalidOperationException(FirstEac3ToMeaningfulLine(lines, T("eac3to could not read the playlist.", "eac3to 无法读取播放列表。")));
         }
 
         var tracks = ParseTracks(lines);
         if (tracks.Count == 0)
         {
-            throw new InvalidOperationException("eac3to 未解析出可选轨道。");
+            throw new InvalidOperationException(T("eac3to parsed no selectable tracks.", "eac3to 未解析出可选轨道。"));
         }
 
         var result = new BluRayPlaylistScanResult(Backend, discPath, playlist, tracks.AsReadOnly(),
@@ -202,13 +203,14 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
             BluRayDemuxResult result;
             if (eac3ToSelections.Count == 0)
             {
-                progress?.Report(new(request.JobId, EncodingJobState.Running, null, "正在提取 MKV 章节...", "正在提取 MKV 章节..."));
+                var extractingChapters = T("Extracting MKV chapters...", "正在提取 MKV 章节...");
+                progress?.Report(new(request.JobId, EncodingJobState.Running, null, extractingChapters, extractingChapters));
                 var chapterLog = await ExportMkvChaptersAsync(sourcePath, mkvChapterSelections, cancellationToken);
                 result = new BluRayDemuxResult(
                     request.JobId,
                     EncodingJobState.Completed,
                     0,
-                    "MKV 章节提取完成",
+                    T("MKV chapters extracted", "MKV 章节提取完成"),
                     chapterLog,
                     displayCommand,
                     request.Selections.Select(static selection => selection.OutputPath).ToList());
@@ -234,25 +236,27 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
                 startInfo.ArgumentList.Add("-progressnumbers");
 
                 var passState = new Eac3ToDemuxPassState();
+                var runningLabel = T("eac3to demuxing", "eac3to 解复用中");
                 result = await RunProcessAsync(
                     request,
                     displayCommand,
                     startInfo,
                     passState.ParseProgress,
                     IsSuccessfulTerminalLine,
-                    "eac3to 解复用中",
-                    "eac3to 解复用完成",
-                    "eac3to 解复用已取消",
-                    "eac3to 解复用失败",
+                    runningLabel,
+                    T("eac3to demux completed", "eac3to 解复用完成"),
+                    T("eac3to demux cancelled", "eac3to 解复用已取消"),
+                    T("eac3to demux failed", "eac3to 解复用失败"),
                     progress,
                     cancellationToken,
-                    startDetail: "正在启动 eac3to 解复用...",
-                    runningSummaryFormatter: (fraction, hasKnown) => passState.FormatSummary("eac3to 解复用中", fraction, hasKnown),
+                    startDetail: T("Starting eac3to demux...", "正在启动 eac3to 解复用..."),
+                    runningSummaryFormatter: (fraction, hasKnown) => passState.FormatSummary(runningLabel, fraction, hasKnown),
                     allowProgressReset: () => passState.TotalPasses > 1);
 
                 if (result.State == EncodingJobState.Completed && mkvChapterSelections.Count > 0)
                 {
-                    progress?.Report(new(request.JobId, EncodingJobState.Running, 0.999, "正在提取 MKV 章节...", "正在提取 MKV 章节..."));
+                    var extractingChapters = T("Extracting MKV chapters...", "正在提取 MKV 章节...");
+                    progress?.Report(new(request.JobId, EncodingJobState.Running, 0.999, extractingChapters, extractingChapters));
                     var chapterLog = await ExportMkvChaptersAsync(sourcePath, mkvChapterSelections, cancellationToken);
                     if (!string.IsNullOrWhiteSpace(chapterLog))
                     {
@@ -367,7 +371,7 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
     {
         var fullMkvPath = Path.GetFullPath(sourcePath.Trim());
         if (!File.Exists(fullMkvPath))
-            throw new FileNotFoundException($"未找到 MKV 源文件：{fullMkvPath}", fullMkvPath);
+            throw new FileNotFoundException(T($"MKV source file was not found: {fullMkvPath}", $"未找到 MKV 源文件：{fullMkvPath}"), fullMkvPath);
 
         var eac3ToPath = await ResolveToolPathAsync(RegisteredToolKind.Eac3To, cancellationToken);
         var toolStamp = TryBuildFileStamp(eac3ToPath);
@@ -383,7 +387,7 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
             var capture = await CaptureProcessAsync(startInfo, cancellationToken);
             var lines = NormalizeEac3ToOutputLines(capture.Output);
             if (capture.ExitCode != 0)
-                throw new InvalidOperationException(FirstEac3ToMeaningfulLine(lines, "eac3to 无法读取 MKV 文件。"));
+                throw new InvalidOperationException(FirstEac3ToMeaningfulLine(lines, T("eac3to could not read the MKV file.", "eac3to 无法读取 MKV 文件。")));
 
             media = new MkvTracks(lines.FirstOrDefault(static line => line.StartsWith("MKV,", StringComparison.OrdinalIgnoreCase)),
                 ParseTracks(lines).AsReadOnly(), capture.Output);
@@ -412,7 +416,7 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
 
         if (tracks.Count == 0)
         {
-            throw new InvalidOperationException("eac3to 未从 MKV 文件解析出可选轨道。");
+            throw new InvalidOperationException(T("eac3to parsed no selectable tracks from the MKV file.", "eac3to 未从 MKV 文件解析出可选轨道。"));
         }
 
         var headerLine = media.Header;
@@ -926,7 +930,7 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
         {
             if (throwOnError)
             {
-                throw new InvalidOperationException("未找到可用的 ffprobe，无法提取 MKV 章节。");
+                throw new InvalidOperationException(T("No usable ffprobe was found to extract MKV chapters.", "未找到可用的 ffprobe，无法提取 MKV 章节。"));
             }
 
             return [];
@@ -951,13 +955,13 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
             var result = await ProcessProbeRunner.RunAsync(
                 startInfo,
                 TimeSpan.FromSeconds(30),
-                "MKV chapter probe timed out / MKV 章节扫描超时。",
+                T("MKV chapter probe timed out.", "MKV 章节扫描超时。"),
                 cancellationToken);
             if (result.ExitCode != 0 || string.IsNullOrWhiteSpace(result.StandardOutput))
             {
                 if (throwOnError)
                 {
-                    throw new InvalidOperationException(MeaningfulLineHelpers.FirstMeaningfulLine(result.StandardError, "ffprobe 无法读取 MKV 章节。"));
+                    throw new InvalidOperationException(MeaningfulLineHelpers.FirstMeaningfulLine(result.StandardError, T("ffprobe could not read MKV chapters.", "ffprobe 无法读取 MKV 章节。")));
                 }
 
                 return [];
@@ -982,7 +986,7 @@ public sealed class Eac3ToBackendAdapter : CliBluRayDemuxBackendAdapterBase
         var chapters = await ProbeMkvChaptersAsync(sourcePath, cancellationToken, throwOnError: true);
         if (chapters.Count == 0)
         {
-            throw new InvalidOperationException("未在 MKV 文件中检测到可导出的章节。");
+            throw new InvalidOperationException(T("No exportable chapters were detected in the MKV file.", "未在 MKV 文件中检测到可导出的章节。"));
         }
 
         var content = FormatOggChapters(chapters);

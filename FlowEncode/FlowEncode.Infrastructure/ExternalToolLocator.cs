@@ -97,8 +97,8 @@ internal sealed class ExternalToolLocator
                 "未找到可用的 vspipe.exe。处理 .vpy 输入前，请先安装 VapourSynth，或把真正的 vspipe.exe 放到 PATH / tools 目录。"),
             RegisteredToolKind.Avs2PipeMod => T(
                 language,
-                "avs2pipemod was not found. Install Avs2Pipemod before using .avs input, or place the executable in PATH or the tools folder.",
-                "未找到 avs2pipemod。处理 .avs 输入前，请先安装 Avs2Pipemod，或把可执行文件放到 PATH / tools 目录。"),
+                "avs2pipemod was not found. Install Avs2PipeMod before using .avs input, or place the executable in PATH or the tools folder.",
+                "未找到 avs2pipemod。处理 .avs 输入前，请先安装 Avs2PipeMod，或把可执行文件放到 PATH / tools 目录。"),
             RegisteredToolKind.Ffmpeg => T(
                 language,
                 "ffmpeg.exe was not found. Install FFmpeg before processing .mkv, .mp4, .m2ts, .avc, and other media inputs, or place ffmpeg.exe in PATH or the tools folder.",

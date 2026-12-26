@@ -728,19 +728,23 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         await DownloadFileAsync(package.DownloadUrl, installerPath, SetupDependencyKind.Python312, progress, cancellationToken);
 
         ReportProgress(progress, SetupDependencyKind.Python312, 72, "Verifying Python installer integrity...");
+        var language = _appSettingsService.Load().Language;
+        var pythonInstallerLabel = language == AppLanguage.English ? "Python installer" : "Python 安装器";
         if (!string.IsNullOrWhiteSpace(package.Sha256))
         {
             await PackageIntegrityVerifier.VerifySha256Async(
                 installerPath,
                 package.Sha256,
                 cancellationToken,
-                "Python 安装器");
+                pythonInstallerLabel,
+                language);
         }
 
         PackageIntegrityVerifier.VerifyAuthenticodeSignature(
             installerPath,
             PythonInstallerPublishers,
-            "Python 安装器");
+            pythonInstallerLabel,
+            language);
 
         ReportProgress(progress, SetupDependencyKind.Python312, 78, "Running Python installer...");
         await RunProcessAsync(
@@ -883,11 +887,18 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         var package = await _externalToolService.GetLatestPackageAsync(toolKind, useBaseline, cancellationToken);
         if (package is not { IsAutomatic: true })
         {
+            var isEnglish = _appSettingsService.Load().Language == AppLanguage.English;
             throw new InvalidOperationException(toolKind switch
             {
-                ExternalToolKind.Av1an => "当前未找到可自动安装的 Av1an 安装包，请手动导入 av1an.exe。",
-                ExternalToolKind.VsScope => "当前未找到可自动安装的 VSScope 发布包，请确认 GitHub Releases 已发布 Windows x64 压缩包或手动定位 VSScope.exe。",
-                _ => $"No automatic package was found for {toolKind.ToDisplayName()}."
+                ExternalToolKind.Av1an => isEnglish
+                    ? "No automatic Av1an package was found. Import av1an.exe manually instead."
+                    : "当前未找到可自动安装的 Av1an 安装包，请手动导入 av1an.exe。",
+                ExternalToolKind.VsScope => isEnglish
+                    ? "No automatic VSScope release package was found. Confirm a Windows x64 archive is available on GitHub Releases, or locate VSScope.exe manually."
+                    : "当前未找到可自动安装的 VSScope 发布包，请确认 GitHub Releases 已发布 Windows x64 压缩包或手动定位 VSScope.exe。",
+                _ => isEnglish
+                    ? $"No automatic package was found for {toolKind.ToDisplayName()}."
+                    : $"未找到可自动安装的 {toolKind.ToDisplayName()} 安装包。"
             });
         }
 

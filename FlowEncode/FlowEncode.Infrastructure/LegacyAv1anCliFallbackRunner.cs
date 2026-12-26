@@ -312,7 +312,7 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
         if (!string.IsNullOrWhiteSpace(request.VideoParameters)
             && (request.VideoParameters.Contains('\r') || request.VideoParameters.Contains('\n')))
         {
-            throw new InvalidOperationException(T(language, "Fine parameters must be a single line.", "小参不支持换行，请使用单行参数。"));
+            throw new InvalidOperationException(T(language, "Encoder arguments (--video-params) must be a single line.", "编码器参数（--video-params）必须为单行，不支持换行。"));
         }
 
         var args = new List<string>

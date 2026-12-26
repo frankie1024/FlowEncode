@@ -403,8 +403,8 @@ public static class EncodePreflightAnalyzer
                 "vs.unguarded-vsview-import",
                 EncodePreflightSeverity.HighRisk,
                 isZh ? "VS 脚本在顶层直接导入了 vsview" : "VS script imports vsview unconditionally at top level",
-                isZh ? "仅内置预览提供 vsview 兼容层；若本地环境未安装 vsview，vspipe 压制将报错。建议使用 try/except ImportError 包裹，或改用原生 clip.set_output()。"
-                     : "Only the built-in preview provides a vsview shim; vspipe encoding fails if vsview is not installed locally. Wrap the import in try/except ImportError or use clip.set_output()."));
+                isZh ? "仅 VSScope 等支持 vsview 的预览环境提供兼容层；若本地环境未安装 vsview，vspipe 压制将报错。建议使用 try/except ImportError 包裹，或改用原生 clip.set_output()。"
+                     : "Only preview hosts such as VSScope provide a vsview shim; vspipe encoding fails if vsview is not installed locally. Wrap the import in try/except ImportError or use clip.set_output()."));
         }
 
         if (report.HasManualDebugOverlay)

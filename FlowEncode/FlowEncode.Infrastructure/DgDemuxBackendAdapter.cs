@@ -16,8 +16,11 @@ public sealed class DgDemuxBackendAdapter : CliBluRayDemuxBackendAdapterBase
 
     private readonly IAppDiagnostics? _diagnostics;
 
-    public DgDemuxBackendAdapter(IToolProbeService toolProbeService, IAppDiagnostics? diagnostics = null)
-        : base(toolProbeService)
+    public DgDemuxBackendAdapter(
+        IToolProbeService toolProbeService,
+        IAppDiagnostics? diagnostics = null,
+        IAppSettingsService? settingsService = null)
+        : base(toolProbeService, settingsService)
     {
         _diagnostics = diagnostics;
     }
@@ -30,7 +33,9 @@ public sealed class DgDemuxBackendAdapter : CliBluRayDemuxBackendAdapterBase
             || (!BluRayDemuxSourceSupport.IsBluRayDiscDirectory(discPath)
                 && BluRayDemuxSourceSupport.FindMkvFilesInDirectory(discPath).Count > 0))
         {
-            throw new InvalidOperationException("DGDemux 仅支持蓝光目录，不支持 MKV 文件。请切换为 eac3to 后端。");
+            throw new InvalidOperationException(T(
+                "DGDemux supports Blu-ray folders only and does not read MKV files. Switch the backend to eac3to.",
+                "DGDemux 仅支持蓝光目录，不支持 MKV 文件。请切换为 eac3to 后端。"));
         }
 
         var dgDemuxPath = await ResolveToolPathAsync(RegisteredToolKind.DgDemux, cancellationToken);
@@ -41,7 +46,7 @@ public sealed class DgDemuxBackendAdapter : CliBluRayDemuxBackendAdapterBase
         var capture = await CaptureProcessAsync(startInfo, cancellationToken);
         if (capture.ExitCode != 0)
         {
-            throw new InvalidOperationException(MeaningfulLineHelpers.FirstMeaningfulLine(capture.Output, "DGDemux 无法读取蓝光目录。"));
+            throw new InvalidOperationException(MeaningfulLineHelpers.FirstMeaningfulLine(capture.Output, T("DGDemux could not read the Blu-ray folder.", "DGDemux 无法读取蓝光目录。")));
         }
 
         var playlists = capture.Output
@@ -53,7 +58,7 @@ public sealed class DgDemuxBackendAdapter : CliBluRayDemuxBackendAdapterBase
 
         if (playlists.Count == 0)
         {
-            throw new InvalidOperationException("DGDemux 未返回可用播放列表。");
+            throw new InvalidOperationException(T("DGDemux returned no usable playlists.", "DGDemux 未返回可用播放列表。"));
         }
 
         return playlists;
@@ -88,7 +93,9 @@ public sealed class DgDemuxBackendAdapter : CliBluRayDemuxBackendAdapterBase
     {
         if (BluRayDemuxSourceSupport.IsMkvSourcePath(discPath) || BluRayDemuxSourceSupport.IsMkvSourcePath(playlist.SourcePath))
         {
-            throw new InvalidOperationException("DGDemux 仅支持蓝光目录，不支持 MKV 文件。请切换为 eac3to 后端。");
+            throw new InvalidOperationException(T(
+                "DGDemux supports Blu-ray folders only and does not read MKV files. Switch the backend to eac3to.",
+                "DGDemux 仅支持蓝光目录，不支持 MKV 文件。请切换为 eac3to 后端。"));
         }
 
         var dgDemuxPath = await ResolveToolPathAsync(RegisteredToolKind.DgDemux, cancellationToken);
@@ -99,7 +106,7 @@ public sealed class DgDemuxBackendAdapter : CliBluRayDemuxBackendAdapterBase
         var capture = await CaptureProcessAsync(startInfo, cancellationToken);
         if (capture.ExitCode != 0)
         {
-            throw new InvalidOperationException(MeaningfulLineHelpers.FirstMeaningfulLine(capture.Output, "DGDemux 无法读取播放列表。"));
+            throw new InvalidOperationException(MeaningfulLineHelpers.FirstMeaningfulLine(capture.Output, T("DGDemux could not read the playlist.", "DGDemux 无法读取播放列表。")));
         }
 
         var lines = capture.Output
@@ -188,7 +195,7 @@ public sealed class DgDemuxBackendAdapter : CliBluRayDemuxBackendAdapterBase
 
         if (trackItems.Count == 0)
         {
-            throw new InvalidOperationException("DGDemux 未解析出可选轨道。");
+            throw new InvalidOperationException(T("DGDemux parsed no selectable tracks.", "DGDemux 未解析出可选轨道。"));
         }
 
         return new BluRayPlaylistScanResult(
@@ -229,10 +236,10 @@ public sealed class DgDemuxBackendAdapter : CliBluRayDemuxBackendAdapterBase
                 startInfo,
                 ParseProgress,
                 IsSuccessfulTerminalLine,
-                "DGDemux 解复用中",
-                "DGDemux 解复用完成",
-                "DGDemux 解复用已取消",
-                "DGDemux 解复用失败",
+                T("DGDemux demuxing", "DGDemux 解复用中"),
+                T("DGDemux demux completed", "DGDemux 解复用完成"),
+                T("DGDemux demux cancelled", "DGDemux 解复用已取消"),
+                T("DGDemux demux failed", "DGDemux 解复用失败"),
                 progress,
                 cancellationToken);
 

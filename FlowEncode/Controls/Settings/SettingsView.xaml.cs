@@ -231,7 +231,7 @@ public sealed partial class SettingsView : UserControl
 
         await RunGeneralGuardedAsync(
             "Failed to handle app update action",
-            generalViewModel.Texts.ErrorSaveFailedTitle,
+            generalViewModel.Texts.ErrorUpdateCheckFailedTitle,
             Host.HandleAppUpdateAsync);
     }
 
@@ -245,7 +245,7 @@ public sealed partial class SettingsView : UserControl
 
         await RunGeneralGuardedAsync(
             "Failed to open setup guide",
-            generalViewModel.Texts.ErrorSaveFailedTitle,
+            generalViewModel.Texts.ErrorOperationFailedTitle,
             Host.OpenSetupGuideAsync);
     }
 
@@ -258,7 +258,7 @@ public sealed partial class SettingsView : UserControl
                 this,
                 nameof(SettingsView),
                 "Failed to refresh setup guide",
-                DependenciesViewModel.Texts.ErrorSaveFailedTitle,
+                DependenciesViewModel.Texts.ErrorRefreshFailedTitle,
                 () => DependenciesViewModel.RefreshSetupGuideAsync());
         }
     }
@@ -272,7 +272,7 @@ public sealed partial class SettingsView : UserControl
                 this,
                 nameof(SettingsView),
                 "Failed to check setup dependency updates",
-                DependenciesViewModel.Texts.ErrorSaveFailedTitle,
+                DependenciesViewModel.Texts.ErrorUpdateCheckFailedTitle,
                 () => DependenciesViewModel.CheckSetupDependencyUpdatesAsync(DependenciesViewModel.IsSetupGuideOpen));
         }
     }
@@ -318,7 +318,7 @@ public sealed partial class SettingsView : UserControl
         {
             var folderPath = WindowInteractionHelper.PickFolderPath(
                 WindowInteractionHelper.GetMainWindowHandle(),
-                generalViewModel.Texts.ChooseFolderButton,
+                generalViewModel.Texts.SelectWorkspaceDirectoryDialogTitle,
                 generalViewModel.WorkspaceRootPath);
             if (folderPath is null)
             {
@@ -482,7 +482,7 @@ public sealed partial class SettingsView : UserControl
             nameof(SettingsView),
             diagnosticAction,
             errorTitle,
-            GeneralViewModel?.Texts.OkButton ?? "OK",
+            GeneralViewModel?.Texts.OkButton ?? AppText.Fallback.OkButton,
             action);
     }
 

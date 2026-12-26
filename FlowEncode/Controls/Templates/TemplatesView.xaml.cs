@@ -534,7 +534,7 @@ public sealed partial class TemplatesView : UserControl
         var initialDirectory = EnsureTemplateFilesRootPath();
         var result = WindowInteractionHelper.PickSaveFilePath(
             WindowInteractionHelper.GetMainWindowHandle(),
-            editorViewModel.Texts.ExportButton,
+            editorViewModel.Texts.ExportTemplateDialogTitle,
             initialDirectory,
             BuildTemplateExportFileName(),
             TemplateExchangeFileExtension,
@@ -576,13 +576,13 @@ public sealed partial class TemplatesView : UserControl
 
     private Task RunGuardedAsync(string actionName, Func<Task> action, string? errorTitle = null)
     {
-        var texts = ViewModel?.Texts;
+        var texts = ViewModel?.Texts ?? AppText.Fallback;
         return UiActionGuard.RunAsync(
             this,
             nameof(TemplatesView),
             actionName,
-            errorTitle ?? texts?.ErrorSelectionFailedTitle ?? "选择失败",
-            texts?.OkButton ?? "确定",
+            errorTitle ?? texts.ErrorSelectionFailedTitle,
+            texts.OkButton,
             action);
     }
 

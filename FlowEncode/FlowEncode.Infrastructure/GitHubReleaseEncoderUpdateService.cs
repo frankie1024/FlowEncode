@@ -15,8 +15,12 @@ public sealed class GitHubReleaseEncoderUpdateService : IEncoderUpdateService, I
     private readonly HttpClient _downloadHttpClient;
     private readonly LocalAppPaths _paths;
     private readonly EncoderCpuProfile _cpuProfile;
+    private readonly IAppSettingsService? _settingsService;
 
-    public GitHubReleaseEncoderUpdateService(LocalAppPaths paths, IFlowEncodeHttpClientFactory httpClientFactory)
+    public GitHubReleaseEncoderUpdateService(
+        LocalAppPaths paths,
+        IFlowEncodeHttpClientFactory httpClientFactory,
+        IAppSettingsService? settingsService = null)
     {
         ArgumentNullException.ThrowIfNull(httpClientFactory);
 
@@ -24,7 +28,12 @@ public sealed class GitHubReleaseEncoderUpdateService : IEncoderUpdateService, I
         _cpuProfile = EncoderCpuCompatibilityPolicy.DetectCurrent();
         _apiHttpClient = httpClientFactory.CreateClient(FlowEncodeHttpClientProfile.Api);
         _downloadHttpClient = httpClientFactory.CreateClient(FlowEncodeHttpClientProfile.Download);
+        _settingsService = settingsService;
     }
+
+    private AppLanguage GetLanguage() => _settingsService?.Load().Language ?? AppLanguage.Chinese;
+
+    private string T(string en, string zh) => GetLanguage() == AppLanguage.English ? en : zh;
 
     public async Task<IReadOnlyList<EncoderUpdatePackage>> GetAvailableUpdatesAsync(CancellationToken cancellationToken = default)
         => await GetPackagesAsync(useBaseline: false, cancellationToken);
@@ -83,9 +92,12 @@ public sealed class GitHubReleaseEncoderUpdateService : IEncoderUpdateService, I
         CancellationToken cancellationToken = default,
         IProgress<PackageDownloadProgress>? downloadProgress = null)
     {
+        var language = GetLanguage();
         if (string.IsNullOrWhiteSpace(package.Sha256))
         {
-            throw new InvalidOperationException("更新包未提供 SHA256 摘要，已拒绝自动安装。请改为手动下载并完成校验。");
+            throw new InvalidOperationException(T(
+                "This package does not provide a SHA256 digest; automatic installation was refused. Download and verify it manually instead.",
+                "更新包未提供 SHA256 摘要，已拒绝自动安装。请改为手动下载并完成校验。"));
         }
 
         var downloadPath = Path.Combine(_paths.DownloadsRootPath, package.AssetName);
@@ -103,7 +115,8 @@ public sealed class GitHubReleaseEncoderUpdateService : IEncoderUpdateService, I
                 downloadPath,
                 package.Sha256,
                 cancellationToken,
-                "编码器更新包");
+                T("Encoder package", "编码器更新包"),
+                language);
 
             Directory.CreateDirectory(extractRoot);
             ExtractArchive(downloadPath, extractRoot);
@@ -122,7 +135,7 @@ public sealed class GitHubReleaseEncoderUpdateService : IEncoderUpdateService, I
 
             if (string.IsNullOrWhiteSpace(extractedExe))
             {
-                throw new FileNotFoundException($"压缩包内未找到 {executableName}。");
+                throw new FileNotFoundException(T($"{executableName} was not found in the archive.", $"压缩包内未找到 {executableName}。"));
             }
 
             var sourceDirectory = Path.GetDirectoryName(extractedExe)!;
@@ -141,7 +154,7 @@ public sealed class GitHubReleaseEncoderUpdateService : IEncoderUpdateService, I
 
             if (!File.Exists(expectedBinaryPath))
             {
-                throw new FileNotFoundException($"安装完成后未找到 {executableName}。", expectedBinaryPath);
+                throw new FileNotFoundException(T($"{executableName} was not found after installation.", $"安装完成后未找到 {executableName}。"), expectedBinaryPath);
             }
 
             return expectedBinaryPath;

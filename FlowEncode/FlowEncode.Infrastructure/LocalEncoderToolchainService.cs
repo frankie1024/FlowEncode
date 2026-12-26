@@ -8,16 +8,22 @@ public sealed class LocalEncoderToolchainService : IEncoderToolchainService
     private readonly LocalAppPaths _paths;
     private readonly IEncoderDiscoveryService _discoveryService;
     private readonly IToolProbeService _toolProbeService;
+    private readonly IAppSettingsService? _settingsService;
 
     public LocalEncoderToolchainService(
         LocalAppPaths paths,
         IEncoderDiscoveryService discoveryService,
-        IToolProbeService toolProbeService)
+        IToolProbeService toolProbeService,
+        IAppSettingsService? settingsService = null)
     {
         _paths = paths;
         _discoveryService = discoveryService;
         _toolProbeService = toolProbeService;
+        _settingsService = settingsService;
     }
+
+    private string T(string en, string zh) =>
+        _settingsService?.Load().Language == AppLanguage.English ? en : zh;
 
     public Task<IReadOnlyList<EncoderCatalogItem>> GetCatalogAsync(CancellationToken cancellationToken = default)
     {
@@ -233,23 +239,22 @@ public sealed class LocalEncoderToolchainService : IEncoderToolchainService
 
         var installedCount = binaries.Count(static binary => binary.Exists);
         var statusHeadline = systemCandidates.Count > 0
-            ? $"已发现 {systemCandidates.Count} 个系统编码器，可直接调用"
+            ? T($"Detected {systemCandidates.Count} system encoder(s) ready to use", $"已发现 {systemCandidates.Count} 个系统编码器，可直接调用")
             : installedCount switch
-        {
-            0 when capability.IsOptional => "可选编码器未安装",
-            0 => "尚未导入本地编码器",
-            _ => "x64 编码器已就绪"
-        };
+            {
+                0 when capability.IsOptional => T("Optional encoder not installed", "可选编码器未安装"),
+                0 => T("Local encoder not installed", "尚未安装或导入本地编码器"),
+                _ => T("x64 encoder ready", "x64 编码器已就绪")
+            };
 
         var statusDetails = systemCandidates.Count > 0
-            ? $"设置页中检测到系统级 {capability.DisplayName}，可通过环境变量或 PATH 直接使用；仍然可以继续导入本地工具链。"
+            ? T($"Detected system {capability.DisplayName} via environment variables or PATH; you can still install or import a local build.", $"检测到系统 PATH / 环境变量中的 {capability.DisplayName}，可直接调用；仍可安装或导入本地版本。")
             : installedCount switch
-        {
-            0 when capability.IsOptional => "SVT-AV1 默认关闭。导入可执行文件后会自动参与后续预设和命令预览。",
-            0 => "当前页面支持导入本地构建，并直接探测版本信息，便于后续做自动更新器。",
-            _ => "版本信息来自已导入的可执行文件，刷新后会重新探测。"
-        };
-
+            {
+                0 when capability.IsOptional => T("Optional encoder is not installed yet. Install or import it to use it for encoding and previews.", "可选编码器尚未安装。安装或导入可执行文件后即可用于压制与命令预览。"),
+                0 => T("Install or import a local build under Settings → Environment & Dependencies to probe its version.", "可在「设置 → 环境与依赖」自动安装或手动导入本地构建，并自动探测版本信息。"),
+                _ => T("Version information is probed from the installed executable and updates on refresh.", "版本信息来自已安装的可执行文件，刷新后会重新探测。")
+            };
         return new EncoderCatalogItem(capability, binaries, statusHeadline, statusDetails);
     }
 
@@ -266,17 +271,17 @@ public sealed class LocalEncoderToolchainService : IEncoderToolchainService
         if (!exists)
         {
             detectedVersion = "Missing";
-            statusLabel = "等待导入";
+            statusLabel = T("Not installed", "未安装");
         }
         else if (!canExecute)
         {
             detectedVersion = "Present (execution unavailable)";
-            statusLabel = "当前系统无法执行";
+            statusLabel = T("Unsupported on this OS", "当前系统无法执行");
         }
         else
         {
             detectedVersion = EncoderBinaryProbe.ProbeVersion(path, kind);
-            statusLabel = "版本已探测";
+            statusLabel = T("Version detected", "版本已探测");
         }
 
         return new EncoderBinaryLocation(

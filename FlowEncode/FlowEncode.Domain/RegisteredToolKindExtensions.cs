@@ -18,7 +18,7 @@ public static class RegisteredToolKindExtensions
             RegisteredToolKind.PythonModuleVsjetpack => "vsjetpack",
             RegisteredToolKind.VapourSynthUtilityPlugins => "vapoursynth-fillborders / vsfpng",
             RegisteredToolKind.PythonModuleNumpy => "numpy",
-            RegisteredToolKind.Avs2PipeMod => "Avs2Pipemod",
+            RegisteredToolKind.Avs2PipeMod => "Avs2PipeMod",
             RegisteredToolKind.Av1an => "Av1an",
             RegisteredToolKind.DgDemux => "DGDemux",
             RegisteredToolKind.Eac3To => "eac3to",

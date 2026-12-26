@@ -92,7 +92,7 @@ public sealed partial class TaskDiagnosticsPanel : UserControl
     public string ResolvedCommandPlaceholder =>
         !string.IsNullOrWhiteSpace(CommandPlaceholderText)
             ? CommandPlaceholderText
-            : Texts?.CommandPreviewEmptyPlaceholder ?? "当前还没有可显示的命令。";
+            : (Texts ?? AppText.Fallback).CommandPreviewEmptyPlaceholder;
 
     private static void OnCommandStateChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -244,10 +244,8 @@ public sealed partial class TaskDiagnosticsPanel : UserControl
         BodyRow.Height = expanded ? new GridLength(1, GridUnitType.Star) : GridLength.Auto;
         CollapseChevronIcon.Glyph = expanded ? "\uE70E" : "\uE70D";
 
-        var isChinese = Texts?.IsChinese ?? CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-        var label = expanded
-            ? (isChinese ? "折叠" : "Collapse")
-            : (isChinese ? "展开" : "Expand");
+        var texts = Texts ?? AppText.Fallback;
+        var label = expanded ? texts.CollapseButton : texts.ExpandButton;
         ToolTipService.SetToolTip(CollapseToggleButton, label);
         AutomationProperties.SetName(CollapseToggleButton, label);
     }
@@ -259,7 +257,7 @@ public sealed partial class TaskDiagnosticsPanel : UserControl
             return;
         }
 
-        var copyText = Texts?.CommandPreviewCopyButton ?? "复制命令";
+        var copyText = (Texts ?? AppText.Fallback).CommandPreviewCopyButton;
         CopyCommandLabel.Text = copyText;
         CopyCommandButton.IsEnabled = IsCopyEnabled && !string.IsNullOrWhiteSpace(CommandText);
         ToolTipService.SetToolTip(CopyCommandButton, copyText);
@@ -268,10 +266,11 @@ public sealed partial class TaskDiagnosticsPanel : UserControl
 
     private async void CopyCommandButton_Click(object sender, RoutedEventArgs e)
     {
+        var texts = Texts ?? AppText.Fallback;
         var command = CommandText;
         if (string.IsNullOrWhiteSpace(command))
         {
-            ShowCopyStatus(Texts?.CommandPreviewCopyUnavailableStatus ?? "当前没有可复制的命令。");
+            ShowCopyStatus(texts.CommandPreviewCopyUnavailableStatus);
             SyncCopyState();
             return;
         }
@@ -285,7 +284,7 @@ public sealed partial class TaskDiagnosticsPanel : UserControl
         catch (Exception ex)
         {
             TryWriteClipboardFailure("SetContent", ex);
-            ShowCopyStatus(Texts?.CommandPreviewCopyFailedStatus(ex.Message) ?? $"复制命令失败：{ex.Message}");
+            ShowCopyStatus(texts.CommandPreviewCopyFailedStatus(ex.Message));
             return;
         }
 
@@ -299,7 +298,7 @@ public sealed partial class TaskDiagnosticsPanel : UserControl
         }
 
         var version = ++_copyStatusVersion;
-        ShowCopyStatus(Texts?.CommandPreviewCopiedStatus ?? "命令已复制。");
+        ShowCopyStatus(texts.CommandPreviewCopiedStatus);
         await System.Threading.Tasks.Task.Delay(TimeSpan.FromSeconds(2.5));
         if (version == _copyStatusVersion)
         {

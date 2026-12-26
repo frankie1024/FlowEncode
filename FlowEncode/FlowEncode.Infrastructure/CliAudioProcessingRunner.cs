@@ -2154,10 +2154,10 @@ public sealed partial class CliAudioProcessingRunner : IAudioProcessingRunner
     private string GetDeewWarmupDisplayLine() => GetDeewWarmupDisplayLine(GetLanguage());
 
     private static string GetDeewWarmupDisplayLine(AppLanguage language) =>
-        T(language, "FFmpeg is preparing the source. Please wait...", "ffmpeg 处理中，请稍后...");
+        T(language, "FFmpeg is preparing the source. Please wait...", "FFmpeg 处理中，请稍候…");
 
     private static string GetDeewEncodeDisplayLine(AppLanguage language) =>
-        T(language, "DEE encoding in progress...", "DEE 编码中，请稍后...");
+        T(language, "DEE encoding in progress...", "DEE 编码中，请稍候…");
 
     private static string T(AppLanguage language, string en, string zh) =>
         language == AppLanguage.English ? en : zh;

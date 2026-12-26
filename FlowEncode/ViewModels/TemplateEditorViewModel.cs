@@ -480,7 +480,7 @@ public sealed class TemplateEditorViewModel : CommunityToolkit.Mvvm.ComponentMod
 
         var wasSynchronizingDraft = _isSynchronizingDraft;
         var baselineProfile = preferredProfile
-            ?? DefaultEncodingProfiles.GetDefault(capability.Kind);
+            ?? DefaultEncodingProfiles.GetDefault(capability.Kind, _owner.CurrentLanguagePreference);
         _isSynchronizingDraft = true;
 
         try

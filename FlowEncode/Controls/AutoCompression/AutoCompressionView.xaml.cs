@@ -148,7 +148,7 @@ public sealed partial class AutoCompressionView : UserControl
 
         var filePath = WindowInteractionHelper.PickFilteredFilePath(
             WindowInteractionHelper.GetMainWindowHandle(),
-            formViewModel.Texts.SourceHeader,
+            formViewModel.Texts.SelectSourceFileDialogTitle,
             formViewModel.AutoCompressionSourcePath,
             formViewModel.Texts.SupportedSourceFileTypeDescription(InputSourceSupport.PreferredPickerPattern),
             InputSourceSupport.PreferredPickerPattern,
@@ -184,7 +184,7 @@ public sealed partial class AutoCompressionView : UserControl
             : formViewModel.AutoCompressionOutputPath;
         var folderPath = WindowInteractionHelper.PickFolderPath(
             WindowInteractionHelper.GetMainWindowHandle(),
-            formViewModel.Texts.ChooseFolderButton,
+            formViewModel.Texts.SelectOutputDirectoryDialogTitle,
             dialogPath);
         if (folderPath is not null)
         {
@@ -339,13 +339,13 @@ public sealed partial class AutoCompressionView : UserControl
 
     private Task RunGuardedAsync(string actionName, Func<Task> action)
     {
-        var texts = FormViewModel?.Texts;
+        var texts = FormViewModel?.Texts ?? AppText.Fallback;
         return UiActionGuard.RunAsync(
             this,
             nameof(AutoCompressionView),
             actionName,
-            texts?.ErrorCannotStartAutoCompressionTitle ?? "无法启动自动压制",
-            texts?.OkButton ?? "确定",
+            texts.ErrorCannotStartAutoCompressionTitle,
+            texts.OkButton,
             action);
     }
 

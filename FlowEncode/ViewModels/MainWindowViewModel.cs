@@ -1770,8 +1770,8 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         {
             _tasks.Cancel(job.Request.JobId);
             job.MarkCancelled(
-                Texts.Pick("队列中的作业已取消", "Queued job cancelled"),
-                Texts.Pick("作业尚未启动，已从执行队列中撤回。", "The job had not started and was removed from the execution queue."));
+                Texts.Pick("排队任务已取消", "Queued job cancelled"),
+                Texts.Pick("任务尚未启动，已从执行队列中撤回。", "The job had not started and was removed from the execution queue."));
             RaiseJobStatePropertyChanges();
             StatusText = Texts.QueuedJobCancelledStatus(job.SourceFileName);
         }
@@ -2298,7 +2298,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
             job.MarkCancelled(
                 Texts.Pick("编码已取消", "Encoding cancelled"),
-                Texts.Pick("作业被用户中断。", "The job was cancelled by the user."));
+                Texts.Pick("任务已被用户取消。", "The job was cancelled by the user."));
             RaiseJobStatePropertyChanges();
             StatusText = Texts.EncodingCancelledStatus(job.SourceFileName);
         }
@@ -3042,7 +3042,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
         var wasSynchronizingDraft = _isSynchronizingDraft;
         var baselineProfile = preferredProfile
-            ?? DefaultEncodingProfiles.GetDefault(capability.Kind);
+            ?? DefaultEncodingProfiles.GetDefault(capability.Kind, CurrentLanguagePreference);
         _isSynchronizingDraft = true;
 
         try
@@ -4111,33 +4111,14 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
     private IEnumerable<StringChoiceOption> BuildAutoCompressionProbingStatisticOptions(IEnumerable<string> values)
     {
-        string ToLabel(string value)
-        {
-            var en = Texts.Language == AppLanguage.English;
-            return value switch
-            {
-                "auto" => "Auto",
-                "mean" => en ? "Mean" : "平均值",
-                "median" => en ? "Median" : "中位数",
-                "harmonic" => en ? "Harmonic" : "调和平均值",
-                "percentile" => en ? "Weak frames (P5 / P95)" : "较差帧（P5 / P95）",
-                "standard-deviation" => en ? "Weak frames (1σ)" : "较差帧（1 个标准差）",
-                "mode" => en ? "Mode" : "众数",
-                "minimum" => en ? "Minimum" : "最低分",
-                "maximum" => en ? "Maximum" : "最高分",
-                "root-mean-square" => en ? "Root Mean Square" : "均方根",
-                _ => value
-            };
-        }
-
         return values
             .Where(static value => !string.IsNullOrWhiteSpace(value))
             .Select(static value => value.ToLowerInvariant())
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Select(value => new StringChoiceOption(value, ToLabel(value)));
+            .Select(value => new StringChoiceOption(value, Texts.AutoCompressionProbingStatisticLabel(value)));
     }
 
-    private static IEnumerable<StringChoiceOption> BuildAutoCompressionInterpolationMethodOptions()
+    private IEnumerable<StringChoiceOption> BuildAutoCompressionInterpolationMethodOptions()
     {
         return BuildAutoCompressionInterpolationMethodOptions(
         [
@@ -4151,7 +4132,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         ]);
     }
 
-    private static IEnumerable<StringChoiceOption> BuildAutoCompressionInterpolationMethodOptions(IEnumerable<string> values)
+    private IEnumerable<StringChoiceOption> BuildAutoCompressionInterpolationMethodOptions(IEnumerable<string> values)
     {
         var available = values
             .Where(static value => !string.IsNullOrWhiteSpace(value))
@@ -4167,7 +4148,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
 
         var result = new List<StringChoiceOption>
         {
-            new(string.Empty, "Backend Default")
+            new(string.Empty, Texts.BackendDefaultLabel)
         };
 
         foreach (var fourthRoundMethod in fourthRoundMethods)
@@ -4219,6 +4200,17 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         var statistics = AutoCompressionProbingStatisticOptions.Select(option => option.Value).ToArray();
         ReplaceItems(AutoCompressionProbingStatisticOptions, BuildAutoCompressionProbingStatisticOptions(statistics));
         SelectedAutoCompressionProbingStatisticOption = AutoCompressionProbingStatisticOptions.FirstOrDefault(option => option.Value == statistic);
+
+        var interpolationMethod = AutoCompressionInterpolationMethod;
+        var interpolationOptions = AutoCompressionInterpolationMethodOptions
+            .Select(option => option.Value == string.Empty
+                ? new StringChoiceOption(string.Empty, Texts.BackendDefaultLabel)
+                : option)
+            .ToArray();
+        ReplaceItems(AutoCompressionInterpolationMethodOptions, interpolationOptions);
+        SelectedAutoCompressionInterpolationMethodOption = AutoCompressionInterpolationMethodOptions
+            .FirstOrDefault(option => string.Equals(option.Value, interpolationMethod, StringComparison.OrdinalIgnoreCase))
+            ?? AutoCompressionInterpolationMethodOptions.FirstOrDefault();
 
         var themePreference = CurrentThemePreference;
         ReplaceItems(ThemeOptions, BuildThemeOptions());

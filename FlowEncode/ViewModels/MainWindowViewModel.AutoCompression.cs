@@ -212,11 +212,17 @@ public partial class MainWindowViewModel
             var normalized = NormalizeBoundedDouble(value, 0, int.MaxValue);
             if (SetProperty(ref _autoCompressionWorkers, normalized))
             {
+                OnPropertyChanged(nameof(AutoCompressionWorkersDisplayText));
                 OnPropertyChanged(nameof(CanStartAutoCompression));
                 RefreshAutoCompressionCommandPreview();
             }
         }
     }
+
+    internal string AutoCompressionWorkersDisplayText =>
+        _autoCompressionWorkers <= 0
+            ? Texts.AutoLabel
+            : ((int)Math.Round(_autoCompressionWorkers, MidpointRounding.AwayFromZero)).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     internal double AutoCompressionProbingRate
     {
@@ -444,6 +450,7 @@ public partial class MainWindowViewModel
     private void ApplyAutoCompressionLanguageState()
     {
         OnPropertyChanged(nameof(AutoCompressionMetricGuidanceText));
+        OnPropertyChanged(nameof(AutoCompressionWorkersDisplayText));
         if (!_isAutoCompressionRunning)
         {
             SetAutoCompressionDisplayState(null);

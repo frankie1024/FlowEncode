@@ -239,7 +239,7 @@ public sealed partial class OverviewView : UserControl
 
         var filePath = WindowInteractionHelper.PickFilteredFilePath(
             WindowInteractionHelper.GetMainWindowHandle(),
-            composerViewModel.Texts.SourceHeader,
+            composerViewModel.Texts.SelectSourceFileDialogTitle,
             composerViewModel.SourcePath,
             composerViewModel.Texts.SupportedSourceFileTypeDescription(InputSourceSupport.PreferredPickerPattern),
             InputSourceSupport.PreferredPickerPattern,
@@ -275,7 +275,7 @@ public sealed partial class OverviewView : UserControl
             : composerViewModel.OutputPath;
         var folderPath = WindowInteractionHelper.PickFolderPath(
             WindowInteractionHelper.GetMainWindowHandle(),
-            composerViewModel.Texts.ChooseFolderButton,
+            composerViewModel.Texts.SelectOutputDirectoryDialogTitle,
             dialogPath);
         if (folderPath is not null)
         {
@@ -367,11 +367,6 @@ public sealed partial class OverviewView : UserControl
                 {
                     return;
                 }
-
-                RunWithTemplateSelectionSync(() =>
-                {
-                    SavedTemplatesQuickSelect.SelectedItem = template;
-                });
 
                 await composerViewModel.ApplyUserTemplateToEncodingDraftAsync(template);
             });
@@ -472,7 +467,6 @@ public sealed partial class OverviewView : UserControl
                     RunWithTemplateSelectionSync(() =>
                     {
                         OverviewTemplatePicker.SelectedItem = refreshedTemplate;
-                        SavedTemplatesQuickSelect.SelectedItem = refreshedTemplate;
                     });
                 }
                 catch (Exception ex)
@@ -528,28 +522,6 @@ public sealed partial class OverviewView : UserControl
                 }
             },
             ComposerViewModel?.Texts.ErrorImportFailedTitle);
-    }
-
-    private async void SavedTemplatesQuickSelect_SelectionChanged(object sender, SelectionChangedEventArgs e)
-    {
-        await RunGuardedAsync(
-            nameof(SavedTemplatesQuickSelect_SelectionChanged),
-            async () =>
-            {
-                var composerViewModel = ComposerViewModel;
-                if (_selectionSyncInProgress || composerViewModel is null)
-                {
-                    return;
-                }
-
-                if (SavedTemplatesQuickSelect.SelectedItem is not SavedTemplate template)
-                {
-                    return;
-                }
-
-                RunWithTemplateSelectionSync(() => OverviewTemplatePicker.SelectedItem = template);
-                await composerViewModel.ApplyUserTemplateToEncodingDraftAsync(template);
-            });
     }
 
     private async void StartQueuedJobMenuItem_Click(object sender, RoutedEventArgs e)
@@ -1130,9 +1102,9 @@ public sealed partial class OverviewView : UserControl
             HorizontalAlignment = HorizontalAlignment.Stretch,
             ItemsSource = new[]
             {
-                new KeyValuePair<GpuQualityMetric, string>(GpuQualityMetric.Ssimulacra2, texts.Pick("SSIMULACRA2（推荐）", "SSIMULACRA2 (Recommended)")),
-                new KeyValuePair<GpuQualityMetric, string>(GpuQualityMetric.Butteraugli, "Butteraugli (INF / 3-Norm)"),
-                new KeyValuePair<GpuQualityMetric, string>(GpuQualityMetric.Cvvdp, texts.Pick("CVVDP（时域逐帧）", "CVVDP (Temporal, frame-by-frame)"))
+                new KeyValuePair<GpuQualityMetric, string>(GpuQualityMetric.Ssimulacra2, texts.GpuQualityMetricSsimulacra2Label),
+                new KeyValuePair<GpuQualityMetric, string>(GpuQualityMetric.Butteraugli, texts.GpuQualityMetricButteraugliLabel),
+                new KeyValuePair<GpuQualityMetric, string>(GpuQualityMetric.Cvvdp, texts.GpuQualityMetricCvvdpLabel)
             },
             DisplayMemberPath = "Value",
             SelectedIndex = 0
@@ -1144,13 +1116,13 @@ public sealed partial class OverviewView : UserControl
             HorizontalAlignment = HorizontalAlignment.Stretch,
             ItemsSource = new[]
             {
-                new KeyValuePair<int, string>(12, texts.Pick("每 12 帧（快速抽检）", "Every 12 frames (Fast)")),
-                new KeyValuePair<int, string>(24, texts.Pick("每 24 帧（更快）", "Every 24 frames (Faster)")),
-                new KeyValuePair<int, string>(4, texts.Pick("每 4 帧（细致）", "Every 4 frames (Detailed)")),
-                new KeyValuePair<int, string>(1, texts.Pick("逐帧（全部帧）", "Every frame (Full)"))
+                new KeyValuePair<int, string>(1, texts.GpuQualitySamplingFullLabel),
+                new KeyValuePair<int, string>(4, texts.GpuQualitySampling4Label),
+                new KeyValuePair<int, string>(12, texts.GpuQualitySampling12Label),
+                new KeyValuePair<int, string>(24, texts.GpuQualitySampling24Label)
             },
             DisplayMemberPath = "Value",
-            SelectedIndex = 0
+            SelectedIndex = 2
         };
 
         var cvvdpNote = new TextBlock
@@ -1169,7 +1141,7 @@ public sealed partial class OverviewView : UserControl
             samplingBox.IsEnabled = !isCvvdp;
             if (isCvvdp)
             {
-                samplingBox.SelectedIndex = 3;
+                samplingBox.SelectedIndex = 0;
             }
             cvvdpNote.Visibility = isCvvdp ? Visibility.Visible : Visibility.Collapsed;
         };
@@ -1208,7 +1180,7 @@ public sealed partial class OverviewView : UserControl
         var progressBar = new ProgressBar { IsIndeterminate = true, Minimum = 0, Maximum = 100 };
         var progressText = new TextBlock
         {
-            Text = texts.Pick("正在启动 FFVship...", "Starting FFVship..."),
+            Text = texts.GpuQualityStartingStatus,
             TextWrapping = TextWrapping.Wrap
         };
         var progressPanel = new StackPanel { Spacing = 10, MinWidth = 340 };
@@ -1332,11 +1304,9 @@ public sealed partial class OverviewView : UserControl
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var scoreText = result.Metric == GpuQualityMetric.Butteraugli && worst.SecondaryScore.HasValue
-                ? string.Create(CultureInfo.InvariantCulture, $"INF {worst.PrimaryScore:0.##} · 3-Norm {worst.SecondaryScore.Value:0.##}")
+                ? string.Create(CultureInfo.InvariantCulture, $"∞-Norm {worst.PrimaryScore:0.##} · 3-Norm {worst.SecondaryScore.Value:0.##}")
                 : string.Create(CultureInfo.InvariantCulture, $"{worst.PrimaryScore:0.##}");
-            var label = texts.Language == AppLanguage.English
-                ? $"Frame {worst.FrameIndex}  ({scoreText})"
-                : $"帧 {worst.FrameIndex}（{scoreText}）";
+            var label = texts.GpuQualityWorstFrameLabel(worst.FrameIndex, scoreText);
 
             row.Children.Add(new TextBlock
             {
@@ -1461,13 +1431,13 @@ public sealed partial class OverviewView : UserControl
             return;
         }
 
-        // 延迟到下一帧修正，避免在 WinUI 内部处理中修改集合导致 Access Violation
+        // Defer reordering to the next UI tick to avoid mutating the collection inside WinUI's drop handler.
         if (!DispatcherQueue.TryEnqueue(() =>
         {
             QueueViewModel?.CorrectQueueOrderAfterDrop();
         }))
         {
-            // TryEnqueue 失败（Dispatcher 已关闭），同步执行兜底
+            // Fall back to synchronous execution if the dispatcher queue is shutting down.
             QueueViewModel?.CorrectQueueOrderAfterDrop();
         }
     }
@@ -1704,13 +1674,13 @@ public sealed partial class OverviewView : UserControl
 
     private Task RunGuardedAsync(string actionName, Func<Task> action, string? errorTitle = null)
     {
-        var texts = ViewModel?.Texts;
+        var texts = ViewModel?.Texts ?? AppText.Fallback;
         return UiActionGuard.RunAsync(
             this,
             nameof(OverviewView),
             actionName,
-            errorTitle ?? texts?.ErrorSelectionFailedTitle ?? "选择失败",
-            texts?.OkButton ?? "确定",
+            errorTitle ?? texts.ErrorSelectionFailedTitle,
+            texts.OkButton,
             action);
     }
 

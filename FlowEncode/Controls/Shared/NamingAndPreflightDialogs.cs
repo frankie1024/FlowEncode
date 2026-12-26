@@ -67,10 +67,11 @@ internal static class NamingAndPreflightDialogs
         headerGrid.Children.Add(editLink);
         panel.Children.Add(headerGrid);
 
+        var monoFont = ResolveMonoFont();
         var currentText = new TextBlock
         {
             Text = currentDisplayTemplate,
-            FontFamily = new FontFamily("Consolas"),
+            FontFamily = monoFont,
             FontSize = 12,
             Opacity = 0.78,
             TextWrapping = TextWrapping.Wrap
@@ -114,10 +115,11 @@ internal static class NamingAndPreflightDialogs
         string currentTemplate,
         string ownerName)
     {
+        var monoFont = ResolveMonoFont();
         var inputBox = new TextBox
         {
             Text = string.IsNullOrWhiteSpace(currentTemplate) ? OutputNamingTemplate.CompactPreset : currentTemplate.Trim(),
-            FontFamily = new FontFamily("Consolas"),
+            FontFamily = monoFont,
             PlaceholderText = OutputNamingTemplate.CompactPreset
         };
 
@@ -163,7 +165,7 @@ internal static class NamingAndPreflightDialogs
             var chip = new Button
             {
                 Content = token,
-                FontFamily = new FontFamily("Consolas"),
+                FontFamily = monoFont,
                 FontSize = 12,
                 Padding = new Thickness(8, 3, 8, 3)
             };
@@ -211,7 +213,7 @@ internal static class NamingAndPreflightDialogs
             {
                 ("HDR10 · CRF", new OutputNamingValues("Dune.Part.Two", "2160p", "HDR10", "10bit", "x265", "crf17.5")),
                 ("SDR · CRF", new OutputNamingValues("Frieren_EP01", "1080p", string.Empty, "10bit", "x265", "crf18")),
-                (texts.Pick("SDR · 自动压制", "SDR · Auto Encode"), new OutputNamingValues("Frieren_EP01", "1080p", string.Empty, "10bit", "av1", "ssimu2-82"))
+                (texts.OutputNamingSampleAutoEncodeLabel, new OutputNamingValues("Frieren_EP01", "1080p", string.Empty, "10bit", "av1", "ssimu2-82"))
             };
 
             foreach (var (label, values) in samples)
@@ -235,7 +237,7 @@ internal static class NamingAndPreflightDialogs
                 var valueBlock = new TextBlock
                 {
                     Text = rendered,
-                    FontFamily = new FontFamily("Consolas"),
+                    FontFamily = monoFont,
                     FontSize = 12,
                     HorizontalAlignment = HorizontalAlignment.Right,
                     TextTrimming = TextTrimming.CharacterEllipsis,
@@ -464,5 +466,16 @@ internal static class NamingAndPreflightDialogs
         }
 
         return border;
+    }
+
+    private static FontFamily ResolveMonoFont()
+    {
+        if (Microsoft.UI.Xaml.Application.Current?.Resources.TryGetValue("AppMonoFont", out var obj) == true
+            && obj is FontFamily fontFamily)
+        {
+            return fontFamily;
+        }
+
+        return new FontFamily("Cascadia Code");
     }
 }

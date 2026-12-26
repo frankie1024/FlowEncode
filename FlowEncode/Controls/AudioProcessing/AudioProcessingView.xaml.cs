@@ -174,7 +174,7 @@ public sealed partial class AudioProcessingView : UserControl
         var preferredPattern = AudioSourceSupport.GetPreferredPickerPattern(selectedWorkflow);
         var filePath = WindowInteractionHelper.PickFilteredFilePath(
             WindowInteractionHelper.GetMainWindowHandle(),
-            formViewModel.Texts.SourceHeader,
+            formViewModel.Texts.SelectAudioSourceDialogTitle,
             formViewModel.AudioProcessingSourcePath,
             formViewModel.Texts.SupportedAudioFileTypeDescription(preferredPattern),
             preferredPattern,
@@ -210,7 +210,7 @@ public sealed partial class AudioProcessingView : UserControl
             : formViewModel.AudioProcessingOutputPath;
         var folderPath = WindowInteractionHelper.PickFolderPath(
             WindowInteractionHelper.GetMainWindowHandle(),
-            formViewModel.Texts.ChooseFolderButton,
+            formViewModel.Texts.SelectOutputDirectoryDialogTitle,
             dialogPath);
         if (folderPath is not null)
         {
@@ -274,13 +274,13 @@ public sealed partial class AudioProcessingView : UserControl
 
     private Task RunGuardedAsync(string actionName, Func<Task> action)
     {
-        var texts = ViewModel?.Texts;
+        var texts = ViewModel?.Texts ?? AppText.Fallback;
         return UiActionGuard.RunAsync(
             this,
             nameof(AudioProcessingView),
             actionName,
-            texts?.ErrorCannotStartAudioProcessingTitle ?? "无法启动音频处理",
-            texts?.OkButton ?? "确定",
+            texts.ErrorCannotStartAudioProcessingTitle,
+            texts.OkButton,
             action);
     }
 

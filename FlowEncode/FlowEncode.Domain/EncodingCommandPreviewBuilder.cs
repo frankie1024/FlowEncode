@@ -2,24 +2,31 @@ namespace FlowEncode.Domain;
 
 public static class EncodingCommandPreviewBuilder
 {
-    public static CommandPreview Build(EncodingProfile profile)
+    public static CommandPreview Build(EncodingProfile profile, AppLanguage language = AppLanguage.Chinese)
     {
         ArgumentNullException.ThrowIfNull(profile);
+        var isEnglish = language == AppLanguage.English;
 
         return profile.Kind switch
         {
             EncoderKind.X264 => new CommandPreview(
-                $"{profile.Name} · x264 管线预览",
+                isEnglish ? $"{profile.Name} · x264 Pipeline Preview" : $"{profile.Name} · x264 管线预览",
                 BuildX264Preview(profile),
-                "命令预览使用 VapourSynth 管线占位符。后续接入作业队列时，可以直接替换输入脚本与输出路径。"),
+                isEnglish
+                    ? "Preview uses a VapourSynth y4m pipe placeholder; queued jobs automatically resolve the input pipeline and output path."
+                    : "命令预览以 VapourSynth y4m 管线占位展示；加入队列后会自动解析实际输入管线与输出路径。"),
             EncoderKind.X265 => new CommandPreview(
-                $"{profile.Name} · x265 管线预览",
+                isEnglish ? $"{profile.Name} · x265 Pipeline Preview" : $"{profile.Name} · x265 管线预览",
                 BuildX265Preview(profile),
-                "x265 使用 y4m 管道输入模型，便于复用旧项目对 Avisynth / VapourSynth 的统一抽象。"),
+                isEnglish
+                    ? "x265 reads y4m pipe input from VapourSynth, AviSynth, or FFmpeg depending on the source type."
+                    : "x265 通过 y4m 管道接收输入，根据片源类型自动选择 VapourSynth、AviSynth 或 FFmpeg。"),
             EncoderKind.SvtAv1 => new CommandPreview(
-                $"{profile.Name} · SVT-AV1 管线预览",
+                isEnglish ? $"{profile.Name} · SVT-AV1 Pipeline Preview" : $"{profile.Name} · SVT-AV1 管线预览",
                 BuildSvtAv1Preview(profile),
-                "当前默认输出 IVF。后续可以在 mux 阶段再接 MKV/MP4 封装。"),
+                isEnglish
+                    ? "Default container is IVF; MKV output is also supported."
+                    : "默认输出 IVF 容器，也可切换为 MKV 输出。"),
             _ => new CommandPreview(profile.Name, string.Empty, string.Empty)
         };
     }

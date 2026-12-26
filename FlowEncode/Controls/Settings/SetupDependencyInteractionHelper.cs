@@ -164,12 +164,10 @@ internal static class SetupDependencyInteractionHelper
             if (updateBeyondBaseline)
             {
                 var confirmed = await ShowConfirmationAsync(viewModel, owner,
-                    viewModel.Texts.Pick("不建议更新工具", "Tool updates are not recommended"),
-                    viewModel.Texts.Pick(
-                        $"当前推荐版本：{ToolchainBaseline.VersionFor(kind)}。更新到其他正式版本也可能引起参数、插件或脚本不兼容，建议保留当前环境。Python 更新只会并排安装，不会自动迁移已有环境。仍要继续更新吗？",
-                        $"Recommended version: {ToolchainBaseline.VersionFor(kind)}. Other stable releases can still break parameters, plugins, or scripts. Keep the current environment unless you need a specific fix. Python installs side by side without migrating existing environments. Continue?"),
-                    viewModel.Texts.Pick("仍然更新", "Update anyway"),
-                    viewModel.Texts.Pick("保留当前环境", "Keep current environment"), ContentDialogButton.Close);
+                    viewModel.Texts.ToolUpdateNotRecommendedTitle,
+                    viewModel.Texts.ToolUpdateNotRecommendedMessage(kind, ToolchainBaseline.VersionFor(kind)),
+                    viewModel.Texts.ToolUpdateAnywayButton,
+                    viewModel.Texts.KeepCurrentEnvironmentButton, ContentDialogButton.Close);
                 if (!confirmed) return;
             }
             string? error;
@@ -403,16 +401,12 @@ internal static class SetupDependencyInteractionHelper
         {
             XamlRoot = owner.XamlRoot,
             RequestedTheme = owner.ActualTheme,
-            Title = texts.Pick($"导入 {name}", $"Import {name}"),
+            Title = texts.ImportDependencyDialogTitle(name),
             Content = isVshipPlugin
-                ? texts.Pick(
-                    "NVIDIA 版带有配套 DLL，请选择解压后的完整文件夹；Vulkan 单文件版可直接选择 libvship_VULKAN.dll。",
-                    "For the NVIDIA build with companion DLLs, select the full extracted folder. For the standalone Vulkan build, select libvship_VULKAN.dll.")
-                : texts.Pick(
-                    "工具带有 DLL 或其他配套文件时，请选择完整的解压目录。独立版工具可直接选择 EXE。",
-                    "For tools with DLLs or other required files, select the full extracted folder. For standalone tools, select the EXE."),
-            PrimaryButtonText = texts.Pick("选择文件夹", "Select folder"),
-            SecondaryButtonText = isVshipPlugin ? texts.Pick("选择 DLL", "Select DLL") : texts.Pick("选择 EXE", "Select EXE"),
+                ? texts.ImportVshipDialogMessage
+                : texts.ImportToolDialogMessage,
+            PrimaryButtonText = texts.ChooseFolderButton,
+            SecondaryButtonText = isVshipPlugin ? texts.SelectDllButton : texts.SelectExeButton,
             CloseButtonText = texts.CancelButton,
             DefaultButton = ContentDialogButton.Primary
         };
@@ -421,7 +415,7 @@ internal static class SetupDependencyInteractionHelper
         {
             ContentDialogResult.Primary => WindowInteractionHelper.PickFolderPath(
                 WindowInteractionHelper.GetMainWindowHandle(),
-                texts.Pick($"选择解压后的 {name} 文件夹", $"Select the extracted {name} folder"),
+                texts.SelectDependencyFolderDialogTitle(name),
                 viewModel.GetSetupDependencyCurrentPath(kind),
                 useSharedRecentDirectory: false),
             ContentDialogResult.Secondary => isVshipPlugin
@@ -435,12 +429,14 @@ internal static class SetupDependencyInteractionHelper
     {
         try
         {
+            var name = viewModel.GetSetupDependencyDisplayName(kind);
             return WindowInteractionHelper.PickOpenFilePath(
                 WindowInteractionHelper.GetMainWindowHandle(),
-                viewModel.GetSetupDependencyDisplayName(kind),
+                viewModel.Texts.SelectDependencyDllDialogTitle(name),
                 viewModel.GetSetupDependencyCurrentPath(kind),
                 false,
-                new NativeFileDialogHelper.FileDialogFilter("DLL (*.dll)", "*.dll"));
+                new NativeFileDialogHelper.FileDialogFilter(viewModel.Texts.DllFilesTypeDescription, "*.dll"),
+                new NativeFileDialogHelper.FileDialogFilter(viewModel.Texts.AllFilesTypeDescription, "*.*"));
         }
         catch (Exception ex)
         {
@@ -453,12 +449,14 @@ internal static class SetupDependencyInteractionHelper
     {
         try
         {
+            var name = viewModel.GetSetupDependencyDisplayName(kind);
             return WindowInteractionHelper.PickOpenFilePath(
                 WindowInteractionHelper.GetMainWindowHandle(),
-                viewModel.GetSetupDependencyDisplayName(kind),
+                viewModel.Texts.SelectDependencyExecutableDialogTitle(name),
                 viewModel.GetSetupDependencyCurrentPath(kind),
                 false,
-                new NativeFileDialogHelper.FileDialogFilter(viewModel.Texts.AllFilesTypeDescription, "*.exe"));
+                new NativeFileDialogHelper.FileDialogFilter(viewModel.Texts.ExecutableFilesTypeDescription, "*.exe"),
+                new NativeFileDialogHelper.FileDialogFilter(viewModel.Texts.AllFilesTypeDescription, "*.*"));
         }
         catch (Exception ex)
         {

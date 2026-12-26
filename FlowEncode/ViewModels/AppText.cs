@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using FlowEncode.Application;
 using FlowEncode.Domain;
@@ -11,6 +12,11 @@ public sealed class AppText
     {
         Language = language;
     }
+
+    public static AppText Fallback =>
+        CultureInfo.CurrentUICulture.Name.StartsWith("zh", StringComparison.OrdinalIgnoreCase)
+            ? new AppText(AppLanguage.Chinese)
+            : new AppText(AppLanguage.English);
 
     public AppLanguage Language { get; }
 
@@ -51,7 +57,22 @@ public sealed class AppText
     public string SourcePlaceholder => InputSourceSupport.PlaceholderExamples;
     public string SupportedSourceFileTypeDescription(string pattern) => Pick($"支持的输入文件 ({pattern})", $"Supported source files ({pattern})");
     public string SupportedAudioFileTypeDescription(string pattern) => Pick($"音频文件 ({pattern})", $"Audio files ({pattern})");
+    public string ExecutableFilesTypeDescription => Pick("可执行文件 (*.exe)", "Executable files (*.exe)");
+    public string DllFilesTypeDescription => Pick("动态链接库 (*.dll)", "DLL files (*.dll)");
     public string AllFilesTypeDescription => Pick("所有文件 (*.*)", "All files (*.*)");
+    public string SelectSourceFileDialogTitle => Pick("选择输入源", "Select Source File");
+    public string SelectAudioSourceDialogTitle => Pick("选择音频输入源", "Select Audio Source");
+    public string SelectOutputDirectoryDialogTitle => Pick("选择输出目录", "Select Output Directory");
+    public string SelectBluRaySourceFolderDialogTitle => Pick("选择蓝光或 MKV 目录", "Select Blu-ray or MKV Folder");
+    public string SelectWorkspaceDirectoryDialogTitle => Pick("选择工作目录", "Select Workspace Folder");
+    public string ExportTemplateDialogTitle => Pick("导出模板", "Export Template");
+    public string SelectDependencyExecutableDialogTitle(string name) => Pick($"选择 {name} 可执行文件", $"Select {name} Executable");
+    public string SelectDependencyDllDialogTitle(string name) => Pick($"选择 {name} DLL", $"Select {name} DLL");
+    public string SelectDependencyFolderDialogTitle(string name) => Pick($"选择解压后的 {name} 文件夹", $"Select the Extracted {name} Folder");
+    public string ExpandButton => Pick("展开", "Expand");
+    public string CollapseButton => Pick("折叠", "Collapse");
+    public string AutoLabel => Pick("自动", "Auto");
+    public string BackendDefaultLabel => Pick("后端默认", "Backend Default");
     public string BrowseButton => Pick("浏览", "Browse");
     public string DragDropScriptOverlayTitle => Pick("拖放脚本以压制", "Drop a script to encode");
     public string DragDropScriptOverlayHint => Pick("载入 .vpy / .py 到视频压制页", "Load .vpy / .py into Video Encode");
@@ -342,7 +363,7 @@ public sealed class AppText
     public string TemplateSourceUser => Pick("用户", "User");
     public string TemplateSourcePinned => Pick("置顶", "Pinned");
     public string PinTemplateButton => Pick("置顶", "Pin");
-    public string UnpinTemplateButton => Pick("取消置顶", "Unpin Template");
+    public string UnpinTemplateButton => Pick("取消置顶", "Unpin");
     public string DeleteTemplateButton => Pick("删除模板", "Delete Template");
     public string JobMenuStart => Pick("开始", "Start");
     public string JobMenuCancel => Pick("取消任务", "Cancel Job");
@@ -367,8 +388,18 @@ public sealed class AppText
         "未检测到 FFVship。请在「设置 → 环境与依赖」中导入 FFVship，或将其加入系统 PATH 后重试。",
         "FFVship was not found. Import FFVship under Settings → Environment & Dependencies or add it to PATH, then try again.");
     public string GpuQualityCheckCvvdpNote => Pick(
-        "CVVDP 是时域指标，FFVship 会固定逐帧顺序评分。",
-        "CVVDP is a temporal metric, so FFVship always scores sequentially frame by frame.");
+        "CVVDP 为时空域指标，FFVship 会固定逐帧顺序评分。",
+        "CVVDP is a spatio-temporal metric, so FFVship always scores every frame sequentially.");
+    public string GpuQualityMetricSsimulacra2Label => Pick("SSIMULACRA2（推荐）", "SSIMULACRA2 (Recommended)");
+    public string GpuQualityMetricButteraugliLabel => Pick("Butteraugli（∞-Norm / 3-Norm，越低越好）", "Butteraugli (∞-Norm / 3-Norm, lower is better)");
+    public string GpuQualityMetricCvvdpLabel => Pick("CVVDP（时空域 · 逐帧）", "CVVDP (Spatio-temporal, full frames)");
+    public string GpuQualitySamplingFullLabel => Pick("逐帧（完整检测）", "Every frame (Full)");
+    public string GpuQualitySampling4Label => Pick("每 4 帧（高精度）", "Every 4 frames (High precision)");
+    public string GpuQualitySampling12Label => Pick("每 12 帧（推荐）", "Every 12 frames (Recommended)");
+    public string GpuQualitySampling24Label => Pick("每 24 帧（极速抽检）", "Every 24 frames (Fastest)");
+    public string GpuQualityStartingStatus => Pick("正在启动 FFVship…", "Starting FFVship...");
+    public string GpuQualityWorstFrameLabel(int frameIndex, string scoreText) =>
+        IsChinese ? $"第 {frameIndex} 帧（{scoreText}）" : $"Frame {frameIndex} ({scoreText})";
     public string GpuQualityCheckWorstFramesHeader => Pick("最差帧（点击可在 VSScope 中 A/B 对比）", "Worst frames (click Compare to open in VSScope)");
     public string CompareWithSourceFailedTitle => Pick("无法在 VSScope 中打开对比", "Unable to Open VSScope Compare");
     public string CompareWithSourceFailedMessage => Pick(
@@ -383,7 +414,7 @@ public sealed class AppText
         "指定 VSScope.exe 路径以联动 VapourSynth 脚本编辑、预览与 A/B 对比；留空时会自动检测同目录、已关联的 .vpy 打开方式、PATH 及常见安装位置。",
         "Specify VSScope.exe for VapourSynth editing, preview, and A/B comparison. Leave blank to auto-detect from sidecar folder, .vpy association, PATH, or common install locations.");
     public string VsScopePickExecutableTitle => Pick("选择 VSScope 可执行文件", "Select VSScope Executable");
-    public string VsScopeExecutableFilterDescription => Pick("VSScope 可执行文件 (VSScope.exe; vsscope.exe)", "VSScope Executable (VSScope.exe; vsscope.exe)");
+    public string VsScopeExecutableFilterDescription => Pick("VSScope 可执行文件 (VSScope.exe)", "VSScope Executable (VSScope.exe)");
     public string VsScopeClearManualPathTooltip => Pick("恢复自动检测", "Reset to auto-detect");
     public string VsScopeLaunchButtonTooltip => Pick("启动或唤起 VSScope", "Launch or focus VSScope");
     public string VsScopeNotFoundTitle => Pick("未找到 VSScope", "VSScope Not Found");
@@ -400,6 +431,7 @@ public sealed class AppText
     public string VsScopeDownloadButton => Pick("前往下载", "Download VSScope");
     public string VsScopeLaunchFailedTitle => Pick("启动 VSScope 失败", "Failed to Launch VSScope");
     public string VsScopeBridgeLoadedReply(string fileName) => Pick($"已载入视频压制页：{fileName}", $"Loaded in Video Encode: {fileName}");
+    public string VsScopeBridgeUiUnavailableReply => Pick("FlowEncode 界面暂不可用", "FlowEncode UI is currently unavailable");
     public string VsScopeBridgeLoadedStatus(string fileName) => Pick($"已从 VSScope 接收脚本：{fileName}", $"Received script from VSScope: {fileName}");
     public string QueueSelectAllButton => Pick("全选", "Select All");
     public string QueueInvertSelectionButton => Pick("反选", "Invert");
@@ -515,8 +547,8 @@ public sealed class AppText
             var summary = items.Count switch
             {
                 1 => items[0],
-                2 => $"{items[0]}和 {items[1]}",
-                _ => $"{string.Join("、", items.GetRange(0, items.Count - 1))}和 {items[^1]}"
+                2 => $"{items[0]}和{items[1]}",
+                _ => $"{string.Join("、", items.GetRange(0, items.Count - 1))}和{items[^1]}"
             };
             var pronoun = items.Count == 1 && runningJobCount <= 1 ? "该任务" : "这些任务";
             return $"当前仍有 {summary}在运行。关闭程序会终止对应进程，并使{pronoun}失败。是否确认关闭？";
@@ -723,13 +755,13 @@ public sealed class AppText
             }
             if (telemetry.DeewDb.HasValue)
             {
-                var label = telemetry.DeewDbSource switch
+                var (label, unit) = telemetry.DeewDbSource switch
                 {
-                    DeewDbSource.Measured => Pick("实测响度", "Measured loudness"),
-                    DeewDbSource.SpecifiedDialnorm => Pick("指定 dialnorm", "Specified dialnorm"),
-                    _ => Pick("dB（来源未知）", "dB (unknown source)")
+                    DeewDbSource.Measured => (Pick("实测响度", "Measured loudness"), "LKFS"),
+                    DeewDbSource.SpecifiedDialnorm => (Pick("指定 dialnorm", "Specified dialnorm"), "dB"),
+                    _ => (Pick("响度（来源未知）", "Loudness (unknown source)"), "dB")
                 };
-                parts.Add($"{label}: {telemetry.DeewDb:0.##} dB");
+                parts.Add($"{label}: {telemetry.DeewDb:0.##} {unit}");
             }
             if (telemetry.LoudnessMetrics is { } metrics)
             {
@@ -797,7 +829,7 @@ public sealed class AppText
     public string ToolGuidePageButton => Pick("工具主页 / 安装指引", "Tool website / setup guide");
     public string JobStateLabel(EncodingJobState state) => state switch
     {
-        EncodingJobState.Queued => Pick("排队中", "Queued"), EncodingJobState.Running => Pick("处理中", "Running"),
+        EncodingJobState.Queued => Pick("排队中", "Queued"), EncodingJobState.Running => Pick("进行中", "Running"),
         EncodingJobState.Completed => Pick("已完成", "Completed"), EncodingJobState.Cancelled => Pick("已取消", "Cancelled"),
         _ => Pick("失败", "Failed")
     };
@@ -930,7 +962,7 @@ public sealed class AppText
             ? $"{workflowLabel} 依赖未就绪：{detail}"
             : $"{workflowLabel} dependencies are not ready: {detail}";
 
-    public string BluRayToolPreparing => Pick("正在检查蓝光解复用工具。", "Preparing Blu-ray demux tool readiness.");
+    public string BluRayToolPreparing => Pick("正在检查解复用工具。", "Preparing demux tool readiness.");
 
     public string BluRayToolReadySummary(string backendLabel, string detail) =>
         IsChinese
@@ -998,7 +1030,7 @@ public sealed class AppText
 
     public string AppUpdateAvailableStatus(string currentVersion, string latestVersion) =>
         IsChinese
-            ? $"检测到新版本：{latestVersion}（当前版本号 {currentVersion}）。"
+            ? $"检测到新版本：{latestVersion}（当前版本 {currentVersion}）。"
             : $"A newer app release is available: {latestVersion} (current: {currentVersion}).";
 
     public string AppUpdateDownloadingStatus(string latestVersion, int? progressPercent = null) =>
@@ -1012,7 +1044,7 @@ public sealed class AppText
 
     public string AppUpdateManualDownloadStatus(string currentVersion, string latestVersion) =>
         IsChinese
-            ? $"检测到新版本：{latestVersion}（当前版本号 {currentVersion}），但当前发布未提供可校验安装包，请改为打开发布页手动更新。"
+            ? $"检测到新版本：{latestVersion}（当前版本 {currentVersion}），但当前发布未提供可校验安装包，请改为打开发布页手动更新。"
             : $"A newer app release is available: {latestVersion} (current: {currentVersion}), but no verifiable installer was published. Open the release page for a manual update.";
 
     public string AppUpdateInstallerReadyStatus =>
@@ -1145,9 +1177,9 @@ public sealed class AppText
         IsChinese ? $"正在取消 {backendLabel} 解复用..." : $"Cancelling {backendLabel} demux...";
 
     public string BluRayDemuxFailedStatus(string detail) =>
-        IsChinese ? $"蓝光解复用失败：{detail}" : $"Blu-ray demux failed: {detail}";
+        IsChinese ? $"解复用失败：{detail}" : $"Demux failed: {detail}";
 
-    public string BluRayTaskClearedStatus => Pick("蓝光解复用任务已清空。", "Blu-ray demux task cleared.");
+    public string BluRayTaskClearedStatus => Pick("解复用任务已清空。", "Demux task cleared.");
 
     public string AutoCompressionCancellingStatus => Pick("正在取消自动压制任务...", "Cancelling auto encode...");
 
@@ -1421,7 +1453,7 @@ public sealed class AppText
     public string BluRayOutputDirectoryInvalidError => Pick("解复用输出目录不能指向现有文件。请改为选择目录。", "The demux output directory cannot point to an existing file. Choose a folder instead.");
     public string BluRayPlaylistMissingError => Pick("请先选择一条播放列表。", "Select a playlist first.");
     public string BluRayTrackSelectionMissingError => Pick("请至少选择一条需要导出的轨道。", "Select at least one track to export.");
-    public string BluRayDemuxAlreadyRunningError => Pick("当前已有蓝光解复用任务在运行。", "A Blu-ray demux task is already running.");
+    public string BluRayDemuxAlreadyRunningError => Pick("当前已有解复用任务在运行。", "A demux task is already running.");
     public string BluRayToolMissingError(string backendLabel) =>
         IsChinese
             ? $"{backendLabel} 未就绪，请先检查当前环境。"
@@ -1537,6 +1569,10 @@ public sealed class AppText
     }
     public string ErrorCannotDeleteTitle => Pick("无法删除任务", "Unable to delete");
     public string ErrorSelectionFailedTitle => Pick("选择失败", "Selection Failed");
+    public string ErrorInitializationFailedTitle => Pick("初始化失败", "Initialization Failed");
+    public string ErrorOperationFailedTitle => Pick("操作失败", "Operation Failed");
+    public string ErrorUpdateCheckFailedTitle => Pick("检查更新失败", "Update Check Failed");
+    public string ErrorRefreshFailedTitle => Pick("刷新失败", "Refresh Failed");
     public string ErrorInstallFailedTitle => Pick("安装失败", "Install Failed");
     public string ErrorUpdateFailedTitle => Pick("更新失败", "Update Failed");
     public string ErrorUninstallFailedTitle => Pick("卸载失败", "Uninstall Failed");
@@ -1582,10 +1618,10 @@ public sealed class AppText
         "Pinned templates must be unpinned before they can be modified or deleted.");
     public string ConfirmDeleteTemplateTitle => Pick("删除模板", "Delete Template");
     public string ConfirmDeleteTemplateMessage(string name) =>
-        IsChinese ? $"确认删除模板“{name}”？此操作无法撤销。" : $"Delete the template \"{name}\"? This cannot be undone.";
+        IsChinese ? $"确认删除模板「{name}」？此操作无法撤销。" : $"Delete the template \"{name}\"? This cannot be undone.";
     public string OverwriteTemplateTitle => Pick("覆盖模板", "Overwrite Template");
     public string OverwriteTemplateMessage(string name) =>
-        IsChinese ? $"已存在同名模板“{name}”，是否覆盖？" : $"A template named \"{name}\" already exists. Overwrite it?";
+        IsChinese ? $"已存在同名模板「{name}」，是否覆盖？" : $"A template named \"{name}\" already exists. Overwrite it?";
     public string UnsavedTemplateChangesTitle => Pick("保存模板修改", "Save Template Changes");
     public string UnsavedTemplateChangesMessage => Pick("当前模板有未保存的修改，是否先保存？", "The current template has unsaved changes. Save first?");
 
@@ -1605,7 +1641,7 @@ public sealed class AppText
         "res" => Pick("分辨率档位，如 2160p / 1080p / 720p", "Resolution tier, e.g. 2160p / 1080p / 720p"),
         "hdr" => Pick("HDR 标记（HDR10 / HLG），SDR 片源自动省略", "HDR tag (HDR10 / HLG); omitted for SDR"),
         "bitdepth" => Pick("输出位深，如 8bit / 10bit", "Output bit depth, e.g. 8bit / 10bit"),
-        "encoder" => Pick("编码器简称，如 x264 / x265 / av1", "Encoder tag, e.g. x264 / x265 / av1"),
+        "encoder" => Pick("编码器 / 格式标记，如 x264 / x265 / av1", "Encoder / codec tag, e.g. x264 / x265 / av1"),
         "quality" => Pick("质量或码率标记，如 crf18 / qp20 / 3500k / ssimu2-82", "Quality or bitrate token, e.g. crf18 / qp20 / 3500k / ssimu2-82"),
         _ => string.Empty
     };
@@ -1655,6 +1691,62 @@ public sealed class AppText
         "目标质量模式下由 Av1an 按场景自动搜索量化参数，请移除视频参数中的码控选项（--crf / --qp / --bitrate 等）；如需限制范围，请使用 --qp-range。",
         "In target-quality mode, Av1an selects quantizers per scene. Remove rate-control options (--crf / --qp / --bitrate, etc.) from video parameters; use --qp-range to bound the search.");
     public string AutoConstraintStripRateControlButton => Pick("移除冲突码控参数", "Remove conflicting flags");
+    public string OutputNamingSampleAutoEncodeLabel => Pick("SDR · 自动压制", "SDR · Auto Encode");
+    public string ToolUpdateNotRecommendedTitle => Pick("不建议更新工具", "Tool Updates Are Not Recommended");
+    public string ToolUpdateNotRecommendedMessage(SetupDependencyKind kind, string recommendedVersion)
+    {
+        var pythonNote = kind == SetupDependencyKind.Python312
+            ? Pick(
+                " Python 更新将以并行方式独立安装，不会自动迁移已有虚拟环境与插件。",
+                " Python updates install side by side without migrating existing environments or packages.")
+            : string.Empty;
+        return Pick(
+            $"当前推荐基线版本为 {recommendedVersion}。更新到其他正式版本可能导致编码参数、插件或 VapourSynth 脚本不兼容；除非需要特定修复，建议保留当前环境。{pythonNote}仍要继续更新吗？",
+            $"Recommended version: {recommendedVersion}. Other stable releases can still break parameters, plugins, or scripts. Keep the current environment unless you need a specific fix.{pythonNote} Continue?");
+    }
+    public string ToolUpdateAnywayButton => Pick("仍然更新", "Update Anyway");
+    public string KeepCurrentEnvironmentButton => Pick("保留当前环境", "Keep Current Environment");
+    public string ImportDependencyDialogTitle(string name) => Pick($"导入 {name}", $"Import {name}");
+    public string ImportVshipDialogMessage => Pick(
+        "NVIDIA 版带有配套 DLL，请选择解压后的完整文件夹；Vulkan 单文件版可直接选择 libvship_VULKAN.dll。",
+        "NVIDIA builds include supporting DLLs—select the full extracted folder. Standalone Vulkan builds can select libvship_VULKAN.dll directly.");
+    public string ImportToolDialogMessage => Pick(
+        "工具带有 DLL 或其他配套文件时，请选择完整的解压目录；独立版工具可直接选择 EXE。",
+        "Select the extracted folder if the tool ships with DLLs or supporting files. For standalone tools, select the EXE directly.");
+    public string SelectDllButton => Pick("选择 DLL", "Select DLL");
+    public string SelectExeButton => Pick("选择 EXE", "Select EXE");
+    public string Eac3ToUnclosedQuoteError => Pick("eac3to 额外参数中的引号未闭合。", "eac3to extra arguments contain an unclosed quote.");
+    public string DeewMeasuredLoudnessStatus(double loudnessLkfs) =>
+        IsChinese ? $"实测响度：{loudnessLkfs:0.##} LKFS" : $"Measured loudness: {loudnessLkfs:0.##} LKFS";
+    public string AutoCompressionProbingStatisticLabel(string value) => value switch
+    {
+        "auto" => AutoLabel,
+        "mean" => Pick("平均值", "Mean"),
+        "median" => Pick("中位数", "Median"),
+        "harmonic" => Pick("调和平均", "Harmonic"),
+        "percentile" => Pick("较差帧（P5 / P95）", "Weak frames (P5 / P95)"),
+        "standard-deviation" => Pick("较差帧（均值 ± 1σ）", "Weak frames (Mean ± 1σ)"),
+        "mode" => Pick("众数", "Mode"),
+        "minimum" => Pick("最小值", "Minimum"),
+        "maximum" => Pick("最大值", "Maximum"),
+        "root-mean-square" => Pick("均方根", "Root Mean Square"),
+        _ => value
+    };
+    public string DefaultProfileName(EncoderKind kind) => kind switch
+    {
+        EncoderKind.X264 => Pick("x264 默认参数", "x264 Default"),
+        EncoderKind.X265 => Pick("x265 默认参数", "x265 Default"),
+        EncoderKind.SvtAv1 => Pick("SVT-AV1 默认参数", "SVT-AV1 Default"),
+        _ => kind.ToShortName()
+    };
+    public string DefaultProfileNotes(EncoderKind kind) => kind switch
+    {
+        EncoderKind.X264 => Pick("1080p 高画质 AVC 参数，8-bit 输出，CRF + veryslow + High@L4.1。", "High-quality 1080p AVC profile: 8-bit, CRF, veryslow, High@L4.1."),
+        EncoderKind.X265 => Pick("通用高画质 HEVC 参数，10-bit 输出，CRF + slower + main10。", "General high-quality HEVC profile: 10-bit, CRF, slower, main10."),
+        EncoderKind.SvtAv1 => Pick("通用高画质 SVT-AV1 参数，10-bit 输出，CRF + preset 3 + VQ。", "General high-quality SVT-AV1 profile: 10-bit, CRF, preset 3, VQ."),
+        _ => string.Empty
+    };
+
     public string PreflightSummary(int highRiskCount, int warningCount)
     {
         if (IsChinese)
