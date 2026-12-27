@@ -83,20 +83,63 @@ public sealed class LocalExternalToolServiceTests
     public async Task LatestVsScopePackage_SelectsWindowsX64ArchiveWithSha256Digest()
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();
-        Environment.SetEnvironmentVariable("FLOWENCODE_VSSCOPE_RELEASE_REPO", null);
-        var digest = new string('b', 64);
-        var factory = new VsScopeReleaseFixture(digest);
-        using var service = new LocalExternalToolService(new LocalAppPaths(root.Path), factory);
+        var previousRepo = Environment.GetEnvironmentVariable("FLOWENCODE_VSSCOPE_RELEASE_REPO");
+        try
+        {
+            Environment.SetEnvironmentVariable("FLOWENCODE_VSSCOPE_RELEASE_REPO", null);
+            var digest = new string('b', 64);
+            var factory = new VsScopeReleaseFixture(digest);
+            using var service = new LocalExternalToolService(new LocalAppPaths(root.Path), factory);
 
-        var package = await service.GetLatestPackageAsync(ExternalToolKind.VsScope, useBaseline: false);
+            var package = await service.GetLatestPackageAsync(ExternalToolKind.VsScope, useBaseline: false);
 
-        Assert.IsNotNull(package);
-        Assert.AreEqual(ExternalToolKind.VsScope, package.Kind);
-        Assert.AreEqual("0.1.0", package.ReleaseName);
-        Assert.AreEqual("VSScope-0.1.0-win-x64.zip", package.AssetName);
-        Assert.AreEqual(digest, package.Sha256);
-        Assert.IsTrue(package.IsAutomatic);
-        CollectionAssert.AreEqual(new[] { "/repos/frankie1024/VSScope/releases" }, factory.Paths);
+            Assert.IsNotNull(package);
+            Assert.AreEqual(ExternalToolKind.VsScope, package.Kind);
+            Assert.AreEqual("0.1.0", package.ReleaseName);
+            Assert.AreEqual("VSScope-0.1.0-win-x64.zip", package.AssetName);
+            Assert.AreEqual(digest, package.Sha256);
+            Assert.IsTrue(package.IsAutomatic);
+            CollectionAssert.AreEqual(new[] { "/repos/frankie1024/VSScope/releases" }, factory.Paths);
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("FLOWENCODE_VSSCOPE_RELEASE_REPO", previousRepo);
+        }
+    }
+
+    [TestMethod]
+    public async Task ImportBinaryAsync_VsScope_RejectsUnsafeSourceDirectories()
+    {
+        using var root = new SharedTaskCoordinatorTests.TestRoot();
+        var installRoot = Path.Combine(root.Path, "install");
+        var workspaceRoot = Path.Combine(root.Path, "workspace");
+        Directory.CreateDirectory(installRoot);
+        var paths = new LocalAppPaths(root.Path, installRoot, [workspaceRoot]);
+        using var service = new LocalExternalToolService(paths, new VsScopeReleaseFixture(new string('c', 64)));
+
+        var unsafeDirectories = new[]
+        {
+            root.Path,
+            paths.WorkspaceRootPath,
+            paths.DownloadsRootPath,
+            paths.ToolsRootPath,
+            paths.InstallRootPath
+        };
+
+        foreach (var unsafeDir in unsafeDirectories)
+        {
+            var fakeExe = Path.Combine(unsafeDir, "VSScope.exe");
+            File.WriteAllBytes(fakeExe, []);
+            try
+            {
+                await Assert.ThrowsExactlyAsync<InvalidOperationException>(
+                    () => service.ImportBinaryAsync(ExternalToolKind.VsScope, fakeExe));
+            }
+            finally
+            {
+                File.Delete(fakeExe);
+            }
+        }
     }
 
     private sealed class VsScopeReleaseFixture(string digest) : HttpMessageHandler, IFlowEncodeHttpClientFactory

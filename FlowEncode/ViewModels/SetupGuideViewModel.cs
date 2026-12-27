@@ -510,7 +510,8 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
 
     public bool HasManualPinnedSetupDependency(SetupDependencyKind kind)
     {
-        return GetManualPathKeys(kind).Any(key => _host.ManualToolPaths.ContainsKey(key));
+        return GetManualPathKeys(kind).Any(key => _host.ManualToolPaths.ContainsKey(key))
+            || (kind == SetupDependencyKind.VsScope && !string.IsNullOrWhiteSpace(_host.VsScopeExecutablePath));
     }
 
     public string GetSetupDependencyDisplayName(SetupDependencyKind kind)
@@ -532,6 +533,11 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         if (!string.IsNullOrWhiteSpace(manualPath))
         {
             return manualPath;
+        }
+
+        if (kind == SetupDependencyKind.VsScope && !string.IsNullOrWhiteSpace(_host.VsScopeExecutablePath))
+        {
+            return _host.VsScopeExecutablePath;
         }
 
         return kind switch
@@ -581,6 +587,11 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         }
 
         _host.ManualToolPaths = updatedPaths;
+        if (kind == SetupDependencyKind.VsScope)
+        {
+            _host.VsScopeExecutablePath = string.Empty;
+        }
+
         var saveError = _host.SaveSettings(updateStatusText: false);
         if (!string.IsNullOrWhiteSpace(saveError))
         {
@@ -609,7 +620,9 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             return Texts.ManualToolSelectUnsupported;
         }
 
-        if (!keys.Any(key => _host.ManualToolPaths.ContainsKey(key)))
+        var hasLegacyVsScopePath = kind == SetupDependencyKind.VsScope
+            && !string.IsNullOrWhiteSpace(_host.VsScopeExecutablePath);
+        if (!keys.Any(key => _host.ManualToolPaths.ContainsKey(key)) && !hasLegacyVsScopePath)
         {
             return null;
         }
@@ -621,6 +634,11 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         }
 
         _host.ManualToolPaths = updatedPaths;
+        if (kind == SetupDependencyKind.VsScope)
+        {
+            _host.VsScopeExecutablePath = string.Empty;
+        }
+
         var saveError = _host.SaveSettings(updateStatusText: false);
         if (!string.IsNullOrWhiteSpace(saveError))
         {
@@ -1818,7 +1836,8 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             SetupDependencyKind.SvtAv1 => HasManagedEncoderBinary(EncoderKind.SvtAv1),
             SetupDependencyKind.FfmpegBundle => HasManagedToolBinary(ExternalToolKind.Ffmpeg),
             SetupDependencyKind.Av1an => HasManagedToolBinary(ExternalToolKind.Av1an),
-            SetupDependencyKind.VsScope => HasManagedToolBinary(ExternalToolKind.VsScope) || IsPathInsideAppRoot(status.ExecutablePath),
+            SetupDependencyKind.VsScope => HasManagedToolBinary(ExternalToolKind.VsScope)
+                || Directory.Exists(Path.Combine(_appPaths.ToolsRootPath, "imported", "vsscope")),
             _ => IsPathInsideAppRoot(status.ExecutablePath)
         };
     }

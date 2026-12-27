@@ -17,6 +17,8 @@ public interface ISetupGuideHost
 
     IReadOnlyDictionary<string, string> ManualToolPaths { get; set; }
 
+    string VsScopeExecutablePath { get; set; }
+
     bool HasCompletedSetupGuide { get; set; }
 
     Task RefreshAsync(string? statusOverride = null, bool includeUpdates = false, bool refreshEnvironmentReadiness = true);

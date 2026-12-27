@@ -83,7 +83,7 @@ public sealed class ProcessToolProbeService : IToolProbeService
         var manualToolPaths = settings.EffectiveManualToolPaths;
         var key = new ToolProbeCacheKey(
             definition.Kind,
-            BuildProbeSignature(definition, manualToolPaths, settings.PreferSystemEncoders));
+            BuildProbeSignature(definition, manualToolPaths, settings.PreferSystemEncoders, settings.VsScopeExecutablePath));
         if (_probeCache.TryGetValue(key, out var cached))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -108,10 +108,10 @@ public sealed class ProcessToolProbeService : IToolProbeService
         return definition.ProbeMode switch
         {
             ToolProbeMode.EncoderBinary => ProbeEncoder(definition, settings),
-            ToolProbeMode.ProcessVersion => ProbeCandidateTools(definition, cancellationToken, manualToolPaths, ProbeWithProcessVersion),
-            ToolProbeMode.FileVersionInfo => ProbeCandidateTools(definition, cancellationToken, manualToolPaths, ProbeWithFileVersion),
-            ToolProbeMode.ExistenceOnly => ProbeCandidateTools(definition, cancellationToken, manualToolPaths, ProbeWithExistenceOnly),
-            ToolProbeMode.PythonModuleImport => ProbeCandidateTools(definition, cancellationToken, manualToolPaths, ProbeWithPythonModuleImport),
+            ToolProbeMode.ProcessVersion => ProbeCandidateTools(definition, cancellationToken, manualToolPaths, settings.VsScopeExecutablePath, ProbeWithProcessVersion),
+            ToolProbeMode.FileVersionInfo => ProbeCandidateTools(definition, cancellationToken, manualToolPaths, settings.VsScopeExecutablePath, ProbeWithFileVersion),
+            ToolProbeMode.ExistenceOnly => ProbeCandidateTools(definition, cancellationToken, manualToolPaths, settings.VsScopeExecutablePath, ProbeWithExistenceOnly),
+            ToolProbeMode.PythonModuleImport => ProbeCandidateTools(definition, cancellationToken, manualToolPaths, settings.VsScopeExecutablePath, ProbeWithPythonModuleImport),
             _ => CreateUnknownResult(definition, "Unsupported probe mode.")
         };
     }
@@ -158,11 +158,12 @@ public sealed class ProcessToolProbeService : IToolProbeService
         ToolDefinition definition,
         CancellationToken cancellationToken,
         IReadOnlyDictionary<string, string> manualToolPaths,
+        string? legacyVsScopePath,
         Func<ToolDefinition, ToolCandidate, ToolProbeResult> probeAction)
     {
         ToolProbeResult? fallbackFailure = null;
 
-        foreach (var candidate in EnumerateCandidates(definition, manualToolPaths))
+        foreach (var candidate in EnumerateCandidates(definition, manualToolPaths, legacyVsScopePath))
         {
             cancellationToken.ThrowIfCancellationRequested();
             var result = probeAction(definition, candidate);
@@ -955,7 +956,8 @@ public sealed class ProcessToolProbeService : IToolProbeService
     private string BuildProbeSignature(
         ToolDefinition definition,
         IReadOnlyDictionary<string, string> manualToolPaths,
-        bool preferSystemEncoders)
+        bool preferSystemEncoders,
+        string? legacyVsScopePath)
     {
         var builder = new System.Text.StringBuilder();
         builder.Append(definition.Kind)
@@ -971,6 +973,12 @@ public sealed class ProcessToolProbeService : IToolProbeService
             .AppendLine();
 
         AppendManualToolPath(builder, ManualToolPathKeys.ForRegisteredTool(definition.Kind), manualToolPaths);
+        if (definition.Kind == RegisteredToolKind.VsScope)
+        {
+            builder.Append("legacyVsScope=")
+                .Append(legacyVsScopePath)
+                .AppendLine();
+        }
 
         foreach (var variableName in definition.EnvironmentVariableNames)
         {
@@ -991,7 +999,7 @@ public sealed class ProcessToolProbeService : IToolProbeService
             AppendEncoderProbeInputs(builder, encoderKind, manualToolPaths);
         }
 
-        foreach (var candidate in EnumerateCandidates(definition, manualToolPaths).OrderBy(static item => item.Path, StringComparer.OrdinalIgnoreCase))
+        foreach (var candidate in EnumerateCandidates(definition, manualToolPaths, legacyVsScopePath).OrderBy(static item => item.Path, StringComparer.OrdinalIgnoreCase))
         {
             AppendCandidateFingerprint(builder, candidate.Path, candidate.Source, candidate.SourceLabel);
         }
@@ -1220,11 +1228,12 @@ public sealed class ProcessToolProbeService : IToolProbeService
 
     private IEnumerable<ToolCandidate> EnumerateCandidates(
         ToolDefinition definition,
-        IReadOnlyDictionary<string, string> manualToolPaths)
+        IReadOnlyDictionary<string, string> manualToolPaths,
+        string? legacyVsScopePath = null)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var candidate in EnumerateManualCandidates(definition, manualToolPaths))
+        foreach (var candidate in EnumerateManualCandidates(definition, manualToolPaths, legacyVsScopePath))
         {
             if (seen.Add(candidate.Path))
             {
@@ -1386,16 +1395,28 @@ public sealed class ProcessToolProbeService : IToolProbeService
 
     private IEnumerable<ToolCandidate> EnumerateManualCandidates(
         ToolDefinition definition,
-        IReadOnlyDictionary<string, string> manualToolPaths)
+        IReadOnlyDictionary<string, string> manualToolPaths,
+        string? legacyVsScopePath)
     {
         if (!manualToolPaths.TryGetValue(ManualToolPathKeys.ForRegisteredTool(definition.Kind), out var value))
         {
-            yield break;
+            if (definition.Kind != RegisteredToolKind.VsScope || string.IsNullOrWhiteSpace(legacyVsScopePath))
+            {
+                yield break;
+            }
+
+            value = legacyVsScopePath;
         }
 
         var resolved = ExecutablePathResolver.ResolveFromInput(value, definition.ExecutableNames, EnumeratePathRoots());
         if (!string.IsNullOrWhiteSpace(resolved))
         {
+            if (definition.Kind == RegisteredToolKind.VsScope
+                && !string.Equals(Path.GetExtension(resolved), ".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                yield break;
+            }
+
             // Pins to the old managed executable follow a reimport into the package directory.
             var package = ManualToolPackage.Find(definition.Kind);
             if (package is not null && package.GetLegacyPaths(_paths.ToolsRootPath).Contains(resolved, StringComparer.OrdinalIgnoreCase))
@@ -1423,6 +1444,12 @@ public sealed class ProcessToolProbeService : IToolProbeService
             var resolved = ExecutablePathResolver.ResolveFromInput(value, definition.ExecutableNames, EnumeratePathRoots());
             if (!string.IsNullOrWhiteSpace(resolved))
             {
+                if (definition.Kind == RegisteredToolKind.VsScope
+                    && !string.Equals(Path.GetExtension(resolved), ".exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 yield return new ToolCandidate(resolved, ToolDetectionSource.EnvironmentVariable, variableName);
             }
         }

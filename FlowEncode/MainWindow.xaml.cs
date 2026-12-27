@@ -589,7 +589,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
                 string.Empty,
                 new NativeFileDialogHelper.FileDialogFilter(
                     texts.VsScopeExecutableFilterDescription,
-                    "VSScope.exe;vsscope.cmd"));
+                    "VSScope.exe"));
             if (string.IsNullOrWhiteSpace(pickedPath))
             {
                 return;
@@ -598,7 +598,8 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
             var pinError = await ViewModel.SetupGuideModule.PinSetupDependencyBinaryAsync(SetupDependencyKind.VsScope, pickedPath);
             if (!string.IsNullOrWhiteSpace(pinError))
             {
-                ViewModel.ApplyVsScopeExecutablePathAndSave(pickedPath);
+                await ShowMessageAsync(texts.VsScopeLaunchFailedTitle, pinError);
+                return;
             }
 
             var retryResult = await retryWithPath(pickedPath);
@@ -688,8 +689,21 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
             TaskContinuationOptions.ExecuteSynchronously,
             TaskScheduler.Default);
 
-        await WindowInteractionHelper.ShowContentDialogAsync(progressDialog, nameof(MainWindow));
-        dialogClosed = true;
+        try
+        {
+            if (!installTask.IsCompleted)
+            {
+                await WindowInteractionHelper.ShowContentDialogAsync(progressDialog, nameof(MainWindow));
+            }
+        }
+        finally
+        {
+            dialogClosed = true;
+            if (!installTask.IsCompleted)
+            {
+                try { cts.Cancel(); } catch (ObjectDisposedException) { }
+            }
+        }
 
         string? installError;
         try

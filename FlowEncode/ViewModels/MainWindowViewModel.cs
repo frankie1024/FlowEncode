@@ -346,6 +346,12 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         set => _manualToolPaths = value;
     }
 
+    string ISetupGuideHost.VsScopeExecutablePath
+    {
+        get => _vsScopeExecutablePath;
+        set => _vsScopeExecutablePath = value?.Trim() ?? string.Empty;
+    }
+
     bool ISetupGuideHost.HasCompletedSetupGuide
     {
         get => _hasCompletedSetupGuide;
@@ -1556,6 +1562,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             var toolSettingsChanged = workspaceRootActivated
                 || currentSettings.PreferSystemEncoders != settings.PreferSystemEncoders
                 || !string.Equals(currentSettings.WorkspaceRootPath, settings.WorkspaceRootPath, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(currentSettings.VsScopeExecutablePath, settings.VsScopeExecutablePath, StringComparison.OrdinalIgnoreCase)
                 || !AreManualToolPathsEqual(currentSettings.EffectiveManualToolPaths, settings.EffectiveManualToolPaths);
             if (toolSettingsChanged)
             {
@@ -4438,18 +4445,6 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
             .OrderByDescending(binary => binary.Architecture == preferredArchitecture)
             .ThenBy(binary => binary.Source)
             .FirstOrDefault();
-    }
-
-    internal void ApplyVsScopeExecutablePathAndSave(string? path)
-    {
-        var normalized = path?.Trim() ?? string.Empty;
-        if (string.Equals(_vsScopeExecutablePath, normalized, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        _vsScopeExecutablePath = normalized;
-        SaveSettings();
     }
 }
 

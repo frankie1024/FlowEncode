@@ -129,19 +129,25 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
             throw new FileNotFoundException("The selected tool binary was not found.", sourcePath);
         }
 
-        var sourceDirectory = Path.GetDirectoryName(sourcePath) ?? string.Empty;
+        var fullSourcePath = Path.GetFullPath(sourcePath);
+        var sourceDirectory = Path.GetDirectoryName(fullSourcePath) ?? string.Empty;
         var stagingDirectory = Path.Combine(_paths.DownloadsRootPath, $"import-{kind.ToString().ToLowerInvariant()}-{Guid.NewGuid():N}");
+        if (kind == ExternalToolKind.VsScope)
+        {
+            ValidateVsScopeImportSourceDirectory(sourceDirectory, stagingDirectory);
+        }
+
         Directory.CreateDirectory(stagingDirectory);
         try
         {
             switch (kind)
             {
                 case ExternalToolKind.Av1an:
-                    await CopyFileAsync(sourcePath, Path.Combine(stagingDirectory, "av1an.exe"), cancellationToken);
+                    await CopyFileAsync(fullSourcePath, Path.Combine(stagingDirectory, "av1an.exe"), cancellationToken);
                     break;
                 case ExternalToolKind.Ffmpeg:
                 {
-                    await CopyFileAsync(sourcePath, Path.Combine(stagingDirectory, "ffmpeg.exe"), cancellationToken);
+                    await CopyFileAsync(fullSourcePath, Path.Combine(stagingDirectory, "ffmpeg.exe"), cancellationToken);
                     foreach (var fileName in new[] { "ffprobe.exe", "ffplay.exe" })
                     {
                         var siblingPath = Path.Combine(sourceDirectory, fileName);
@@ -151,7 +157,7 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
                         }
                     }
 
-                    foreach (var dllPath in GetFfmpegRuntimeLibraryPaths(sourcePath))
+                    foreach (var dllPath in GetFfmpegRuntimeLibraryPaths(fullSourcePath))
                     {
                         await CopyFileAsync(dllPath, Path.Combine(stagingDirectory, Path.GetFileName(dllPath)), cancellationToken);
                     }
@@ -171,7 +177,7 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
                     }
                     else
                     {
-                        await CopyFileAsync(sourcePath, Path.Combine(stagingDirectory, "VSScope.exe"), cancellationToken);
+                        await CopyFileAsync(fullSourcePath, Path.Combine(stagingDirectory, "VSScope.exe"), cancellationToken);
                     }
 
                     break;
@@ -186,6 +192,93 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
         {
             DeleteDirectoryQuietly(stagingDirectory);
         }
+    }
+
+    private void ValidateVsScopeImportSourceDirectory(string sourceDirectory, string stagingDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(sourceDirectory))
+        {
+            return;
+        }
+
+        var fullSourceDir = NormalizeDirectoryPath(sourceDirectory);
+        var pathRoot = Path.GetPathRoot(fullSourceDir);
+        if (!string.IsNullOrWhiteSpace(pathRoot) && AreSameDirectory(fullSourceDir, pathRoot))
+        {
+            throw CreateUnsafeVsScopeImportDirectoryException();
+        }
+
+        var ancestorProtectedPaths = new[]
+        {
+            stagingDirectory,
+            _paths.DownloadsRootPath,
+            _paths.ToolsRootPath,
+            _paths.WorkspaceRootPath,
+            _paths.LocalStateRootPath,
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)
+        };
+        if (ancestorProtectedPaths.Any(protectedPath => !string.IsNullOrWhiteSpace(protectedPath)
+            && IsSameOrDescendantDirectory(protectedPath, fullSourceDir)))
+        {
+            throw CreateUnsafeVsScopeImportDirectoryException();
+        }
+
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var disallowedSharedRoots = new[]
+        {
+            string.IsNullOrWhiteSpace(userProfile) ? string.Empty : Path.Combine(userProfile, "Downloads"),
+            Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.Windows),
+            Path.GetTempPath(),
+            _paths.InstallRootPath
+        };
+        if (disallowedSharedRoots.Any(sharedRoot => !string.IsNullOrWhiteSpace(sharedRoot)
+            && AreSameDirectory(fullSourceDir, sharedRoot)))
+        {
+            throw CreateUnsafeVsScopeImportDirectoryException();
+        }
+    }
+
+    private InvalidOperationException CreateUnsafeVsScopeImportDirectoryException() =>
+        new(T(
+            "VSScope must be imported from its own application folder, not a drive root, shared user folder, or FlowEncode workspace directory.",
+            "请从独立的 VSScope 程序目录导入，不能从磁盘根目录、系统共享目录或 FlowEncode 工作目录导入。"));
+
+    private static string NormalizeDirectoryPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var root = Path.GetPathRoot(full);
+        if (!string.IsNullOrWhiteSpace(root)
+            && string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
+        {
+            return root;
+        }
+
+        return full.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    }
+
+    private static bool AreSameDirectory(string left, string right) =>
+        string.Equals(NormalizeDirectoryPath(left), NormalizeDirectoryPath(right), StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsSameOrDescendantDirectory(string candidatePath, string ancestorDirectory)
+    {
+        var normalizedCandidate = NormalizeDirectoryPath(candidatePath);
+        var normalizedAncestor = NormalizeDirectoryPath(ancestorDirectory);
+        if (string.Equals(normalizedCandidate, normalizedAncestor, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var prefix = normalizedAncestor.EndsWith(Path.DirectorySeparatorChar)
+            ? normalizedAncestor
+            : normalizedAncestor + Path.DirectorySeparatorChar;
+        return normalizedCandidate.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
     }
 
     public async Task<IReadOnlyList<ExternalToolUpdatePackage>> GetAvailableUpdatesAsync(CancellationToken cancellationToken = default)

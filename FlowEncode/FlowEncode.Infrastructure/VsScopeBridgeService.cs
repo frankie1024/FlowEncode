@@ -23,8 +23,7 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
     private static readonly string[] ExecutableNames =
     [
         "VSScope.exe",
-        "vsscope.exe",
-        "vsscope.cmd"
+        "vsscope.exe"
     ];
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -37,9 +36,10 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
     private readonly IAppDiagnostics _diagnostics;
     private readonly string _feBridgePipeName;
     private readonly string _vsScopeInstancePipeName;
-    private readonly CancellationTokenSource _serverCts = new();
+    private readonly object _serverLifecycleGate = new();
+    private CancellationTokenSource? _serverCts;
     private Task? _serverLoopTask;
-    private int _disposed;
+    private bool _disposed;
 
     public event Func<VsScopeEncodeScriptRequest, Task<string?>>? EncodeScriptReceived;
 
@@ -78,12 +78,18 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
 
     public void StartBridgeServer()
     {
-        if (_serverLoopTask is not null || Volatile.Read(ref _disposed) != 0)
+        lock (_serverLifecycleGate)
         {
-            return;
-        }
+            if (_disposed || _serverLoopTask is not null)
+            {
+                return;
+            }
 
-        _serverLoopTask = Task.Run(() => RunBridgeServerLoopAsync(_serverCts.Token));
+            var cts = new CancellationTokenSource();
+            var token = cts.Token;
+            _serverCts = cts;
+            _serverLoopTask = Task.Run(() => RunBridgeServerLoopAsync(token));
+        }
     }
 
     public VsScopeDetectionResult DetectExecutable(string? configuredPath = null)
@@ -181,7 +187,7 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
         try
         {
             var bytes = Convert.FromBase64String(snapshot.Base64Content);
-            var scriptText = Encoding.UTF8.GetString(bytes);
+            var scriptText = Encoding.UTF8.GetString(bytes).TrimStart('\uFEFF');
             var fileName = !string.IsNullOrWhiteSpace(sourcePath)
                 ? Path.GetFileName(sourcePath)
                 : "source_snapshot.vpy";
@@ -442,6 +448,8 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
             return VsScopeLaunchResult.NotFound("VSScope executable was not found.");
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
+
         try
         {
             var exePath = detection.ExecutablePath;
@@ -502,6 +510,10 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
             await writer.WriteLineAsync(payload.AsMemory(), ioCts.Token).ConfigureAwait(false);
             var ack = await reader.ReadLineAsync(ioCts.Token).ConfigureAwait(false);
             return string.Equals(ack, "ok", StringComparison.Ordinal);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
         }
         catch
         {
@@ -619,7 +631,11 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
             var handler = EncodeScriptReceived;
             if (handler is null)
             {
-                return Path.GetFileName(resolved.ResolvedScriptPath);
+                _diagnostics.Write(
+                    nameof(VsScopeBridgeService),
+                    "Rejected VSScope encode_script handoff because no UI handler is subscribed.",
+                    AppDiagnosticSeverity.Warning);
+                return "error: FlowEncode UI is not ready";
             }
 
             return await handler(resolved).ConfigureAwait(false) ?? "ok";
@@ -649,7 +665,7 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
         }
     }
 
-    private static string? TryNormalizeExecutableCandidate(string? rawPath)
+    internal static string? TryNormalizeExecutableCandidate(string? rawPath)
     {
         if (string.IsNullOrWhiteSpace(rawPath))
         {
@@ -666,7 +682,9 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
         {
             if (File.Exists(trimmed))
             {
-                return Path.GetFullPath(trimmed);
+                return string.Equals(Path.GetExtension(trimmed), ".exe", StringComparison.OrdinalIgnoreCase)
+                    ? Path.GetFullPath(trimmed)
+                    : null;
             }
 
             if (Directory.Exists(trimmed))
@@ -824,6 +842,7 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
 
     internal static string InjectWorkingDirectoryBootstrap(string scriptText, string? originalDirectory)
     {
+        scriptText = scriptText.TrimStart('\uFEFF');
         if (string.IsNullOrWhiteSpace(originalDirectory) || !Directory.Exists(originalDirectory))
         {
             return scriptText;
@@ -847,19 +866,35 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
         var normalized = NormalizeNewLines(scriptText);
         var lines = normalized.Split('\n');
         var insertIndex = 0;
-        var inFutureContinuation = false;
+        var inFutureParen = false;
+        var inFutureBackslash = false;
         var inDocstring = false;
         var docstringDelimiter = string.Empty;
 
         while (insertIndex < lines.Length)
         {
             var trimmed = lines[insertIndex].Trim();
-            if (inFutureContinuation)
+            if (inFutureParen)
             {
                 insertIndex++;
-                if (trimmed.Contains(')') || !trimmed.EndsWith('\\'))
+                if (trimmed.Contains(')'))
                 {
-                    inFutureContinuation = false;
+                    inFutureParen = false;
+                }
+                continue;
+            }
+
+            if (inFutureBackslash)
+            {
+                insertIndex++;
+                if (trimmed.Contains('(') && !trimmed.Contains(')'))
+                {
+                    inFutureBackslash = false;
+                    inFutureParen = true;
+                }
+                else if (!trimmed.EndsWith('\\'))
+                {
+                    inFutureBackslash = false;
                 }
                 continue;
             }
@@ -897,9 +932,13 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
             if (trimmed.StartsWith("from __future__ import", StringComparison.Ordinal))
             {
                 insertIndex++;
-                if ((trimmed.Contains('(') && !trimmed.Contains(')')) || trimmed.EndsWith('\\'))
+                if (trimmed.Contains('(') && !trimmed.Contains(')'))
                 {
-                    inFutureContinuation = true;
+                    inFutureParen = true;
+                }
+                else if (trimmed.EndsWith('\\'))
+                {
+                    inFutureBackslash = true;
                 }
                 continue;
             }
@@ -952,20 +991,48 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
 
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        CancellationTokenSource? cts;
+        Task? serverLoopTask;
+
+        lock (_serverLifecycleGate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            cts = _serverCts;
+            _serverCts = null;
+            serverLoopTask = _serverLoopTask;
+            _serverLoopTask = null;
+        }
+
+        if (cts is null)
         {
             return;
         }
 
         try
         {
-            _serverCts.Cancel();
+            cts.Cancel();
         }
-        catch
+        catch (ObjectDisposedException)
         {
         }
 
-        _serverCts.Dispose();
+        if (serverLoopTask is null || serverLoopTask.IsCompleted)
+        {
+            cts.Dispose();
+            return;
+        }
+
+        _ = serverLoopTask.ContinueWith(
+            static (_, state) => ((CancellationTokenSource)state!).Dispose(),
+            cts,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default);
     }
 
     internal sealed record VsScopeCliRequest(

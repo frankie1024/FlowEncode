@@ -102,6 +102,7 @@ public sealed class EnvironmentReadinessService : IEnvironmentReadinessService
         inputs.AppendLine(_paths?.RootPath);
         inputs.AppendLine(settings?.PreferSystemEncoders.ToString());
         inputs.AppendLine(JsonSerializer.Serialize(settings?.EffectiveManualToolPaths.OrderBy(static pair => pair.Key)));
+        inputs.AppendLine(settings?.VsScopeExecutablePath);
         inputs.AppendLine(JsonSerializer.Serialize(_toolRegistryService.GetTools()));
         if (_paths is not null)
         {

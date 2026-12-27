@@ -81,10 +81,10 @@ public partial class App : Microsoft.UI.Xaml.Application
         var launchActivation = GetService<AppLaunchActivation>();
         launchActivation.SetRequestedVapourSynthFilePath(ResolveRequestedVapourSynthFilePath());
 
-        GetService<IVsScopeBridgeService>().StartBridgeServer();
-
         _window = GetService<MainWindow>();
         _window.Closed += MainWindow_Closed;
+
+        GetService<IVsScopeBridgeService>().StartBridgeServer();
 
         _window.Activate();
         StartDeferredStartupMaintenance();

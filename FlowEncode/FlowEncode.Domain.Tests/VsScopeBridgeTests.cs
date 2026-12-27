@@ -245,4 +245,120 @@ public sealed class VsScopeBridgeTests
         Assert.AreEqual(fePipe, doc.RootElement.GetProperty("fe_pipe").GetString());
         Assert.AreEqual(2, doc.RootElement.GetProperty("paths").GetArrayLength());
     }
+
+    [TestMethod]
+    public void InjectWorkingDirectoryBootstrap_PreservesMultiLineParenthesizedAndBackslashFutureImports()
+    {
+        const string parenScript = """
+            from __future__ import (
+                annotations,
+                division,
+            )
+            import vapoursynth as vs
+            """;
+
+        var injectedParen = VsScopeBridgeService.InjectWorkingDirectoryBootstrap(parenScript, _tempRoot);
+        var closeParenIndex = injectedParen.IndexOf(')', StringComparison.Ordinal);
+        var bootstrapIndex = injectedParen.IndexOf("_flowencode_restore_origin", StringComparison.Ordinal);
+        var importIndex = injectedParen.IndexOf("import vapoursynth as vs", StringComparison.Ordinal);
+        Assert.IsTrue(closeParenIndex >= 0 && bootstrapIndex > closeParenIndex,
+            "Bootstrap must appear after closing parenthesis of multi-line `from __future__ import (...)`.");
+        Assert.IsTrue(bootstrapIndex < importIndex,
+            "Bootstrap must appear before regular script imports.");
+
+        const string backslashScript = """
+            from __future__ import \
+                annotations, \
+                division
+            import vapoursynth as vs
+            """;
+
+        var injectedBackslash = VsScopeBridgeService.InjectWorkingDirectoryBootstrap(backslashScript, _tempRoot);
+        var divisionIndex = injectedBackslash.IndexOf("division", StringComparison.Ordinal);
+        var backslashBootstrapIndex = injectedBackslash.IndexOf("_flowencode_restore_origin", StringComparison.Ordinal);
+        var backslashImportIndex = injectedBackslash.IndexOf("import vapoursynth as vs", StringComparison.Ordinal);
+        Assert.IsTrue(divisionIndex >= 0 && backslashBootstrapIndex > divisionIndex,
+            "Bootstrap must appear after backslash-continued `from __future__ import`.");
+        Assert.IsTrue(backslashBootstrapIndex < backslashImportIndex,
+            "Bootstrap must appear before regular script imports.");
+    }
+
+    [TestMethod]
+    public void InjectWorkingDirectoryBootstrap_AndResolveCompareSourcePath_StripUtf8Bom()
+    {
+        var injectedPlain = VsScopeBridgeService.InjectWorkingDirectoryBootstrap(
+            "\uFEFFimport vapoursynth as vs\nclip.set_output(0)\n",
+            _tempRoot);
+        Assert.IsFalse(injectedPlain.Contains('\uFEFF'), "Injected script must not retain UTF-8 BOM.");
+        Assert.IsTrue(injectedPlain.StartsWith("def _flowencode_restore_origin():", StringComparison.Ordinal));
+
+        var injectedFuture = VsScopeBridgeService.InjectWorkingDirectoryBootstrap(
+            "\uFEFFfrom __future__ import annotations\nimport vapoursynth as vs\n",
+            _tempRoot);
+        Assert.IsFalse(injectedFuture.Contains('\uFEFF'), "Injected script with __future__ import must not retain UTF-8 BOM.");
+        Assert.IsTrue(
+            injectedFuture.IndexOf("from __future__ import annotations", StringComparison.Ordinal)
+            < injectedFuture.IndexOf("_flowencode_restore_origin", StringComparison.Ordinal));
+
+        var paths = new LocalAppPaths(_tempRoot, _tempRoot);
+        var settings = new LocalAppSettingsService(paths);
+        using var bridge = new VsScopeBridgeService(paths, settings, new LocalAppDiagnostics(paths));
+        var utf8WithBom = Encoding.UTF8.GetPreamble().Concat(Encoding.UTF8.GetBytes("clip.set_output(0)\n")).ToArray();
+        var snapshot = new VapourSynthScriptSnapshot(Convert.ToBase64String(utf8WithBom));
+
+        var materializedPath = bridge.ResolveCompareSourcePath(Path.Combine(_tempRoot, "bom_source.vpy"), snapshot);
+        Assert.IsNotNull(materializedPath);
+        var materializedContent = File.ReadAllText(materializedPath);
+        Assert.IsFalse(materializedContent.Contains('\uFEFF'), "Materialized snapshot script must not contain UTF-8 BOM.");
+        StringAssert.Contains(materializedContent, "_flowencode_restore_origin");
+        StringAssert.Contains(materializedContent, "clip.set_output(0)");
+    }
+
+    [TestMethod]
+    public void TryNormalizeExecutableCandidate_AndDetectExecutable_RejectsCmdAndBatScripts()
+    {
+        var cmdDir = Path.Combine(_tempRoot, "cmd-only");
+        Directory.CreateDirectory(cmdDir);
+        var cmdPath = Path.Combine(cmdDir, "vsscope.cmd");
+        var batPath = Path.Combine(cmdDir, "vsscope.bat");
+        File.WriteAllText(cmdPath, "@echo off\r\n");
+        File.WriteAllText(batPath, "@echo off\r\n");
+
+        Assert.IsNull(VsScopeBridgeService.TryNormalizeExecutableCandidate(cmdPath));
+        Assert.IsNull(VsScopeBridgeService.TryNormalizeExecutableCandidate(batPath));
+        Assert.IsNull(VsScopeBridgeService.TryNormalizeExecutableCandidate(cmdDir));
+        Assert.IsNull(VsScopeBridgeService.TryParseExecutableFromCommandString($"\"{cmdPath}\" \"%1\""));
+
+        var paths = new LocalAppPaths(_tempRoot, _tempRoot);
+        var settings = new LocalAppSettingsService(paths);
+        settings.Save(AppSettings.Default with { VsScopeExecutablePath = cmdPath });
+        using var bridge = new VsScopeBridgeService(paths, settings, new LocalAppDiagnostics(paths));
+
+        var detected = bridge.DetectExecutable(cmdPath);
+        Assert.AreNotEqual(Path.GetFullPath(cmdPath), detected.ExecutablePath);
+        Assert.AreNotEqual("Configured", detected.SourceLabel);
+    }
+
+    [TestMethod]
+    public async Task BridgeServer_WithoutEncodeHandler_ReturnsErrorInsteadOfSilentSuccess()
+    {
+        var paths = new LocalAppPaths(_tempRoot, _tempRoot);
+        var settings = new LocalAppSettingsService(paths);
+        var fePipe = $"FlowEncode.VSBridge.NoHandler.{Guid.NewGuid():N}";
+        var vsPipe = $"VSScope.Instance.NoHandler.{Guid.NewGuid():N}";
+
+        using var bridge = new VsScopeBridgeService(paths, settings, new LocalAppDiagnostics(paths), fePipe, vsPipe);
+        bridge.StartBridgeServer();
+        await Task.Delay(50);
+
+        using var client = new NamedPipeClientStream(".", fePipe, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await client.ConnectAsync(2000);
+        using var writer = new StreamWriter(client, new UTF8Encoding(false), leaveOpen: true) { AutoFlush = true };
+        using var reader = new StreamReader(client, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, leaveOpen: true);
+        await writer.WriteLineAsync("""{"type":"encode_script","script_path":"job.vpy","cleaned_script":"clip.set_output(0)","status":"ready"}""");
+        var reply = await reader.ReadLineAsync();
+
+        Assert.IsNotNull(reply);
+        Assert.IsTrue(reply.StartsWith("error:", StringComparison.OrdinalIgnoreCase), $"Expected error reply, got '{reply}'.");
+    }
 }
