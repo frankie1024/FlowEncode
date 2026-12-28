@@ -62,7 +62,7 @@
                         BorderThickness="0"
                         Visibility="Collapsed"
                         Click="CollapseToggleButton_Click">
-                        <FontIcon x:Name="CollapseChevronIcon" FontSize="12" Glyph="&#xE70D;" />
+                        <FontIcon x:Name="CollapseChevronIcon" FontSize="{StaticResource AppCaptionFontSize}" Glyph="&#xE70D;" />
                     </Button>
                 </StackPanel>
             </Grid>
@@ -79,7 +79,7 @@
                         x:Name="CommandTextBox"
                         MinHeight="{x:Bind BodyMinHeight, Mode=OneWay}"
                         MaxHeight="{x:Bind BodyMaxHeight, Mode=OneWay}"
-                        Padding="10,8"
+                        Padding="{StaticResource AppCalloutPadding}"
                         Background="Transparent"
                         BorderThickness="0"
                         FontFamily="{StaticResource AppMonoFont}"
@@ -93,7 +93,7 @@
                         x:Name="LogTextBox"
                         MinHeight="{x:Bind BodyMinHeight, Mode=OneWay}"
                         MaxHeight="{x:Bind BodyMaxHeight, Mode=OneWay}"
-                        Padding="10,8"
+                        Padding="{StaticResource AppCalloutPadding}"
                         Background="Transparent"
                         BorderThickness="0"
                         FontFamily="{StaticResource AppMonoFont}"
@@ -106,7 +106,7 @@
                         Visibility="Collapsed" />
                     <StackPanel
                         x:Name="EmptyStateOverlay"
-                        Padding="20,16"
+                        Padding="{StaticResource AppPagePadding}"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         IsHitTestVisible="False"

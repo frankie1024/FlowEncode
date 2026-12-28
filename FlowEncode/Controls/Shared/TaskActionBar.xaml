@@ -15,8 +15,8 @@
             <ColumnDefinition x:Name="SecondaryColumn" Width="*" />
             <ColumnDefinition x:Name="TertiaryColumn" Width="*" />
         </Grid.ColumnDefinitions>
-        <ContentPresenter x:Name="PrimaryPresenter" Content="{Binding PrimaryContent, ElementName=Root}" />
-        <ContentPresenter x:Name="SecondaryPresenter" Grid.Column="1" Content="{Binding SecondaryContent, ElementName=Root}" />
-        <ContentPresenter x:Name="TertiaryPresenter" Grid.Column="2" Content="{Binding TertiaryContent, ElementName=Root}" />
+        <ContentPresenter x:Name="PrimaryPresenter" />
+        <ContentPresenter x:Name="SecondaryPresenter" Grid.Column="1" />
+        <ContentPresenter x:Name="TertiaryPresenter" Grid.Column="2" />
     </Grid>
 </UserControl>

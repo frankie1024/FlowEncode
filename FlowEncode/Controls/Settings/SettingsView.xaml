@@ -14,7 +14,7 @@
         <x:Double x:Key="ToggleSwitchThemeMinWidth">0</x:Double>
         <Style x:Key="SettingsSectionTitleStyle" TargetType="TextBlock">
             <Setter Property="FontFamily" Value="{StaticResource AppDisplayFont}" />
-            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontSize" Value="{StaticResource AppSectionTitleFontSize}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style x:Key="SettingsInlineToggleStyle" TargetType="ToggleSwitch" BasedOn="{StaticResource DefaultToggleSwitchStyle}">
@@ -49,7 +49,7 @@
 
                     <StackPanel x:Name="SettingsActionPanel" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <ProgressRing Width="26" Height="26" IsActive="{Binding IsAppUpdateActionInProgress}" Visibility="{Binding AppUpdateProgressVisibility}" />
-                        <Button MinWidth="132" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="{Binding AppUpdateActionText}" Click="CheckUpdatesButton_Click" IsEnabled="{Binding CanExecuteAppUpdateAction}" ToolTipService.ToolTip="{Binding AppUpdateActionText}">
+                        <Button MinWidth="132" MinHeight="{StaticResource AppButtonMinHeight}" Padding="{StaticResource AppButtonPadding}" CornerRadius="{StaticResource AppControlCornerRadius}" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="{Binding AppUpdateActionText}" Click="CheckUpdatesButton_Click" IsEnabled="{Binding CanExecuteAppUpdateAction}" ToolTipService.ToolTip="{Binding AppUpdateActionText}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                 <SymbolIcon Symbol="{Binding AppUpdateActionIcon}" />
                                 <TextBlock Text="{Binding AppUpdateActionText}" />
@@ -234,12 +234,7 @@
                                     <TextBlock Text="{Binding SetupGuideRefreshActionText}" />
                                 </StackPanel>
                             </Button>
-                            <Button MinWidth="124" Style="{StaticResource StandardButtonStyle}" AutomationProperties.Name="{Binding SetupGuideUpdateCheckActionText}" Click="CheckSetupDependencyUpdatesButton_Click" IsEnabled="{Binding CanExecuteSetupGuideUpdateCheckAction}">
-                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                    <SymbolIcon Symbol="Find" />
-                                    <TextBlock Text="{Binding SetupGuideUpdateCheckActionText}" />
-                                </StackPanel>
-                            </Button>
+                            <Button MinWidth="104" Style="{StaticResource StandardButtonStyle}" Content="{Binding SetupGuideUpdateCheckActionText}" AutomationProperties.Name="{Binding SetupGuideUpdateCheckActionText}" Click="CheckSetupDependencyUpdatesButton_Click" IsEnabled="{Binding CanExecuteSetupGuideUpdateCheckAction}" />
 
                         </StackPanel>
                     </Grid>
@@ -255,7 +250,7 @@
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppSectionTitleFontSize}" FontWeight="SemiBold" Text="{Binding Title}" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="1" FontSize="16" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding ReadySummary}" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" FontSize="{StaticResource AppBodyFontSize}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding ReadySummary}" VerticalAlignment="Center" />
                                         </Grid>
                                     </shared:AnimatedExpander.HeaderContent>
                                     <shared:AnimatedExpander.BodyContent>

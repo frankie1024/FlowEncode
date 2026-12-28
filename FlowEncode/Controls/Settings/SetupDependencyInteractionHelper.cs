@@ -23,7 +23,7 @@ internal static class SetupDependencyInteractionHelper
     {
         var search = new TextBox { PlaceholderText = texts.JetpackPackagesSearch };
         AutomationProperties.SetName(search, texts.JetpackPackagesSearch);
-        var rows = new StackPanel { Spacing = 8 };
+        var rows = new StackPanel { Spacing = UiTokens.SpacingS };
         var scroll = new ScrollViewer
         {
             MaxHeight = 280,
@@ -31,9 +31,12 @@ internal static class SetupDependencyInteractionHelper
             HorizontalScrollMode = ScrollMode.Disabled,
             Content = rows
         };
-        var panel = new StackPanel { Spacing = 12 };
+        var panel = new StackPanel { Spacing = UiTokens.SpacingM, MinWidth = 360 };
         panel.Children.Add(search);
         panel.Children.Add(scroll);
+
+        var readyBrush = UiTokens.GetThemeBrush(owner, "AppSuccessBrush");
+        var missingBrush = UiTokens.GetThemeBrush(owner, "AppWarningBrush");
 
         void FilterRows()
         {
@@ -50,11 +53,15 @@ internal static class SetupDependencyInteractionHelper
                 var packageLabel = string.IsNullOrWhiteSpace(package.InstalledVersion)
                     ? package.Name
                     : $"{package.Name}  {package.InstalledVersion}";
-                var row = new Grid { ColumnSpacing = 16 };
+                var row = new Grid { ColumnSpacing = UiTokens.SpacingL };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.Children.Add(new TextBlock { Text = packageLabel, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
-                var state = new TextBlock { Text = texts.JetpackPackageState(package) };
+                var state = new TextBlock
+                {
+                    Text = texts.JetpackPackageState(package),
+                    Foreground = package.IsReady ? readyBrush : missingBrush
+                };
                 Grid.SetColumn(state, 1);
                 row.Children.Add(state);
                 rows.Children.Add(row);
@@ -93,7 +100,7 @@ internal static class SetupDependencyInteractionHelper
             {
                 Text = texts.CheckUpdatesButton,
                 IsEnabled = item.CheckUpdateActionEnabled,
-                Icon = new SymbolIcon(Symbol.Find)
+                Icon = new SymbolIcon(Symbol.Refresh)
             };
             checkItem.Click += async (_, _) => await CheckSingleDependencyUpdateAsync(viewModel, owner, item.Kind, diagnosticSource);
             menu.Items.Add(checkItem);

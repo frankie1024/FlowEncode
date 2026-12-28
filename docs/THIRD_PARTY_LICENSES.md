@@ -34,8 +34,10 @@ FlowEncode's own source code is distributed under `GPL-3.0-only`. That license a
 | FFmpeg / FFprobe | Media processing and probing tools | LGPL or GPL, depending on build configuration |
 | Av1an | Target-quality encoding orchestration | GPL-3.0-only |
 | Avs2PipeMod | `.avs` input bridge | GPL-3.0 |
+| deew | Audio transcoding wrapper for Dolby formats | MIT |
+| Opus Encoder / opusenc | Opus command-line encoder (`frankie1024/opus-tools-windows-builds`, static Windows x64 build from upstream `xiph/opus-tools` + `xiph/opus`) | BSD-3-Clause |
 
-FlowEncode's setup guide supports automatic installation or updates for Python, VapourSynth (with `numpy`), `vsjetpack[full]`, `awsmfunc`, VapourSynth plugins listed under Other Plugins, VSScope, FFmpeg / FFprobe, x264, x265, SVT-AV1, and compatible Av1an packages. Other command-line tools are detected, configured by path, or manually imported only.
+FlowEncode's setup guide supports automatic SHA256-verified installation or updates for Python, VapourSynth (with `numpy`), `vsjetpack[full]`, `awsmfunc`, VapourSynth plugins listed under Other Plugins, VSScope, FFmpeg / FFprobe, x264, x265, SVT-AV1, Av1an, Avs2PipeMod, deew (plus `truehdd` / `harletty` / `dee_shim`), and opusenc. Vship / FFVship support remote version checks with manual import. Other command-line tools are detected, configured by path, or manually imported only.
 
 ## Optional User-Supplied Tools
 
@@ -45,8 +47,6 @@ These tools are optional external binaries. FlowEncode may detect them from conf
 | --- | --- | --- |
 | DGDemux | Blu-ray / UHD Blu-ray demux backend | Upstream/distributor terms; user-supplied only |
 | eac3to | Blu-ray / MKV demux and audio conversion backend | Upstream/distributor terms; user-supplied only |
-| deew | Audio transcoding wrapper for Dolby formats | MIT |
 | truehdd / harletty / dee_shim | Optional companion binaries downloadable from Settings for deew Atmos, spatial audio, and high-sample-rate TrueHD tasks | Follow each upstream project's own license |
 | Dolby Encoding Engine / DEE | Dolby audio encoding backend used by deew | Proprietary Dolby component; user-supplied and separately licensed |
-| Opus Encoder / opusenc | Opus command-line encoder | opus-tools terms; opusenc is covered by the three-clause BSD-style Opus tools license |
-| Vship / FFVship | Optional GPU visual quality metrics (`SSIMULACRA2`, `Butteraugli`, `CVVDP`) for VapourSynth and post-encode spot checks | Upstream Vship license (MIT with additional non-ML-training restrictions); user-supplied only |
+| Vship / FFVship | Optional GPU visual quality metrics (`SSIMULACRA2`, `Butteraugli`, `CVVDP`) for VapourSynth and post-encode spot checks | Upstream Vship license (MIT with additional non-ML-training restrictions); remote version check only, user-supplied |

@@ -540,7 +540,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
             };
             releaseLink.Click += (_, _) => OpenUrl(IVsScopeBridgeService.ReleaseUrl);
 
-            var contentPanel = new StackPanel { Spacing = 8 };
+            var contentPanel = new StackPanel { Spacing = UiTokens.SpacingS };
             contentPanel.Children.Add(new TextBlock
             {
                 Text = texts.VsScopeNotFoundMessage,
@@ -634,7 +634,7 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
             Maximum = 100,
             IsIndeterminate = true
         };
-        var panel = new StackPanel { Spacing = 12, MinWidth = 360 };
+        var panel = new StackPanel { Spacing = UiTokens.SpacingM, MinWidth = 360 };
         panel.Children.Add(statusText);
         panel.Children.Add(progressBar);
 

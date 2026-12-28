@@ -22,22 +22,22 @@
                 </VisualState>
                 <VisualState x:Name="CompletedProgress">
                     <VisualState.Setters>
-                        <Setter Target="SelectedJobProgressTrack.Background" Value="{ThemeResource QueueProgressSoftBrush}" />
-                        <Setter Target="SelectedJobProgressTrack.BorderBrush" Value="{ThemeResource QueueProgressFillBrush}" />
-                        <Setter Target="SelectedJobProgressFill.Fill" Value="{ThemeResource QueueProgressAreaBrush}" />
+                        <Setter Target="SelectedJobProgressTrack.Background" Value="{ThemeResource TaskProgressCompletedTrackBrush}" />
+                        <Setter Target="SelectedJobProgressTrack.BorderBrush" Value="{ThemeResource TaskProgressCompletedBorderBrush}" />
+                        <Setter Target="SelectedJobProgressFill.Fill" Value="{ThemeResource TaskProgressCompletedFillBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="FailedProgress">
                     <VisualState.Setters>
-                        <Setter Target="SelectedJobProgressTrack.Background" Value="{ThemeResource SystemFillColorCriticalBackgroundBrush}" />
-                        <Setter Target="SelectedJobProgressTrack.BorderBrush" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                        <Setter Target="SelectedJobProgressTrack.Background" Value="{ThemeResource AppErrorSoftBrush}" />
+                        <Setter Target="SelectedJobProgressTrack.BorderBrush" Value="{ThemeResource AppErrorBorderBrush}" />
                         <Setter Target="SelectedJobProgressFill.Fill" Value="{ThemeResource TaskProgressErrorBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="CancelledProgress">
                     <VisualState.Setters>
-                        <Setter Target="SelectedJobProgressTrack.Background" Value="{ThemeResource SystemFillColorNeutralBackgroundBrush}" />
-                        <Setter Target="SelectedJobProgressTrack.BorderBrush" Value="{ThemeResource SystemFillColorSolidNeutralBrush}" />
+                        <Setter Target="SelectedJobProgressTrack.Background" Value="{ThemeResource AppNeutralSoftBrush}" />
+                        <Setter Target="SelectedJobProgressTrack.BorderBrush" Value="{ThemeResource CardBorderBrush}" />
                         <Setter Target="SelectedJobProgressFill.Fill" Value="{ThemeResource TaskProgressCancelledBrush}" />
                     </VisualState.Setters>
                 </VisualState>
@@ -354,12 +354,12 @@
                                     x:Name="VideoPreflightPanel"
                                     Padding="12,8"
                                     Background="{ThemeResource AppWarningSoftBrush}"
-                                    BorderBrush="{ThemeResource AppWarningBrush}"
+                                    BorderBrush="{ThemeResource AppWarningBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="{StaticResource AppCardCornerRadius}"
                                     Visibility="{Binding VideoPreflightVisibility}">
-                                    <StackPanel Spacing="8">
-                                        <Grid ColumnSpacing="8">
+                                    <StackPanel Spacing="{StaticResource AppSpacingS}">
+                                        <Grid ColumnSpacing="{StaticResource AppSpacingS}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
@@ -372,7 +372,7 @@
                                                 Background="Transparent"
                                                 BorderThickness="0"
                                                 Click="ToggleVideoPreflightButton_Click">
-                                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" VerticalAlignment="Center">
                                                     <Ellipse Width="8" Height="8" Fill="{ThemeResource AppWarningBrush}" VerticalAlignment="Center" />
                                                     <TextBlock
                                                         FontSize="{StaticResource AppCaptionFontSize}"
@@ -409,13 +409,13 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:EncodePreflightIssueItemViewModel">
                                                     <Border
-                                                        Margin="0,0,0,6"
-                                                        Padding="10,8"
+                                                        Margin="{StaticResource AppBottomSpacingS}"
+                                                        Padding="{StaticResource AppCalloutPadding}"
                                                         Background="{ThemeResource CardBrush}"
                                                         BorderBrush="{ThemeResource CardBorderBrush}"
-                                                        BorderThickness="1"
+                                                        BorderThickness="{StaticResource AppCardBorderThickness}"
                                                         CornerRadius="{StaticResource AppControlCornerRadius}">
-                                                        <Grid ColumnSpacing="10">
+                                                        <Grid ColumnSpacing="{StaticResource AppSpacingM}">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
@@ -568,12 +568,12 @@
                                 <shared:TaskActionBar.PrimaryContent>
                                     <Button
                                         x:Name="QueueOnlyButton"
-                                        Style="{StaticResource ActionBarSecondaryButtonStyle}"
+                                        Style="{StaticResource TaskSecondaryActionButtonStyle}"
                                         FontWeight="SemiBold"
                                         HorizontalAlignment="Stretch"
                                         AutomationProperties.Name="{Binding Texts.QueueButton}"
                                         Click="QueueOnlyButton_Click"
-                                        IsEnabled="{Binding CanQueueJob}">
+                                        IsEnabled="{Binding CanQueueJob, FallbackValue=False, TargetNullValue=False}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                             <SymbolIcon Symbol="Add" />
                                             <TextBlock Text="{Binding Texts.QueueButton}" />
@@ -587,8 +587,8 @@
                                         HorizontalAlignment="Stretch"
                                         AutomationProperties.Name="{Binding Texts.QueueAndStartButton}"
                                         Click="QueueJobButton_Click"
-                                        IsEnabled="{Binding CanQueueJob}"
-                                        Style="{StaticResource AccentActionButtonStyle}">
+                                        IsEnabled="{Binding CanQueueJob, FallbackValue=False, TargetNullValue=False}"
+                                        Style="{StaticResource TaskPrimaryActionButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                             <SymbolIcon Symbol="Play" />
                                             <TextBlock Text="{Binding Texts.QueueAndStartButton}" />
@@ -677,8 +677,8 @@
                                 <Border
                                     x:Name="SelectedJobProgressTrack"
                                     Padding="0"
-                                    Background="{ThemeResource QueueProgressSoftBrush}"
-                                    BorderBrush="{ThemeResource QueueProgressFillBrush}"
+                                    Background="{ThemeResource TaskProgressIdleTrackBrush}"
+                                    BorderBrush="{ThemeResource TaskProgressIdleBorderBrush}"
                                     BorderThickness="{StaticResource AppCardBorderThickness}"
                                     CornerRadius="{StaticResource AppCardCornerRadius}">
                                     <Grid Height="72">

@@ -13,6 +13,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
     private readonly IAppSettingsService _settingsService;
     private readonly IToolProbeService _toolProbeService;
     private readonly LocalAppPaths _appPaths;
+    private readonly EncodingJobLogWriter _logWriter;
     private readonly ConcurrentDictionary<Guid, ManagedProcessExecution> _activeExecutions = new();
 
     public StructuredAv1anRunner(
@@ -23,6 +24,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
         _appPaths = paths;
         _settingsService = settingsService;
         _toolProbeService = toolProbeService;
+        _logWriter = new EncodingJobLogWriter(paths, WriteDiagnostic);
         _toolLocator = new ExternalToolLocator(paths, settingsService);
         _legacyRunner = new LegacyAv1anCliFallbackRunner(paths, settingsService);
     }
@@ -245,12 +247,14 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
             _activeExecutions.TryRemove(request.JobId, out _);
 
             var log = logBuilder.ToString();
+            var probesLogPath = Path.Combine(tempDirectory, "probes.log");
             if (reportedCancellation && !reportedFailure)
             {
                 var summary = T(language, "Auto encode cancelled", "自动压制已取消");
                 progress?.Report(new(request.JobId, EncodingJobState.Cancelled, AutoCompressionExecutionStage.Cancelled,
                     currentProgress, summary, summary));
-                return new(request.JobId, EncodingJobState.Cancelled, finalExitCode, summary, log, displayCommand, backendCapabilities);
+                var cancelled = new AutoCompressionResult(request.JobId, EncodingJobState.Cancelled, finalExitCode, summary, log, displayCommand, backendCapabilities);
+                return cancelled with { LogFilePath = await _logWriter.WriteAutoCompressionSidecarLogAsync(request, cancelled, probesLogPath) };
             }
             if (finalExitCode == 0 && !reportedFailure)
             {
@@ -277,7 +281,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                         finalizationFailureSummary,
                         finalizationFailureSummary));
 
-                    return new AutoCompressionResult(
+                    var finalizeFailed = new AutoCompressionResult(
                         request.JobId,
                         EncodingJobState.Failed,
                         finalExitCode,
@@ -285,6 +289,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                         log,
                         displayCommand,
                         backendCapabilities);
+                    return finalizeFailed with { LogFilePath = await _logWriter.WriteAutoCompressionSidecarLogAsync(request, finalizeFailed, probesLogPath) };
                 }
 
                 if (currentState != EncodingJobState.Completed)
@@ -310,7 +315,8 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                     log,
                     displayCommand,
                     backendCapabilities);
-                return AutoCompressionProbeReport.Attach(completed, tempDirectory, request.Metric, language);
+                completed = AutoCompressionProbeReport.Attach(completed, tempDirectory, request.Metric, language);
+                return completed with { LogFilePath = await _logWriter.WriteAutoCompressionSidecarLogAsync(request, completed, probesLogPath) };
             }
 
             if (currentState != EncodingJobState.Failed)
@@ -343,7 +349,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                 failureSummary = T(language, $"Auto encode failed (exit code {finalExitCode})", $"自动压制失败，退出代码 {finalExitCode}");
             }
 
-            return new AutoCompressionResult(
+            var failed = new AutoCompressionResult(
                 request.JobId,
                 EncodingJobState.Failed,
                 finalExitCode,
@@ -351,6 +357,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                 log,
                 displayCommand,
                 backendCapabilities);
+            return failed with { LogFilePath = await _logWriter.WriteAutoCompressionSidecarLogAsync(request, failed, probesLogPath) };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -374,7 +381,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                 T(language, "Auto encode cancelled", "自动压制已取消"),
                 T(language, "The task was cancelled.", "任务已取消。")));
 
-            return new AutoCompressionResult(
+            var cancelled = new AutoCompressionResult(
                 request.JobId,
                 EncodingJobState.Cancelled,
                 -1,
@@ -382,6 +389,7 @@ public sealed class StructuredAv1anRunner : IAutoCompressionRunner
                 log,
                 displayCommand,
                 backendCapabilities);
+            return cancelled with { LogFilePath = await _logWriter.WriteAutoCompressionSidecarLogAsync(request, cancelled, Path.Combine(tempDirectory, "probes.log")) };
         }
         finally
         {

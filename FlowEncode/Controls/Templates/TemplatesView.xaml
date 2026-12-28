@@ -46,7 +46,7 @@
                                 </ListView.ItemContainerTransitions>
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="vm:TemplateLibraryItemViewModel">
-                                        <Border Margin="{StaticResource AppBottomSpacingM}" Padding="{StaticResource AppInsetPanelPadding}" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
+                                        <Border Margin="{StaticResource AppBottomSpacingM}" Padding="{StaticResource AppInsetPanelPadding}" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
                                             <Grid ColumnSpacing="{StaticResource AppSpacingM}">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" MinWidth="0" />
@@ -60,10 +60,10 @@
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppBodyLargeFontSize}" FontWeight="SemiBold" Text="{Binding Name}" TextWrapping="WrapWholeWords" />
                                                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}">
-                                                            <Border Padding="10,4" Background="{ThemeResource SubtleFillColorSecondaryBrush}" CornerRadius="{StaticResource AppControlCornerRadius}">
-                                                                <TextBlock FontSize="{StaticResource AppSmallFontSize}" FontWeight="SemiBold" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Text="{Binding SourceLabel}" />
+                                                            <Border Padding="{StaticResource AppBadgePadding}" Background="{ThemeResource AppNeutralSoftBrush}" CornerRadius="{StaticResource AppControlCornerRadius}">
+                                                                <TextBlock FontSize="{StaticResource AppSmallFontSize}" FontWeight="SemiBold" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding SourceLabel}" />
                                                             </Border>
-                                                            <Border Padding="10,4" Background="{ThemeResource AppWarningSoftBrush}" CornerRadius="{StaticResource AppControlCornerRadius}" Visibility="{Binding ModifiedVisibility}">
+                                                            <Border Padding="{StaticResource AppBadgePadding}" Background="{ThemeResource AppWarningSoftBrush}" CornerRadius="{StaticResource AppControlCornerRadius}" Visibility="{Binding ModifiedVisibility}">
                                                                 <TextBlock FontSize="{StaticResource AppSmallFontSize}" FontWeight="SemiBold" Foreground="{ThemeResource AppWarningBrush}" Text="{Binding ModifiedLabel}" />
                                                             </Border>
                                                         </StackPanel>

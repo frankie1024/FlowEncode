@@ -53,6 +53,7 @@ internal sealed class ExternalToolLocator
     public string ResolveAvs2PipeMod()
     {
         return ResolveManual(RegisteredToolKind.Avs2PipeMod)
+            ?? ResolveImportedManualTool(RegisteredToolKind.Avs2PipeMod)
             ?? ResolveAny("avs2pipemod64.exe", "avs2pipemod.exe", "Avs2Pipemod.exe")
             ?? throw CreateMissingToolException(RegisteredToolKind.Avs2PipeMod);
     }

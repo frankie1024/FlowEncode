@@ -9,7 +9,7 @@
         </ToolTipService.ToolTip>
         <Button.Flyout>
             <Flyout Opening="HelpFlyout_Opening">
-                <StackPanel Width="440" Spacing="10">
+                <StackPanel Width="440" Spacing="{StaticResource AppSpacingM}">
                     <TextBlock x:Name="HelpTitleText" FontWeight="SemiBold" />
                     <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto">
                         <TextBlock x:Name="HelpBodyText" TextWrapping="Wrap" IsTextSelectionEnabled="True" />

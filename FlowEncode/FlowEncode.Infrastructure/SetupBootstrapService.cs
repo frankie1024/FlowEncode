@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO.Compression;
 using System.Runtime.Versioning;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -194,6 +195,9 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             SetupDependencyKind.SvtAv1 => InstallLatestEncoderAsync(EncoderKind.SvtAv1, kind, progress, cancellationToken),
             SetupDependencyKind.Av1an => InstallLatestToolAsync(ExternalToolKind.Av1an, kind, progress, cancellationToken),
             SetupDependencyKind.VsScope => InstallLatestToolAsync(ExternalToolKind.VsScope, kind, progress, cancellationToken),
+            SetupDependencyKind.Deew => InstallDeewAsync(progress, cancellationToken),
+            SetupDependencyKind.Avs2PipeMod => InstallAvs2PipeModAsync(progress, cancellationToken),
+            SetupDependencyKind.OpusExt => InstallOpusToolsAsync(progress, cancellationToken),
             _ => Task.FromException(new InvalidOperationException("This dependency does not support automatic installation in the setup guide."))
         });
 
@@ -275,7 +279,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         var pythonInstallerPackageTask = SafeGetLatestPythonInstallerPackageAsync(cancellationToken);
         var encoderUpdatesTask = SafeGetEncoderUpdatesAsync(cancellationToken);
         var toolUpdatesTask = SafeGetToolUpdatesAsync(cancellationToken);
-        var latestDeewVersionTask = SafeGetLatestDeewVersionAsync(cancellationToken);
+        var latestDeewPackageTask = SafeGetLatestDeewPackageAsync(cancellationToken);
+        var latestAvs2PipeModPackageTask = SafeGetLatestAvs2PipeModPackageAsync(cancellationToken);
+        var latestOpusToolsPackageTask = SafeGetLatestOpusToolsPackageAsync(cancellationToken);
+        var latestVshipVersionTask = SafeGetLatestVshipVersionAsync(cancellationToken);
 
         await Task.WhenAll(
             localContextTask,
@@ -283,7 +290,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             pythonInstallerPackageTask,
             encoderUpdatesTask,
             toolUpdatesTask,
-            latestDeewVersionTask);
+            latestDeewPackageTask,
+            latestAvs2PipeModPackageTask,
+            latestOpusToolsPackageTask,
+            latestVshipVersionTask);
 
         return BuildStatusReport(
             readiness,
@@ -292,7 +302,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             pythonInstallerPackageTask.Result,
             encoderUpdatesTask.Result,
             toolUpdatesTask.Result,
-            latestDeewVersionTask.Result,
+            latestDeewPackageTask.Result,
+            latestAvs2PipeModPackageTask.Result,
+            latestOpusToolsPackageTask.Result,
+            latestVshipVersionTask.Result,
             DateTimeOffset.Now,
             hasRemoteMetadata: true);
     }
@@ -367,7 +380,26 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
                 hasRemoteMetadata: true),
             SetupDependencyKind.Deew => BuildDeewStatus(
                 readiness,
-                await SafeGetLatestDeewVersionAsync(cancellationToken)),
+                await SafeGetLatestDeewPackageAsync(cancellationToken),
+                hasRemoteMetadata: true),
+            SetupDependencyKind.Avs2PipeMod => BuildAvs2PipeModStatus(
+                readiness,
+                await SafeGetLatestAvs2PipeModPackageAsync(cancellationToken),
+                hasRemoteMetadata: true),
+            SetupDependencyKind.OpusExt => BuildOpusToolsStatus(
+                readiness,
+                await SafeGetLatestOpusToolsPackageAsync(cancellationToken),
+                hasRemoteMetadata: true),
+            SetupDependencyKind.VshipPlugin => BuildVshipStatus(
+                readiness,
+                SetupDependencyKind.VshipPlugin,
+                RegisteredToolKind.VapourSynthVshipPlugin,
+                await SafeGetLatestVshipVersionAsync(cancellationToken)),
+            SetupDependencyKind.Ffvship => BuildVshipStatus(
+                readiness,
+                SetupDependencyKind.Ffvship,
+                RegisteredToolKind.Ffvship,
+                await SafeGetLatestVshipVersionAsync(cancellationToken)),
             _ => null
         };
 
@@ -396,7 +428,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             pythonInstallerPackage: null,
             Array.Empty<EncoderUpdatePackage>(),
             Array.Empty<ExternalToolUpdatePackage>(),
-            latestDeewVersion: string.Empty,
+            latestDeewPackage: null,
+            latestAvs2PipeModPackage: null,
+            latestOpusToolsPackage: null,
+            latestVshipVersion: string.Empty,
             DateTimeOffset.Now,
             hasRemoteMetadata: false);
 
@@ -469,7 +504,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         PythonInstallerPackage? pythonInstallerPackage,
         IReadOnlyList<EncoderUpdatePackage> encoderUpdates,
         IReadOnlyList<ExternalToolUpdatePackage> toolUpdates,
-        string latestDeewVersion,
+        DirectDownloadPackage? latestDeewPackage,
+        DirectDownloadPackage? latestAvs2PipeModPackage,
+        DirectDownloadPackage? latestOpusToolsPackage,
+        string latestVshipVersion,
         DateTimeOffset checkedAt,
         bool hasRemoteMetadata)
     {
@@ -480,19 +518,19 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             BuildAwsmfuncStatus(readiness, localContext.AwsmfuncVersion, pypiVersions, localContext.CompatiblePythonReady),
             BuildVsjetpackStatus(readiness, pypiVersions, localContext.CompatiblePythonReady),
             BuildVapourSynthUtilityPluginsStatus(readiness, localContext.CompatiblePythonReady),
-            BuildToolStatus(readiness, SetupDependencyKind.VshipPlugin, RegisteredToolKind.VapourSynthVshipPlugin),
+            BuildVshipStatus(readiness, SetupDependencyKind.VshipPlugin, RegisteredToolKind.VapourSynthVshipPlugin, latestVshipVersion),
             BuildFfmpegBundleStatus(readiness, toolUpdates, hasRemoteMetadata),
             BuildEncoderStatus(readiness, RegisteredToolKind.X264, encoderUpdates, hasRemoteMetadata),
             BuildEncoderStatus(readiness, RegisteredToolKind.X265, encoderUpdates, hasRemoteMetadata),
             BuildEncoderStatus(readiness, RegisteredToolKind.SvtAv1, encoderUpdates, hasRemoteMetadata),
             BuildAv1anBackendStatus(readiness, toolUpdates, hasRemoteMetadata),
-            BuildToolStatus(readiness, SetupDependencyKind.Ffvship, RegisteredToolKind.Ffvship),
-            BuildToolStatus(readiness, SetupDependencyKind.Avs2PipeMod, RegisteredToolKind.Avs2PipeMod),
+            BuildVshipStatus(readiness, SetupDependencyKind.Ffvship, RegisteredToolKind.Ffvship, latestVshipVersion),
+            BuildAvs2PipeModStatus(readiness, latestAvs2PipeModPackage, hasRemoteMetadata),
             BuildToolStatus(readiness, SetupDependencyKind.DgDemux, RegisteredToolKind.DgDemux),
             BuildToolStatus(readiness, SetupDependencyKind.Eac3To, RegisteredToolKind.Eac3To),
-            BuildDeewStatus(readiness, latestDeewVersion),
+            BuildDeewStatus(readiness, latestDeewPackage, hasRemoteMetadata),
             localContext.DeeStatus,
-            BuildToolStatus(readiness, SetupDependencyKind.OpusExt, RegisteredToolKind.OpusExt),
+            BuildOpusToolsStatus(readiness, latestOpusToolsPackage, hasRemoteMetadata),
             BuildToolStatus(readiness, SetupDependencyKind.VsScope, RegisteredToolKind.VsScope, toolUpdates, installSupported: true, hasRemoteMetadata)
         };
 
@@ -672,17 +710,91 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
 
     private SetupDependencyStatus BuildDeewStatus(
         EnvironmentReadinessReport readiness,
-        string latestDeewVersion)
+        DirectDownloadPackage? latestPackage,
+        bool hasRemoteMetadata)
     {
         var probe = GetToolResult(readiness, RegisteredToolKind.Deew);
-        var updateAvailable = !string.IsNullOrWhiteSpace(latestDeewVersion)
+        var latestVersion = latestPackage?.Version ?? string.Empty;
+        var updateAvailable = !string.IsNullOrWhiteSpace(latestVersion)
             && !string.IsNullOrWhiteSpace(probe.DetectedVersion)
-            && AreVersionsComparableAndDifferent(probe.DetectedVersion, latestDeewVersion);
+            && AreVersionsComparableAndDifferent(probe.DetectedVersion, latestVersion);
+        var automaticInstallEnabled = !hasRemoteMetadata || latestPackage is null || latestPackage.IsAutomatic;
         return new SetupDependencyStatus(
             SetupDependencyKind.Deew,
             probe.State,
             probe.DetectedVersion,
-            latestDeewVersion,
+            latestVersion,
+            updateAvailable,
+            probe.ExecutablePath,
+            latestPackage?.ReleaseUrl ?? probe.ReleaseUrl,
+            true,
+            automaticInstallEnabled,
+            BuildToolDetail(probe));
+    }
+
+    private SetupDependencyStatus BuildAvs2PipeModStatus(
+        EnvironmentReadinessReport readiness,
+        DirectDownloadPackage? latestPackage,
+        bool hasRemoteMetadata)
+    {
+        var probe = GetToolResult(readiness, RegisteredToolKind.Avs2PipeMod);
+        var latestVersion = latestPackage?.Version ?? string.Empty;
+        var updateAvailable = !string.IsNullOrWhiteSpace(latestVersion)
+            && !string.IsNullOrWhiteSpace(probe.DetectedVersion)
+            && AreVersionsComparableAndDifferent(probe.DetectedVersion, latestVersion);
+        var automaticInstallEnabled = !hasRemoteMetadata || latestPackage is null || latestPackage.IsAutomatic;
+        return new SetupDependencyStatus(
+            SetupDependencyKind.Avs2PipeMod,
+            probe.State,
+            probe.DetectedVersion,
+            latestVersion,
+            updateAvailable,
+            probe.ExecutablePath,
+            latestPackage?.ReleaseUrl ?? probe.ReleaseUrl,
+            true,
+            automaticInstallEnabled,
+            BuildToolDetail(probe));
+    }
+
+    private SetupDependencyStatus BuildOpusToolsStatus(
+        EnvironmentReadinessReport readiness,
+        DirectDownloadPackage? latestPackage,
+        bool hasRemoteMetadata)
+    {
+        var probe = GetToolResult(readiness, RegisteredToolKind.OpusExt);
+        var latestVersion = latestPackage?.Version ?? string.Empty;
+        var updateAvailable = !string.IsNullOrWhiteSpace(latestVersion)
+            && !string.IsNullOrWhiteSpace(probe.DetectedVersion)
+            && HasSetupDependencyVersionUpdate(SetupDependencyKind.OpusExt, probe.DetectedVersion, latestVersion);
+        var automaticInstallEnabled = !hasRemoteMetadata || latestPackage is null || latestPackage.IsAutomatic;
+        return new SetupDependencyStatus(
+            SetupDependencyKind.OpusExt,
+            probe.State,
+            probe.DetectedVersion,
+            latestVersion,
+            updateAvailable,
+            probe.ExecutablePath,
+            latestPackage?.ReleaseUrl ?? probe.ReleaseUrl,
+            true,
+            automaticInstallEnabled,
+            BuildToolDetail(probe));
+    }
+
+    private SetupDependencyStatus BuildVshipStatus(
+        EnvironmentReadinessReport readiness,
+        SetupDependencyKind dependencyKind,
+        RegisteredToolKind toolKind,
+        string latestVersion)
+    {
+        var probe = GetToolResult(readiness, toolKind);
+        var updateAvailable = !string.IsNullOrWhiteSpace(latestVersion)
+            && !string.IsNullOrWhiteSpace(probe.DetectedVersion)
+            && AreVersionsComparableAndDifferent(probe.DetectedVersion, latestVersion);
+        return new SetupDependencyStatus(
+            dependencyKind,
+            probe.State,
+            probe.DetectedVersion,
+            latestVersion,
             updateAvailable,
             probe.ExecutablePath,
             probe.ReleaseUrl,
@@ -1090,6 +1202,237 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         ReportProgress(progress, dependencyKind, 100, $"{toolKind.ToDisplayName()} is ready.");
     }
 
+    private async Task InstallDeewAsync(
+        IProgress<SetupInstallProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        ReportProgress(progress, SetupDependencyKind.Deew, 10, "Checking deew release package...");
+        var package = await SafeGetLatestDeewPackageAsync(cancellationToken);
+        if (package is not { IsAutomatic: true, Sha256: { Length: 64 } sha256 })
+        {
+            throw new InvalidOperationException("No integrity-verified automatic package was found for deew.");
+        }
+
+        var manualPackage = ManualToolPackage.Find(SetupDependencyKind.Deew)
+            ?? throw new InvalidOperationException("Managed deew directory configuration was not found.");
+        var targetDirectory = manualPackage.GetDirectory(_paths.ToolsRootPath);
+        Directory.CreateDirectory(_paths.DownloadsRootPath);
+        Directory.CreateDirectory(targetDirectory);
+
+        var stagingDirectory = Path.Combine(targetDirectory, $".flowencode-deew-install-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(stagingDirectory);
+        var stagedExe = Path.Combine(stagingDirectory, "deew.exe");
+        var language = _appSettingsService.Load().Language;
+
+        try
+        {
+            ReportProgress(progress, SetupDependencyKind.Deew, 20, $"Downloading deew {package.Version}...");
+            await DownloadFileAsync(package.DownloadUrl, stagedExe, SetupDependencyKind.Deew, progress, cancellationToken);
+
+            ReportProgress(progress, SetupDependencyKind.Deew, 78, "Verifying deew SHA256 digest...");
+            await PackageIntegrityVerifier.VerifySha256Async(
+                stagedExe,
+                sha256,
+                cancellationToken,
+                "deew",
+                language);
+
+            ReportProgress(progress, SetupDependencyKind.Deew, 86, "Deploying deew.exe...");
+            var targetExe = Path.Combine(targetDirectory, "deew.exe");
+            using (await DeewConfigLease.LockToolchainAsync(targetDirectory, cancellationToken))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ExecutionOutputStaging.FinalizeFiles([(stagedExe, targetExe)], overwrite: true);
+            }
+
+            ReportProgress(progress, SetupDependencyKind.Deew, 94, "Verifying installed deew...");
+            var versionResult = await RunProcessAsync(targetExe, ["--version"], cancellationToken, timeoutMs: 20_000);
+            var detectedVersion = DeewToolchain.ReadReportedVersion(versionResult.CombinedOutput);
+            if (!DeewToolchain.IsSupportedVersion(versionResult.CombinedOutput)
+                || !IsInstalledVersionVerified(SetupDependencyKind.Deew, detectedVersion, package.Version))
+            {
+                throw new InvalidOperationException(
+                    $"deew update verification failed. Installed: {detectedVersion}; expected: {package.Version}.");
+            }
+
+            ReportProgress(progress, SetupDependencyKind.Deew, 100, $"deew {detectedVersion} is ready.");
+        }
+        finally
+        {
+            ExecutionOutputStaging.CleanupStagedDirectory(stagingDirectory);
+        }
+    }
+
+    private async Task InstallAvs2PipeModAsync(
+        IProgress<SetupInstallProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        ReportProgress(progress, SetupDependencyKind.Avs2PipeMod, 10, "Checking Avs2PipeMod release package...");
+        var package = await SafeGetLatestAvs2PipeModPackageAsync(cancellationToken);
+        if (package is not { IsAutomatic: true, Sha256: { Length: 64 } sha256 })
+        {
+            throw new InvalidOperationException("No integrity-verified automatic package was found for Avs2PipeMod.");
+        }
+
+        var manualPackage = ManualToolPackage.Find(SetupDependencyKind.Avs2PipeMod)
+            ?? throw new InvalidOperationException("Managed Avs2PipeMod directory configuration was not found.");
+        var targetDirectory = manualPackage.GetDirectory(_paths.ToolsRootPath);
+        Directory.CreateDirectory(_paths.DownloadsRootPath);
+        var downloadPath = Path.Combine(_paths.DownloadsRootPath, $"avs2pipemod-{Guid.NewGuid():N}.zip");
+        var extractRoot = Path.Combine(_paths.DownloadsRootPath, $"avs2pipemod-{Guid.NewGuid():N}");
+        var language = _appSettingsService.Load().Language;
+
+        try
+        {
+            ReportProgress(progress, SetupDependencyKind.Avs2PipeMod, 20, $"Downloading Avs2PipeMod {package.Version}...");
+            await DownloadFileAsync(package.DownloadUrl, downloadPath, SetupDependencyKind.Avs2PipeMod, progress, cancellationToken);
+
+            ReportProgress(progress, SetupDependencyKind.Avs2PipeMod, 76, "Verifying Avs2PipeMod SHA256 digest...");
+            await PackageIntegrityVerifier.VerifySha256Async(
+                downloadPath,
+                sha256,
+                cancellationToken,
+                "Avs2PipeMod",
+                language);
+
+            ReportProgress(progress, SetupDependencyKind.Avs2PipeMod, 84, "Extracting Avs2PipeMod...");
+            var sourceDirectory = await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Directory.CreateDirectory(extractRoot);
+                ExtractZipArchiveSafely(downloadPath, extractRoot);
+                var extractedExe = manualPackage.FindExecutable(extractRoot)
+                    ?? throw new FileNotFoundException("avs2pipemod64.exe was not found in the archive.");
+                return Path.GetDirectoryName(extractedExe)!;
+            }, cancellationToken);
+
+            ReportProgress(progress, SetupDependencyKind.Avs2PipeMod, 90, "Deploying Avs2PipeMod...");
+            await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ManagedDirectoryInstaller.ReplaceDirectoryByMove(sourceDirectory, targetDirectory);
+            }, cancellationToken);
+
+            var installedExe = manualPackage.FindExecutable(targetDirectory)
+                ?? throw new FileNotFoundException("Avs2PipeMod executable was not found after installation.");
+            ReportProgress(progress, SetupDependencyKind.Avs2PipeMod, 95, "Verifying installed Avs2PipeMod...");
+            var probeOutput = await RunProcessOutputAllowNonZeroAsync(installedExe, ["-version"], cancellationToken, timeoutMs: 20_000);
+            var detectedVersion = ProcessToolProbeService.TryExtractAvs2PipeModVersion(probeOutput);
+            if (!IsInstalledVersionVerified(SetupDependencyKind.Avs2PipeMod, detectedVersion, package.Version))
+            {
+                throw new InvalidOperationException(
+                    $"Avs2PipeMod update verification failed. Installed: {detectedVersion}; expected: {package.Version}.");
+            }
+
+            ReportProgress(progress, SetupDependencyKind.Avs2PipeMod, 100, $"Avs2PipeMod {detectedVersion} is ready.");
+        }
+        finally
+        {
+            BestEffortCleanup.DeleteFile(downloadPath, $"Avs2PipeMod package '{package.AssetName}'");
+            ExecutionOutputStaging.CleanupStagedDirectory(extractRoot);
+        }
+    }
+
+    private async Task InstallOpusToolsAsync(
+        IProgress<SetupInstallProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        ReportProgress(progress, SetupDependencyKind.OpusExt, 10, "Checking opus-tools release package...");
+        var package = await SafeGetLatestOpusToolsPackageAsync(cancellationToken);
+        if (package is not { IsAutomatic: true, Sha256: { Length: 64 } sha256 })
+        {
+            throw new InvalidOperationException("No integrity-verified automatic package was found for opusenc.");
+        }
+
+        var manualPackage = ManualToolPackage.Find(SetupDependencyKind.OpusExt)
+            ?? throw new InvalidOperationException("Managed opusenc directory configuration was not found.");
+        var targetDirectory = manualPackage.GetDirectory(_paths.ToolsRootPath);
+        Directory.CreateDirectory(_paths.DownloadsRootPath);
+        var downloadPath = Path.Combine(_paths.DownloadsRootPath, $"opus-tools-{Guid.NewGuid():N}.zip");
+        var extractRoot = Path.Combine(_paths.DownloadsRootPath, $"opus-tools-{Guid.NewGuid():N}");
+        var language = _appSettingsService.Load().Language;
+
+        try
+        {
+            ReportProgress(progress, SetupDependencyKind.OpusExt, 20, $"Downloading opus-tools {package.Version}...");
+            await DownloadFileAsync(package.DownloadUrl, downloadPath, SetupDependencyKind.OpusExt, progress, cancellationToken);
+
+            ReportProgress(progress, SetupDependencyKind.OpusExt, 76, "Verifying opus-tools SHA256 digest...");
+            await PackageIntegrityVerifier.VerifySha256Async(
+                downloadPath,
+                sha256,
+                cancellationToken,
+                "opus-tools",
+                language);
+
+            ReportProgress(progress, SetupDependencyKind.OpusExt, 84, "Extracting opus-tools...");
+            var sourceDirectory = await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                Directory.CreateDirectory(extractRoot);
+                ExtractZipArchiveSafely(downloadPath, extractRoot);
+                var extractedExe = manualPackage.FindExecutable(extractRoot)
+                    ?? throw new FileNotFoundException("opusenc.exe was not found in the archive.");
+                return Path.GetDirectoryName(extractedExe)!;
+            }, cancellationToken);
+
+            ReportProgress(progress, SetupDependencyKind.OpusExt, 90, "Deploying opusenc...");
+            await Task.Run(() =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ManagedDirectoryInstaller.ReplaceDirectoryByMove(sourceDirectory, targetDirectory);
+            }, cancellationToken);
+
+            var installedExe = manualPackage.FindExecutable(targetDirectory)
+                ?? throw new FileNotFoundException("opusenc.exe was not found after installation.");
+            ReportProgress(progress, SetupDependencyKind.OpusExt, 95, "Verifying installed opusenc...");
+            var versionResult = await RunProcessAsync(installedExe, ["--version"], cancellationToken, timeoutMs: 20_000);
+            var detectedVersion = ProcessToolProbeService.TryExtractOpusEncoderVersion(versionResult.CombinedOutput);
+            if (!IsInstalledVersionVerified(SetupDependencyKind.OpusExt, detectedVersion, package.Version))
+            {
+                throw new InvalidOperationException(
+                    $"opusenc update verification failed. Installed: {detectedVersion}; expected: {package.Version}.");
+            }
+
+            ReportProgress(progress, SetupDependencyKind.OpusExt, 100, $"opusenc {detectedVersion} is ready.");
+        }
+        finally
+        {
+            BestEffortCleanup.DeleteFile(downloadPath, $"opus-tools package '{package.AssetName}'");
+            ExecutionOutputStaging.CleanupStagedDirectory(extractRoot);
+        }
+    }
+
+    private static void ExtractZipArchiveSafely(string archivePath, string destinationDirectory)
+    {
+        var fullDestination = Path.GetFullPath(destinationDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        using var archive = ZipFile.OpenRead(archivePath);
+        foreach (var entry in archive.Entries)
+        {
+            var destinationPath = Path.GetFullPath(Path.Combine(destinationDirectory, entry.FullName));
+            if (!destinationPath.StartsWith(fullDestination, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidDataException($"Archive entry '{entry.FullName}' escapes the extraction directory.");
+            }
+
+            if (string.IsNullOrEmpty(entry.Name))
+            {
+                Directory.CreateDirectory(destinationPath);
+                continue;
+            }
+
+            var entryDirectory = Path.GetDirectoryName(destinationPath);
+            if (!string.IsNullOrWhiteSpace(entryDirectory))
+            {
+                Directory.CreateDirectory(entryDirectory);
+            }
+
+            entry.ExtractToFile(destinationPath, overwrite: true);
+        }
+    }
+
     private static void VerifyInstalledEncoder(EncoderUpdatePackage package, string installedPath)
     {
         if (string.IsNullOrWhiteSpace(installedPath) || !File.Exists(installedPath))
@@ -1271,20 +1614,56 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         ReportProgress(progress, dependencyKind, 100, $"{toolKind.ToDisplayName()} was removed.");
     }
 
-    private Task UninstallManualDependencyAsync(
+    private async Task UninstallManualDependencyAsync(
         SetupDependencyKind kind,
         IProgress<SetupInstallProgress>? progress,
         CancellationToken cancellationToken)
     {
-        return Task.Run(() =>
+        cancellationToken.ThrowIfCancellationRequested();
+        ReportProgress(progress, kind, 25, "Removing installed files...");
+
+        var package = ManualToolPackage.Find(kind)
+            ?? throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
+        var toolsRoot = _paths.ToolsRootPath;
+        var managedDirectory = package.GetDirectory(toolsRoot);
+
+        if (kind == SetupDependencyKind.Deew)
+        {
+            if (Directory.Exists(managedDirectory))
+            {
+                using (await DeewConfigLease.LockToolchainAsync(managedDirectory, cancellationToken))
+                {
+                    foreach (var name in package.ExecutableNames)
+                    {
+                        var candidate = Path.Combine(managedDirectory, name);
+                        if (File.Exists(candidate))
+                        {
+                            File.Delete(candidate);
+                        }
+                    }
+
+                    if (!Directory.EnumerateFileSystemEntries(managedDirectory).Any())
+                    {
+                        Directory.Delete(managedDirectory, recursive: false);
+                    }
+                }
+            }
+
+            foreach (var path in package.GetLegacyPaths(toolsRoot))
+            {
+                if (File.Exists(path))
+                {
+                    File.Delete(path);
+                }
+            }
+
+            ReportProgress(progress, kind, 100, "Installed files were removed.");
+            return;
+        }
+
+        await Task.Run(() =>
         {
             cancellationToken.ThrowIfCancellationRequested();
-            ReportProgress(progress, kind, 25, "Removing installed files...");
-
-            var package = ManualToolPackage.Find(kind)
-                ?? throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
-            var toolsRoot = _paths.ToolsRootPath;
-            var managedDirectory = package.GetDirectory(toolsRoot);
             if (Directory.Exists(managedDirectory))
             {
                 Directory.Delete(managedDirectory, recursive: true);
@@ -1297,9 +1676,9 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
                     File.Delete(path);
                 }
             }
-
-            ReportProgress(progress, kind, 100, "Installed files were removed.");
         }, cancellationToken);
+
+        ReportProgress(progress, kind, 100, "Installed files were removed.");
     }
 
     private Task UninstallVshipPluginAsync(
@@ -1886,15 +2265,78 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         }
     }
 
-    private async Task<string> SafeGetLatestDeewVersionAsync(CancellationToken cancellationToken)
+    private Task<DirectDownloadPackage?> SafeGetLatestDeewPackageAsync(CancellationToken cancellationToken) =>
+        SafeGetGitHubDirectPackageAsync(
+            "pcrlnd/deew",
+            static asset => asset.Name.Equals("deew.exe", StringComparison.OrdinalIgnoreCase),
+            cancellationToken);
+
+    private Task<DirectDownloadPackage?> SafeGetLatestAvs2PipeModPackageAsync(CancellationToken cancellationToken) =>
+        SafeGetGitHubDirectPackageAsync(
+            "chikuzen/avs2pipemod",
+            static asset => asset.Name.StartsWith("avs2pipemod-", StringComparison.OrdinalIgnoreCase)
+                && asset.Name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase),
+            cancellationToken);
+
+    private Task<DirectDownloadPackage?> SafeGetLatestOpusToolsPackageAsync(CancellationToken cancellationToken) =>
+        SafeGetGitHubDirectPackageAsync(
+            "frankie1024/opus-tools-windows-builds",
+            static asset => asset.Name.StartsWith("opus-tools-", StringComparison.OrdinalIgnoreCase)
+                && asset.Name.EndsWith("-x64.zip", StringComparison.OrdinalIgnoreCase),
+            cancellationToken);
+
+    private async Task<DirectDownloadPackage?> SafeGetGitHubDirectPackageAsync(
+        string repository,
+        Func<GitHubReleaseAsset, bool> assetPredicate,
+        CancellationToken cancellationToken)
     {
         try
         {
-            using var response = await _apiHttpClient.GetAsync("https://api.github.com/repos/pcrlnd/deew/releases/latest", cancellationToken);
+            using var response = await _apiHttpClient.GetAsync($"https://api.github.com/repos/{repository}/releases/latest", cancellationToken);
             response.EnsureSuccessStatusCode();
             await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
             var release = await JsonSerializer.DeserializeAsync<GitHubRelease>(stream, JsonOptions, cancellationToken);
-            return release?.TagName?.TrimStart('v', 'V') ?? string.Empty;
+            var version = release?.TagName?.Trim().TrimStart('v', 'V') ?? string.Empty;
+            if (string.IsNullOrWhiteSpace(version))
+            {
+                return null;
+            }
+
+            var releaseUrl = string.IsNullOrWhiteSpace(release?.HtmlUrl)
+                ? $"https://github.com/{repository}/releases/latest"
+                : release.HtmlUrl;
+            var expectedPrefix = $"https://github.com/{repository}/releases/download/";
+            var asset = release?.Assets?.FirstOrDefault(assetPredicate);
+            var digest = PackageIntegrityVerifier.NormalizeSha256Digest(asset?.Digest);
+            var isAutomatic = asset is not null
+                && !string.IsNullOrWhiteSpace(asset.BrowserDownloadUrl)
+                && asset.BrowserDownloadUrl.StartsWith(expectedPrefix, StringComparison.OrdinalIgnoreCase)
+                && digest is { Length: 64 };
+
+            return new DirectDownloadPackage(
+                version,
+                asset?.Name ?? string.Empty,
+                asset?.BrowserDownloadUrl ?? string.Empty,
+                releaseUrl,
+                digest,
+                isAutomatic);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    private async Task<string> SafeGetLatestVshipVersionAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await _apiHttpClient.GetAsync("https://codeberg.org/api/v1/repos/Line-fr/Vship/releases?limit=5", cancellationToken);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var releases = await JsonSerializer.DeserializeAsync<List<CodebergRelease>>(stream, JsonOptions, cancellationToken);
+            var release = releases?.FirstOrDefault(static item => !item.Draft && !item.Prerelease && !string.IsNullOrWhiteSpace(item.TagName));
+            return release?.TagName?.Trim().TrimStart('v', 'V') ?? string.Empty;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -2175,6 +2617,12 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             return av1anComparison < 0;
         }
 
+        if (kind == SetupDependencyKind.OpusExt
+            && TryResolveOpusToolsVersionUpdate(installedVersion, latestVersion, out var opusUpdateAvailable))
+        {
+            return opusUpdateAvailable;
+        }
+
         return AreVersionsComparableAndDifferent(installedVersion, latestVersion);
     }
 
@@ -2230,6 +2678,12 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             return av1anComparison >= 0;
         }
 
+        if (kind == SetupDependencyKind.OpusExt
+            && TryResolveOpusToolsVersionUpdate(installedVersion, expectedVersion, out var opusUpdateAvailable))
+        {
+            return !opusUpdateAvailable;
+        }
+
         var installed = ExtractComparableVersion(installedVersion);
         var expected = ExtractComparableVersion(expectedVersion);
         return installed is not null && expected is not null && installed >= expected;
@@ -2265,6 +2719,93 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
     {
         var match = Regex.Match(value, @"-flowencode\.(\d+)\b", RegexOptions.IgnoreCase);
         return match.Success && int.TryParse(match.Groups[1].Value, out var revision) ? revision : null;
+    }
+
+    private static bool TryResolveOpusToolsVersionUpdate(
+        string installedVersion,
+        string latestVersion,
+        out bool updateAvailable)
+    {
+        updateAvailable = false;
+        if (string.IsNullOrWhiteSpace(installedVersion) || string.IsNullOrWhiteSpace(latestVersion))
+        {
+            return false;
+        }
+
+        var installedBase = ExtractComparableVersion(installedVersion);
+        var latestBase = ExtractComparableVersion(latestVersion);
+        if (installedBase is not null && latestBase is not null && installedBase != latestBase)
+        {
+            updateAvailable = installedBase < latestBase;
+            return true;
+        }
+
+        var installedCommit = ExtractOpusToolsCommit(installedVersion);
+        var latestCommit = ExtractOpusToolsCommit(latestVersion);
+        var installedLibopus = ExtractLibopusVersion(installedVersion);
+        var latestLibopus = ExtractLibopusVersion(latestVersion);
+
+        if (installedCommit is not null && latestCommit is not null && RevisionsMatch(installedCommit, latestCommit))
+        {
+            if (installedLibopus is not null && latestLibopus is not null)
+            {
+                updateAvailable = installedLibopus < latestLibopus;
+            }
+            else
+            {
+                updateAvailable = false;
+            }
+
+            return true;
+        }
+
+        var installedAhead = ExtractGitDescribeDistance(installedVersion);
+        var latestAhead = ExtractGitDescribeDistance(latestVersion);
+        if (installedAhead.HasValue && latestAhead.HasValue && installedAhead.Value != latestAhead.Value)
+        {
+            updateAvailable = installedAhead.Value < latestAhead.Value;
+            return true;
+        }
+
+        if (!installedAhead.HasValue && latestAhead is > 0)
+        {
+            updateAvailable = true;
+            return true;
+        }
+
+        if (installedLibopus is not null && latestLibopus is not null && installedLibopus != latestLibopus)
+        {
+            updateAvailable = installedLibopus < latestLibopus;
+            return true;
+        }
+
+        if (installedCommit is not null && latestCommit is not null)
+        {
+            updateAvailable = true;
+            return true;
+        }
+
+        return false;
+    }
+
+    private static string? ExtractOpusToolsCommit(string value)
+    {
+        var gitDescribeMatch = Regex.Match(value, @"-g([a-f0-9]{7,40})\b", RegexOptions.IgnoreCase);
+        return gitDescribeMatch.Success
+            ? gitDescribeMatch.Groups[1].Value.ToLowerInvariant()
+            : ExtractGitRevision(value);
+    }
+
+    private static int? ExtractGitDescribeDistance(string value)
+    {
+        var match = Regex.Match(value, @"\d+(?:\.\d+)+-(\d+)-g[a-f0-9]{7,40}\b", RegexOptions.IgnoreCase);
+        return match.Success && int.TryParse(match.Groups[1].Value, out var distance) ? distance : null;
+    }
+
+    private static Version? ExtractLibopusVersion(string value)
+    {
+        var match = Regex.Match(value, @"\blibopus[\s-]+(\d+(?:\.\d+)+)", RegexOptions.IgnoreCase);
+        return match.Success && Version.TryParse(match.Groups[1].Value, out var version) ? version : null;
     }
 
     private static bool TryResolveEncoderVersionUpdate(
@@ -2520,6 +3061,70 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         }
     }
 
+    private async Task<string> RunProcessOutputAllowNonZeroAsync(
+        string fileName,
+        IReadOnlyList<string> arguments,
+        CancellationToken cancellationToken,
+        int timeoutMs)
+    {
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo
+            {
+                FileName = fileName,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+                WorkingDirectory = Path.GetDirectoryName(fileName) ?? AppContext.BaseDirectory
+            }
+        };
+
+        foreach (var argument in arguments)
+        {
+            process.StartInfo.ArgumentList.Add(argument);
+        }
+
+        var outputLines = new ConcurrentQueue<string>();
+        var errorLines = new ConcurrentQueue<string>();
+        cancellationToken.ThrowIfCancellationRequested();
+        process.Start();
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(timeoutMs);
+        using var registration = timeoutCts.Token.Register(() =>
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(true);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Failed to terminate probe process after cancellation. {ex}");
+            }
+        });
+
+        var stdoutTask = PumpReaderAsync(process.StandardOutput, outputLines, null, timeoutCts.Token);
+        var stderrTask = PumpReaderAsync(process.StandardError, errorLines, null, timeoutCts.Token);
+
+        try
+        {
+            await process.WaitForExitAsync(timeoutCts.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException($"Command timed out: {fileName}");
+        }
+
+        await Task.WhenAll(stdoutTask, stderrTask);
+        return string.Join(
+            Environment.NewLine,
+            new[] { string.Join(Environment.NewLine, outputLines), string.Join(Environment.NewLine, errorLines) }
+                .Where(static part => !string.IsNullOrWhiteSpace(part)));
+    }
+
     private async Task<ProcessExecutionResult> RunProcessAsync(
         string fileName,
         IReadOnlyList<string> arguments,
@@ -2682,4 +3287,17 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         string Name,
         string Url,
         [property: JsonPropertyName("sha256_sum")] string? Sha256Sum);
+
+    private sealed record DirectDownloadPackage(
+        string Version,
+        string AssetName,
+        string DownloadUrl,
+        string ReleaseUrl,
+        string? Sha256,
+        bool IsAutomatic);
+
+    private sealed record CodebergRelease(
+        [property: JsonPropertyName("tag_name")] string? TagName,
+        [property: JsonPropertyName("draft")] bool Draft,
+        [property: JsonPropertyName("prerelease")] bool Prerelease);
 }

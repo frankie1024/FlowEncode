@@ -333,8 +333,8 @@ public static class ProgressEffects
             var backWaveGeometry = CreateVerticalWaveAreaGeometry(compositor, wavePeriodY, CrossSectionWaveAmplitude * 0.92f, phaseShift: 2.1f);
             var backWaveShape = compositor.CreateSpriteShape(backWaveGeometry);
             backWaveShape.FillBrush = compositor.CreateColorBrush(isLight
-                ? Windows.UI.Color.FromArgb(42, 15, 123, 15)
-                : Windows.UI.Color.FromArgb(40, 108, 203, 95));
+                ? Windows.UI.Color.FromArgb(46, 0, 168, 111)
+                : Windows.UI.Color.FromArgb(52, 0, 168, 111));
             backWaveVisual.Shapes.Add(backWaveShape);
 
             var backWaveOffset = compositor.CreateExpressionAnimation("Vector3(props.FillX + 2.8 - 2600.0, props.BackWaveY, 0)");
@@ -361,15 +361,15 @@ public static class ProgressEffects
             baseBrush.EndPoint = new Vector2(0.5f, 1f);
             if (isLight)
             {
-                baseBrush.ColorStops.Add(compositor.CreateColorGradientStop(0f, Windows.UI.Color.FromArgb(74, 15, 123, 15)));
-                baseBrush.ColorStops.Add(compositor.CreateColorGradientStop(0.55f, Windows.UI.Color.FromArgb(96, 15, 123, 15)));
-                baseBrush.ColorStops.Add(compositor.CreateColorGradientStop(1f, Windows.UI.Color.FromArgb(116, 15, 123, 15)));
+                baseBrush.ColorStops.Add(compositor.CreateColorGradientStop(0f, Windows.UI.Color.FromArgb(84, 0, 168, 111)));
+                baseBrush.ColorStops.Add(compositor.CreateColorGradientStop(0.55f, Windows.UI.Color.FromArgb(116, 0, 168, 111)));
+                baseBrush.ColorStops.Add(compositor.CreateColorGradientStop(1f, Windows.UI.Color.FromArgb(148, 0, 168, 111)));
             }
             else
             {
-                baseBrush.ColorStops.Add(compositor.CreateColorGradientStop(0f, Windows.UI.Color.FromArgb(58, 108, 203, 95)));
-                baseBrush.ColorStops.Add(compositor.CreateColorGradientStop(0.55f, Windows.UI.Color.FromArgb(78, 108, 203, 95)));
-                baseBrush.ColorStops.Add(compositor.CreateColorGradientStop(1f, Windows.UI.Color.FromArgb(96, 108, 203, 95)));
+                baseBrush.ColorStops.Add(compositor.CreateColorGradientStop(0f, Windows.UI.Color.FromArgb(92, 0, 168, 111)));
+                baseBrush.ColorStops.Add(compositor.CreateColorGradientStop(0.55f, Windows.UI.Color.FromArgb(132, 0, 168, 111)));
+                baseBrush.ColorStops.Add(compositor.CreateColorGradientStop(1f, Windows.UI.Color.FromArgb(166, 0, 168, 111)));
             }
 
             baseWater.Brush = baseBrush;
@@ -387,11 +387,11 @@ public static class ProgressEffects
                 durationSeconds: 4.8,
                 phaseShift: 0f,
                 ribbonColor: isLight
-                    ? Windows.UI.Color.FromArgb(38, 255, 255, 255)
-                    : Windows.UI.Color.FromArgb(28, 220, 255, 228),
+                    ? Windows.UI.Color.FromArgb(34, 255, 255, 255)
+                    : Windows.UI.Color.FromArgb(24, 206, 250, 232),
                 crestColor: isLight
-                    ? Windows.UI.Color.FromArgb(50, 255, 255, 255)
-                    : Windows.UI.Color.FromArgb(36, 235, 255, 240));
+                    ? Windows.UI.Color.FromArgb(46, 255, 255, 255)
+                    : Windows.UI.Color.FromArgb(34, 224, 255, 242));
 
             AddWaterRippleRibbon(
                 waterBody,
@@ -404,11 +404,11 @@ public static class ProgressEffects
                 durationSeconds: 6.6,
                 phaseShift: 2.3f,
                 ribbonColor: isLight
-                    ? Windows.UI.Color.FromArgb(30, 255, 255, 255)
-                    : Windows.UI.Color.FromArgb(22, 220, 255, 228),
+                    ? Windows.UI.Color.FromArgb(26, 255, 255, 255)
+                    : Windows.UI.Color.FromArgb(18, 206, 250, 232),
                 crestColor: isLight
-                    ? Windows.UI.Color.FromArgb(40, 255, 255, 255)
-                    : Windows.UI.Color.FromArgb(28, 235, 255, 240));
+                    ? Windows.UI.Color.FromArgb(36, 255, 255, 255)
+                    : Windows.UI.Color.FromArgb(26, 224, 255, 242));
 
             // 2c) Slow forward current sheen band
             AddWaterCurrentBand(waterBody, compositor, isLight);
@@ -424,8 +424,8 @@ public static class ProgressEffects
             var rimGeometry = CreateVerticalWaveStrokeGeometry(compositor, wavePeriodY, CrossSectionWaveAmplitude, phaseShift: 0f);
             var rimShape = compositor.CreateSpriteShape(rimGeometry);
             rimShape.StrokeBrush = compositor.CreateColorBrush(isLight
-                ? Windows.UI.Color.FromArgb(148, 255, 255, 255)
-                : Windows.UI.Color.FromArgb(124, 215, 255, 224));
+                ? Windows.UI.Color.FromArgb(136, 255, 255, 255)
+                : Windows.UI.Color.FromArgb(108, 214, 255, 238));
             rimShape.StrokeThickness = 1.5f;
             rimVisual.Shapes.Add(rimShape);
 
@@ -635,8 +635,8 @@ public static class ProgressEffects
             brush.StartPoint = new Vector2(0f, 0.5f);
             brush.EndPoint = new Vector2(1f, 0.5f);
             var peakColor = isLight
-                ? Windows.UI.Color.FromArgb(38, 255, 255, 255)
-                : Windows.UI.Color.FromArgb(28, 230, 255, 235);
+                ? Windows.UI.Color.FromArgb(34, 255, 255, 255)
+                : Windows.UI.Color.FromArgb(24, 214, 255, 238);
             brush.ColorStops.Add(compositor.CreateColorGradientStop(0f, Colors.Transparent));
             brush.ColorStops.Add(compositor.CreateColorGradientStop(0.5f, peakColor));
             brush.ColorStops.Add(compositor.CreateColorGradientStop(1f, Colors.Transparent));
@@ -663,8 +663,8 @@ public static class ProgressEffects
         {
             var random = new Random(31);
             var ringBrush = compositor.CreateColorBrush(isLight
-                ? Windows.UI.Color.FromArgb(156, 12, 96, 20)
-                : Windows.UI.Color.FromArgb(196, 235, 255, 240));
+                ? Windows.UI.Color.FromArgb(136, 0, 135, 88)
+                : Windows.UI.Color.FromArgb(172, 214, 255, 238));
             var glintBrush = compositor.CreateColorBrush(isLight
                 ? Windows.UI.Color.FromArgb(220, 255, 255, 255)
                 : Windows.UI.Color.FromArgb(235, 255, 255, 255));

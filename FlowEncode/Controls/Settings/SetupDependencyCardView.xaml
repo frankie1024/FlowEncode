@@ -5,7 +5,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:FlowEncode.Controls.Settings">
-    <Border Margin="0,0,0,12" Padding="{StaticResource AppCardPadding}" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
+    <Border Margin="{StaticResource AppBottomSpacingM}" Padding="{StaticResource AppCardPadding}" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
         <StackPanel Spacing="{StaticResource AppSpacingS}">
             <!-- Header: Left (Title + Status Pill + Version/Update Chips) | Right (Primary / Check Update + Secondary + Overflow) -->
             <Grid ColumnSpacing="{StaticResource AppSpacingL}">
@@ -14,55 +14,49 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Spacing="6" VerticalAlignment="Center">
+                <StackPanel Spacing="{StaticResource AppSpacingS}" VerticalAlignment="Center">
                     <!-- Line 1: Title + Status Pill (Grid keeps pill visible on narrow widths) -->
                     <Grid HorizontalAlignment="Left" ColumnSpacing="{StaticResource AppSpacingS}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppCardTitleFontSize}" FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Title}" VerticalAlignment="Center" />
+                        <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppItemTitleFontSize}" FontWeight="SemiBold" Text="{Binding Title}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Title}" VerticalAlignment="Center" />
 
-                        <Border Grid.Column="1" Padding="8,2" CornerRadius="4" Background="{ThemeResource AppSuccessSoftBrush}" Visibility="{Binding ReadyBadgeVisibility}" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <FontIcon FontSize="11" Glyph="&#xE73E;" Foreground="{ThemeResource AppSuccessBrush}" VerticalAlignment="Center" />
-                                <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppSuccessBrush}" Text="{Binding StatusTitle}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingXS}" Padding="4,2" Visibility="{Binding ReadyBadgeVisibility}" VerticalAlignment="Center">
+                            <FontIcon FontSize="11" Glyph="&#xE73E;" Foreground="{ThemeResource AppSuccessBrush}" VerticalAlignment="Center" />
+                            <TextBlock FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding StatusTitle}" VerticalAlignment="Center" />
+                        </StackPanel>
 
-                        <Border Grid.Column="1" Padding="8,2" CornerRadius="4" Background="{ThemeResource AppWarningSoftBrush}" Visibility="{Binding WarningBadgeVisibility}" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <FontIcon FontSize="11" Glyph="&#xE7BA;" Foreground="{ThemeResource AppWarningBrush}" VerticalAlignment="Center" />
-                                <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppWarningBrush}" Text="{Binding StatusTitle}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingXS}" Padding="4,2" Visibility="{Binding WarningBadgeVisibility}" VerticalAlignment="Center">
+                            <FontIcon FontSize="11" Glyph="&#xE7BA;" Foreground="{ThemeResource AppWarningBrush}" VerticalAlignment="Center" />
+                            <TextBlock FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource AppWarningBrush}" Text="{Binding StatusTitle}" VerticalAlignment="Center" />
+                        </StackPanel>
 
-                        <Border Grid.Column="1" Padding="8,2" CornerRadius="4" Background="{ThemeResource AppErrorSoftBrush}" Visibility="{Binding BlockedBadgeVisibility}" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <FontIcon FontSize="11" Glyph="&#xE783;" Foreground="{ThemeResource AppErrorBrush}" VerticalAlignment="Center" />
-                                <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppErrorBrush}" Text="{Binding StatusTitle}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Border>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingXS}" Padding="4,2" Visibility="{Binding BlockedBadgeVisibility}" VerticalAlignment="Center">
+                            <FontIcon FontSize="11" Glyph="&#xE783;" Foreground="{ThemeResource AppErrorBrush}" VerticalAlignment="Center" />
+                            <TextBlock FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource AppErrorBrush}" Text="{Binding StatusTitle}" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Grid>
 
                     <!-- Line 2: Version Chip + Minimum Floor Chip + Detected Update Pill / Up-to-date -->
-                    <StackPanel Orientation="Horizontal" Spacing="6" Visibility="{Binding MetadataRowVisibility}">
-                        <Border Padding="8,2" CornerRadius="4" Background="{ThemeResource AppNeutralSoftBrush}" Visibility="{Binding VersionBadgeVisibility}" VerticalAlignment="Center">
-                            <TextBlock FontFamily="{StaticResource AppMonoFont}" FontSize="12" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding VersionBadgeText}" />
+                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" Visibility="{Binding MetadataRowVisibility}">
+                        <Border Padding="{StaticResource AppBadgePadding}" CornerRadius="{StaticResource AppControlCornerRadius}" Background="{ThemeResource AppNeutralSoftBrush}" Visibility="{Binding VersionBadgeVisibility}" VerticalAlignment="Center">
+                            <TextBlock FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding VersionBadgeText}" />
                         </Border>
 
-                        <Border Padding="8,2" CornerRadius="4" Background="{ThemeResource AppWarningSoftBrush}" Visibility="{Binding MinimumRequirementVisibility}" VerticalAlignment="Center">
-                            <TextBlock FontFamily="{StaticResource AppMonoFont}" FontSize="12" Foreground="{ThemeResource AppWarningBrush}" Text="{Binding MinimumRequirementText}" />
+                        <Border Padding="{StaticResource AppBadgePadding}" CornerRadius="{StaticResource AppControlCornerRadius}" Background="{ThemeResource AppWarningSoftBrush}" Visibility="{Binding MinimumRequirementVisibility}" VerticalAlignment="Center">
+                            <TextBlock FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource AppWarningBrush}" Text="{Binding MinimumRequirementText}" />
                         </Border>
 
-                        <Border Padding="8,2" CornerRadius="4" Background="{ThemeResource AppAccentSoftBrush}" Visibility="{Binding UpdateBadgeVisibility}" VerticalAlignment="Center">
-                            <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Border Padding="{StaticResource AppBadgePadding}" CornerRadius="{StaticResource AppControlCornerRadius}" Background="{ThemeResource AppAccentSoftBrush}" Visibility="{Binding UpdateBadgeVisibility}" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingXS}">
                                 <FontIcon FontSize="11" Glyph="&#xE74A;" Foreground="{ThemeResource AppAccentBrush}" VerticalAlignment="Center" />
-                                <TextBlock FontSize="12" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" Text="{Binding UpdateBadgeText}" VerticalAlignment="Center" />
+                                <TextBlock FontSize="{StaticResource AppSmallFontSize}" FontWeight="SemiBold" Foreground="{ThemeResource AppAccentBrush}" Text="{Binding UpdateBadgeText}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>
 
-                        <TextBlock VerticalAlignment="Center" FontSize="12" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding UpToDateBadgeText}" Visibility="{Binding UpToDateBadgeVisibility}" />
+                        <TextBlock VerticalAlignment="Center" FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding UpToDateBadgeText}" Visibility="{Binding UpToDateBadgeVisibility}" />
                     </StackPanel>
                 </StackPanel>
 
@@ -74,20 +68,15 @@
 
                     <Button Style="{StaticResource StandardButtonStyle}" Content="{Binding Module.Texts.DeewComponentsDownloadButton, ElementName=Root}" Visibility="{x:Bind ResolveDeewDownloadVisibility(DeewDownloadVisibility, DataContext), Mode=OneWay}" IsEnabled="{Binding DeewComponentsDownloadEnabled}" ToolTipService.ToolTip="{Binding Module.Texts.DeewComponentsDownloadHint, ElementName=Root}" Click="DownloadDeewComponentsButton_Click" />
 
-                    <!-- Step 1: Check for updates (shown when ready and no update detected yet) -->
-                    <Button Style="{StaticResource StandardButtonStyle}" AutomationProperties.Name="{Binding CheckUpdateButtonText}" Visibility="{Binding CheckUpdateButtonVisibility}" IsEnabled="{Binding CheckUpdateActionEnabled}" ToolTipService.ToolTip="{Binding CheckUpdateButtonText}" Click="CheckSingleDependencyUpdateButton_Click">
-                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                            <SymbolIcon Symbol="Find" />
-                            <TextBlock Text="{Binding CheckUpdateButtonText}" />
-                        </StackPanel>
-                    </Button>
+                    <!-- Step 1: Check for updates (clean text button without search icon) -->
+                    <Button Style="{StaticResource StandardButtonStyle}" Content="{Binding CheckUpdateButtonText}" AutomationProperties.Name="{Binding CheckUpdateButtonText}" Visibility="{Binding CheckUpdateButtonVisibility}" IsEnabled="{Binding CheckUpdateActionEnabled}" ToolTipService.ToolTip="{Binding CheckUpdateButtonText}" Click="CheckSingleDependencyUpdateButton_Click" />
 
                     <!-- Step 2 / Missing / Below Min: Explicit Primary Action (Install / Update / Repair / Import / Download) -->
                     <Border Background="Transparent" Visibility="{Binding PrimaryActionVisibility}">
                         <ToolTipService.ToolTip>
                             <ToolTip MaxWidth="420"><TextBlock Text="{Binding PrimaryActionToolTip}" TextWrapping="Wrap" /></ToolTip>
                         </ToolTipService.ToolTip>
-                        <Button AutomationProperties.Name="{Binding PrimaryActionText}" Tag="{Binding Kind}" Click="InstallSetupDependencyButton_Click" IsEnabled="{Binding PrimaryActionEnabled}" IsHitTestVisible="{Binding PrimaryActionEnabled}" AutomationProperties.HelpText="{Binding PrimaryActionToolTip}" Style="{StaticResource AccentButtonStyle}">
+                        <Button AutomationProperties.Name="{Binding PrimaryActionText}" Tag="{Binding Kind}" Click="InstallSetupDependencyButton_Click" IsEnabled="{Binding PrimaryActionEnabled}" IsHitTestVisible="{Binding PrimaryActionEnabled}" AutomationProperties.HelpText="{Binding PrimaryActionToolTip}" Style="{StaticResource AccentButtonStyle}" MinHeight="{StaticResource AppButtonMinHeight}" Padding="{StaticResource AppButtonPadding}" CornerRadius="{StaticResource AppControlCornerRadius}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                 <SymbolIcon Symbol="{Binding PrimaryActionIcon}" />
                                 <TextBlock Text="{Binding PrimaryActionText}" />
@@ -97,22 +86,26 @@
 
                     <!-- Overflow Menu (Check update / Pin path / Release page / Uninstall) -->
                     <Button Style="{StaticResource IconButtonStyle}" AutomationProperties.Name="{Binding MoreActionText}" ToolTipService.ToolTip="{Binding MoreActionText}" Visibility="{Binding MoreActionsVisibility}" IsEnabled="{Binding MoreActionsEnabled}" Click="MoreDependencyActionsButton_Click">
-                        <FontIcon FontSize="14" Glyph="&#xE712;" />
+                        <FontIcon FontSize="{StaticResource AppBodyFontSize}" Glyph="&#xE712;" />
                     </Button>
                 </StackPanel>
             </Grid>
 
             <!-- Contextual Detail -->
-            <TextBlock Foreground="{ThemeResource SubtleTextBrush}" FontSize="13" Text="{Binding StatusText}" TextWrapping="WrapWholeWords" MaxLines="2" TextTrimming="CharacterEllipsis"
+            <TextBlock Foreground="{ThemeResource SubtleTextBrush}" FontSize="{StaticResource AppSmallFontSize}" Text="{Binding StatusText}" TextWrapping="WrapWholeWords" MaxLines="2" TextTrimming="CharacterEllipsis"
                        ToolTipService.ToolTip="{Binding StatusText}" Visibility="{Binding StatusTextVisibility}" />
 
-            <!-- Contextual Warning Callout -->
-            <Border Padding="10,6" CornerRadius="4" Background="{ThemeResource AppWarningSoftBrush}" BorderBrush="{ThemeResource AppWarningBrush}" BorderThickness="2,0,0,0" Visibility="{Binding WarningVisibility}">
-                <TextBlock Foreground="{ThemeResource AppWarningBrush}" FontSize="12" Text="{Binding WarningText}" TextWrapping="WrapWholeWords" />
+            <!-- Neutral Informational Note (e.g. external location / manual pin) -->
+            <TextBlock Foreground="{ThemeResource SubtleTextBrush}" FontSize="{StaticResource AppSmallFontSize}" Text="{Binding NoteText}" TextWrapping="WrapWholeWords"
+                       Visibility="{Binding NoteVisibility}" />
+
+            <!-- Genuine Warning Callout (below minimum version / missing multilib / missing SHA256) -->
+            <Border Padding="{StaticResource AppCalloutPadding}" CornerRadius="{StaticResource AppControlCornerRadius}" Background="{ThemeResource AppWarningSoftBrush}" BorderBrush="{ThemeResource AppWarningBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" Visibility="{Binding WarningVisibility}">
+                <TextBlock Foreground="{ThemeResource AppWarningBrush}" FontSize="{StaticResource AppSmallFontSize}" Text="{Binding WarningText}" TextWrapping="WrapWholeWords" />
             </Border>
 
             <!-- Active Install/Update Progress -->
-            <Grid RowSpacing="6" Visibility="{Binding ProgressVisibility}">
+            <Grid RowSpacing="{StaticResource AppSpacingS}" Visibility="{Binding ProgressVisibility}">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
@@ -122,8 +115,8 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <TextBlock FontSize="12" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding InstallProgressText}" TextWrapping="WrapWholeWords" />
-                <TextBlock Grid.Column="1" FontSize="12" FontFamily="{StaticResource AppMonoFont}" Text="{Binding InstallProgressPercentText}" />
+                <TextBlock FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding InstallProgressText}" TextWrapping="WrapWholeWords" />
+                <TextBlock Grid.Column="1" FontSize="{StaticResource AppSmallFontSize}" FontFamily="{StaticResource AppMonoFont}" Text="{Binding InstallProgressPercentText}" />
                 <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Height="6" Foreground="{ThemeResource QueueProgressFillBrush}" Background="{ThemeResource QueueProgressSoftBrush}" Minimum="0" Maximum="100" Value="{Binding InstallProgressPercent}" IsIndeterminate="{Binding IsInstallIndeterminate}" />
             </Grid>
 

@@ -72,10 +72,11 @@ internal static class NamingAndPreflightDialogs
         {
             Text = currentDisplayTemplate,
             FontFamily = monoFont,
-            FontSize = 12,
-            Opacity = 0.78,
+            FontSize = UiTokens.CaptionFontSize,
+            Foreground = ResolveThemeBrush(ElementTheme.Default, "SubtleTextBrush"),
             TextWrapping = TextWrapping.Wrap
         };
+        flyout.Opened += (_, _) => currentText.Foreground = ResolveThemeBrush(panel.ActualTheme, "SubtleTextBrush");
         panel.Children.Add(currentText);
 
         var compactBtn = new Button
@@ -127,38 +128,29 @@ internal static class NamingAndPreflightDialogs
         {
             FontSize = 12,
             TextWrapping = TextWrapping.Wrap,
-            Visibility = Visibility.Collapsed
+            Visibility = Visibility.Collapsed,
+            Foreground = ResolveThemeBrush(theme, "AppErrorBrush")
         };
-        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue("AppErrorBrush", out var errBrushObj)
-            && errBrushObj is Brush errBrush)
-        {
-            errorText.Foreground = errBrush;
-        }
 
         var previewStack = new StackPanel { Spacing = 4 };
         var previewBorder = new Border
         {
             Padding = new Thickness(10, 8, 10, 8),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(4),
             BorderThickness = new Thickness(1),
+            Background = ResolveThemeBrush(theme, "CardAltBrush"),
+            BorderBrush = ResolveThemeBrush(theme, "CardBorderBrush"),
             Child = previewStack
         };
-        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue("CardAltBrush", out var altObj) && altObj is Brush altBrush)
-        {
-            previewBorder.Background = altBrush;
-        }
-        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue("CardBorderBrush", out var bdrObj) && bdrObj is Brush bdrBrush)
-        {
-            previewBorder.BorderBrush = bdrBrush;
-        }
 
+        var standardButtonStyle = ResolveStyle("StandardButtonStyle");
         var presetRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        var compactPresetBtn = new Button { Content = texts.OutputNamingCompactPresetButton };
-        var standardPresetBtn = new Button { Content = texts.OutputNamingStandardPresetButton };
+        var compactPresetBtn = new Button { Content = texts.OutputNamingCompactPresetButton, Style = standardButtonStyle };
+        var standardPresetBtn = new Button { Content = texts.OutputNamingStandardPresetButton, Style = standardButtonStyle };
         presetRow.Children.Add(compactPresetBtn);
         presetRow.Children.Add(standardPresetBtn);
 
-        var chipPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var chipPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = UiTokens.SpacingS };
         foreach (var key in OutputNamingTemplate.Placeholders)
         {
             var token = $"{{{key}}}";
@@ -223,22 +215,22 @@ internal static class NamingAndPreflightDialogs
                     continue;
                 }
 
-                var row = new Grid { ColumnSpacing = 12 };
+                var row = new Grid { ColumnSpacing = UiTokens.SpacingM };
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
                 var labelBlock = new TextBlock
                 {
                     Text = label,
-                    FontSize = 12,
-                    Opacity = 0.72,
+                    FontSize = UiTokens.CaptionFontSize,
+                    Foreground = ResolveThemeBrush(theme, "SubtleTextBrush"),
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 var valueBlock = new TextBlock
                 {
                     Text = rendered,
                     FontFamily = monoFont,
-                    FontSize = 12,
+                    FontSize = UiTokens.CaptionFontSize,
                     HorizontalAlignment = HorizontalAlignment.Right,
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     VerticalAlignment = VerticalAlignment.Center
@@ -255,11 +247,12 @@ internal static class NamingAndPreflightDialogs
         standardPresetBtn.Click += (_, _) => inputBox.Text = OutputNamingTemplate.StandardPreset;
         inputBox.TextChanged += (_, _) => RefreshPreview();
 
-        var rootPanel = new StackPanel { Spacing = 10, MinWidth = 440 };
+        var subtleBrush = ResolveThemeBrush(theme, "SubtleTextBrush");
+        var rootPanel = new StackPanel { Spacing = UiTokens.SpacingM, MinWidth = 440 };
         rootPanel.Children.Add(presetRow);
         rootPanel.Children.Add(inputBox);
         rootPanel.Children.Add(errorText);
-        rootPanel.Children.Add(new TextBlock { Text = texts.OutputNamingInsertHint, FontSize = 12, Opacity = 0.78 });
+        rootPanel.Children.Add(new TextBlock { Text = texts.OutputNamingInsertHint, FontSize = UiTokens.CaptionFontSize, Foreground = subtleBrush });
         rootPanel.Children.Add(new ScrollViewer
         {
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
@@ -269,11 +262,11 @@ internal static class NamingAndPreflightDialogs
         rootPanel.Children.Add(new TextBlock
         {
             Text = texts.OutputNamingHdrNote,
-            FontSize = 12,
-            Opacity = 0.72,
+            FontSize = UiTokens.CaptionFontSize,
+            Foreground = subtleBrush,
             TextWrapping = TextWrapping.Wrap
         });
-        rootPanel.Children.Add(new TextBlock { Text = texts.OutputNamingPreviewHeader, FontSize = 12, FontWeight = FontWeights.SemiBold });
+        rootPanel.Children.Add(new TextBlock { Text = texts.OutputNamingPreviewHeader, FontSize = UiTokens.CaptionFontSize, FontWeight = FontWeights.SemiBold });
         rootPanel.Children.Add(previewBorder);
 
         dialog.Content = rootPanel;
@@ -300,17 +293,18 @@ internal static class NamingAndPreflightDialogs
         var colorToggle = CreateRuleToggle(current.CheckColorAndHdr, texts);
         var argsToggle = CreateRuleToggle(current.CheckArgumentConflicts, texts);
 
-        var content = new StackPanel { Spacing = 10, MinWidth = 380 };
+        var subtleBrush = ResolveThemeBrush(theme, "SubtleTextBrush");
+        var content = new StackPanel { Spacing = UiTokens.SpacingM, MinWidth = 380 };
         content.Children.Add(new TextBlock
         {
             Text = texts.EncodePreflightRulesDialogHint,
-            FontSize = 12,
-            Opacity = 0.76,
+            FontSize = UiTokens.CaptionFontSize,
+            Foreground = subtleBrush,
             TextWrapping = TextWrapping.Wrap
         });
-        content.Children.Add(BuildRuleRow(texts.PreflightRuleVsDebugTitle, texts.PreflightRuleVsDebugDetail, vsToggle));
-        content.Children.Add(BuildRuleRow(texts.PreflightRuleColorTitle, texts.PreflightRuleColorDetail, colorToggle));
-        content.Children.Add(BuildRuleRow(texts.PreflightRuleArgsTitle, texts.PreflightRuleArgsDetail, argsToggle));
+        content.Children.Add(BuildRuleRow(texts.PreflightRuleVsDebugTitle, texts.PreflightRuleVsDebugDetail, vsToggle, theme));
+        content.Children.Add(BuildRuleRow(texts.PreflightRuleColorTitle, texts.PreflightRuleColorDetail, colorToggle, theme));
+        content.Children.Add(BuildRuleRow(texts.PreflightRuleArgsTitle, texts.PreflightRuleArgsDetail, argsToggle, theme));
 
         var dialog = new ContentDialog
         {
@@ -344,25 +338,20 @@ internal static class NamingAndPreflightDialogs
         EncodePreflightReport report,
         string ownerName)
     {
+        var subtleBrush = ResolveThemeBrush(theme, "SubtleTextBrush");
         var listPanel = new StackPanel { Spacing = 8 };
         foreach (var issue in report.Issues)
         {
+            var bgKey = issue.Severity == EncodePreflightSeverity.HighRisk ? "AppErrorSoftBrush" : "AppWarningSoftBrush";
+            var bdrKey = issue.Severity == EncodePreflightSeverity.HighRisk ? "AppErrorBorderBrush" : "AppWarningBorderBrush";
             var itemBorder = new Border
             {
                 Padding = new Thickness(10, 8, 10, 8),
-                CornerRadius = new CornerRadius(6),
-                BorderThickness = new Thickness(1)
+                CornerRadius = new CornerRadius(4),
+                BorderThickness = new Thickness(1),
+                Background = ResolveThemeBrush(theme, bgKey),
+                BorderBrush = ResolveThemeBrush(theme, bdrKey)
             };
-            var bgKey = issue.Severity == EncodePreflightSeverity.HighRisk ? "AppErrorSoftBrush" : "AppWarningSoftBrush";
-            var bdrKey = issue.Severity == EncodePreflightSeverity.HighRisk ? "AppErrorBrush" : "AppWarningBrush";
-            if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue(bgKey, out var bg) && bg is Brush bgBrush)
-            {
-                itemBorder.Background = bgBrush;
-            }
-            if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue(bdrKey, out var bdr) && bdr is Brush bdrBrush)
-            {
-                itemBorder.BorderBrush = bdrBrush;
-            }
 
             var itemStack = new StackPanel { Spacing = 2 };
             itemStack.Children.Add(new TextBlock
@@ -376,19 +365,19 @@ internal static class NamingAndPreflightDialogs
             {
                 Text = issue.Detail,
                 FontSize = 12,
-                Opacity = 0.82,
+                Foreground = subtleBrush,
                 TextWrapping = TextWrapping.Wrap
             });
             itemBorder.Child = itemStack;
             listPanel.Children.Add(itemBorder);
         }
 
-        var content = new StackPanel { Spacing = 10, MinWidth = 380 };
+        var content = new StackPanel { Spacing = UiTokens.SpacingM, MinWidth = 380 };
         content.Children.Add(new TextBlock
         {
             Text = texts.PreflightConfirmMessage,
-            FontSize = 12,
-            Opacity = 0.8,
+            FontSize = UiTokens.CaptionFontSize,
+            Foreground = subtleBrush,
             TextWrapping = TextWrapping.Wrap
         });
         content.Children.Add(new ScrollViewer
@@ -436,7 +425,7 @@ internal static class NamingAndPreflightDialogs
         VerticalAlignment = VerticalAlignment.Center
     };
 
-    private static Border BuildRuleRow(string title, string detail, ToggleSwitch toggle)
+    private static Border BuildRuleRow(string title, string detail, ToggleSwitch toggle, ElementTheme theme)
     {
         var grid = new Grid { ColumnSpacing = 12 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -444,29 +433,55 @@ internal static class NamingAndPreflightDialogs
 
         var textStack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         textStack.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 13, TextWrapping = TextWrapping.Wrap });
-        textStack.Children.Add(new TextBlock { Text = detail, FontSize = 12, Opacity = 0.74, TextWrapping = TextWrapping.Wrap });
+        textStack.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = ResolveThemeBrush(theme, "SubtleTextBrush"), TextWrapping = TextWrapping.Wrap });
         grid.Children.Add(textStack);
         Grid.SetColumn(toggle, 1);
         grid.Children.Add(toggle);
 
-        var border = new Border
+        return new Border
         {
             Padding = new Thickness(10, 8, 10, 8),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(4),
             BorderThickness = new Thickness(1),
+            Background = ResolveThemeBrush(theme, "CardAltBrush"),
+            BorderBrush = ResolveThemeBrush(theme, "CardBorderBrush"),
             Child = grid
         };
-        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue("CardAltBrush", out var alt) && alt is Brush altBrush)
+    }
+
+    private static Brush? ResolveThemeBrush(ElementTheme theme, string key)
+    {
+        var resources = Microsoft.UI.Xaml.Application.Current?.Resources;
+        if (resources is null) return null;
+        var themeKey = UiMotionPolicy.IsHighContrastEnabled()
+            ? "HighContrast"
+            : theme switch
+            {
+                ElementTheme.Dark => "Dark",
+                ElementTheme.Light => "Light",
+                _ => Microsoft.UI.Xaml.Application.Current?.RequestedTheme == ApplicationTheme.Dark ? "Dark" : "Light"
+            };
+
+        foreach (var merged in resources.MergedDictionaries)
         {
-            border.Background = altBrush;
-        }
-        if (Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue("CardBorderBrush", out var bdr) && bdr is Brush bdrBrush)
-        {
-            border.BorderBrush = bdrBrush;
+            if (merged.ThemeDictionaries.TryGetValue(themeKey, out var dictObj)
+                && dictObj is ResourceDictionary themeDict
+                && themeDict.TryGetValue(key, out var themedBrushObj)
+                && themedBrushObj is Brush themedBrush)
+            {
+                return themedBrush;
+            }
         }
 
-        return border;
+        return resources.TryGetValue(key, out var fallbackObj) && fallbackObj is Brush fallbackBrush
+            ? fallbackBrush
+            : null;
     }
+
+    private static Style? ResolveStyle(string key) =>
+        Microsoft.UI.Xaml.Application.Current?.Resources.TryGetValue(key, out var obj) == true && obj is Style style
+            ? style
+            : null;
 
     private static FontFamily ResolveMonoFont()
     {

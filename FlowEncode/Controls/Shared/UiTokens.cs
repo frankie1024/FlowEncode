@@ -12,6 +12,7 @@ internal static class UiTokens
     public static double SpacingL => GetDouble("AppSpacingL");
     public static double SpacingXL => GetDouble("AppSpacingXL");
     public static double SpacingXXL => GetDouble("AppSpacingXXL");
+    public static double CaptionFontSize => GetDouble("AppCaptionFontSize");
     public static double DisplayFontSize => GetDouble("AppDisplayFontSize");
     public static double DisplayFontSizeCompact => GetDouble("AppDisplayFontSizeCompact");
     public static double MotionFast => GetDouble("MotionFast");

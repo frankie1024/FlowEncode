@@ -219,4 +219,76 @@ public sealed class AutoCompressionQualityTests
         Assert.IsTrue(state.SwitchMetric(AutoCompressionMetric.Vmaf, _ => { }));
         Assert.AreEqual(96.5, state.CurrentTarget);
     }
+
+    [TestMethod]
+    public void SanitizeAv1anProbesLog_StripsAllTracingSpansAndAggregatesSortedCompactChunkLines()
+    {
+        var rawLines = new[]
+        {
+            "2026-12-28T12:25:13.436499Z  WARN new{args=EncodeArgs { input: VapourSynth { script_text: \"def _flowencode_run_snapshot():\\n \\\"quoted}\\\"\" }, workers: 0 }}: av1an_core::settings: Target Quality with VapourSynth script file input not in current working directory. It is recommended to run in the same directory.",
+            "2026-12-28T12:32:16.500000Z DEBUG encode_file{self=Context { args: EncodeArgs { workers: 3 }, scene_factory: SceneFactory { frames: 0 } }}: av1an_core::context: temporary directory: C:\\Temp\\work",
+            "2026-12-28T12:32:16.770040Z INFO encode_file: av1an_core::context: Input: 1920x800 @ 23.976 fps, 10 BPC, SDR",
+            "2026-12-28T12:32:17.816345Z INFO encode_file: av1an_core::scenes: scenecut: found 2 scene(s) [with extra_splits (240 frames): 2 scene(s)]",
+            "2026-12-28T12:32:17.819812Z INFO encode_file: av1an_core::context:",
+            "Queue 2 Workers 2 Encoder svt-av1 Passes 1",
+            "Params: --preset 4 --crf 25",
+            "2026-12-28T12:32:29.989981Z DEBUG encode_chunk{worker_id=1 total_chunks=2 chunk_index=\"00001\"}: av1an_core::target_quality: chunk 00001: Target=94.05-95.95, Metric=vmaf, P-Rate=1, 96 frames",
+            "  TQ-Probes: [(15.00, 87.51), (23.75, 85.92)]",
+            "  Final Q=15.00, Final Score=87.51",
+            "2026-12-28T12:32:29.990031Z DEBUG encode_chunk{worker_id=1 total_chunks=2 chunk_index=\"00001\"}: av1an_core::broker: started chunk 00001: 96 frames",
+            "2026-12-28T12:32:32.992789Z DEBUG encode_chunk{worker_id=0 total_chunks=2 chunk_index=\"00000\"}: av1an_core::target_quality: chunk 00000: Target=94.05-95.95, Metric=vmaf, P-Rate=1, 120 frames",
+            "  TQ-Probes: [(22.00, 96.82), (24.00, 95.61)]",
+            "  Final Q=24.00, Final Score=95.61",
+            "2026-12-28T12:32:33.532283Z DEBUG encode_chunk{worker_id=1 total_chunks=2 chunk_index=\"00001\"}: av1an_core::broker: finished chunk 00001: 96 frames, 6.11 fps, took 15.71s",
+            "2026-12-28T12:32:35.606831Z DEBUG encode_chunk{worker_id=0 total_chunks=2 chunk_index=\"00000\"}: av1an_core::broker: finished chunk 00000: 120 frames, 5.40 fps, took 22.22s",
+            "2026-12-28T12:32:36.000000Z  WARN encode_chunk{worker_id=1 chunk_index=\"00001\"}: av1an_core::broker: chunk 00001 retried once",
+            "2026-12-28T12:32:36.500000Z ERROR Encoder: failed to open pipe",
+            "2026-12-28T12:32:37.567936Z DEBUG encode_file: av1an_core::context: encoding finished, concatenating with mkvmerge"
+        };
+
+        var sanitized = EncodingJobLogWriter.SanitizeAv1anProbesLog(rawLines).ToArray();
+        var joined = string.Join(Environment.NewLine, sanitized);
+
+        Assert.IsFalse(joined.Contains("EncodeArgs", StringComparison.Ordinal));
+        Assert.IsFalse(joined.Contains("SceneFactory", StringComparison.Ordinal));
+        Assert.IsFalse(joined.Contains("temporary directory:", StringComparison.Ordinal));
+        Assert.IsFalse(joined.Contains("not in current working directory", StringComparison.Ordinal));
+        Assert.IsFalse(joined.Contains("started chunk", StringComparison.Ordinal));
+        StringAssert.Contains(joined, "Input: 1920x800 @ 23.976 fps, 10 BPC, SDR");
+        StringAssert.Contains(joined, "Chunks: 2 (216 frames) | Target: 94.05-95.95 (vmaf) | Missed: 1");
+        StringAssert.Contains(joined, "[WARN] chunk 00001 retried once");
+        StringAssert.Contains(joined, "[ERROR] Encoder: failed to open pipe");
+        StringAssert.Contains(joined, "encoding finished, concatenating with mkvmerge");
+
+        var chunk0Index = Array.FindIndex(sanitized, line => line.StartsWith("#00000", StringComparison.Ordinal));
+        var chunk1Index = Array.FindIndex(sanitized, line => line.StartsWith("#00001", StringComparison.Ordinal));
+        Assert.IsTrue(chunk0Index >= 0 && chunk1Index > chunk0Index, "Chunks must be emitted in ascending chunk order.");
+        Assert.IsFalse(sanitized[chunk0Index].Contains("[MISS]", StringComparison.Ordinal));
+        StringAssert.Contains(sanitized[chunk1Index], "[MISS]");
+        StringAssert.Contains(sanitized[chunk1Index], "6.11 fps (15.71s)");
+    }
+
+    [TestMethod]
+    public void SanitizeAv1anProbesLog_CompactsPassedProbeTracesForLargeChunkMovies()
+    {
+        var rawLines = new List<string>();
+        for (var i = 0; i < 65; i++)
+        {
+            var missed = i == 42;
+            var score = missed ? "89.10" : "95.20";
+            rawLines.Add($"2026-12-28T12:32:29.000000Z DEBUG encode_chunk{{worker_id=0 chunk_index=\"{i:D5}\"}}: av1an_core::target_quality: chunk {i:D5}: Target=94.00-96.00, Metric=vmaf, P-Rate=1, 100 frames");
+            rawLines.Add($"  TQ-Probes: [(20.00, {score}), (24.00, 93.00)]");
+            rawLines.Add($"  Final Q=20.00, Final Score={score}");
+            rawLines.Add($"2026-12-28T12:32:30.000000Z DEBUG encode_chunk{{worker_id=0 chunk_index=\"{i:D5}\"}}: av1an_core::broker: finished chunk {i:D5}: 100 frames, 10.00 fps, took 10.00s");
+        }
+
+        var sanitized = EncodingJobLogWriter.SanitizeAv1anProbesLog(rawLines).ToArray();
+        var passedChunk = sanitized.Single(line => line.StartsWith("#00000", StringComparison.Ordinal));
+        var missedChunk = sanitized.Single(line => line.StartsWith("#00042", StringComparison.Ordinal));
+
+        StringAssert.Contains(passedChunk, "probes=2");
+        Assert.IsFalse(passedChunk.Contains("[(20.00", StringComparison.Ordinal), "Passed chunks in large movies should omit full probe tuple lists.");
+        StringAssert.Contains(missedChunk, "[MISS]");
+        StringAssert.Contains(missedChunk, "[(20.00,89.10),(24.00,93.00)]", "Missed chunks must retain full probe traces for diagnosis.");
+    }
 }

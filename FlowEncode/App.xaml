@@ -15,7 +15,7 @@
             <FontFamily x:Key="AppDisplayFont">XamlAutoFontFamily</FontFamily>
             <FontFamily x:Key="AppBodyFont">XamlAutoFontFamily</FontFamily>
             <FontFamily x:Key="AppMonoFont">Cascadia Code</FontFamily>
-            <CornerRadius x:Key="AppLargeCornerRadius">8</CornerRadius>
+            <CornerRadius x:Key="AppLargeCornerRadius">10</CornerRadius>
             <CornerRadius x:Key="AppCardCornerRadius">8</CornerRadius>
             <CornerRadius x:Key="AppControlCornerRadius">4</CornerRadius>
             <Thickness x:Key="AppCardBorderThickness">1</Thickness>
@@ -34,6 +34,7 @@
             <x:Double x:Key="AppSectionTitleFontSize">20</x:Double>
             <x:Double x:Key="AppSubsectionTitleFontSize">20</x:Double>
             <x:Double x:Key="AppCardTitleFontSize">18</x:Double>
+            <x:Double x:Key="AppItemTitleFontSize">15</x:Double>
             <x:Double x:Key="AppCommandIconTextSpacing">8</x:Double>
             <x:Double x:Key="AppDisplayFontSizeCompact">28</x:Double>
 
@@ -48,6 +49,8 @@
             <Thickness x:Key="AppPagePadding">20,16,20,16</Thickness>
             <Thickness x:Key="AppCardPadding">16</Thickness>
             <Thickness x:Key="AppInsetPanelPadding">12</Thickness>
+            <Thickness x:Key="AppBadgePadding">8,2</Thickness>
+            <Thickness x:Key="AppCalloutPadding">10,8</Thickness>
             <Thickness x:Key="AppDialogPadding">24</Thickness>
             <Thickness x:Key="AppBottomSpacingS">0,0,0,8</Thickness>
             <Thickness x:Key="AppBottomSpacingM">0,0,0,12</Thickness>
@@ -102,12 +105,117 @@
             <Style x:Key="ActionBarSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource StandardButtonStyle}">
                 <Setter Property="MinHeight" Value="{StaticResource AppAccentButtonMinHeight}" />
                 <Setter Property="Padding" Value="{StaticResource AppAccentButtonPadding}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <ContentPresenter
+                                x:Name="ContentPresenter"
+                                Padding="{TemplateBinding Padding}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                AutomationProperties.AccessibilityView="Raw"
+                                Background="{TemplateBinding Background}"
+                                BackgroundSizing="{TemplateBinding BackgroundSizing}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                ContentTransitions="{TemplateBinding ContentTransitions}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                                Foreground="{TemplateBinding Foreground}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Background" Value="{ThemeResource ButtonBackgroundPointerOver}" />
+                                                <Setter Target="ContentPresenter.BorderBrush" Value="{ThemeResource ButtonBorderBrushPointerOver}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ButtonForegroundPointerOver}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Background" Value="{ThemeResource ButtonBackgroundPressed}" />
+                                                <Setter Target="ContentPresenter.BorderBrush" Value="{ThemeResource ButtonBorderBrushPressed}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ButtonForegroundPressed}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Background" Value="{ThemeResource ButtonBackgroundDisabled}" />
+                                                <Setter Target="ContentPresenter.BorderBrush" Value="{ThemeResource ButtonBorderBrushDisabled}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource ButtonForegroundDisabled}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </ContentPresenter>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
 
             <Style x:Key="AccentActionButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">
                 <Setter Property="MinHeight" Value="{StaticResource AppAccentButtonMinHeight}" />
                 <Setter Property="Padding" Value="{StaticResource AppAccentButtonPadding}" />
                 <Setter Property="CornerRadius" Value="{StaticResource AppControlCornerRadius}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <ContentPresenter
+                                x:Name="ContentPresenter"
+                                Padding="{TemplateBinding Padding}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                AutomationProperties.AccessibilityView="Raw"
+                                Background="{TemplateBinding Background}"
+                                BackgroundSizing="{TemplateBinding BackgroundSizing}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                ContentTransitions="{TemplateBinding ContentTransitions}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                                Foreground="{TemplateBinding Foreground}">
+                                <VisualStateManager.VisualStateGroups>
+                                    <VisualStateGroup x:Name="CommonStates">
+                                        <VisualState x:Name="Normal" />
+                                        <VisualState x:Name="PointerOver">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Background" Value="{ThemeResource AccentButtonBackgroundPointerOver}" />
+                                                <Setter Target="ContentPresenter.BorderBrush" Value="{ThemeResource AccentButtonBorderBrushPointerOver}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundPointerOver}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Pressed">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Background" Value="{ThemeResource AccentButtonBackgroundPressed}" />
+                                                <Setter Target="ContentPresenter.BorderBrush" Value="{ThemeResource AccentButtonBorderBrushPressed}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundPressed}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                        <VisualState x:Name="Disabled">
+                                            <VisualState.Setters>
+                                                <Setter Target="ContentPresenter.Background" Value="{ThemeResource AccentButtonBackgroundDisabled}" />
+                                                <Setter Target="ContentPresenter.BorderBrush" Value="{ThemeResource AccentButtonBorderBrushDisabled}" />
+                                                <Setter Target="ContentPresenter.Foreground" Value="{ThemeResource AccentButtonForegroundDisabled}" />
+                                            </VisualState.Setters>
+                                        </VisualState>
+                                    </VisualStateGroup>
+                                </VisualStateManager.VisualStateGroups>
+                            </ContentPresenter>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- Initial IsEnabled=False via Style prevents 1-frame AccentButton BrushTransition flash before deferred DataContext Binding resolves. -->
+            <Style x:Key="TaskSecondaryActionButtonStyle" TargetType="Button" BasedOn="{StaticResource ActionBarSecondaryButtonStyle}">
+                <Setter Property="IsEnabled" Value="False" />
+            </Style>
+
+            <Style x:Key="TaskPrimaryActionButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentActionButtonStyle}">
+                <Setter Property="IsEnabled" Value="False" />
             </Style>
         </ResourceDictionary>
     </Application.Resources>

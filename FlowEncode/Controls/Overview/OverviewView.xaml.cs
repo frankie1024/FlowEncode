@@ -1125,12 +1125,13 @@ public sealed partial class OverviewView : UserControl
             SelectedIndex = 2
         };
 
+        var subtleBrush = UiTokens.GetThemeBrush(this, "SubtleTextBrush");
         var cvvdpNote = new TextBlock
         {
             Text = texts.GpuQualityCheckCvvdpNote,
             TextWrapping = TextWrapping.Wrap,
-            FontSize = 12,
-            Opacity = 0.78,
+            FontSize = UiTokens.CaptionFontSize,
+            Foreground = subtleBrush,
             Visibility = Visibility.Collapsed
         };
 
@@ -1146,12 +1147,12 @@ public sealed partial class OverviewView : UserControl
             cvvdpNote.Visibility = isCvvdp ? Visibility.Visible : Visibility.Collapsed;
         };
 
-        var setupPanel = new StackPanel { Spacing = 12, MinWidth = 340 };
+        var setupPanel = new StackPanel { Spacing = UiTokens.SpacingM, MinWidth = 340 };
         setupPanel.Children.Add(new TextBlock
         {
             Text = $"{Path.GetFileName(job.SourcePath)} → {Path.GetFileName(job.OutputPath)}",
             TextWrapping = TextWrapping.Wrap,
-            Opacity = 0.8
+            Foreground = subtleBrush
         });
         setupPanel.Children.Add(metricBox);
         setupPanel.Children.Add(samplingBox);
@@ -1183,7 +1184,7 @@ public sealed partial class OverviewView : UserControl
             Text = texts.GpuQualityStartingStatus,
             TextWrapping = TextWrapping.Wrap
         };
-        var progressPanel = new StackPanel { Spacing = 10, MinWidth = 340 };
+        var progressPanel = new StackPanel { Spacing = UiTokens.SpacingM, MinWidth = 340 };
         progressPanel.Children.Add(progressText);
         progressPanel.Children.Add(progressBar);
 
@@ -1282,7 +1283,7 @@ public sealed partial class OverviewView : UserControl
         job.AppendDiagnosticLine(summaryLine);
 
         int? frameToCompare = null;
-        var resultPanel = new StackPanel { Spacing = 10, MinWidth = 380 };
+        var resultPanel = new StackPanel { Spacing = UiTokens.SpacingM, MinWidth = 380 };
         resultPanel.Children.Add(new TextBlock
         {
             Text = summaryLine,
@@ -1299,7 +1300,7 @@ public sealed partial class OverviewView : UserControl
         ContentDialog? resultDialog = null;
         foreach (var worst in result.WorstFrames)
         {
-            var row = new Grid { ColumnSpacing = 12 };
+            var row = new Grid { ColumnSpacing = UiTokens.SpacingM };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -1318,7 +1319,7 @@ public sealed partial class OverviewView : UserControl
             var jumpButton = new Button
             {
                 Content = texts.GpuQualityCheckCompareFrameButton,
-                Padding = new Thickness(10, 4, 10, 4)
+                Style = Microsoft.UI.Xaml.Application.Current.Resources.TryGetValue("StandardButtonStyle", out var btnStyleObj) && btnStyleObj is Style btnStyle ? btnStyle : null
             };
             var capturedFrame = worst.FrameIndex;
             jumpButton.Click += (_, _) =>

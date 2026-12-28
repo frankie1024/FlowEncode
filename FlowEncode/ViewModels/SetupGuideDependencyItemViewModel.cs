@@ -79,6 +79,7 @@ public sealed class SetupGuideDependencyItemViewModel : CommunityToolkit.Mvvm.Co
         string minimumRequirementText,
         string statusText,
         string warningText,
+        string noteText,
         string executablePath,
         string releaseUrl,
         string primaryActionText,
@@ -106,6 +107,7 @@ public sealed class SetupGuideDependencyItemViewModel : CommunityToolkit.Mvvm.Co
         MinimumRequirementText = minimumRequirementText;
         StatusText = statusText;
         WarningText = warningText;
+        NoteText = noteText;
         ExecutablePath = executablePath;
         ReleaseUrl = releaseUrl;
         PrimaryActionText = primaryActionText;
@@ -135,6 +137,7 @@ public sealed class SetupGuideDependencyItemViewModel : CommunityToolkit.Mvvm.Co
     public string MinimumRequirementText { get; }
     public string StatusText { get; }
     public string WarningText { get; }
+    public string NoteText { get; }
     public string ExecutablePath { get; }
     public string ReleaseUrl { get; }
     public string PrimaryActionText { get; }
@@ -183,6 +186,7 @@ public sealed class SetupGuideDependencyItemViewModel : CommunityToolkit.Mvvm.Co
             : Visibility.Collapsed;
     public Visibility StatusTextVisibility => string.IsNullOrWhiteSpace(StatusText) ? Visibility.Collapsed : Visibility.Visible;
     public Visibility WarningVisibility => string.IsNullOrWhiteSpace(WarningText) ? Visibility.Collapsed : Visibility.Visible;
+    public Visibility NoteVisibility => string.IsNullOrWhiteSpace(NoteText) ? Visibility.Collapsed : Visibility.Visible;
 
     public Visibility PrimaryActionVisibility => IsPrimaryActionVisible ? Visibility.Visible : Visibility.Collapsed;
     public Visibility CheckUpdateButtonVisibility => ShowCheckUpdateButton && !IsPrimaryActionVisible ? Visibility.Visible : Visibility.Collapsed;

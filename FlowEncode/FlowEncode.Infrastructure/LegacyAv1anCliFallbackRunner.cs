@@ -23,12 +23,14 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
     private readonly SourceVideoInfoProbe _sourceInfoProbe;
     private readonly IAppSettingsService _settingsService;
     private readonly LocalAppPaths _appPaths;
+    private readonly EncodingJobLogWriter _logWriter;
     private readonly ConcurrentDictionary<Guid, ManagedProcessExecution> _activeExecutions = new();
 
     public LegacyAv1anCliFallbackRunner(LocalAppPaths paths, IAppSettingsService settingsService)
     {
         _appPaths = paths;
         _settingsService = settingsService;
+        _logWriter = new EncodingJobLogWriter(paths, WriteDiagnostic);
         _toolLocator = new ExternalToolLocator(paths, settingsService);
         _sourceInfoProbe = new SourceVideoInfoProbe(_toolLocator);
     }
@@ -193,6 +195,7 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
             _activeExecutions.TryRemove(request.JobId, out _);
 
             var log = logBuilder.ToString();
+            var probesLogPath = Path.Combine(tempDirectory, "probes.log");
             if (finalExitCode == 0)
             {
                 VerifyAutoEncodeOutput(request, sourceInfo, stagedOutputPath, cancellationToken);
@@ -215,13 +218,14 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
                         failureSummary,
                         failureSummary));
 
-                    return new AutoCompressionResult(
+                    var finalizeFailed = new AutoCompressionResult(
                         request.JobId,
                         EncodingJobState.Failed,
                         finalExitCode,
                         failureSummary,
                         log,
                         displayCommand);
+                    return finalizeFailed with { LogFilePath = await _logWriter.WriteAutoCompressionSidecarLogAsync(request, finalizeFailed, probesLogPath) };
                 }
 
                 progress?.Report(new AutoCompressionProgress(
@@ -239,7 +243,8 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
                     T(language, "Auto encode completed", "自动压制完成"),
                     log,
                     displayCommand);
-                return AutoCompressionProbeReport.Attach(completed, tempDirectory, request.Metric, language);
+                completed = AutoCompressionProbeReport.Attach(completed, tempDirectory, request.Metric, language);
+                return completed with { LogFilePath = await _logWriter.WriteAutoCompressionSidecarLogAsync(request, completed, probesLogPath) };
             }
 
             progress?.Report(new AutoCompressionProgress(
@@ -250,13 +255,14 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
                 T(language, $"Auto encode failed (exit code {finalExitCode})", $"自动压制失败，退出代码 {finalExitCode}"),
                 LastMeaningfulLine(log)));
 
-            return new AutoCompressionResult(
+            var failed = new AutoCompressionResult(
                 request.JobId,
                 EncodingJobState.Failed,
                 finalExitCode,
                 T(language, $"Auto encode failed (exit code {finalExitCode})", $"自动压制失败，退出代码 {finalExitCode}"),
                 log,
                 displayCommand);
+            return failed with { LogFilePath = await _logWriter.WriteAutoCompressionSidecarLogAsync(request, failed, probesLogPath) };
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -280,13 +286,14 @@ public sealed class LegacyAv1anCliFallbackRunner : IAutoCompressionRunner
                 T(language, "Auto encode cancelled", "自动压制已取消"),
                 T(language, "The task was cancelled.", "任务已取消。")));
 
-            return new AutoCompressionResult(
+            var cancelled = new AutoCompressionResult(
                 request.JobId,
                 EncodingJobState.Cancelled,
                 -1,
                 T(language, "Auto encode cancelled", "自动压制已取消"),
                 log,
                 displayCommand);
+            return cancelled with { LogFilePath = await _logWriter.WriteAutoCompressionSidecarLogAsync(request, cancelled, Path.Combine(tempDirectory, "probes.log")) };
         }
         finally
         {

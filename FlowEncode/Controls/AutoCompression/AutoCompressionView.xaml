@@ -236,12 +236,12 @@
                                     x:Name="AutoPreflightPanel"
                                     Padding="12,8"
                                     Background="{ThemeResource AppWarningSoftBrush}"
-                                    BorderBrush="{ThemeResource AppWarningBrush}"
+                                    BorderBrush="{ThemeResource AppWarningBorderBrush}"
                                     BorderThickness="1"
                                     CornerRadius="{StaticResource AppCardCornerRadius}"
                                     Visibility="{Binding AutoPreflightVisibility}">
-                                    <StackPanel Spacing="8">
-                                        <Grid ColumnSpacing="8">
+                                    <StackPanel Spacing="{StaticResource AppSpacingS}">
+                                        <Grid ColumnSpacing="{StaticResource AppSpacingS}">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
@@ -254,7 +254,7 @@
                                                 Background="Transparent"
                                                 BorderThickness="0"
                                                 Click="ToggleAutoPreflightButton_Click">
-                                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" VerticalAlignment="Center">
                                                     <Ellipse Width="8" Height="8" Fill="{ThemeResource AppWarningBrush}" VerticalAlignment="Center" />
                                                     <TextBlock
                                                         FontSize="{StaticResource AppCaptionFontSize}"
@@ -291,13 +291,13 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:EncodePreflightIssueItemViewModel">
                                                     <Border
-                                                        Margin="0,0,0,6"
-                                                        Padding="10,8"
+                                                        Margin="{StaticResource AppBottomSpacingS}"
+                                                        Padding="{StaticResource AppCalloutPadding}"
                                                         Background="{ThemeResource CardBrush}"
                                                         BorderBrush="{ThemeResource CardBorderBrush}"
-                                                        BorderThickness="1"
+                                                        BorderThickness="{StaticResource AppCardBorderThickness}"
                                                         CornerRadius="{StaticResource AppControlCornerRadius}">
-                                                        <Grid ColumnSpacing="10">
+                                                        <Grid ColumnSpacing="{StaticResource AppSpacingM}">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
@@ -373,7 +373,7 @@
                             BorderThickness="0,1,0,0">
                             <shared:TaskActionBar x:Name="AutoCompressionActionBar">
                                 <shared:TaskActionBar.PrimaryContent>
-                                    <Button x:Name="StartAutoCompressionButton" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AutoCompressionStartButton}" Click="StartAutoCompressionButton_Click" IsEnabled="{Binding CanStartAutoCompression}" Style="{StaticResource AccentActionButtonStyle}">
+                                    <Button x:Name="StartAutoCompressionButton" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AutoCompressionStartButton}" Click="StartAutoCompressionButton_Click" IsEnabled="{Binding CanStartAutoCompression, FallbackValue=False, TargetNullValue=False}" Style="{StaticResource TaskPrimaryActionButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                             <SymbolIcon Symbol="Play" />
                                             <TextBlock Text="{Binding Texts.AutoCompressionStartButton}" />
@@ -381,7 +381,7 @@
                                     </Button>
                                 </shared:TaskActionBar.PrimaryContent>
                                 <shared:TaskActionBar.SecondaryContent>
-                                    <Button x:Name="CancelAutoCompressionButton" Style="{StaticResource ActionBarSecondaryButtonStyle}" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AutoCompressionCancelButton}" Click="CancelAutoCompressionButton_Click" IsEnabled="{Binding CanCancelAutoCompression}">
+                                    <Button x:Name="CancelAutoCompressionButton" Style="{StaticResource TaskSecondaryActionButtonStyle}" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AutoCompressionCancelButton}" Click="CancelAutoCompressionButton_Click" IsEnabled="{Binding CanCancelAutoCompression, FallbackValue=False, TargetNullValue=False}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                             <SymbolIcon Symbol="Cancel" />
                                             <TextBlock Text="{Binding Texts.AutoCompressionCancelButton}" />

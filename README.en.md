@@ -130,11 +130,11 @@
 | **Video encoders** | `x264`, `x265` (8+10-bit multilib), `SVT-AV1` | One-click install / update in app |
 | **Auto encoding** | `Av1an`; default VMAF requires `FFmpeg (libvmaf)` | One-click install / update in app |
 | **Script IDE & Vulkan Preview** | **[VSScope](https://github.com/frankie1024/VSScope)** (Rust `VSCore` + Vulkan 1.3+ pipeline) | One-click install / update in app |
-| **Quality metrics & GPU QC** | `VMAF`, `SSIMULACRA2`, `XPSNR` / `XPSNR-Weighted`, `Butteraugli-INF` / `Butteraugli-3`, `Vship` / `FFVship` (`SSIMULACRA2` / `Butteraugli-INF` / `CVVDP`), `CAMBI` (built into VSScope) | Import `Vship` / `FFVship` in Settings |
+| **Quality metrics & GPU QC** | `VMAF`, `SSIMULACRA2`, `XPSNR` / `XPSNR-Weighted`, `Butteraugli-INF` / `Butteraugli-3`, `Vship` / `FFVship` (`SSIMULACRA2` / `Butteraugli-INF` / `CVVDP`), `CAMBI` (built into VSScope) | Remote update checks in app; import `Vship` / `FFVship` by GPU backend |
 | **Script runtime** | `Python 3.13+ x64`, `VapourSynth ≥R82` (with `numpy`), `vsjetpack[full]`, `awsmfunc` (with `vapoursynth-fillborders` & `vsfpng`) | One-click install / check updates in app |
-| **Media pipelines & bridges** | `FFmpeg`, `FFprobe`, `VSPipe`, `Avs2PipeMod` | One-click `FFmpeg`; import `Avs2PipeMod` |
+| **Media pipelines & bridges** | `FFmpeg`, `FFprobe`, `VSPipe`, `Avs2PipeMod` | One-click install / update in app |
 | **Blu-ray / MKV demuxing** | `DGDemux`, `eac3to` | Import separately in Settings |
-| **Audio transcoding** | `FFmpeg`, `eac3to`, `deew` (`truehdd` / `harletty` / `dee_shim`), `opusenc`, user-supplied licensed `Dolby Encoding Engine (DEE)` | One-click helper download under `deew` |
+| **Audio transcoding** | `FFmpeg`, `eac3to`, `deew` (`truehdd` / `harletty` / `dee_shim`), `opusenc`, user-supplied licensed `Dolby Encoding Engine (DEE)` | One-click install / update for `deew` (+ helpers) & `opusenc`; user-supplied `DEE` |
 
 ## Installation and Runtime Requirements
 

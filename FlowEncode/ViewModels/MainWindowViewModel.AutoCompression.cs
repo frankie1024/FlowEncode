@@ -584,6 +584,11 @@ public partial class MainWindowViewModel
             AppendAutoCompressionLogLine(summary);
         }
 
+        if (!string.IsNullOrWhiteSpace(result.LogFilePath))
+        {
+            AppendAutoCompressionLogLine(Texts.Pick($"日志已保存：{result.LogFilePath}", $"Log saved: {result.LogFilePath}"));
+        }
+
         switch (result.State)
         {
             case EncodingJobState.Completed:

@@ -27,7 +27,7 @@
 
         <Border
             x:Name="HeaderBorder"
-            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+            Background="{ThemeResource CardBrush}"
             BorderBrush="{ThemeResource CardBorderBrush}"
             BorderThickness="{StaticResource AppCardBorderThickness}"
             CornerRadius="{StaticResource AppCardCornerRadius}"
@@ -64,7 +64,7 @@
                     VerticalAlignment="Center">
                     <FontIcon
                         x:Name="ChevronIcon"
-                        FontSize="12"
+                        FontSize="{StaticResource AppCaptionFontSize}"
                         Glyph="&#xE70D;" />
                 </Button>
             </Grid>
@@ -74,7 +74,7 @@
             x:Name="ContentBorder"
             Grid.Row="1"
             Margin="0,-1,0,0"
-            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+            Background="{ThemeResource CardAltBrush}"
             BorderBrush="{ThemeResource CardBorderBrush}"
             BorderThickness="{StaticResource AppCardBorderThickness}"
             CornerRadius="0,0,8,8"

@@ -566,6 +566,11 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
 
     public bool RequiresSetupDependencyManualImport(SetupDependencyKind kind)
     {
+        if (kind is SetupDependencyKind.Deew or SetupDependencyKind.Avs2PipeMod or SetupDependencyKind.OpusExt)
+        {
+            return false;
+        }
+
         return ManualToolPackage.Find(kind) is not null || kind == SetupDependencyKind.VshipPlugin;
     }
 
@@ -1064,7 +1069,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             CreateCard(
                 3,
                 Texts.Pick("解复用 / 其他依赖", "Demux / Other Dependencies"),
-                Texts.Pick("蓝光解复用、AviSynth 兼容和音频转码所需工具，多数需手动导入。", "Tools for Blu-ray demuxing, AviSynth input, and audio transcoding; most are imported manually."),
+                Texts.Pick("Avs2PipeMod、deew、opusenc 与 VSScope 支持自动安装和更新；DGDemux、eac3to 与 DEE 需手动导入。", "Avs2PipeMod, deew, opusenc, and VSScope support automatic install and updates; DGDemux, eac3to, and DEE require manual import."),
                 Texts.Pick("蓝光解复用默认使用 DGDemux，也可选 eac3to；这些工具按类别保存在工作目录中。", "DGDemux is the default Blu-ray demuxer, with eac3to as an alternative. Imported tools are stored by category in the workspace."),
                 [
                     BuildSetupDependencyItem(SetupDependencyKind.Avs2PipeMod),
@@ -1297,7 +1302,8 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             || kind is SetupDependencyKind.Python312 or SetupDependencyKind.VapourSynth or SetupDependencyKind.Awsmfunc or SetupDependencyKind.Vsjetpack));
         var isManualPinned = canManage && HasManualPinnedSetupDependency(kind);
         var statusText = BuildSetupStatusText(kind, status);
-        var warningText = BuildSetupWarningText(kind, status, isInstalled, isBelowMinimum, canUninstall, isManualPinned);
+        var warningText = BuildSetupWarningText(kind, status, isInstalled, isBelowMinimum);
+        var noteText = BuildSetupNoteText(kind, isInstalled, canUninstall, isManualPinned);
 
         var isManualReleaseUpdate = isManualImport && isInstalled && status.State == ReadinessState.Ready
             && hasUpdateAvailable && !string.IsNullOrWhiteSpace(status.ReleaseUrl);
@@ -1340,6 +1346,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             minimumRequirementText,
             statusText,
             warningText,
+            noteText,
             status.ExecutablePath,
             status.ReleaseUrl,
             primaryActionText,
@@ -1375,13 +1382,17 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         or SetupDependencyKind.VapourSynth
         or SetupDependencyKind.Awsmfunc
         or SetupDependencyKind.Vsjetpack
+        or SetupDependencyKind.VshipPlugin
         or SetupDependencyKind.FfmpegBundle
         or SetupDependencyKind.X264
         or SetupDependencyKind.X265
         or SetupDependencyKind.SvtAv1
         or SetupDependencyKind.Av1an
-        or SetupDependencyKind.VsScope
-        or SetupDependencyKind.Deew;
+        or SetupDependencyKind.Ffvship
+        or SetupDependencyKind.Avs2PipeMod
+        or SetupDependencyKind.Deew
+        or SetupDependencyKind.OpusExt
+        or SetupDependencyKind.VsScope;
 
     private string BuildVersionBadgeText(SetupDependencyStatus status)
     {
@@ -1404,6 +1415,16 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             && ToolchainBaseline.SupportsX265EightAndTenBit(status.InstalledVersion))
         {
             return $"{installed} (8+10-bit)";
+        }
+
+        if (status.Kind == SetupDependencyKind.OpusExt
+            && !string.IsNullOrWhiteSpace(status.InstalledVersion))
+        {
+            var libopusMatch = Regex.Match(status.InstalledVersion, @"\blibopus[\s-]+(\d+(?:\.\d+)+)", RegexOptions.IgnoreCase);
+            if (libopusMatch.Success && !string.IsNullOrWhiteSpace(installed))
+            {
+                return $"{installed} (libopus {libopusMatch.Groups[1].Value})";
+            }
         }
 
         return installed;
@@ -1498,11 +1519,11 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             SetupDependencyKind.Av1an => BuildFallbackToolStatus(kind, RegisteredToolKind.Av1an, true),
             SetupDependencyKind.Ffvship => BuildFallbackToolStatus(kind, RegisteredToolKind.Ffvship, true, installSupported: false),
             SetupDependencyKind.VshipPlugin => BuildFallbackToolStatus(kind, RegisteredToolKind.VapourSynthVshipPlugin, true, installSupported: false),
-            SetupDependencyKind.Avs2PipeMod => BuildFallbackToolStatus(kind, RegisteredToolKind.Avs2PipeMod, true, installSupported: false),
+            SetupDependencyKind.Avs2PipeMod => BuildFallbackToolStatus(kind, RegisteredToolKind.Avs2PipeMod, true, installSupported: true),
             SetupDependencyKind.DgDemux => BuildFallbackToolStatus(kind, RegisteredToolKind.DgDemux, true, installSupported: false),
             SetupDependencyKind.Eac3To => BuildFallbackToolStatus(kind, RegisteredToolKind.Eac3To, true, installSupported: false),
-            SetupDependencyKind.Deew => BuildFallbackToolStatus(kind, RegisteredToolKind.Deew, true, installSupported: false),
-            SetupDependencyKind.OpusExt => BuildFallbackToolStatus(kind, RegisteredToolKind.OpusExt, true, installSupported: false),
+            SetupDependencyKind.Deew => BuildFallbackToolStatus(kind, RegisteredToolKind.Deew, true, installSupported: true),
+            SetupDependencyKind.OpusExt => BuildFallbackToolStatus(kind, RegisteredToolKind.OpusExt, true, installSupported: true),
             SetupDependencyKind.VsScope => BuildFallbackToolStatus(kind, RegisteredToolKind.VsScope, true, installSupported: true),
             _ => new SetupDependencyStatus(kind, ReadinessState.Unknown, string.Empty, string.Empty, false, string.Empty, string.Empty, false, false, string.Empty)
         };
@@ -1697,16 +1718,9 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         SetupDependencyKind kind,
         SetupDependencyStatus status,
         bool isInstalled,
-        bool isBelowMinimum,
-        bool canUninstall,
-        bool isManualPinned)
+        bool isBelowMinimum)
     {
         var warnings = new List<string>();
-        if (isManualPinned)
-        {
-            warnings.Add(Texts.ManualToolPinnedStatus(GetSetupDependencyTitle(kind)));
-        }
-
         if (kind == SetupDependencyKind.X265
             && isInstalled
             && !ToolchainBaseline.SupportsX265EightAndTenBit(status.InstalledVersion))
@@ -1732,12 +1746,27 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                 "No integrity-verified automatic package is currently available. Check again later or install manually from the release page."));
         }
 
-        if (isInstalled && !canUninstall && HasLocalManagedUninstallScope(kind))
+        return string.Join(Environment.NewLine, warnings);
+    }
+
+    private string BuildSetupNoteText(
+        SetupDependencyKind kind,
+        bool isInstalled,
+        bool canUninstall,
+        bool isManualPinned)
+    {
+        var notes = new List<string>();
+        if (isManualPinned)
         {
-            warnings.Add(Texts.SetupDependencyExternalLocationWarning);
+            notes.Add(Texts.ManualToolPinnedStatus(GetSetupDependencyTitle(kind)));
         }
 
-        return string.Join(Environment.NewLine, warnings);
+        if (kind != SetupDependencyKind.Dee && isInstalled && !canUninstall && HasLocalManagedUninstallScope(kind))
+        {
+            notes.Add(Texts.SetupDependencyExternalLocationWarning);
+        }
+
+        return string.Join(Environment.NewLine, notes);
     }
 
     private string GetSetupPrimaryActionText(
@@ -1878,7 +1907,14 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         if (ManualToolPackage.Find(kind) is { } package)
         {
             var toolsRoot = _appPaths.ToolsRootPath;
-            return Directory.Exists(package.GetDirectory(toolsRoot)) || package.GetLegacyPaths(toolsRoot).Any(File.Exists);
+            var managedDirectory = package.GetDirectory(toolsRoot);
+            if (kind == SetupDependencyKind.Deew)
+            {
+                return package.ExecutableNames.Any(name => File.Exists(Path.Combine(managedDirectory, name)))
+                    || package.GetLegacyPaths(toolsRoot).Any(File.Exists);
+            }
+
+            return Directory.Exists(managedDirectory) || package.GetLegacyPaths(toolsRoot).Any(File.Exists);
         }
 
         if (kind == SetupDependencyKind.VshipPlugin)
@@ -1917,6 +1953,9 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             or SetupDependencyKind.SvtAv1
             or SetupDependencyKind.Av1an
             or SetupDependencyKind.VsScope
+            or SetupDependencyKind.Avs2PipeMod
+            or SetupDependencyKind.Deew
+            or SetupDependencyKind.OpusExt
             || RequiresSetupDependencyManualImport(kind);
     }
 

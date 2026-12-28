@@ -130,11 +130,11 @@
 | **视频编码器** | `x264`、`x265`（8+10-bit multilib）、`SVT-AV1` | 应用内一键安装 / 更新 |
 | **目标画质自动压制** | `Av1an`；默认 VMAF 需 `FFmpeg (libvmaf)` | 应用内一键安装 / 更新 |
 | **脚本 IDE 与 Vulkan 预览** | **[VSScope](https://github.com/frankie1024/VSScope)**（内置 Rust `VSCore` 与 Vulkan 1.3+ 渲染管线） | 应用内一键安装 / 更新 |
-| **画质指标与 GPU 质检** | `VMAF`、`SSIMULACRA2`、`XPSNR` / `XPSNR-Weighted`、`Butteraugli-INF` / `Butteraugli-3`、`Vship` / `FFVship`（`SSIMULACRA2` / `Butteraugli-INF` / `CVVDP`）、`CAMBI`（VSScope 内置） | `Vship` / `FFVship` 手动导入 |
+| **画质指标与 GPU 质检** | `VMAF`、`SSIMULACRA2`、`XPSNR` / `XPSNR-Weighted`、`Butteraugli-INF` / `Butteraugli-3`、`Vship` / `FFVship`（`SSIMULACRA2` / `Butteraugli-INF` / `CVVDP`）、`CAMBI`（VSScope 内置） | `Vship` / `FFVship` 支持检查更新，按显卡架构手动导入 |
 | **脚本运行环境** | `Python 3.13+ x64`、`VapourSynth ≥R82`（含 `numpy`）、`vsjetpack[full]`、`awsmfunc`（附带 `vapoursynth-fillborders` 与 `vsfpng`） | 应用内一键安装 / 检查更新 |
-| **输入桥接与媒体管线** | `FFmpeg`、`FFprobe`、`VSPipe`、`Avs2PipeMod` | `FFmpeg` 一键安装；`Avs2PipeMod` 手动导入 |
+| **输入桥接与媒体管线** | `FFmpeg`、`FFprobe`、`VSPipe`、`Avs2PipeMod` | 应用内一键安装 / 更新 |
 | **蓝光 / MKV 解复用** | `DGDemux`、`eac3to` | 手动获取后在设置导入 |
-| **音频转码** | `FFmpeg`、`eac3to`、`deew`（含 `truehdd` / `harletty` / `dee_shim`）、`opusenc`、自备授权 `Dolby Encoding Engine (DEE)` | `deew` 辅助组件可在设置内一键下载 |
+| **音频转码** | `FFmpeg`、`eac3to`、`deew`（含 `truehdd` / `harletty` / `dee_shim`）、`opusenc`、自备授权 `Dolby Encoding Engine (DEE)` | `deew`（及辅助组件）与 `opusenc` 支持应用内一键安装 / 更新；`DEE` 需用户自备 |
 
 ## 安装与运行要求
 

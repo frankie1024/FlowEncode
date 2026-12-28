@@ -10,4 +10,5 @@ public sealed record AutoCompressionResult(
     AutoCompressionBackendCapabilities? BackendCapabilities = null)
 {
     public string? ProbeSummary { get; init; }
+    public string LogFilePath { get; init; } = string.Empty;
 }

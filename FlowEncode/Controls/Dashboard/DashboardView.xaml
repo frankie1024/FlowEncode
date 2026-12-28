@@ -14,7 +14,7 @@
             <Setter Property="Height" Value="44" />
             <Setter Property="HorizontalAlignment" Value="Left" />
             <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="CornerRadius" Value="{StaticResource AppCardCornerRadius}" />
             <Setter Property="BorderBrush" Value="{ThemeResource CardBorderBrush}" />
             <Setter Property="BorderThickness" Value="{StaticResource AppCardBorderThickness}" />
         </Style>
@@ -24,7 +24,7 @@
             <Setter Property="Height" Value="10" />
             <Setter Property="HorizontalAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Top" />
-            <Setter Property="Background" Value="{ThemeResource SystemFillColorSolidNeutralBrush}" />
+            <Setter Property="Background" Value="{ThemeResource AppNeutralBrush}" />
             <Setter Property="CornerRadius" Value="999" />
         </Style>
 
@@ -93,7 +93,11 @@
                                 </VisualStateGroup>
                             </VisualStateManager.VisualStateGroups>
                             <Grid>
-                                <Border x:Name="InteractionOverlay" IsHitTestVisible="False" CornerRadius="{StaticResource AppCardCornerRadius}" />
+                                <Border x:Name="InteractionOverlay" IsHitTestVisible="False" CornerRadius="{StaticResource AppCardCornerRadius}">
+                                    <Border.BackgroundTransition>
+                                        <BrushTransition Duration="0:0:0.14" />
+                                    </Border.BackgroundTransition>
+                                </Border>
                                 <ContentPresenter
                                     x:Name="CardContent"
                                     Padding="{TemplateBinding Padding}"
@@ -116,7 +120,7 @@
         </Style>
     </UserControl.Resources>
 
-    <ScrollViewer x:Name="DashboardScroller" VerticalScrollBarVisibility="Auto">
+    <Grid x:Name="DashboardRootGrid">
         <VisualStateManager.VisualStateGroups>
             <VisualStateGroup x:Name="DemuxStatusStates">
                 <VisualState x:Name="DemuxIdle" />
@@ -128,19 +132,19 @@
                 </VisualState>
                 <VisualState x:Name="DemuxCompleted">
                     <VisualState.Setters>
-                        <Setter Target="DemuxStatusDot.Background" Value="{ThemeResource SystemFillColorSuccessBrush}" />
-                        <Setter Target="DemuxStatusText.Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <Setter Target="DemuxStatusDot.Background" Value="{ThemeResource AppSuccessBrush}" />
+                        <Setter Target="DemuxStatusText.Foreground" Value="{ThemeResource AppSuccessBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="DemuxFailed">
                     <VisualState.Setters>
-                        <Setter Target="DemuxStatusDot.Background" Value="{ThemeResource SystemFillColorCriticalBrush}" />
-                        <Setter Target="DemuxStatusText.Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                        <Setter Target="DemuxStatusDot.Background" Value="{ThemeResource AppErrorBrush}" />
+                        <Setter Target="DemuxStatusText.Foreground" Value="{ThemeResource AppErrorBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="DemuxCancelled">
                     <VisualState.Setters>
-                        <Setter Target="DemuxStatusDot.Background" Value="{ThemeResource SystemFillColorSolidNeutralBrush}" />
+                        <Setter Target="DemuxStatusDot.Background" Value="{ThemeResource AppNeutralBrush}" />
                         <Setter Target="DemuxStatusText.Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
                     </VisualState.Setters>
                 </VisualState>
@@ -155,19 +159,19 @@
                 </VisualState>
                 <VisualState x:Name="OverviewCompleted">
                     <VisualState.Setters>
-                        <Setter Target="OverviewStatusDot.Background" Value="{ThemeResource SystemFillColorSuccessBrush}" />
-                        <Setter Target="OverviewStatusText.Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <Setter Target="OverviewStatusDot.Background" Value="{ThemeResource AppSuccessBrush}" />
+                        <Setter Target="OverviewStatusText.Foreground" Value="{ThemeResource AppSuccessBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="OverviewFailed">
                     <VisualState.Setters>
-                        <Setter Target="OverviewStatusDot.Background" Value="{ThemeResource SystemFillColorCriticalBrush}" />
-                        <Setter Target="OverviewStatusText.Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                        <Setter Target="OverviewStatusDot.Background" Value="{ThemeResource AppErrorBrush}" />
+                        <Setter Target="OverviewStatusText.Foreground" Value="{ThemeResource AppErrorBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="OverviewCancelled">
                     <VisualState.Setters>
-                        <Setter Target="OverviewStatusDot.Background" Value="{ThemeResource SystemFillColorSolidNeutralBrush}" />
+                        <Setter Target="OverviewStatusDot.Background" Value="{ThemeResource AppNeutralBrush}" />
                         <Setter Target="OverviewStatusText.Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
                     </VisualState.Setters>
                 </VisualState>
@@ -182,19 +186,19 @@
                 </VisualState>
                 <VisualState x:Name="AudioCompleted">
                     <VisualState.Setters>
-                        <Setter Target="AudioStatusDot.Background" Value="{ThemeResource SystemFillColorSuccessBrush}" />
-                        <Setter Target="AudioStatusText.Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <Setter Target="AudioStatusDot.Background" Value="{ThemeResource AppSuccessBrush}" />
+                        <Setter Target="AudioStatusText.Foreground" Value="{ThemeResource AppSuccessBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="AudioFailed">
                     <VisualState.Setters>
-                        <Setter Target="AudioStatusDot.Background" Value="{ThemeResource SystemFillColorCriticalBrush}" />
-                        <Setter Target="AudioStatusText.Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                        <Setter Target="AudioStatusDot.Background" Value="{ThemeResource AppErrorBrush}" />
+                        <Setter Target="AudioStatusText.Foreground" Value="{ThemeResource AppErrorBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="AudioCancelled">
                     <VisualState.Setters>
-                        <Setter Target="AudioStatusDot.Background" Value="{ThemeResource SystemFillColorSolidNeutralBrush}" />
+                        <Setter Target="AudioStatusDot.Background" Value="{ThemeResource AppNeutralBrush}" />
                         <Setter Target="AudioStatusText.Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
                     </VisualState.Setters>
                 </VisualState>
@@ -209,38 +213,47 @@
                 </VisualState>
                 <VisualState x:Name="AutoCompleted">
                     <VisualState.Setters>
-                        <Setter Target="AutoStatusDot.Background" Value="{ThemeResource SystemFillColorSuccessBrush}" />
-                        <Setter Target="AutoStatusText.Foreground" Value="{ThemeResource SystemFillColorSuccessBrush}" />
+                        <Setter Target="AutoStatusDot.Background" Value="{ThemeResource AppSuccessBrush}" />
+                        <Setter Target="AutoStatusText.Foreground" Value="{ThemeResource AppSuccessBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="AutoFailed">
                     <VisualState.Setters>
-                        <Setter Target="AutoStatusDot.Background" Value="{ThemeResource SystemFillColorCriticalBrush}" />
-                        <Setter Target="AutoStatusText.Foreground" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                        <Setter Target="AutoStatusDot.Background" Value="{ThemeResource AppErrorBrush}" />
+                        <Setter Target="AutoStatusText.Foreground" Value="{ThemeResource AppErrorBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="AutoCancelled">
                     <VisualState.Setters>
-                        <Setter Target="AutoStatusDot.Background" Value="{ThemeResource SystemFillColorSolidNeutralBrush}" />
+                        <Setter Target="AutoStatusDot.Background" Value="{ThemeResource AppNeutralBrush}" />
                         <Setter Target="AutoStatusText.Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
                     </VisualState.Setters>
                 </VisualState>
             </VisualStateGroup>
         </VisualStateManager.VisualStateGroups>
+
+        <!-- Full-Dashboard 1:1 physical-pixel serpentine Floyd-Steinberg dithered sunrise backdrop (zero 8-bit banding) -->
+        <Border x:Name="HeroSunriseGlowLayer" CornerRadius="8,0,0,0" IsHitTestVisible="False">
+            <Border.Background>
+                <ImageBrush x:Name="HeroSunriseGlowBrush" Stretch="Fill" />
+            </Border.Background>
+        </Border>
+
+        <ScrollViewer x:Name="DashboardScroller" VerticalScrollBarVisibility="Auto">
         <Grid x:Name="DashboardContentStack" Padding="{StaticResource AppPagePadding}" RowSpacing="{StaticResource AppSpacingL}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
-            <Border x:Name="DashboardHeroCard" MinHeight="148" Padding="{StaticResource AppCardPadding}" Background="{ThemeResource HeroBrush}" BorderBrush="{ThemeResource ThemeBorderHeroBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppLargeCornerRadius}">
-                <Grid x:Name="DashboardHeroGrid" ColumnSpacing="{StaticResource AppSpacingL}">
+            <Border x:Name="DashboardHeroCard" MinHeight="148" Padding="0" Background="{ThemeResource HeroBrush}" BorderBrush="{ThemeResource ThemeBorderHeroBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppLargeCornerRadius}">
+                <Grid x:Name="DashboardHeroGrid" Padding="28,20" ColumnSpacing="{StaticResource AppSpacingL}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
                     <StackPanel x:Name="DashboardHeaderPanel" HorizontalAlignment="Left" Spacing="{StaticResource AppSpacingXS}" VerticalAlignment="Center">
-                        <TextBlock x:Name="DashboardHeaderTitle" HorizontalAlignment="Left" FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppDisplayFontSize}" FontWeight="SemiBold" Text="FlowEncode" TextWrapping="WrapWholeWords" />
+                        <TextBlock x:Name="DashboardHeaderTitle" HorizontalAlignment="Left" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="38" FontWeight="SemiBold" CharacterSpacing="-18" Foreground="{ThemeResource HeroWordmarkBrush}" Text="FlowEncode" TextWrapping="WrapWholeWords" />
                     </StackPanel>
 
                     <Border x:Name="DashboardHeroIconFrame" Grid.Column="1" Width="136" Height="136" Padding="0" Background="Transparent" BorderThickness="0" CornerRadius="0">
@@ -511,5 +524,6 @@
                 </Button>
             </Grid>
         </Grid>
-    </ScrollViewer>
+        </ScrollViewer>
+    </Grid>
 </UserControl>

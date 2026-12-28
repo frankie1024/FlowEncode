@@ -108,6 +108,7 @@ public sealed partial class TaskDiagnosticsPanel : UserControl
     {
         var panel = (TaskDiagnosticsPanel)d;
         panel.SyncEmptyState();
+        panel.Bindings.Update();
     }
 
     private static void OnBindingPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

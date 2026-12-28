@@ -14,26 +14,29 @@
                         <Setter Target="ProgressTrack.Background" Value="{ThemeResource TaskProgressRunningTrackBrush}" />
                         <Setter Target="ProgressTrack.BorderBrush" Value="{ThemeResource TaskProgressRunningBorderBrush}" />
                         <Setter Target="ProgressFill.Fill" Value="{ThemeResource TaskProgressRunningFillBrush}" />
+                        <Setter Target="ProgressPercentText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="CompletedProgress">
                     <VisualState.Setters>
-                        <Setter Target="ProgressTrack.Background" Value="{ThemeResource QueueProgressSoftBrush}" />
-                        <Setter Target="ProgressTrack.BorderBrush" Value="{ThemeResource QueueProgressFillBrush}" />
-                        <Setter Target="ProgressFill.Fill" Value="{ThemeResource QueueProgressAreaBrush}" />
+                        <Setter Target="ProgressTrack.Background" Value="{ThemeResource TaskProgressCompletedTrackBrush}" />
+                        <Setter Target="ProgressTrack.BorderBrush" Value="{ThemeResource TaskProgressCompletedBorderBrush}" />
+                        <Setter Target="ProgressFill.Fill" Value="{ThemeResource TaskProgressCompletedFillBrush}" />
+                        <Setter Target="ProgressPercentText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="FailedProgress">
                     <VisualState.Setters>
-                        <Setter Target="ProgressTrack.Background" Value="{ThemeResource SystemFillColorCriticalBackgroundBrush}" />
-                        <Setter Target="ProgressTrack.BorderBrush" Value="{ThemeResource SystemFillColorCriticalBrush}" />
+                        <Setter Target="ProgressTrack.Background" Value="{ThemeResource AppErrorSoftBrush}" />
+                        <Setter Target="ProgressTrack.BorderBrush" Value="{ThemeResource AppErrorBorderBrush}" />
                         <Setter Target="ProgressFill.Fill" Value="{ThemeResource TaskProgressErrorBrush}" />
+                        <Setter Target="ProgressPercentText.Foreground" Value="{ThemeResource TextFillColorPrimaryBrush}" />
                     </VisualState.Setters>
                 </VisualState>
                 <VisualState x:Name="CancelledProgress">
                     <VisualState.Setters>
-                        <Setter Target="ProgressTrack.Background" Value="{ThemeResource SystemFillColorNeutralBackgroundBrush}" />
-                        <Setter Target="ProgressTrack.BorderBrush" Value="{ThemeResource SystemFillColorSolidNeutralBrush}" />
+                        <Setter Target="ProgressTrack.Background" Value="{ThemeResource AppNeutralSoftBrush}" />
+                        <Setter Target="ProgressTrack.BorderBrush" Value="{ThemeResource CardBorderBrush}" />
                         <Setter Target="ProgressFill.Fill" Value="{ThemeResource TaskProgressCancelledBrush}" />
                     </VisualState.Setters>
                 </VisualState>
@@ -57,7 +60,7 @@
                     <shared:OpenOutputFolderButton Grid.Column="2" FolderPath="{Binding CompletedOutputDirectory, ElementName=Root}" Texts="{Binding Texts}" />
                 </Grid>
             </Grid>
-            <Border x:Name="ProgressTrack" Padding="0" Background="{ThemeResource QueueProgressSoftBrush}" BorderBrush="{ThemeResource QueueProgressFillBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
+            <Border x:Name="ProgressTrack" Padding="0" Background="{ThemeResource TaskProgressIdleTrackBrush}" BorderBrush="{ThemeResource TaskProgressIdleBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
                 <Grid Height="{Binding ProgressHeight, ElementName=Root}">
                     <Rectangle x:Name="ProgressFill" Fill="{ThemeResource QueueProgressAreaBrush}" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" RenderTransformOrigin="0,0.5">
                         <Rectangle.RenderTransform>
@@ -65,7 +68,7 @@
                         </Rectangle.RenderTransform>
                     </Rectangle>
                     <Grid x:Name="ProgressParticles" IsHitTestVisible="False" Visibility="Collapsed" shared:ProgressEffects.IsEnabled="True" shared:ProgressEffects.ParticleProgress="{Binding ProgressValue, ElementName=Root}" shared:ProgressEffects.WaterFillTarget="{Binding ElementName=ProgressFill}" />
-                    <TextBlock FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppSubsectionTitleFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding ProgressText, ElementName=Root}" TextAlignment="Center" />
+                    <TextBlock x:Name="ProgressPercentText" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppSubsectionTitleFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding ProgressText, ElementName=Root}" TextAlignment="Center" />
                 </Grid>
             </Border>
             <TextBlock FontFamily="{StaticResource AppMonoFont}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding SecondaryText, ElementName=Root}" TextWrapping="WrapWholeWords" Visibility="{Binding SecondaryVisibility, ElementName=Root}" />

@@ -223,6 +223,12 @@ public sealed class ProcessToolProbeService : IToolProbeService
 
             if (result.ExitCode != 0)
             {
+                if (definition.Kind == RegisteredToolKind.Avs2PipeMod
+                    && TryExtractAvs2PipeModVersion(output) is { Length: > 0 } avs2Version)
+                {
+                    return CreateReadyResult(definition, candidate, avs2Version);
+                }
+
                 var failureReason = FirstMeaningfulLine(output);
                 return CreateMisconfiguredResult(
                     definition,
@@ -1612,8 +1618,23 @@ public sealed class ProcessToolProbeService : IToolProbeService
             RegisteredToolKind.Deew => DeewToolchain.ReadReportedVersion(processOutput),
             RegisteredToolKind.Ffvship => TryExtractFfvshipVersion(processOutput),
             RegisteredToolKind.VsScope => TryExtractVsScopeVersion(processOutput),
+            RegisteredToolKind.Avs2PipeMod => TryExtractAvs2PipeModVersion(processOutput),
             _ => string.Empty
         };
+    }
+
+    internal static string TryExtractAvs2PipeModVersion(string output)
+    {
+        foreach (var line in EnumerateMeaningfulLines(output))
+        {
+            var match = Regex.Match(line, @"\bavs2pipemod\s+ver\.?\s*(?<version>\d+(?:\.\d+)+)", RegexOptions.IgnoreCase);
+            if (match.Success)
+            {
+                return match.Groups["version"].Value;
+            }
+        }
+
+        return string.Empty;
     }
 
     private static string TryExtractVsScopeVersion(string output)
@@ -1644,14 +1665,18 @@ public sealed class ProcessToolProbeService : IToolProbeService
         return string.Empty;
     }
 
-    private static string TryExtractOpusEncoderVersion(string output)
+    internal static string TryExtractOpusEncoderVersion(string output)
     {
         foreach (var line in EnumerateMeaningfulLines(output))
         {
             var opusToolsMatch = Regex.Match(line, @"\bopus-tools\s+(?<version>[^\s(]+)", RegexOptions.IgnoreCase);
             if (opusToolsMatch.Success)
             {
-                return opusToolsMatch.Groups["version"].Value;
+                var toolsVersion = opusToolsMatch.Groups["version"].Value;
+                var libopusMatch = Regex.Match(line, @"\blibopus\s+(?<lib>\d+(?:\.\d+)+)", RegexOptions.IgnoreCase);
+                return libopusMatch.Success
+                    ? $"{toolsVersion} (libopus {libopusMatch.Groups["lib"].Value})"
+                    : toolsVersion;
             }
 
             var genericVersionMatch = Regex.Match(line, @"\b(?<version>\d+(?:\.\d+)+(?:-[^\s(]+)?)\b");

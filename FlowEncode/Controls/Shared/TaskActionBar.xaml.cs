@@ -33,6 +33,21 @@ public sealed partial class TaskActionBar : UserControl
 
     private void UpdateLayoutMode()
     {
+        if (!ReferenceEquals(PrimaryPresenter.Content, PrimaryContent))
+        {
+            PrimaryPresenter.Content = PrimaryContent;
+        }
+
+        if (!ReferenceEquals(SecondaryPresenter.Content, SecondaryContent))
+        {
+            SecondaryPresenter.Content = SecondaryContent;
+        }
+
+        if (!ReferenceEquals(TertiaryPresenter.Content, TertiaryContent))
+        {
+            TertiaryPresenter.Content = TertiaryContent;
+        }
+
         var hasPrimary = PrimaryContent is not null;
         var hasSecondary = SecondaryContent is not null;
         var hasTertiary = TertiaryContent is not null;
