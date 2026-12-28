@@ -17,7 +17,7 @@
 
   <p>
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20x64-0078d4">
-    <a href="https://github.com/frankie1024/FlowEncode/releases/latest"><img alt="Version" src="https://img.shields.io/badge/version-3.8.0-167a7f"></a>
+    <a href="https://github.com/frankie1024/FlowEncode/releases/latest"><img alt="Version" src="https://img.shields.io/badge/version-3.9.0-167a7f"></a>
     <a href="https://github.com/frankie1024/FlowEncode/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/frankie1024/FlowEncode/total?color=2ea44f&label=downloads"></a>
     <a href="https://github.com/frankie1024/FlowEncode/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/frankie1024/FlowEncode?style=flat&color=eab308"></a>
     <a href="https://github.com/frankie1024/VSScope"><img alt="Companion VSScope" src="https://img.shields.io/badge/companion-VSScope%20(Vulkan%201.3%2B)-6366f1"></a>
