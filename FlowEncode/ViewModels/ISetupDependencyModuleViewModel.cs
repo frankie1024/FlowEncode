@@ -13,6 +13,8 @@ public interface ISetupDependencyModuleViewModel
 
     Task CheckSetupDependencyUpdatesAsync(bool openWhenFinished = false);
 
+    Task CheckSingleDependencyUpdateAsync(SetupDependencyKind kind);
+
     bool RequiresSetupDependencyManualImport(SetupDependencyKind kind);
 
     bool HasManualPinnedSetupDependency(SetupDependencyKind kind);
@@ -21,7 +23,7 @@ public interface ISetupDependencyModuleViewModel
 
     string GetSetupDependencyCurrentPath(SetupDependencyKind kind);
 
-    Task<string?> InstallSetupDependencyAsync(SetupDependencyKind kind, bool updateBeyondBaseline = false);
+    Task<string?> InstallSetupDependencyAsync(SetupDependencyKind kind);
 
     Task<string?> ChangeVapourSynthPluginAsync(string packageName, VapourSynthPluginAction action);
 

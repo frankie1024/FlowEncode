@@ -31,8 +31,7 @@ public sealed record DeewEffectiveOutputProfile(
 
 public static class DeewArguments
 {
-    public const string MinimumVersion = "5.7.3";
-    public const string RecommendedVersion = "5.9.2";
+    public const string MinimumVersion = "5.10.0";
     public static readonly string[] Formats = ["dd", "ddp", "ddp-atmos", "thd", "thd-atmos", "ac4", "ac4-atmos", "ac4-ims", "aac"];
     public static readonly string[] WarpModes = ["normal", "warping", "prologiciix", "loro"];
     public static readonly string[] PipeModes = ["auto", "always", "never"];
@@ -213,7 +212,7 @@ public static class DeewArguments
         var options = Normalize(input, warnings);
         if (!options.MeasureOnly && IsAtmosFormat(options.Format)
             && !source.IsTrueHdAtmos && !source.IsDts && source.Auro3DLayout is null)
-            throw new InvalidOperationException("Atmos output requires TrueHD Atmos, DTS:X or Auro-3D input. DTS:X and Auro-3D require harletty 0.9.0 or newer.");
+            throw new InvalidOperationException("Atmos output requires TrueHD Atmos, DTS:X or Auro-3D input. DTS:X and Auro-3D require harletty 0.10.0 or newer.");
 
         options = ApplySourceBedConform(options, source, warnings);
         return ResolveCore(options, source.DeewChannelCount, defaultDdpMode, defaultAtmosMode,

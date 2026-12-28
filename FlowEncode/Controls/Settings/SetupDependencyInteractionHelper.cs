@@ -87,6 +87,17 @@ internal static class SetupDependencyInteractionHelper
     {
         var texts = viewModel.Texts;
         var menu = new MenuFlyout();
+        if (item.SupportsUpdateCheck)
+        {
+            var checkItem = new MenuFlyoutItem
+            {
+                Text = texts.CheckUpdatesButton,
+                IsEnabled = item.CheckUpdateActionEnabled,
+                Icon = new SymbolIcon(Symbol.Find)
+            };
+            checkItem.Click += async (_, _) => await CheckSingleDependencyUpdateAsync(viewModel, owner, item.Kind, diagnosticSource);
+            menu.Items.Add(checkItem);
+        }
         if (item.IsManualSelectVisible)
         {
             var pinItem = new MenuFlyoutItem
@@ -109,18 +120,6 @@ internal static class SetupDependencyInteractionHelper
             unpinItem.Click += async (_, _) => await ClearManualPinnedSetupDependencyAsync(viewModel, owner, item.Kind, diagnosticSource);
             menu.Items.Add(unpinItem);
         }
-        var hasBaseline = ToolchainBaseline.HasBaseline(item.Kind);
-        if (hasBaseline || item.IsUpdateAction)
-        {
-            var updateItem = new MenuFlyoutItem
-            {
-                Text = hasBaseline ? item.AdvancedUpdateText : item.PrimaryActionText,
-                IsEnabled = hasBaseline ? item.AdvancedUpdateEnabled : item.PrimaryActionEnabled,
-                Icon = new SymbolIcon(Symbol.Refresh)
-            };
-            updateItem.Click += async (_, _) => await InstallSetupDependencyAsync(viewModel, owner, item.Kind, diagnosticSource, updateBeyondBaseline: hasBaseline);
-            menu.Items.Add(updateItem);
-        }
         if (!string.IsNullOrWhiteSpace(item.ReleaseUrl))
         {
             if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
@@ -132,7 +131,35 @@ internal static class SetupDependencyInteractionHelper
             guideItem.Click += (_, _) => OpenUrl(item.ReleaseUrl);
             menu.Items.Add(guideItem);
         }
+        if (item.IsUninstallVisible)
+        {
+            if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+            var uninstallItem = new MenuFlyoutItem
+            {
+                Text = texts.UninstallButton,
+                IsEnabled = item.UninstallActionEnabled,
+                Icon = new SymbolIcon(Symbol.Delete)
+            };
+            ToolTipService.SetToolTip(uninstallItem, item.UninstallToolTip);
+            uninstallItem.Click += async (_, _) => await UninstallSetupDependencyAsync(viewModel, owner, item.Kind, diagnosticSource);
+            menu.Items.Add(uninstallItem);
+        }
         if (menu.Items.Count > 0) menu.ShowAt(button);
+    }
+
+    public static async Task CheckSingleDependencyUpdateAsync(
+        ISetupDependencyModuleViewModel viewModel,
+        FrameworkElement owner,
+        SetupDependencyKind kind,
+        string diagnosticSource)
+    {
+        await RunGuardedAsync(
+            viewModel,
+            owner,
+            diagnosticSource,
+            $"Check update for setup dependency '{kind}'",
+            viewModel.Texts.CheckUpdatesButton,
+            () => viewModel.CheckSingleDependencyUpdateAsync(kind));
     }
 
     public static async Task RunGuardedAsync(
@@ -156,20 +183,10 @@ internal static class SetupDependencyInteractionHelper
         ISetupDependencyModuleViewModel viewModel,
         FrameworkElement owner,
         SetupDependencyKind kind,
-        string diagnosticSource,
-        bool updateBeyondBaseline = false)
+        string diagnosticSource)
     {
         try
         {
-            if (updateBeyondBaseline)
-            {
-                var confirmed = await ShowConfirmationAsync(viewModel, owner,
-                    viewModel.Texts.ToolUpdateNotRecommendedTitle,
-                    viewModel.Texts.ToolUpdateNotRecommendedMessage(kind, ToolchainBaseline.VersionFor(kind)),
-                    viewModel.Texts.ToolUpdateAnywayButton,
-                    viewModel.Texts.KeepCurrentEnvironmentButton, ContentDialogButton.Close);
-                if (!confirmed) return;
-            }
             string? error;
             if (viewModel.RequiresSetupDependencyManualImport(kind))
             {
@@ -207,7 +224,7 @@ internal static class SetupDependencyInteractionHelper
                     }
                 }
 
-                error = await viewModel.InstallSetupDependencyAsync(kind, updateBeyondBaseline);
+                error = await viewModel.InstallSetupDependencyAsync(kind);
             }
 
             if (!string.IsNullOrWhiteSpace(error))

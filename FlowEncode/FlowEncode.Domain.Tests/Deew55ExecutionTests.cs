@@ -14,7 +14,7 @@ public sealed class Deew55ExecutionTests
     public async Task OutputNameAndConfigTemplate_MatchPlanPreviewCollisionChecksAndPublishedOutput()
     {
         using var fixture = new Deew5ExecutionTests.Fixture(["dee_ddp_encoder"]);
-        var configWithTemplate = Deew5ContractTests.Config.Replace("[output]", "[output]\ntemplate = '{stem}.{lang}'");
+        var configWithTemplate = fixture.InitialConfig.Replace("output_template = '{stem}'", "output_template = '{stem}.{lang}'");
         await File.WriteAllTextAsync(fixture.ConfigPath, configWithTemplate);
 
         var source = Path.Combine(fixture.InputDirectory, "Movie DELAY -5ms.wav");
@@ -111,7 +111,7 @@ public sealed class Deew55ExecutionTests
     public async Task TrueHddOptionsOnMeasureOnlyAndExplicitS3aOff_ReachCommandAndSuppressConfigWarning()
     {
         using var fixture = new Deew5ExecutionTests.Fixture(["dee_dthd_encoder", "dee_shim", "dee_measure_loudness", "truehdd"]);
-        var config = "surround_3db_attenuation = true\n" + Deew5ContractTests.Config;
+        var config = fixture.InitialConfig.Replace("surround_3db_attenuation = false", "surround_3db_attenuation = true");
         await File.WriteAllTextAsync(fixture.ConfigPath, config);
 
         // -s3a off suppresses the TrueHD surround attenuation warning even when config enables it.
@@ -200,7 +200,7 @@ public sealed class Deew55ExecutionTests
         Assert.AreEqual(EncodingJobState.Failed, result.State);
         StringAssert.Contains(result.Summary, "Atmos output requires");
         Assert.AreEqual(0, result.OutputFiles!.Count);
-        Assert.AreEqual(Deew5ContractTests.Config, await File.ReadAllTextAsync(fixture.ConfigPath));
+        Assert.AreEqual(fixture.InitialConfig, await File.ReadAllTextAsync(fixture.ConfigPath));
     }
 
     [TestMethod]

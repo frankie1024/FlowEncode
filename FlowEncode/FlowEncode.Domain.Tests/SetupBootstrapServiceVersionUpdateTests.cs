@@ -17,7 +17,7 @@ public sealed class SetupBootstrapServiceVersionUpdateTests
         CollectionAssert.AreEqual(new[] { "-m", "pip", "install", "--upgrade", "--disable-pip-version-check",
             "--progress-bar", "off", "vsjetpack[full]", "--extra-index-url",
             "https://jaded-encoding-thaumaturgy.github.io/vs-wheels/simple" }, arguments.ToArray());
-        Assert.IsFalse(ToolchainBaseline.HasBaseline(SetupDependencyKind.Vsjetpack));
+        Assert.IsFalse(ToolchainBaseline.HasMinimumVersion(SetupDependencyKind.Vsjetpack));
 
         var constrained = VapourSynthToolchainPolicy.VsjetpackInstallArguments(@"C:\temp\constraints.txt");
         CollectionAssert.AreEqual(new[] { "-m", "pip", "install", "--upgrade", "--disable-pip-version-check",
@@ -177,5 +177,21 @@ public sealed class SetupBootstrapServiceVersionUpdateTests
             SetupDependencyKind.Av1an,
             "av1an 0.5.2-unstable (rev 75685bc)",
             "0.5.2"));
+        Assert.IsTrue(SetupBootstrapService.HasSetupDependencyVersionUpdate(
+            SetupDependencyKind.Av1an,
+            "av1an 0.6.0-flowencode.1 (rev abc1234)",
+            "0.6.0-flowencode.2"));
+        Assert.IsFalse(SetupBootstrapService.HasSetupDependencyVersionUpdate(
+            SetupDependencyKind.Av1an,
+            "av1an 0.6.0-flowencode.2 (rev def5678)",
+            "0.6.0-flowencode.2"));
+        Assert.IsFalse(SetupBootstrapService.IsInstalledVersionVerified(
+            SetupDependencyKind.Av1an,
+            "av1an 0.6.0-flowencode.1 (rev abc1234)",
+            "0.6.0-flowencode.2"));
+        Assert.IsTrue(SetupBootstrapService.IsInstalledVersionVerified(
+            SetupDependencyKind.Av1an,
+            "av1an 0.6.0-flowencode.2 (rev def5678)",
+            "0.6.0-flowencode.2"));
     }
 }

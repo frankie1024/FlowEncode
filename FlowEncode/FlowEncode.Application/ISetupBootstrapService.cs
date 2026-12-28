@@ -13,14 +13,17 @@ public interface ISetupBootstrapService
         EnvironmentReadinessReport readiness,
         CancellationToken cancellationToken = default);
 
+    Task<SetupDependencyStatusReport> CheckDependencyUpdateAsync(
+        SetupDependencyKind kind,
+        EnvironmentReadinessReport readiness,
+        SetupDependencyStatusReport? previousReport = null,
+        CancellationToken cancellationToken = default)
+        => GetStatusReportAsync(readiness, cancellationToken);
+
     Task InstallAsync(
         SetupDependencyKind kind,
         IProgress<SetupInstallProgress>? progress = null,
         CancellationToken cancellationToken = default);
-
-    Task UpdateBeyondBaselineAsync(SetupDependencyKind kind,
-        IProgress<SetupInstallProgress>? progress = null, CancellationToken cancellationToken = default)
-        => Task.FromException(new NotSupportedException("Updating beyond the tested baseline is not supported by this provider."));
 
     Task DownloadDeewComponentsAsync(string executablePath,
         IProgress<SetupInstallProgress>? progress = null, CancellationToken cancellationToken = default)

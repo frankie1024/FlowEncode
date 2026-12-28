@@ -82,8 +82,8 @@ public sealed class ToolchainCompatibilityTests
     [DataRow("ffmpeg version n9.1-14-g123-20261125", true, false)]
     [DataRow("ffmpeg version 9.1-full_build-www.gyan.dev", false, true)]
     [DataRow("ffmpeg version 9.0.2-full_build-www.gyan.dev", true, false)]
-    [DataRow("9.1.1", true, false)]
-    public void StableVersion_RequiresExactApprovedPointRelease(string installed, bool update, bool verified)
+    [DataRow("9.1.1", false, true)]
+    public void StableVersion_AllowsTargetOrNewerAndFlagsOlderOrNightly(string installed, bool update, bool verified)
     {
         Assert.AreEqual(update, SetupBootstrapService.HasSetupDependencyVersionUpdate(SetupDependencyKind.FfmpegBundle, installed, FfmpegReleasePolicy.Version));
         Assert.AreEqual(verified, SetupBootstrapService.IsInstalledVersionVerified(SetupDependencyKind.FfmpegBundle, installed, FfmpegReleasePolicy.Version));

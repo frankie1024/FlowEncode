@@ -18,8 +18,8 @@ public sealed class DeewComponentInstallerTests
         using var root = new SharedTaskCoordinatorTests.TestRoot();
         var components = new[]
         {
-            (Tool: "truehdd", Repo: "truehdd/truehdd", Asset: "truehdd-0.6.3-x86_64-pc-windows-msvc.zip"),
-            (Tool: "harletty", Repo: "pcrlnd/harletty-bridge", Asset: "harletty-cli-v0.9.0-windows-x86_64.zip"),
+            (Tool: "truehdd", Repo: "truehdd/truehdd", Asset: "truehdd-0.8.0-x86_64-pc-windows-msvc.zip"),
+            (Tool: "harletty", Repo: "harletty/harletty-bridge", Asset: "harletty-cli-v0.10.0-windows-x86_64.zip"),
             (Tool: "dee_shim", Repo: "truehdd/dee-shim", Asset: "dee-shim-0.5.0-windows-x86_64.zip")
         };
         var binaries = components.Select(component => component.Tool + ".exe").ToArray();

@@ -10,7 +10,7 @@ internal static class DeewComponentInstaller
     private static readonly (string Name, string Repository, string Prefix, string Suffix)[] Components =
     [
         ("truehdd", "truehdd/truehdd", "truehdd-", "-x86_64-pc-windows-msvc.zip"),
-        ("harletty", "pcrlnd/harletty-bridge", "harletty-cli-", "-windows-x86_64.zip"),
+        ("harletty", "harletty/harletty-bridge", "harletty-cli-", "-windows-x86_64.zip"),
         ("dee_shim", "truehdd/dee-shim", "dee-shim-", "-windows-x86_64.zip")
     ];
 

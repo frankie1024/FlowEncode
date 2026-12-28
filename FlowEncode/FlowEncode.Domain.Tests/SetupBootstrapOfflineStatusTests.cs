@@ -12,7 +12,7 @@ namespace FlowEncode.Domain.Tests;
 public sealed class SetupBootstrapOfflineStatusTests
 {
     [TestMethod]
-    public async Task RecommendedVersionCheck_DoesNotQueryReleaseApisAndKeepsInstallsEnabled()
+    public async Task LocalStatusCheck_DoesNotQueryReleaseApisAndKeepsInstallsEnabled()
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();
         var paths = new LocalAppPaths(root.Path, root.Path);
@@ -23,18 +23,78 @@ public sealed class SetupBootstrapOfflineStatusTests
             new CliEnvironmentIntegrationService(paths), factory);
         var readiness = new EnvironmentReadinessReport(DateTimeOffset.Now, [], []);
 
-        var report = await service.GetStatusReportAsync(readiness);
-        var local = await service.GetLocalStatusReportAsync(readiness, report);
+        var local = await service.GetLocalStatusReportAsync(readiness);
 
         Assert.AreEqual(0, factory.RequestCount);
         foreach (var kind in new[] { SetupDependencyKind.FfmpegBundle, SetupDependencyKind.X264,
             SetupDependencyKind.X265, SetupDependencyKind.SvtAv1, SetupDependencyKind.Av1an })
         {
             var status = local.Dependencies.Single(item => item.Kind == kind);
-            Assert.AreEqual(ToolchainBaseline.VersionFor(kind), status.LatestVersion);
+            Assert.AreEqual(string.Empty, status.LatestVersion);
+            Assert.IsFalse(status.UpdateAvailable);
             Assert.IsTrue(status.IsInstallSupported);
             Assert.IsTrue(status.IsInstallEnabled);
         }
+    }
+
+    [TestMethod]
+    public async Task LocalStatus_DowngradesBelowMinimumVapourSynthAndAllowsR83()
+    {
+        using var root = new SharedTaskCoordinatorTests.TestRoot();
+        var paths = new LocalAppPaths(root.Path, root.Path);
+        using var factory = new OfflineFactory();
+        using var service = new SetupBootstrapService(paths, null!, null!, null!,
+            new CliEnvironmentIntegrationService(paths), factory);
+        ToolProbeResult Tool(RegisteredToolKind kind, string version) => new(kind, ReadinessState.Ready,
+            ToolDetectionSource.ManualSelection, "retained", Path.Combine(root.Path, "python.exe"), version, "", "");
+
+        var belowMinReadiness = new EnvironmentReadinessReport(DateTimeOffset.Now,
+            [Tool(RegisteredToolKind.Python, "3.14.10 x64"), Tool(RegisteredToolKind.Pip, "25.0"),
+                Tool(RegisteredToolKind.Vspipe, "R81"), Tool(RegisteredToolKind.PythonModuleNumpy, "2.2.4")], []);
+        var belowMin = (await service.GetLocalStatusReportAsync(belowMinReadiness))
+            .Dependencies.Single(item => item.Kind == SetupDependencyKind.VapourSynth);
+        Assert.AreEqual(ReadinessState.Partial, belowMin.State);
+
+        var r83Readiness = new EnvironmentReadinessReport(DateTimeOffset.Now,
+            [Tool(RegisteredToolKind.Python, "3.14.10 x64"), Tool(RegisteredToolKind.Pip, "25.0"),
+                Tool(RegisteredToolKind.Vspipe, "R83"), Tool(RegisteredToolKind.PythonModuleNumpy, "2.2.4")], []);
+        var r83 = (await service.GetLocalStatusReportAsync(r83Readiness))
+            .Dependencies.Single(item => item.Kind == SetupDependencyKind.VapourSynth);
+        Assert.AreEqual(ReadinessState.Ready, r83.State);
+        Assert.IsFalse(r83.UpdateAvailable);
+        Assert.AreEqual(0, factory.RequestCount);
+    }
+
+    [TestMethod]
+    public async Task SingleDependencyUpdateCheck_DetectsRemoteVersionWithoutInstallingAndClearsAfterUpgrade()
+    {
+        using var root = new SharedTaskCoordinatorTests.TestRoot();
+        var paths = new LocalAppPaths(root.Path, root.Path);
+        using var factory = new StubPyPiFactory("83");
+        using var service = new SetupBootstrapService(paths, null!, null!, null!,
+            new CliEnvironmentIntegrationService(paths), factory);
+        ToolProbeResult Tool(RegisteredToolKind kind, string version) => new(kind, ReadinessState.Ready,
+            ToolDetectionSource.ManualSelection, "retained", Path.Combine(root.Path, "python.exe"), version, "", "");
+
+        var r82Readiness = new EnvironmentReadinessReport(DateTimeOffset.Now,
+            [Tool(RegisteredToolKind.Python, "3.14.10 x64"), Tool(RegisteredToolKind.Pip, "25.0"),
+                Tool(RegisteredToolKind.Vspipe, "R82"), Tool(RegisteredToolKind.PythonModuleNumpy, "2.2.4")], []);
+
+        var checkedReport = await service.CheckDependencyUpdateAsync(SetupDependencyKind.VapourSynth, r82Readiness);
+        var vsChecked = checkedReport.Dependencies.Single(item => item.Kind == SetupDependencyKind.VapourSynth);
+        Assert.AreEqual(1, factory.RequestCount);
+        Assert.AreEqual(ReadinessState.Ready, vsChecked.State);
+        Assert.AreEqual("R83", vsChecked.LatestVersion);
+        Assert.IsTrue(vsChecked.UpdateAvailable);
+
+        var r83Readiness = new EnvironmentReadinessReport(DateTimeOffset.Now,
+            [Tool(RegisteredToolKind.Python, "3.14.10 x64"), Tool(RegisteredToolKind.Pip, "25.0"),
+                Tool(RegisteredToolKind.Vspipe, "R83"), Tool(RegisteredToolKind.PythonModuleNumpy, "2.2.4")], []);
+        var afterUpgrade = await service.GetLocalStatusReportAsync(r83Readiness, checkedReport);
+        var vsUpgraded = afterUpgrade.Dependencies.Single(item => item.Kind == SetupDependencyKind.VapourSynth);
+        Assert.AreEqual(1, factory.RequestCount);
+        Assert.AreEqual("R83", vsUpgraded.LatestVersion);
+        Assert.IsFalse(vsUpgraded.UpdateAvailable);
     }
 
     [TestMethod]
@@ -105,7 +165,7 @@ public sealed class SetupBootstrapOfflineStatusTests
 
         var vs = report.Dependencies.Single(item => item.Kind == SetupDependencyKind.VapourSynth);
         Assert.AreEqual(ReadinessState.Partial, vs.State);
-        Assert.IsFalse(ToolchainBaseline.IsRecommendedInstallation(vs));
+        Assert.IsFalse(ToolchainBaseline.MeetsMinimumInstallation(vs));
         StringAssert.Contains(vs.Detail, "numpy");
     }
 
@@ -195,6 +255,21 @@ public sealed class SetupBootstrapOfflineStatusTests
             var path = Path.Combine(directory, name + ".exe");
             File.Copy(Path.Combine(stubDirectory, "FlowEncode.ToolStub.exe"), path);
             return path;
+        }
+    }
+
+    private sealed class StubPyPiFactory(string version) : HttpMessageHandler, IFlowEncodeHttpClientFactory
+    {
+        public int RequestCount { get; private set; }
+        public HttpClient CreateClient(FlowEncodeHttpClientProfile profile = FlowEncodeHttpClientProfile.Api)
+            => new(this, disposeHandler: false);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestCount++;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($"{{\"info\":{{\"version\":\"{version}\"}}}}")
+            });
         }
     }
 

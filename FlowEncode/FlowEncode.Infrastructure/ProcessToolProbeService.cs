@@ -239,7 +239,7 @@ public sealed class ProcessToolProbeService : IToolProbeService
                 var deewLine = output.Split('\n').FirstOrDefault(l => l.TrimStart().StartsWith("deew ", StringComparison.OrdinalIgnoreCase)) ?? output;
                 if (!DeewToolchain.IsSupportedVersion(deewLine))
                     return CreateMisconfiguredResult(definition, candidate, $"FlowEncode requires deew >={DeewArguments.MinimumVersion}. Upgrade deew.exe in the writable portable directory.");
-                return ready with { BackendCompatibilityDetail = $"deew {DeewArguments.RecommendedVersion} recommended. Each request checks the required DEE >=6.7.0 components and the writable adjacent config." };
+                return ready with { BackendCompatibilityDetail = $"Requires deew >={DeewArguments.MinimumVersion} and DEE >={DeewToolchain.MinimumDeeVersion}. Each request checks the required DEE components and the writable adjacent config." };
             }
             if (definition.Kind == RegisteredToolKind.Av1an)
             {

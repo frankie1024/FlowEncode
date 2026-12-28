@@ -163,13 +163,14 @@ public sealed class Deew58ContractTests
     public async Task Version2Config_WithLegacyExecutableIsRejectedWithoutChanges()
     {
         using var fixture = new Deew5ExecutionTests.Fixture();
+        await File.WriteAllTextAsync(Path.Combine(Path.GetDirectoryName(fixture.ConfigPath)!, "deew-version.txt"), "5.7.3");
         await File.WriteAllTextAsync(fixture.ConfigPath, Config);
         var request = fixture.Request();
         var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() =>
             new DeewPlanningService(fixture.Probes).InspectAsync(request.SourcePath, new()));
         StringAssert.Contains(error.Message, "5.8.0 or newer");
-        var result = await fixture.Runner.RunAsync(request);
-        Assert.AreEqual(EncodingJobState.Failed, result.State);
+        var runError = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => fixture.Runner.RunAsync(request));
+        StringAssert.Contains(runError.Message, DeewArguments.MinimumVersion);
         Assert.AreEqual(Config, await File.ReadAllTextAsync(fixture.ConfigPath));
         Assert.IsFalse(File.Exists(fixture.ConfigPath + ".flowencode-backup.json"));
     }
@@ -226,41 +227,12 @@ public sealed class Deew58ContractTests
     }
 
     [TestMethod]
-    [DataRow("0.7.0", false)]
-    [DataRow("0.7.1", true)]
-    public async Task Version2TrueHdAtmos_RequiresUpdatedTrueHdd(string trueHddVersion, bool supported)
-    {
-        using var fixture = new Deew5ExecutionTests.Fixture(["dee_measure_loudness", "truehdd"], version2Config: Config);
-        var root = Path.GetDirectoryName(fixture.ConfigPath)!;
-        await File.WriteAllTextAsync(fixture.ConfigPath, Config);
-        await File.WriteAllTextAsync(Path.Combine(root, "truehdd-version.txt"), trueHddVersion);
-        var request = fixture.Request(new(MeasureOnly: true));
-        var source = Path.ChangeExtension(request.SourcePath, ".mkv");
-        await File.WriteAllTextAsync(source, JsonSerializer.Serialize(new
-        {
-            channels = 8, codec = "truehd", profile = "Dolby TrueHD + Dolby Atmos", sampleRate = "48000"
-        }));
-        var planService = new DeewPlanningService(fixture.Probes);
-        if (supported)
-        {
-            var plan = await planService.InspectAsync(source, request.Deew!);
-            CollectionAssert.Contains(plan.Profile.RequiredTools.ToArray(), "truehdd");
-        }
-        else
-        {
-            var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => planService.InspectAsync(source, request.Deew!));
-            StringAssert.Contains(error.Message, "requires version 0.7.1");
-        }
-    }
-
-    [TestMethod]
     [DataRow("0.7.1", false)]
     [DataRow("0.8.0", true)]
-    public async Task Deew59TrueHdAtmos_RequiresTrueHdd080(string trueHddVersion, bool supported)
+    public async Task Deew510TrueHdAtmos_RequiresTrueHdd080(string trueHddVersion, bool supported)
     {
         using var fixture = new Deew5ExecutionTests.Fixture(["dee_measure_loudness", "truehdd"], version2Config: Config);
         var root = Path.GetDirectoryName(fixture.ConfigPath)!;
-        await File.WriteAllTextAsync(Path.Combine(root, "deew-version.txt"), "5.9.2");
         await File.WriteAllTextAsync(fixture.ConfigPath, Config);
         await File.WriteAllTextAsync(Path.Combine(root, "truehdd-version.txt"), trueHddVersion);
         var request = fixture.Request(new(MeasureOnly: true, FillGaps: false));
@@ -284,21 +256,31 @@ public sealed class Deew58ContractTests
     }
 
     [TestMethod]
-    public async Task Deew58_RejectsFillGapsOption()
+    [DataRow("0.9.1", false)]
+    [DataRow("0.10.0", true)]
+    public async Task Deew510SpatialSources_RequireHarletty0100(string harlettyVersion, bool supported)
     {
-        using var fixture = new Deew5ExecutionTests.Fixture(["dee_measure_loudness", "truehdd"], version2Config: Config);
+        using var fixture = new Deew5ExecutionTests.Fixture(["dee_ddpjoc_encoder", "harletty", "dee_shim"], version2Config: Config);
         var root = Path.GetDirectoryName(fixture.ConfigPath)!;
         await File.WriteAllTextAsync(fixture.ConfigPath, Config);
-        await File.WriteAllTextAsync(Path.Combine(root, "truehdd-version.txt"), "0.8.0");
-        var request = fixture.Request(new(MeasureOnly: true, FillGaps: false));
+        await File.WriteAllTextAsync(Path.Combine(root, "harletty-version.txt"), harlettyVersion);
+        var request = fixture.Request(new(Format: "ddp-atmos"));
         var source = Path.ChangeExtension(request.SourcePath, ".mkv");
         await File.WriteAllTextAsync(source, JsonSerializer.Serialize(new
         {
-            channels = 8, codec = "truehd", profile = "Dolby TrueHD + Dolby Atmos", sampleRate = "48000"
+            channels = 8, codec = "dts", profile = "DTS-HD MA + DTS:X", sampleRate = "48000"
         }));
-        var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            new DeewPlanningService(fixture.Probes).InspectAsync(source, request.Deew!));
-        StringAssert.Contains(error.Message, "deew 5.9.0 or newer");
+        var planService = new DeewPlanningService(fixture.Probes);
+        if (supported)
+        {
+            var plan = await planService.InspectAsync(source, request.Deew!);
+            CollectionAssert.Contains(plan.Profile.RequiredTools.ToArray(), "harletty");
+        }
+        else
+        {
+            var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => planService.InspectAsync(source, request.Deew!));
+            StringAssert.Contains(error.Message, "requires version 0.10.0");
+        }
     }
 
     [TestMethod]

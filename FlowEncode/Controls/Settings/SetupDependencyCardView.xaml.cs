@@ -43,16 +43,25 @@ public sealed partial class SetupDependencyCardView : UserControl
             await SetupDependencyInteractionHelper.ShowJetpackPackagesAsync(this, module.Texts, item, nameof(SetupDependencyCardView));
     }
 
-    private async void InstallSetupDependencyButton_Click(object sender, RoutedEventArgs e)
+    private async void CheckSingleDependencyUpdateButton_Click(object sender, RoutedEventArgs e)
     {
-        if (Module is { } module && sender is FrameworkElement { Tag: SetupDependencyKind kind })
-            await SetupDependencyInteractionHelper.InstallSetupDependencyAsync(module, this, kind, nameof(SetupDependencyCardView));
+        if (Module is { } module && DataContext is SetupGuideDependencyItemViewModel item)
+            await SetupDependencyInteractionHelper.CheckSingleDependencyUpdateAsync(module, this, item.Kind, nameof(SetupDependencyCardView));
     }
 
-    private async void UninstallSetupDependencyButton_Click(object sender, RoutedEventArgs e)
+    private async void InstallSetupDependencyButton_Click(object sender, RoutedEventArgs e)
     {
-        if (Module is { } module && sender is FrameworkElement { Tag: SetupDependencyKind kind })
-            await SetupDependencyInteractionHelper.UninstallSetupDependencyAsync(module, this, kind, nameof(SetupDependencyCardView));
+        if (Module is not { } module)
+            return;
+
+        if (DataContext is SetupGuideDependencyItemViewModel { IsPrimaryActionManualReleaseLink: true, ReleaseUrl.Length: > 0 } releaseItem)
+        {
+            SetupDependencyInteractionHelper.OpenUrl(releaseItem.ReleaseUrl);
+            return;
+        }
+
+        if (sender is FrameworkElement { Tag: SetupDependencyKind kind })
+            await SetupDependencyInteractionHelper.InstallSetupDependencyAsync(module, this, kind, nameof(SetupDependencyCardView));
     }
 
     private async void DownloadDeewComponentsButton_Click(object sender, RoutedEventArgs e)

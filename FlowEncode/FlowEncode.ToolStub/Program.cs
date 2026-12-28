@@ -59,7 +59,7 @@ if (tool == "python" && args.Contains("-c"))
 }
 if (args.Contains("--hold-child")) { await Task.Delay(TimeSpan.FromMinutes(1)); return 0; }
 var deewVersionFile = Path.Combine(AppContext.BaseDirectory, "deew-version.txt");
-var deewVersion = File.Exists(deewVersionFile) ? File.ReadAllText(deewVersionFile).Trim() : "5.7.3";
+var deewVersion = File.Exists(deewVersionFile) ? File.ReadAllText(deewVersionFile).Trim() : "5.10.0";
 if (tool.Equals("ffvship", StringComparison.OrdinalIgnoreCase))
 {
     if (args.Contains("--version"))
@@ -355,14 +355,28 @@ if (tool == "deew" && Version.TryParse(deewVersion, out var parsedDeewVersion) &
 {
     var configFile = Path.Combine(AppContext.BaseDirectory, "config.toml");
     var templateFile = Path.Combine(AppContext.BaseDirectory, "deew-v2-template.toml");
+    string BuildDefaultV2Config()
+    {
+        var keys = "dd_1_0 dd_2_0 dd_5_1 ddp_1_0 ddp_2_0 ddp_5_1 ddp_7_1_standard ddp_7_1_bluray ddp_atmos_streaming ddp_atmos_standard ddp_atmos_bluray ac4_2_0 ac4_5_1 ac4_atmos ac4_ims aac_2_0".Split(' ');
+        return "config_version = 2\nlogo = 1\nsummary_sections = ['deew_info', 'binaries', 'input_info', 'output_info', 'other']\n" +
+            "[defaults]\npipe = 'auto'\ntemp_path = ''\nmax_instances = '50%'\noutput_to_input = true\noutput_template = '{stem}'\n" +
+            "ddp_mode = 'standard'\nddp_atmos_mode = 'streaming'\nac4_ims_mode = 'general'\n" +
+            "surround_phase_shift = true\nlow_pass_filter = true\nsurround_3db_attenuation = false\ntruehdd_warp_mode = ''\ntruehdd_bed_conform = false\ntruehdd_fill_gaps = true\n" +
+            "[defaults.bitrates]\n" + string.Join("\n", keys.Select(k => k + " = 256")) + "\n[gui_web]\ntheme = 'system'\n[gui_web.web_users]\n";
+    }
     if (!File.Exists(configFile))
     {
-        if (args.Contains("-gc")) File.Copy(templateFile, configFile);
+        if (args.Contains("-gc"))
+        {
+            if (File.Exists(templateFile)) File.Copy(templateFile, configFile);
+            else await File.WriteAllTextAsync(configFile, BuildDefaultV2Config());
+        }
     }
     else if (args.Contains("--migrate-config") && !File.ReadAllText(configFile).Contains("config_version"))
     {
-        File.Copy(configFile, Path.Combine(AppContext.BaseDirectory, "config_v1.toml"));
-        File.Copy(templateFile, configFile, true);
+        File.Copy(configFile, Path.Combine(AppContext.BaseDirectory, "config_v1.toml"), true);
+        if (File.Exists(templateFile)) File.Copy(templateFile, configFile, true);
+        else await File.WriteAllTextAsync(configFile, BuildDefaultV2Config());
     }
     return 0;
 }

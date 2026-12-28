@@ -79,14 +79,16 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         IProgress<SetupInstallProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        await InstallCoreAsync(kind, progress, cancellationToken, useBaseline: true);
+        await InstallCoreAsync(kind, progress, cancellationToken);
     }
 
-    public async Task UpdateBeyondBaselineAsync(SetupDependencyKind kind,
-        IProgress<SetupInstallProgress>? progress = null, CancellationToken cancellationToken = default)
+    public Task<SetupDependencyStatusReport> CheckDependencyUpdateAsync(
+        SetupDependencyKind kind,
+        EnvironmentReadinessReport readiness,
+        SetupDependencyStatusReport? previousReport = null,
+        CancellationToken cancellationToken = default)
     {
-        if (!ToolchainBaseline.HasBaseline(kind)) throw new NotSupportedException("This component has no managed update channel.");
-        await InstallCoreAsync(kind, progress, cancellationToken, useBaseline: false);
+        return CheckDependencyUpdateCoreAsync(kind, readiness, previousReport, cancellationToken);
     }
 
     public Task DownloadDeewComponentsAsync(string executablePath,
@@ -177,21 +179,21 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
     }
 
     private async Task InstallCoreAsync(SetupDependencyKind kind, IProgress<SetupInstallProgress>? progress,
-        CancellationToken cancellationToken, bool useBaseline)
+        CancellationToken cancellationToken)
     {
         await (kind switch
         {
-            SetupDependencyKind.Python312 => InstallPythonAsync(progress, cancellationToken, useBaseline),
-            SetupDependencyKind.VapourSynth => InstallVapourSynthAsync(progress, cancellationToken, useBaseline),
-            SetupDependencyKind.Awsmfunc => InstallPythonPackageAsync(kind, "awsmfunc", progress, cancellationToken, useBaseline),
+            SetupDependencyKind.Python312 => InstallPythonAsync(progress, cancellationToken),
+            SetupDependencyKind.VapourSynth => InstallVapourSynthAsync(progress, cancellationToken),
+            SetupDependencyKind.Awsmfunc => InstallPythonPackageAsync(kind, "awsmfunc", progress, cancellationToken),
             SetupDependencyKind.Vsjetpack => InstallPythonPackageAsync(kind, VapourSynthToolchainPolicy.VsjetpackPackageSpec, progress, cancellationToken),
             SetupDependencyKind.VapourSynthUtilityPlugins => InstallVapourSynthUtilityPluginsAsync(progress, cancellationToken),
-            SetupDependencyKind.FfmpegBundle => InstallLatestToolAsync(ExternalToolKind.Ffmpeg, kind, progress, cancellationToken, useBaseline),
-            SetupDependencyKind.X264 => InstallLatestEncoderAsync(EncoderKind.X264, kind, progress, cancellationToken, useBaseline),
-            SetupDependencyKind.X265 => InstallLatestEncoderAsync(EncoderKind.X265, kind, progress, cancellationToken, useBaseline),
-            SetupDependencyKind.SvtAv1 => InstallLatestEncoderAsync(EncoderKind.SvtAv1, kind, progress, cancellationToken, useBaseline),
-            SetupDependencyKind.Av1an => InstallLatestToolAsync(ExternalToolKind.Av1an, kind, progress, cancellationToken, useBaseline),
-            SetupDependencyKind.VsScope => InstallLatestToolAsync(ExternalToolKind.VsScope, kind, progress, cancellationToken, useBaseline: false),
+            SetupDependencyKind.FfmpegBundle => InstallLatestToolAsync(ExternalToolKind.Ffmpeg, kind, progress, cancellationToken),
+            SetupDependencyKind.X264 => InstallLatestEncoderAsync(EncoderKind.X264, kind, progress, cancellationToken),
+            SetupDependencyKind.X265 => InstallLatestEncoderAsync(EncoderKind.X265, kind, progress, cancellationToken),
+            SetupDependencyKind.SvtAv1 => InstallLatestEncoderAsync(EncoderKind.SvtAv1, kind, progress, cancellationToken),
+            SetupDependencyKind.Av1an => InstallLatestToolAsync(ExternalToolKind.Av1an, kind, progress, cancellationToken),
+            SetupDependencyKind.VsScope => InstallLatestToolAsync(ExternalToolKind.VsScope, kind, progress, cancellationToken),
             _ => Task.FromException(new InvalidOperationException("This dependency does not support automatic installation in the setup guide."))
         });
 
@@ -268,8 +270,117 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         EnvironmentReadinessReport readiness,
         CancellationToken cancellationToken)
     {
-        // The recommended versions ship with the app. Resolve release assets only when installing.
-        return await GetLocalStatusReportCoreAsync(readiness, previousReport: null, cancellationToken);
+        var localContextTask = BuildLocalStatusContextAsync(readiness, cancellationToken);
+        var pypiVersionsTask = GetLatestPyPiVersionsAsync(cancellationToken);
+        var pythonInstallerPackageTask = SafeGetLatestPythonInstallerPackageAsync(cancellationToken);
+        var encoderUpdatesTask = SafeGetEncoderUpdatesAsync(cancellationToken);
+        var toolUpdatesTask = SafeGetToolUpdatesAsync(cancellationToken);
+        var latestDeewVersionTask = SafeGetLatestDeewVersionAsync(cancellationToken);
+
+        await Task.WhenAll(
+            localContextTask,
+            pypiVersionsTask,
+            pythonInstallerPackageTask,
+            encoderUpdatesTask,
+            toolUpdatesTask,
+            latestDeewVersionTask);
+
+        return BuildStatusReport(
+            readiness,
+            localContextTask.Result,
+            pypiVersionsTask.Result,
+            pythonInstallerPackageTask.Result,
+            encoderUpdatesTask.Result,
+            toolUpdatesTask.Result,
+            latestDeewVersionTask.Result,
+            DateTimeOffset.Now,
+            hasRemoteMetadata: true);
+    }
+
+    private async Task<SetupDependencyStatusReport> CheckDependencyUpdateCoreAsync(
+        SetupDependencyKind kind,
+        EnvironmentReadinessReport readiness,
+        SetupDependencyStatusReport? previousReport,
+        CancellationToken cancellationToken)
+    {
+        var localContext = await BuildLocalStatusContextAsync(readiness, cancellationToken);
+        var baseReport = await GetLocalStatusReportCoreAsync(readiness, previousReport, cancellationToken);
+
+        SetupDependencyStatus? updated = kind switch
+        {
+            SetupDependencyKind.Python312 => BuildPythonStatus(
+                readiness,
+                localContext.TargetPython,
+                localContext.HighestPython,
+                await SafeGetLatestPythonInstallerPackageAsync(cancellationToken)),
+            SetupDependencyKind.VapourSynth => BuildVapourSynthStatus(
+                readiness,
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["vapoursynth"] = await GetLatestPyPiVersionAsync("vapoursynth", cancellationToken)
+                },
+                localContext.CompatiblePythonReady),
+            SetupDependencyKind.Awsmfunc => BuildAwsmfuncStatus(
+                readiness,
+                localContext.AwsmfuncVersion,
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["awsmfunc"] = await GetLatestPyPiVersionAsync("awsmfunc", cancellationToken)
+                },
+                localContext.CompatiblePythonReady),
+            SetupDependencyKind.Vsjetpack => BuildVsjetpackStatus(
+                readiness,
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["vsjetpack"] = await GetLatestPyPiVersionAsync("vsjetpack", cancellationToken)
+                },
+                localContext.CompatiblePythonReady),
+            SetupDependencyKind.FfmpegBundle => BuildFfmpegBundleStatus(
+                readiness,
+                await SafeGetSingleToolUpdateAsync(ExternalToolKind.Ffmpeg, cancellationToken),
+                hasRemoteMetadata: true),
+            SetupDependencyKind.Av1an => BuildAv1anBackendStatus(
+                readiness,
+                await SafeGetSingleToolUpdateAsync(ExternalToolKind.Av1an, cancellationToken),
+                hasRemoteMetadata: true),
+            SetupDependencyKind.VsScope => BuildToolStatus(
+                readiness,
+                SetupDependencyKind.VsScope,
+                RegisteredToolKind.VsScope,
+                await SafeGetSingleToolUpdateAsync(ExternalToolKind.VsScope, cancellationToken),
+                installSupported: true,
+                hasRemoteMetadata: true),
+            SetupDependencyKind.X264 => BuildEncoderStatus(
+                readiness,
+                RegisteredToolKind.X264,
+                await SafeGetEncoderUpdatesAsync(cancellationToken),
+                hasRemoteMetadata: true),
+            SetupDependencyKind.X265 => BuildEncoderStatus(
+                readiness,
+                RegisteredToolKind.X265,
+                await SafeGetEncoderUpdatesAsync(cancellationToken),
+                hasRemoteMetadata: true),
+            SetupDependencyKind.SvtAv1 => BuildEncoderStatus(
+                readiness,
+                RegisteredToolKind.SvtAv1,
+                await SafeGetEncoderUpdatesAsync(cancellationToken),
+                hasRemoteMetadata: true),
+            SetupDependencyKind.Deew => BuildDeewStatus(
+                readiness,
+                await SafeGetLatestDeewVersionAsync(cancellationToken)),
+            _ => null
+        };
+
+        if (updated is null)
+        {
+            return baseReport;
+        }
+
+        var enforced = ApplyMinimumVersionPolicy(updated);
+        var dependencies = baseReport.Dependencies
+            .Select(item => item.Kind == kind ? enforced : item)
+            .ToArray();
+        return new SetupDependencyStatusReport(DateTimeOffset.Now, dependencies);
     }
 
     private async Task<SetupDependencyStatusReport> GetLocalStatusReportCoreAsync(
@@ -282,12 +393,39 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             readiness,
             localContext,
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
-            _latestPythonInstallerPackage,
+            pythonInstallerPackage: null,
             Array.Empty<EncoderUpdatePackage>(),
             Array.Empty<ExternalToolUpdatePackage>(),
-            DateTimeOffset.Now);
+            latestDeewVersion: string.Empty,
+            DateTimeOffset.Now,
+            hasRemoteMetadata: false);
 
-        return localReport;
+        if (previousReport is null)
+        {
+            return localReport;
+        }
+
+        var previousByKind = previousReport.Dependencies.ToDictionary(static item => item.Kind);
+        var merged = localReport.Dependencies.Select(current =>
+        {
+            if (!previousByKind.TryGetValue(current.Kind, out var previous)
+                || string.IsNullOrWhiteSpace(previous.LatestVersion))
+            {
+                return current;
+            }
+
+            var updateAvailable = !string.IsNullOrWhiteSpace(current.InstalledVersion)
+                && HasSetupDependencyVersionUpdate(current.Kind, current.InstalledVersion, previous.LatestVersion);
+            var releaseUrl = string.IsNullOrWhiteSpace(previous.ReleaseUrl) ? current.ReleaseUrl : previous.ReleaseUrl;
+            return current with
+            {
+                LatestVersion = previous.LatestVersion,
+                UpdateAvailable = updateAvailable,
+                ReleaseUrl = releaseUrl
+            };
+        }).ToArray();
+
+        return new SetupDependencyStatusReport(localReport.CheckedAt, merged);
     }
 
     private async Task<SetupStatusLocalContext> BuildLocalStatusContextAsync(
@@ -328,56 +466,58 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         EnvironmentReadinessReport readiness,
         SetupStatusLocalContext localContext,
         IReadOnlyDictionary<string, string> pypiVersions,
-        PythonInstallerPackage pythonInstallerPackage,
+        PythonInstallerPackage? pythonInstallerPackage,
         IReadOnlyList<EncoderUpdatePackage> encoderUpdates,
         IReadOnlyList<ExternalToolUpdatePackage> toolUpdates,
-        DateTimeOffset checkedAt)
+        string latestDeewVersion,
+        DateTimeOffset checkedAt,
+        bool hasRemoteMetadata)
     {
         var dependencies = new List<SetupDependencyStatus>
         {
             BuildPythonStatus(readiness, localContext.TargetPython, localContext.HighestPython, pythonInstallerPackage),
             BuildVapourSynthStatus(readiness, pypiVersions, localContext.CompatiblePythonReady),
             BuildAwsmfuncStatus(readiness, localContext.AwsmfuncVersion, pypiVersions, localContext.CompatiblePythonReady),
-            BuildVsjetpackStatus(readiness, localContext.CompatiblePythonReady),
+            BuildVsjetpackStatus(readiness, pypiVersions, localContext.CompatiblePythonReady),
             BuildVapourSynthUtilityPluginsStatus(readiness, localContext.CompatiblePythonReady),
             BuildToolStatus(readiness, SetupDependencyKind.VshipPlugin, RegisteredToolKind.VapourSynthVshipPlugin),
-            BuildFfmpegBundleStatus(readiness, toolUpdates),
-            BuildEncoderStatus(readiness, RegisteredToolKind.X264, encoderUpdates),
-            BuildEncoderStatus(readiness, RegisteredToolKind.X265, encoderUpdates),
-            BuildEncoderStatus(readiness, RegisteredToolKind.SvtAv1, encoderUpdates),
-            BuildAv1anBackendStatus(readiness, toolUpdates),
+            BuildFfmpegBundleStatus(readiness, toolUpdates, hasRemoteMetadata),
+            BuildEncoderStatus(readiness, RegisteredToolKind.X264, encoderUpdates, hasRemoteMetadata),
+            BuildEncoderStatus(readiness, RegisteredToolKind.X265, encoderUpdates, hasRemoteMetadata),
+            BuildEncoderStatus(readiness, RegisteredToolKind.SvtAv1, encoderUpdates, hasRemoteMetadata),
+            BuildAv1anBackendStatus(readiness, toolUpdates, hasRemoteMetadata),
             BuildToolStatus(readiness, SetupDependencyKind.Ffvship, RegisteredToolKind.Ffvship),
             BuildToolStatus(readiness, SetupDependencyKind.Avs2PipeMod, RegisteredToolKind.Avs2PipeMod),
             BuildToolStatus(readiness, SetupDependencyKind.DgDemux, RegisteredToolKind.DgDemux),
             BuildToolStatus(readiness, SetupDependencyKind.Eac3To, RegisteredToolKind.Eac3To),
-            BuildToolStatus(readiness, SetupDependencyKind.Deew, RegisteredToolKind.Deew),
+            BuildDeewStatus(readiness, latestDeewVersion),
             localContext.DeeStatus,
             BuildToolStatus(readiness, SetupDependencyKind.OpusExt, RegisteredToolKind.OpusExt),
-            BuildToolStatus(readiness, SetupDependencyKind.VsScope, RegisteredToolKind.VsScope, toolUpdates, installSupported: true)
+            BuildToolStatus(readiness, SetupDependencyKind.VsScope, RegisteredToolKind.VsScope, toolUpdates, installSupported: true, hasRemoteMetadata)
         };
 
-        return new SetupDependencyStatusReport(checkedAt, dependencies.Select(status =>
+        return new SetupDependencyStatusReport(checkedAt, dependencies.Select(ApplyMinimumVersionPolicy).ToArray());
+    }
+
+    private static SetupDependencyStatus ApplyMinimumVersionPolicy(SetupDependencyStatus status)
+    {
+        if (status.State == ReadinessState.Ready
+            && ToolchainBaseline.IsBelowMinimumVersion(status.Kind, status.InstalledVersion))
         {
-            if (!ToolchainBaseline.HasBaseline(status.Kind)) return status;
-            return status with
-            {
-                LatestVersion = ToolchainBaseline.VersionFor(status.Kind),
-                UpdateAvailable = status.State != ReadinessState.Missing
-                    && !ToolchainBaseline.IsRecommendedVersion(status.Kind, status.InstalledVersion),
-                IsInstallSupported = true,
-                IsInstallEnabled = status.Kind is SetupDependencyKind.FfmpegBundle or SetupDependencyKind.X264
-                    or SetupDependencyKind.X265 or SetupDependencyKind.SvtAv1 or SetupDependencyKind.Av1an
-                    || status.IsInstallEnabled
-            };
-        }).ToArray());
+            return status with { State = ReadinessState.Partial };
+        }
+
+        return status;
     }
 
     private SetupDependencyStatus BuildPythonStatus(
         EnvironmentReadinessReport readiness,
         PythonInstallation? targetPython,
         PythonInstallation? highestPython,
-        PythonInstallerPackage installerPackage)
+        PythonInstallerPackage? installerPackage)
     {
+        var latestVersion = installerPackage?.Version.ToString() ?? string.Empty;
+        var releaseUrl = installerPackage?.ReleaseUrl ?? "https://www.python.org/downloads/windows/";
         if (targetPython is not null)
         {
             var pip = GetToolResult(readiness, RegisteredToolKind.Pip);
@@ -391,10 +531,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
                 SetupDependencyKind.Python312,
                 state,
                 targetPython.VersionText,
-                installerPackage.Version.ToString(),
-                targetPython.Version < installerPackage.Version,
+                latestVersion,
+                installerPackage is not null && targetPython.Version < installerPackage.Version,
                 targetPython.ExecutablePath,
-                installerPackage.ReleaseUrl,
+                releaseUrl,
                 true,
                 true,
                 string.Join(
@@ -412,10 +552,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
                 SetupDependencyKind.Python312,
                 state,
                 highestPython.VersionText,
-                installerPackage.Version.ToString(),
-                highestPython.Version < installerPackage.Version,
+                latestVersion,
+                installerPackage is not null && highestPython.Version < installerPackage.Version,
                 highestPython.ExecutablePath,
-                installerPackage.ReleaseUrl,
+                releaseUrl,
                 true,
                 true,
                 string.Empty);
@@ -425,10 +565,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             SetupDependencyKind.Python312,
             ReadinessState.Missing,
             string.Empty,
-            installerPackage.Version.ToString(),
+            latestVersion,
             false,
             string.Empty,
-            installerPackage.ReleaseUrl,
+            releaseUrl,
             true,
             true,
             string.Empty);
@@ -441,7 +581,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
     {
         var probe = GetToolResult(readiness, RegisteredToolKind.Vspipe);
         var numpy = GetToolResult(readiness, RegisteredToolKind.PythonModuleNumpy);
-        var latestVersion = "R" + VapourSynthToolchainPolicy.VapourSynthVersion;
+        var latestVersion = NormalizeVapourSynthVersion(GetValueOrEmpty(pypiVersions, "vapoursynth"));
         var numpyProblem = numpy.State is ReadinessState.Missing or ReadinessState.Partial or ReadinessState.Misconfigured;
         var effectiveState = probe.State == ReadinessState.Ready && numpyProblem
             ? ReadinessState.Partial
@@ -459,7 +599,8 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             effectiveState,
             NormalizeVapourSynthVersion(probe.DetectedVersion),
             latestVersion,
-            AreVersionsComparableAndDifferent(probe.DetectedVersion, latestVersion),
+            !string.IsNullOrWhiteSpace(latestVersion)
+                && AreVersionsComparableAndDifferent(probe.DetectedVersion, latestVersion),
             probe.ExecutablePath,
             VapourSynthToolchainPolicy.ReleaseUrl,
             true,
@@ -474,13 +615,14 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         bool targetPythonReady)
     {
         var probe = GetToolResult(readiness, RegisteredToolKind.PythonModuleAwsmfunc);
-        var latestVersion = VapourSynthToolchainPolicy.AwsmfuncVersion;
+        var latestVersion = GetValueOrEmpty(pypiVersions, "awsmfunc");
         return new SetupDependencyStatus(
             SetupDependencyKind.Awsmfunc,
             probe.State,
             installedVersion,
             latestVersion,
-            AreVersionsComparableAndDifferent(installedVersion, latestVersion),
+            !string.IsNullOrWhiteSpace(latestVersion)
+                && AreVersionsComparableAndDifferent(installedVersion, latestVersion),
             probe.ExecutablePath,
             probe.ReleaseUrl,
             true,
@@ -507,16 +649,19 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
 
     private SetupDependencyStatus BuildVsjetpackStatus(
         EnvironmentReadinessReport readiness,
+        IReadOnlyDictionary<string, string> pypiVersions,
         bool targetPythonReady)
     {
         var probe = GetToolResult(readiness, RegisteredToolKind.PythonModuleVsjetpack);
+        var latestVersion = GetValueOrEmpty(pypiVersions, "vsjetpack");
 
         return new SetupDependencyStatus(
             SetupDependencyKind.Vsjetpack,
             probe.State,
             probe.DetectedVersion,
-            string.Empty,
-            false,
+            latestVersion,
+            !string.IsNullOrWhiteSpace(latestVersion)
+                && AreVersionsComparableAndDifferent(probe.DetectedVersion, latestVersion),
             probe.ExecutablePath,
             probe.ReleaseUrl,
             true,
@@ -525,14 +670,36 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             PythonPackages: probe.PythonPackages);
     }
 
+    private SetupDependencyStatus BuildDeewStatus(
+        EnvironmentReadinessReport readiness,
+        string latestDeewVersion)
+    {
+        var probe = GetToolResult(readiness, RegisteredToolKind.Deew);
+        var updateAvailable = !string.IsNullOrWhiteSpace(latestDeewVersion)
+            && !string.IsNullOrWhiteSpace(probe.DetectedVersion)
+            && AreVersionsComparableAndDifferent(probe.DetectedVersion, latestDeewVersion);
+        return new SetupDependencyStatus(
+            SetupDependencyKind.Deew,
+            probe.State,
+            probe.DetectedVersion,
+            latestDeewVersion,
+            updateAvailable,
+            probe.ExecutablePath,
+            probe.ReleaseUrl,
+            false,
+            false,
+            BuildToolDetail(probe));
+    }
+
     private SetupDependencyStatus BuildFfmpegBundleStatus(
         EnvironmentReadinessReport readiness,
-        IReadOnlyList<ExternalToolUpdatePackage> toolUpdates)
+        IReadOnlyList<ExternalToolUpdatePackage> toolUpdates,
+        bool hasRemoteMetadata)
     {
         var ffmpeg = GetToolResult(readiness, RegisteredToolKind.Ffmpeg);
         var ffprobe = GetToolResult(readiness, RegisteredToolKind.Ffprobe);
         var latestPackage = toolUpdates.FirstOrDefault(static package => package.Kind == ExternalToolKind.Ffmpeg);
-        var automaticInstallEnabled = latestPackage?.IsAutomatic == true;
+        var automaticInstallEnabled = !hasRemoteMetadata || latestPackage is null || latestPackage.IsAutomatic;
         var detail = string.Join(
             Environment.NewLine,
             [
@@ -545,10 +712,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             ResolveCompositeState(ffmpeg, ffprobe),
             ffmpeg.DetectedVersion,
             latestPackage?.ReleaseName ?? string.Empty,
-            HasSetupDependencyVersionUpdate(
+            latestPackage is not null && HasSetupDependencyVersionUpdate(
                 SetupDependencyKind.FfmpegBundle,
                 ffmpeg.DetectedVersion,
-                latestPackage?.ReleaseName ?? string.Empty),
+                latestPackage.ReleaseName),
             ffmpeg.ExecutablePath,
             latestPackage?.ReleaseUrl ?? ffmpeg.ReleaseUrl,
             true,
@@ -559,7 +726,8 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
     private SetupDependencyStatus BuildEncoderStatus(
         EnvironmentReadinessReport readiness,
         RegisteredToolKind toolKind,
-        IReadOnlyList<EncoderUpdatePackage> encoderUpdates)
+        IReadOnlyList<EncoderUpdatePackage> encoderUpdates,
+        bool hasRemoteMetadata)
     {
         var probe = GetToolResult(readiness, toolKind);
         var encoderKind = toolKind switch
@@ -577,17 +745,22 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             _ => throw new ArgumentOutOfRangeException(nameof(toolKind), toolKind, null)
         };
         var latestPackage = encoderUpdates.FirstOrDefault(package => package.Kind == encoderKind && package.Architecture == EncoderArchitecture.X64);
-        var automaticInstallEnabled = latestPackage?.IsAutomatic == true;
+        var automaticInstallEnabled = !hasRemoteMetadata || latestPackage is null || latestPackage.IsAutomatic;
+        var latestLabel = latestPackage is null
+            ? string.Empty
+            : dependencyKind == SetupDependencyKind.X265 && !ToolchainBaseline.RequiresX265Multilib(latestPackage.ReleaseName)
+                ? $"{latestPackage.ReleaseName} (8+10-bit multilib)"
+                : latestPackage.ReleaseName;
 
         return new SetupDependencyStatus(
             dependencyKind,
             probe.State,
             probe.DetectedVersion,
-            latestPackage?.ReleaseName ?? string.Empty,
-            HasSetupDependencyVersionUpdate(
+            latestLabel,
+            latestPackage is not null && HasSetupDependencyVersionUpdate(
                 dependencyKind,
                 probe.DetectedVersion,
-                latestPackage?.ReleaseName ?? string.Empty),
+                latestLabel),
             probe.ExecutablePath,
             latestPackage?.ReleaseUrl ?? probe.ReleaseUrl,
             true,
@@ -600,7 +773,8 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         SetupDependencyKind dependencyKind,
         RegisteredToolKind toolKind,
         IReadOnlyList<ExternalToolUpdatePackage>? toolUpdates = null,
-        bool installSupported = false)
+        bool installSupported = false,
+        bool hasRemoteMetadata = false)
     {
         var probe = GetToolResult(readiness, toolKind);
         var latestPackage = dependencyKind switch
@@ -609,17 +783,18 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             SetupDependencyKind.VsScope => toolUpdates?.FirstOrDefault(static package => package.Kind == ExternalToolKind.VsScope),
             _ => null
         };
+        var isInstallEnabled = installSupported && (!hasRemoteMetadata || latestPackage is null || latestPackage.IsAutomatic);
 
         return new SetupDependencyStatus(
             dependencyKind,
             probe.State,
             probe.DetectedVersion,
             latestPackage?.ReleaseName ?? string.Empty,
-            AreVersionsComparableAndDifferent(probe.DetectedVersion, latestPackage?.ReleaseName ?? string.Empty),
+            latestPackage is not null && AreVersionsComparableAndDifferent(probe.DetectedVersion, latestPackage.ReleaseName),
             probe.ExecutablePath,
             latestPackage?.ReleaseUrl ?? probe.ReleaseUrl,
             installSupported,
-            installSupported,
+            isInstallEnabled,
             BuildToolDetail(probe));
     }
 
@@ -677,11 +852,12 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
 
     private SetupDependencyStatus BuildAv1anBackendStatus(
         EnvironmentReadinessReport readiness,
-        IReadOnlyList<ExternalToolUpdatePackage>? toolUpdates)
+        IReadOnlyList<ExternalToolUpdatePackage>? toolUpdates,
+        bool hasRemoteMetadata = false)
     {
         var probe = GetToolResult(readiness, RegisteredToolKind.Av1an);
         var latestPackage = toolUpdates?.FirstOrDefault(static package => package.Kind == ExternalToolKind.Av1an);
-        var automaticInstallEnabled = latestPackage?.IsAutomatic == true;
+        var automaticInstallEnabled = !hasRemoteMetadata || latestPackage is null || latestPackage.IsAutomatic;
         var effectiveState = probe.State == ReadinessState.Ready && !probe.IsProtocolCompatible
             ? ReadinessState.Partial
             : probe.State;
@@ -703,7 +879,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             effectiveState,
             probe.DetectedVersion,
             latestPackage?.ReleaseName ?? string.Empty,
-            AreVersionsComparableAndDifferent(probe.DetectedVersion, latestPackage?.ReleaseName ?? string.Empty),
+            latestPackage is not null && HasSetupDependencyVersionUpdate(SetupDependencyKind.Av1an, probe.DetectedVersion, latestPackage.ReleaseName),
             probe.ExecutablePath,
             latestPackage?.ReleaseUrl ?? probe.ReleaseUrl,
             true,
@@ -716,11 +892,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
 
     private async Task InstallPythonAsync(
         IProgress<SetupInstallProgress>? progress,
-        CancellationToken cancellationToken,
-        bool useBaseline = true)
+        CancellationToken cancellationToken)
     {
         var installationsBeforeInstall = await DiscoverPythonInstallationsAsync(null, cancellationToken);
-        var package = useBaseline ? PythonFallbackInstallerPackage : await SafeGetLatestPythonInstallerPackageAsync(cancellationToken, useBaseline: false);
+        var package = await SafeGetLatestPythonInstallerPackageAsync(cancellationToken) ?? _latestPythonInstallerPackage;
         Directory.CreateDirectory(_paths.DownloadsRootPath);
         var installerPath = Path.Combine(_paths.DownloadsRootPath, package.FileName);
 
@@ -778,8 +953,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
 
     private async Task InstallVapourSynthAsync(
         IProgress<SetupInstallProgress>? progress,
-        CancellationToken cancellationToken,
-        bool useBaseline = true)
+        CancellationToken cancellationToken)
     {
         var pythonPath = await ResolveCompatiblePythonAsync(cancellationToken);
         await InstallPythonPackageCoreAsync(
@@ -788,7 +962,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             "vapoursynth",
             progress,
             cancellationToken,
-            finishPercent: 82, useBaseline);
+            finishPercent: 82);
 
         ReportProgress(progress, SetupDependencyKind.VapourSynth, 88, "Configuring VapourSynth...");
         await RunProcessAsync(
@@ -797,19 +971,27 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             cancellationToken,
             timeoutMs: 120_000);
 
-        await EnsureVspipeCliLauncherAsync(pythonPath, cancellationToken, useBaseline);
+        await EnsureVspipeCliLauncherAsync(pythonPath, cancellationToken);
 
         ReportProgress(progress, SetupDependencyKind.VapourSynth, 92, "Installing numpy...");
         var installedRuntime = await QueryPythonDistributionVersionAsync(pythonPath, "vapoursynth", cancellationToken);
+        var constraintPath = WriteVapourSynthConstraints(installedRuntime);
+        List<string> numpyArgs =
+        [
+            "-m", "pip", "install",
+            "--disable-pip-version-check", "--progress-bar", "off",
+            "--only-binary=:all:"
+        ];
+        if (!string.IsNullOrWhiteSpace(constraintPath))
+        {
+            numpyArgs.Add("-c");
+            numpyArgs.Add(constraintPath);
+        }
+        numpyArgs.Add("numpy");
+
         await RunProcessAsync(
             pythonPath,
-            [
-                "-m", "pip", "install",
-                "--disable-pip-version-check", "--progress-bar", "off",
-                "--only-binary=:all:",
-                "-c", WriteVapourSynthConstraints(installedRuntime),
-                "numpy"
-            ],
+            numpyArgs,
             cancellationToken,
             timeoutMs: 300_000,
             onOutput: line => ReportProgress(progress, SetupDependencyKind.VapourSynth, 95, line),
@@ -827,11 +1009,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         SetupDependencyKind kind,
         string packageSpec,
         IProgress<SetupInstallProgress>? progress,
-        CancellationToken cancellationToken,
-        bool useBaseline = true)
+        CancellationToken cancellationToken)
     {
         var pythonPath = await ResolveCompatiblePythonAsync(cancellationToken);
-        await InstallPythonPackageCoreAsync(kind, pythonPath, packageSpec, progress, cancellationToken, finishPercent: 100, useBaseline);
+        await InstallPythonPackageCoreAsync(kind, pythonPath, packageSpec, progress, cancellationToken, finishPercent: 100);
         ReportProgress(progress, kind, 100, "Installation completed.");
     }
 
@@ -859,11 +1040,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         EncoderKind encoderKind,
         SetupDependencyKind dependencyKind,
         IProgress<SetupInstallProgress>? progress,
-        CancellationToken cancellationToken,
-        bool useBaseline = true)
+        CancellationToken cancellationToken)
     {
         ReportProgress(progress, dependencyKind, 10, "Checking encoder package...");
-        var package = (await (useBaseline ? _encoderUpdateService.GetBaselinePackagesAsync(cancellationToken) : _encoderUpdateService.GetAvailableUpdatesAsync(cancellationToken)))
+        var package = (await _encoderUpdateService.GetAvailableUpdatesAsync(cancellationToken))
             .FirstOrDefault(item => item.Kind == encoderKind && item.Architecture == EncoderArchitecture.X64 && item.IsAutomatic)
             ?? throw new InvalidOperationException($"No automatic package was found for {encoderKind.ToDisplayName()}.");
 
@@ -880,11 +1060,10 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         ExternalToolKind toolKind,
         SetupDependencyKind dependencyKind,
         IProgress<SetupInstallProgress>? progress,
-        CancellationToken cancellationToken,
-        bool useBaseline = true)
+        CancellationToken cancellationToken)
     {
         ReportProgress(progress, dependencyKind, 10, "Checking tool package...");
-        var package = await _externalToolService.GetLatestPackageAsync(toolKind, useBaseline, cancellationToken);
+        var package = await _externalToolService.GetLatestPackageAsync(toolKind, useBaseline: false, cancellationToken);
         if (package is not { IsAutomatic: true })
         {
             var isEnglish = _appSettingsService.Load().Language == AppLanguage.English;
@@ -1142,8 +1321,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         string packageSpec,
         IProgress<SetupInstallProgress>? progress,
         CancellationToken cancellationToken,
-        double finishPercent,
-        bool useBaseline = true)
+        double finishPercent)
     {
         var distributionName = ExtractPythonDistributionName(packageSpec);
         var versionBeforeInstall = await QueryPythonDistributionVersionAsync(
@@ -1158,13 +1336,14 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             var installedRuntime = await QueryPythonDistributionVersionAsync(pythonPath, "vapoursynth", cancellationToken);
             arguments = VapourSynthToolchainPolicy.VsjetpackInstallArguments(WriteVapourSynthConstraints(installedRuntime));
         }
-        else if (useBaseline)
+        else if (kind == SetupDependencyKind.VapourSynth)
         {
-            arguments = VapourSynthToolchainPolicy.InstallArguments(packageSpec, WriteVapourSynthConstraints());
+            arguments = VapourSynthToolchainPolicy.InstallArguments(packageSpec);
         }
         else
         {
-            arguments = ["-m", "pip", "install", "--upgrade", "--disable-pip-version-check", "--progress-bar", "off", packageSpec];
+            var installedRuntime = await QueryPythonDistributionVersionAsync(pythonPath, "vapoursynth", cancellationToken);
+            arguments = VapourSynthToolchainPolicy.InstallArguments(packageSpec, WriteVapourSynthConstraints(installedRuntime));
         }
         if (kind == SetupDependencyKind.Awsmfunc)
             arguments = [.. arguments, "--extra-index-url", VapourSynthToolchainPolicy.VsWheelsIndex, .. VapourSynthPluginNames.Required];
@@ -1204,13 +1383,15 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             [distributionName]);
     }
 
-    private string WriteVapourSynthConstraints(string? installedRuntimeVersion = null)
+    private string? WriteVapourSynthConstraints(string? installedRuntimeVersion = null)
     {
+        if (string.IsNullOrWhiteSpace(installedRuntimeVersion))
+        {
+            return null;
+        }
+
         var path = Path.Combine(_paths.DownloadsRootPath, "vapoursynth-runtime-constraints.txt");
-        var constraint = string.IsNullOrWhiteSpace(installedRuntimeVersion)
-            ? VapourSynthToolchainPolicy.Constraints
-            : "vapoursynth==" + installedRuntimeVersion.Trim();
-        PersistentFileWriter.WriteAllText(path, constraint, new System.Text.UTF8Encoding(false));
+        PersistentFileWriter.WriteAllText(path, "vapoursynth==" + installedRuntimeVersion.Trim(), new System.Text.UTF8Encoding(false));
         return path;
     }
 
@@ -1632,9 +1813,97 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         }
     }
 
-    private async Task<PythonInstallerPackage> SafeGetLatestPythonInstallerPackageAsync(CancellationToken cancellationToken, bool useBaseline = true)
+    private async Task<IReadOnlyDictionary<string, string>> GetLatestPyPiVersionsAsync(CancellationToken cancellationToken)
     {
-        if (useBaseline) return PythonFallbackInstallerPackage;
+        var packageNames = new[] { "vapoursynth", "awsmfunc", "vsjetpack" };
+        var tasks = packageNames.ToDictionary(
+            static packageName => packageName,
+            packageName => GetLatestPyPiVersionAsync(packageName, cancellationToken));
+
+        await Task.WhenAll(tasks.Values);
+
+        return tasks.ToDictionary(
+            static pair => pair.Key,
+            static pair => pair.Value.Result,
+            StringComparer.OrdinalIgnoreCase);
+    }
+
+    private async Task<string> GetLatestPyPiVersionAsync(string packageName, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await _apiHttpClient.GetAsync($"https://pypi.org/pypi/{packageName}/json", cancellationToken);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var payload = await JsonSerializer.DeserializeAsync<PyPiPackageResponse>(stream, JsonOptions, cancellationToken);
+            return payload?.Info?.Version ?? string.Empty;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return string.Empty;
+        }
+    }
+
+    private async Task<IReadOnlyList<EncoderUpdatePackage>> SafeGetEncoderUpdatesAsync(CancellationToken cancellationToken)
+    {
+        if (_encoderUpdateService is null) return Array.Empty<EncoderUpdatePackage>();
+        try
+        {
+            return await _encoderUpdateService.GetAvailableUpdatesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Array.Empty<EncoderUpdatePackage>();
+        }
+    }
+
+    private async Task<IReadOnlyList<ExternalToolUpdatePackage>> SafeGetToolUpdatesAsync(CancellationToken cancellationToken)
+    {
+        if (_externalToolService is null) return Array.Empty<ExternalToolUpdatePackage>();
+        try
+        {
+            return await _externalToolService.GetAvailableUpdatesAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Array.Empty<ExternalToolUpdatePackage>();
+        }
+    }
+
+    private async Task<IReadOnlyList<ExternalToolUpdatePackage>> SafeGetSingleToolUpdateAsync(
+        ExternalToolKind toolKind,
+        CancellationToken cancellationToken)
+    {
+        if (_externalToolService is null) return Array.Empty<ExternalToolUpdatePackage>();
+        try
+        {
+            var package = await _externalToolService.GetLatestPackageAsync(toolKind, useBaseline: false, cancellationToken);
+            return package is null ? Array.Empty<ExternalToolUpdatePackage>() : [package];
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return Array.Empty<ExternalToolUpdatePackage>();
+        }
+    }
+
+    private async Task<string> SafeGetLatestDeewVersionAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await _apiHttpClient.GetAsync("https://api.github.com/repos/pcrlnd/deew/releases/latest", cancellationToken);
+            response.EnsureSuccessStatusCode();
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            var release = await JsonSerializer.DeserializeAsync<GitHubRelease>(stream, JsonOptions, cancellationToken);
+            return release?.TagName?.TrimStart('v', 'V') ?? string.Empty;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return string.Empty;
+        }
+    }
+
+    private async Task<PythonInstallerPackage?> SafeGetLatestPythonInstallerPackageAsync(CancellationToken cancellationToken)
+    {
         try
         {
             var package = await GetLatestPythonInstallerPackageAsync(cancellationToken);
@@ -1649,7 +1918,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
                 $"Failed to resolve the latest Python Windows installer. {ex.GetType().Name}: {ex.Message}",
                 AppDiagnosticSeverity.Warning,
                 exception: ex);
-            return _latestPythonInstallerPackage;
+            return null;
         }
     }
 
@@ -1674,7 +1943,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             .Where(static candidate => IsPythonReleaseEligible(
                 candidate.Version,
                 candidate.Release.IsPublished,
-                candidate.Release.PreRelease, allowOtherStableMinor: true))
+                candidate.Release.PreRelease, allowOtherStableMinor: false))
             .OrderByDescending(static candidate => candidate.Version)
             .ToArray();
 
@@ -1758,7 +2027,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         }
     }
 
-    private async Task EnsureVspipeCliLauncherAsync(string pythonPath, CancellationToken cancellationToken, bool useBaseline = true)
+    private async Task EnsureVspipeCliLauncherAsync(string pythonPath, CancellationToken cancellationToken)
     {
         var scriptsDirectory = Path.Combine(Path.GetDirectoryName(pythonPath) ?? string.Empty, "Scripts");
         var vspipePath = Path.Combine(scriptsDirectory, "vspipe.exe");
@@ -1769,7 +2038,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
 
         await RunProcessAsync(
             pythonPath,
-            ["-m", "pip", "install", "--upgrade", "--force-reinstall", "--no-deps", "--disable-pip-version-check", "--progress-bar", "off", useBaseline ? VapourSynthToolchainPolicy.PackageSpec("vapoursynth") : "vapoursynth"],
+            ["-m", "pip", "install", "--upgrade", "--force-reinstall", "--no-deps", "--disable-pip-version-check", "--progress-bar", "off", "vapoursynth"],
             cancellationToken,
             timeoutMs: 600_000);
         await RunProcessAsync(
@@ -1863,11 +2132,21 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         string installedVersion,
         string latestVersion)
     {
+        if (string.IsNullOrWhiteSpace(installedVersion) || string.IsNullOrWhiteSpace(latestVersion))
+        {
+            return false;
+        }
+
         if (kind == SetupDependencyKind.FfmpegBundle && FfmpegReleasePolicy.ReadStableVersion(latestVersion) is { } stableTarget)
         {
-            // A nightly must offer migration to stable even if its build date or numeric prefix is newer.
-            return FfmpegReleasePolicy.ReadStableVersion(installedVersion) is not { } installedStable
-                || installedStable != stableTarget;
+            if (FfmpegReleasePolicy.ReadStableVersion(installedVersion) is not { } installedStable)
+            {
+                return true;
+            }
+
+            var installedParsed = ToolchainBaseline.ParseNormalizedVersion(installedStable);
+            var targetParsed = ToolchainBaseline.ParseNormalizedVersion(stableTarget);
+            return installedParsed is not null && targetParsed is not null && installedParsed < targetParsed;
         }
         if (kind == SetupDependencyKind.X265
             && !string.IsNullOrWhiteSpace(installedVersion)
@@ -1890,6 +2169,12 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             return installedBuildDate.Date < latestBuildDate.Date;
         }
 
+        if (kind == SetupDependencyKind.Av1an
+            && TryCompareAv1anVersion(installedVersion, latestVersion, out var av1anComparison))
+        {
+            return av1anComparison < 0;
+        }
+
         return AreVersionsComparableAndDifferent(installedVersion, latestVersion);
     }
 
@@ -1908,7 +2193,16 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         }
 
         if (kind == SetupDependencyKind.FfmpegBundle && FfmpegReleasePolicy.ReadStableVersion(expectedVersion) is { } stableTarget)
-            return FfmpegReleasePolicy.ReadStableVersion(installedVersion) == stableTarget;
+        {
+            if (FfmpegReleasePolicy.ReadStableVersion(installedVersion) is not { } installedStable)
+            {
+                return false;
+            }
+
+            var installedParsed = ToolchainBaseline.ParseNormalizedVersion(installedStable);
+            var targetParsed = ToolchainBaseline.ParseNormalizedVersion(stableTarget);
+            return installedParsed is not null && targetParsed is not null && installedParsed >= targetParsed;
+        }
 
         if (kind == SetupDependencyKind.X265
             && ToolchainBaseline.RequiresX265Multilib(expectedVersion)
@@ -1930,9 +2224,47 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             return installedBuildDate.Date >= expectedBuildDate.Date;
         }
 
+        if (kind == SetupDependencyKind.Av1an
+            && TryCompareAv1anVersion(installedVersion, expectedVersion, out var av1anComparison))
+        {
+            return av1anComparison >= 0;
+        }
+
         var installed = ExtractComparableVersion(installedVersion);
         var expected = ExtractComparableVersion(expectedVersion);
         return installed is not null && expected is not null && installed >= expected;
+    }
+
+    private static bool TryCompareAv1anVersion(string installedVersion, string targetVersion, out int comparison)
+    {
+        comparison = 0;
+        var installed = ExtractComparableVersion(installedVersion);
+        var target = ExtractComparableVersion(targetVersion);
+        if (installed is null || target is null)
+        {
+            return false;
+        }
+
+        comparison = installed.CompareTo(target);
+        if (comparison != 0)
+        {
+            return true;
+        }
+
+        var installedRevision = ExtractFlowEncodeRevision(installedVersion);
+        var targetRevision = ExtractFlowEncodeRevision(targetVersion);
+        if (installedRevision.HasValue || targetRevision.HasValue)
+        {
+            comparison = (installedRevision ?? 0).CompareTo(targetRevision ?? 0);
+        }
+
+        return true;
+    }
+
+    private static int? ExtractFlowEncodeRevision(string value)
+    {
+        var match = Regex.Match(value, @"-flowencode\.(\d+)\b", RegexOptions.IgnoreCase);
+        return match.Success && int.TryParse(match.Groups[1].Value, out var revision) ? revision : null;
     }
 
     private static bool TryResolveEncoderVersionUpdate(

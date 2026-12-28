@@ -300,10 +300,8 @@ public sealed class AppText
     public string SetupAv1anCompatibleStatus => Pick("兼容当前版本", "Compatible");
     public string SetupAv1anCompatibilityPendingStatus => Pick("已检测到可执行文件，待验证版本兼容性", "Executable detected; compatibility pending");
 
-    public string RecommendedVersionHelp => Pick("推荐版本已通过配套兼容性验证，通常无需更新。", "The recommended versions have been tested together; routine updates are usually unnecessary.");
-    public string SetupCheckAndUpdateButton => Pick("检查并更新", "Check and update");
     public string SetupRepairDependenciesButton => Pick("修复依赖", "Repair dependencies");
-    public string SetupGuideCheckUpdatesButton => Pick("核对推荐版本", "Check Recommended Versions");
+    public string SetupGuideCheckUpdatesButton => Pick("检查更新", "Check for Updates");
     public string SetupGuideCloseButton => Pick("进入工作台", "Enter Workspace");
     public string SetupGuidePreviousButton => Pick("上一页", "Previous");
     public string SetupGuideNextButton => Pick("下一页", "Next");
@@ -316,8 +314,8 @@ public sealed class AppText
 
     public string SetupGuideRemoteCheckedAtLabel(DateTimeOffset time) =>
         IsChinese
-            ? $"推荐版本核对：{time.ToLocalTime():yyyy-MM-dd HH:mm:ss}"
-            : $"Recommended version check: {time.ToLocalTime():yyyy-MM-dd HH:mm:ss}";
+            ? $"更新检查：{time.ToLocalTime():yyyy-MM-dd HH:mm:ss}"
+            : $"Update check: {time.ToLocalTime():yyyy-MM-dd HH:mm:ss}";
     public string ClearManualPinButton => Pick("取消固定", "Clear Pin");
     public string ManualToolPinnedStatus(string dependencyLabel) =>
         IsChinese
@@ -805,7 +803,7 @@ public sealed class AppText
     public string DeewWarpModeHint => Pick("仅在音轨缺少 Warp 模式元数据时使用此设置。", "Used when the source track has no warp mode metadata.");
     public string DeewBedConformHeader => Pick("Bed 规整 (-bc)", "Bed conform (-bc)");
     public string DeewFillGapsHeader => Pick("静音补齐间隙 (-fg)", "Fill gaps (-fg)");
-    public string DeewFillGapsHint => Pick("TrueHD Atmos 源有缺失片段时补静音保持同步；需要 deew 5.9.0 或更高版本。", "Fill missing time in TrueHD Atmos sources with silence to stay in sync; requires deew 5.9.0 or newer.");
+    public string DeewFillGapsHint => Pick("TrueHD Atmos 源有缺失片段时补静音保持同步。", "Fill missing time in TrueHD Atmos sources with silence to stay in sync.");
     public string DeewForcedBedConformHint => Pick("harletty 解码 DTS:X 或 Auro-3D 时会自动开启 Bed 规整。", "Bed conform is always on when harletty decodes DTS:X or Auro-3D.");
     public string DeewSpatialAudioLabel => Pick("空间音频", "Spatial audio");
     public string DeewLosslessLabel => Pick("无损", "Lossless");
@@ -1692,20 +1690,6 @@ public sealed class AppText
         "In target-quality mode, Av1an selects quantizers per scene. Remove rate-control options (--crf / --qp / --bitrate, etc.) from video parameters; use --qp-range to bound the search.");
     public string AutoConstraintStripRateControlButton => Pick("移除冲突码控参数", "Remove conflicting flags");
     public string OutputNamingSampleAutoEncodeLabel => Pick("SDR · 自动压制", "SDR · Auto Encode");
-    public string ToolUpdateNotRecommendedTitle => Pick("不建议更新工具", "Tool Updates Are Not Recommended");
-    public string ToolUpdateNotRecommendedMessage(SetupDependencyKind kind, string recommendedVersion)
-    {
-        var pythonNote = kind == SetupDependencyKind.Python312
-            ? Pick(
-                " Python 更新将以并行方式独立安装，不会自动迁移已有虚拟环境与插件。",
-                " Python updates install side by side without migrating existing environments or packages.")
-            : string.Empty;
-        return Pick(
-            $"当前推荐基线版本为 {recommendedVersion}。更新到其他正式版本可能导致编码参数、插件或 VapourSynth 脚本不兼容；除非需要特定修复，建议保留当前环境。{pythonNote}仍要继续更新吗？",
-            $"Recommended version: {recommendedVersion}. Other stable releases can still break parameters, plugins, or scripts. Keep the current environment unless you need a specific fix.{pythonNote} Continue?");
-    }
-    public string ToolUpdateAnywayButton => Pick("仍然更新", "Update Anyway");
-    public string KeepCurrentEnvironmentButton => Pick("保留当前环境", "Keep Current Environment");
     public string ImportDependencyDialogTitle(string name) => Pick($"导入 {name}", $"Import {name}");
     public string ImportVshipDialogMessage => Pick(
         "NVIDIA 版带有配套 DLL，请选择解压后的完整文件夹；Vulkan 单文件版可直接选择 libvship_VULKAN.dll。",

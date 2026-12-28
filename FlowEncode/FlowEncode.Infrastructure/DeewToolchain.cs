@@ -11,8 +11,8 @@ internal static class DeewToolchain
     internal static readonly Version MinimumDeeVersion = new(6, 7, 0);
     private static readonly Dictionary<string, Version> MinimumComponentVersions = new(StringComparer.Ordinal)
     {
-        ["truehdd"] = new(0, 6, 3),
-        ["harletty"] = new(0, 9, 0),
+        ["truehdd"] = new(0, 8, 0),
+        ["harletty"] = new(0, 10, 0),
         ["dee_shim"] = new(0, 5, 0)
     };
 
@@ -173,11 +173,6 @@ internal static class DeewToolchain
             }
             else if (MinimumComponentVersions.TryGetValue(name, out var minimum))
             {
-                if (name == "truehdd")
-                {
-                    if (supportsFillGaps) minimum = new Version(0, 8, 0);
-                    else if (usesVersion2Config) minimum = new Version(0, 7, 1);
-                }
                 var match = Regex.Match(output, @"(?<!\d)\d+\.\d+\.\d+(?!\d)");
                 if (!Version.TryParse(match.Value, out var installed) || installed < minimum)
                     throw new InvalidOperationException($"{name} at {actual} requires version {minimum} or newer. Use Download other components in the deew settings card.");

@@ -37,10 +37,10 @@
 
 - **One cohesive encoding + preview suite, zero WebView2 bloat**: FlowEncode and **[VSScope](https://github.com/frankie1024/VSScope)** were designed as one workflow and separated into two crash-isolated native processes. Install or update VSScope with **1 click inside FlowEncode**, press `F9` in VSScope to send scripts straight to encode, and inspect finished encodes in A/B compare with one click.
 - **Rust + Vulkan 1.3+ VapourSynth IDE & HDR A/B Workbench (powered by VSScope)**: Cross-vendor zero-copy GPU preview, interactive HDR10 PQ/HLG tone mapping (`BT.2390`/`Mobius`/`Reinhard`/`Nit Map`) & Dolby Vision detection, GPU Wipe/Side-by-Side/Difference/Blink compare, spatiotemporal Auto-Align, PSNR/SSIM/CAMBI scanning, 36-frame border/dirty-edge/combing/aliasing auto-diagnosis, Scening (`qpfile`/Zones/`replace_ranges`), offline HTML / PNG / `slow.pics` export, and a `vsview`/`vspreview`-compatible multi-tab IDE.
-- **One-click guided toolchain setup**: Install and update `Python 3.14`, `VapourSynth R82`, `vsjetpack[full]`, `awsmfunc`, `FFmpeg`, `Av1an`, `x264`, `x265`, `SVT-AV1`, and `VSScope` right inside the app with SHA256 verification—plus one-click **Write System PATH**.
+- **One-click guided toolchain setup**: Install and update `Python 3.13+`, `VapourSynth ≥R82`, `vsjetpack[full]`, `awsmfunc`, `FFmpeg`, `Av1an`, `x264`, `x265`, `SVT-AV1`, and `VSScope` right inside the app with SHA256 verification—warning only when below minimum requirements, with opt-in update checks and one-click **Write System PATH**.
 - **Target-quality Av1an + GPU spot-check loop**: Encode to `VMAF`, `SSIMULACRA2`, `XPSNR`, or `Butteraugli` targets with `P5 / P95` weak-frame probing and `--qp-range` bounds. Spot-check finished encodes with `Vship / FFVship` on GPU and **jump straight to the worst frame in VSScope**.
 - **Hard-constraint guardrails & encode preflight**: Keep full custom CLI control while catching broken setups before launch—hard blocking on incompatible formats (RGB into Y4M, SVT-AV1 bit-depth/chroma mismatches, conflicting flags) and one-click fixes for HDR/SDR flag mismatches or leftover VapourSynth debug switches.
-- **Blu-ray demuxing & pro audio in one app**: Extract tracks and chapters from Blu-ray BDMV or MKV folders via `DGDemux` / `eac3to`, and transcode to `FLAC`, `Opus`, `AC-3`, `DDP`, `AC-4`, `TrueHD`, or AAC. With `deew ≥5.7.3`, `harletty ≥0.9.0`, and licensed `DEE`, convert **DTS:X and Auro-3D to Dolby Atmos or AC-4 IMS**.
+- **Blu-ray demuxing & pro audio in one app**: Extract tracks and chapters from Blu-ray BDMV or MKV folders via `DGDemux` / `eac3to`, and transcode to `FLAC`, `Opus`, `AC-3`, `DDP`, `AC-4`, `TrueHD`, or AAC. With `deew ≥5.10.0`, `harletty ≥0.10.0`, and licensed `DEE`, convert **DTS:X and Auro-3D to Dolby Atmos or AC-4 IMS**.
 
 ## Quick Start in 3 Steps
 
@@ -119,7 +119,7 @@
 | **Video Encode** | Encode with `x264`, `x265`, or `SVT-AV1`, import HDR10 metadata, use templated output naming (`{name}`, `{res}`, `{hdr}`, `{bitdepth}`, `{encoder}`, `{quality}`), run hard-constraint & advisory preflight checks, inspect live commands, and jump to VSScope. |
 | **Auto Encode (Av1an)** | Automated target-quality search with `P5 / P95` weak-frame probing and `--qp-range` bounds; highlights shortfall chunks in logs and pairs with `FFVship` GPU spot-checks to inspect worst frames in VSScope. |
 | **Scripting & Visual QC (VSScope)** | Dedicated Rust + Vulkan 1.3+ workbench featuring HDR10/DV preview, GPU A/B compare, Auto-Align, PSNR/SSIM/CAMBI, 36-frame auto-diagnosis, Scening, offline HTML/`slow.pics` export, and `F9` handoff to encode. |
-| **Audio Transcode** | Transcode to `FLAC`, `AC-3`, `DDP`, `AC-4`, `AAC`, `TrueHD`, or `Opus`, or measure loudness; supports DTS:X & Auro-3D to Dolby Atmos / AC-4 IMS with `deew ≥5.7.3`, `harletty ≥0.9.0`, and licensed `DEE`. |
+| **Audio Transcode** | Transcode to `FLAC`, `AC-3`, `DDP`, `AC-4`, `AAC`, `TrueHD`, or `Opus`, or measure loudness; supports DTS:X & Auro-3D to Dolby Atmos / AC-4 IMS with `deew ≥5.10.0`, `harletty ≥0.10.0`, and licensed `DEE`. |
 | **Blu-ray / MKV Demux** | Scan Blu-ray BDMV folders (`DGDemux` / `eac3to`) or MKV folders (`eac3to`) to visually select playlists, video, audio, subtitles, and chapters. |
 | **Queue, Profiles & Setup** | Batch job queue with post-queue actions, separate audio/demux concurrency slots, reusable `.profile` templates, one-click SHA256-verified tool installs/updates, and system `PATH` registration. |
 
@@ -131,7 +131,7 @@
 | **Auto encoding** | `Av1an`; default VMAF requires `FFmpeg (libvmaf)` | One-click install / update in app |
 | **Script IDE & Vulkan Preview** | **[VSScope](https://github.com/frankie1024/VSScope)** (Rust `VSCore` + Vulkan 1.3+ pipeline) | One-click install / update in app |
 | **Quality metrics & GPU QC** | `VMAF`, `SSIMULACRA2`, `XPSNR` / `XPSNR-Weighted`, `Butteraugli-INF` / `Butteraugli-3`, `Vship` / `FFVship` (`SSIMULACRA2` / `Butteraugli-INF` / `CVVDP`), `CAMBI` (built into VSScope) | Import `Vship` / `FFVship` in Settings |
-| **Script runtime** | `Python 3.13+ x64` (3.14 recommended), `VapourSynth R82` (with `numpy`), `vsjetpack[full]`, `awsmfunc` (with `vapoursynth-fillborders` & `vsfpng`) | One-click install / update in app |
+| **Script runtime** | `Python 3.13+ x64`, `VapourSynth ≥R82` (with `numpy`), `vsjetpack[full]`, `awsmfunc` (with `vapoursynth-fillborders` & `vsfpng`) | One-click install / check updates in app |
 | **Media pipelines & bridges** | `FFmpeg`, `FFprobe`, `VSPipe`, `Avs2PipeMod` | One-click `FFmpeg`; import `Avs2PipeMod` |
 | **Blu-ray / MKV demuxing** | `DGDemux`, `eac3to` | Import separately in Settings |
 | **Audio transcoding** | `FFmpeg`, `eac3to`, `deew` (`truehdd` / `harletty` / `dee_shim`), `opusenc`, user-supplied licensed `Dolby Encoding Engine (DEE)` | One-click helper download under `deew` |
@@ -155,7 +155,7 @@ Requires **Windows 10 version 1809 or Windows 11 (x64)**. WebView2 Runtime is no
 
 ### deew / DEE notes
 
-Transcoding with deew requires `deew ≥5.7.3` ([deew 5.9.2](https://github.com/pcrlnd/deew/releases/tag/5.9.2) recommended) and a user-supplied licensed copy of `DEE ≥6.7.0`. Use **Download other components** under `deew` in Settings to install or update `truehdd` (`≥0.8.0` for `deew ≥5.9.0`, `≥0.7.1` for `5.8.x`), `harletty` (`≥0.9.0` for DTS:X / Auro-3D), and `dee_shim` (`≥0.5.0`). Keep `config.toml` and your DEE folder alongside `deew.exe` when upgrading. For `deew 3.x` / `DEE 5.2.1`, use the [2.0.3 compatibility release](https://github.com/frankie1024/FlowEncode/releases/tag/v2.0.3).
+Transcoding with deew requires [deew ≥5.10.0](https://github.com/pcrlnd/deew/releases/latest) and a user-supplied licensed copy of `DEE ≥6.7.0`. Use **Download other components** under `deew` in Settings to install or update `truehdd` (`≥0.8.0`), `harletty` (`≥0.10.0` for DTS:X / Auro-3D), and `dee_shim` (`≥0.5.0`). Keep `config.toml` and your DEE folder alongside `deew.exe` when upgrading. For `deew 3.x` / `DEE 5.2.1`, use the [2.0.3 compatibility release](https://github.com/frankie1024/FlowEncode/releases/tag/v2.0.3).
 
 ## FAQ
 

@@ -37,10 +37,10 @@
 
 - **全链路压制套件，编码 + 预览对比无缝协同**：FlowEncode 与 **[VSScope](https://github.com/frankie1024/VSScope)** 本为一体、解耦独立以实现进程崩溃隔离和零 WebView2 负担；在 FlowEncode 内**一键下载安装/更新 VSScope**，编辑完按 `F9` 直接送回压制，成片点一下即进 A/B 对比。
 - **Rust + Vulkan 1.3+ 专业 VapourSynth 工作台（由 VSScope 驱动）**：跨 NVIDIA/AMD/Intel 零拷贝直出预览、HDR10 PQ/HLG 色调映射（`BT.2390`/`Mobius`/`Reinhard`/`Nit Map`）与 Dolby Vision 检测、卷帘/并排/差异图/闪烁 A/B 对比、时空自动对齐、PSNR/SSIM/CAMBI 扫描、36 帧黑边/脏边/拉丝/锯齿自动诊断、Scening、离线 HTML / PNG / `slow.pics` 导出，以及兼容 `vsview`/`vspreview` 的现代多标签脚本 IDE。
-- **一键配齐整套工具链，告别手搓环境**：首次启动按引导直接下载并 SHA256 校验安装 `Python 3.14`、`VapourSynth R82`、`vsjetpack[full]`、`awsmfunc`、`FFmpeg`、`Av1an`、`x264`、`x265`、`SVT-AV1` 与 `VSScope`，支持一键写入系统 `PATH`。
+- **一键配齐整套工具链，告别手搓环境**：首次启动按引导直接下载并 SHA256 校验安装 `Python 3.13+`、`VapourSynth ≥R82`、`vsjetpack[full]`、`awsmfunc`、`FFmpeg`、`Av1an`、`x264`、`x265`、`SVT-AV1` 与 `VSScope`，仅在低于最低版本要求时警告，并支持按需检查更新后自由升级与一键写入系统 `PATH`。
 - **真·目标画质自动压制 + GPU 质检定位**：深度集成 `Av1an`，支持 `VMAF`、`SSIMULACRA2`、`XPSNR`、`Butteraugli` 目标质量搜索、`P5 / P95` 弱帧探测与 `--qp-range` 限制；压完后可用 `Vship / FFVship` 做 GPU 成片抽检，**点击最差帧一键跳转 VSScope 逐帧 A/B 对比**。
 - **压制前硬约束阻断与智能预检，上线前防翻车**：保留完整命令行参数控制，同时自动拦截必错组合（RGB 进 Y4M、SVT-AV1 位深/色度不匹配、参数冲突）并提示风险项（HDR/SDR 色彩标记错配、`.vpy` 残留调试开关、多 `set_output`），支持一键修复。
-- **蓝光解复用 + 全能音频转码一站打通**：内置 `DGDemux` / `eac3to` 蓝光与 MKV 提取；音频支持 `FLAC`、`Opus`、`AC-3`、`DDP`、`AC-4`、`TrueHD`、AAC 与响度测量，配合 `deew ≥5.7.3`、`harletty ≥0.9.0` 及自备授权 `DEE` 可将 **DTS:X / Auro-3D 转为 Atmos 或 AC-4 IMS**。
+- **蓝光解复用 + 全能音频转码一站打通**：内置 `DGDemux` / `eac3to` 蓝光与 MKV 提取；音频支持 `FLAC`、`Opus`、`AC-3`、`DDP`、`AC-4`、`TrueHD`、AAC 与响度测量，配合 `deew ≥5.10.0`、`harletty ≥0.10.0` 及自备授权 `DEE` 可将 **DTS:X / Auro-3D 转为 Atmos 或 AC-4 IMS**。
 
 ## 3 步快速上手
 
@@ -119,7 +119,7 @@
 | **视频压制** | 支持 `x264`、`x265`、`SVT-AV1`，支持导入 HDR10 元数据、模板化输出命名（`{name}`、`{res}`、`{hdr}`、`{bitdepth}`、`{encoder}`、`{quality}`）、压制前硬约束与风险预检、实时命令预览及一键转入 VSScope。 |
 | **自动压制 (Av1an)** | 按目标画质自动搜索最优量化参数，支持 `P5 / P95` 弱帧探测与 `--qp-range` 上下界；日志汇总未达标片段起始帧，配合 `FFVship` GPU 抽检一键跳入 VSScope 核对最差帧。 |
 | **脚本编辑与对比 (VSScope)** | 独立 Rust + Vulkan 1.3+ 工作台，涵盖 HDR10/DV 预览、多模式 GPU A/B 对比、Auto-Align、PSNR/SSIM/CAMBI、36 帧自动诊断、Scening、离线 HTML/`slow.pics` 导出及 `F9` 一键回传压制。 |
-| **音频转码** | 支持转码为 `FLAC`、`AC-3`、`DDP`、`AC-4`、`AAC`、`TrueHD`、`Opus` 或单独测响度；搭配 `deew ≥5.7.3` + `harletty ≥0.9.0` + 自备授权 `DEE` 支持 DTS:X / Auro-3D 转 Atmos 与 AC-4 IMS。 |
+| **音频转码** | 支持转码为 `FLAC`、`AC-3`、`DDP`、`AC-4`、`AAC`、`TrueHD`、`Opus` 或单独测响度；搭配 `deew ≥5.10.0` + `harletty ≥0.10.0` + 自备授权 `DEE` 支持 DTS:X / Auro-3D 转 Atmos 与 AC-4 IMS。 |
 | **蓝光 / MKV 解复用** | 扫描蓝光 BDMV 目录（`DGDemux` / `eac3to`）或 MKV 目录（`eac3to`），可视化勾选播放列表、视频、音轨、字幕与章节导出。 |
 | **队列、模板与环境** | 统一批量队列与完成后动作、音频/解复用独立并发计数、`.profile` 压制模板复用、全套公开工具链一键安装更新与一键写入系统 `PATH`。 |
 
@@ -131,7 +131,7 @@
 | **目标画质自动压制** | `Av1an`；默认 VMAF 需 `FFmpeg (libvmaf)` | 应用内一键安装 / 更新 |
 | **脚本 IDE 与 Vulkan 预览** | **[VSScope](https://github.com/frankie1024/VSScope)**（内置 Rust `VSCore` 与 Vulkan 1.3+ 渲染管线） | 应用内一键安装 / 更新 |
 | **画质指标与 GPU 质检** | `VMAF`、`SSIMULACRA2`、`XPSNR` / `XPSNR-Weighted`、`Butteraugli-INF` / `Butteraugli-3`、`Vship` / `FFVship`（`SSIMULACRA2` / `Butteraugli-INF` / `CVVDP`）、`CAMBI`（VSScope 内置） | `Vship` / `FFVship` 手动导入 |
-| **脚本运行环境** | `Python 3.13+ x64`（推荐 3.14）、`VapourSynth R82`（含 `numpy`）、`vsjetpack[full]`、`awsmfunc`（附带 `vapoursynth-fillborders` 与 `vsfpng`） | 应用内一键安装 / 更新 |
+| **脚本运行环境** | `Python 3.13+ x64`、`VapourSynth ≥R82`（含 `numpy`）、`vsjetpack[full]`、`awsmfunc`（附带 `vapoursynth-fillborders` 与 `vsfpng`） | 应用内一键安装 / 检查更新 |
 | **输入桥接与媒体管线** | `FFmpeg`、`FFprobe`、`VSPipe`、`Avs2PipeMod` | `FFmpeg` 一键安装；`Avs2PipeMod` 手动导入 |
 | **蓝光 / MKV 解复用** | `DGDemux`、`eac3to` | 手动获取后在设置导入 |
 | **音频转码** | `FFmpeg`、`eac3to`、`deew`（含 `truehdd` / `harletty` / `dee_shim`）、`opusenc`、自备授权 `Dolby Encoding Engine (DEE)` | `deew` 辅助组件可在设置内一键下载 |
@@ -155,7 +155,7 @@
 
 ### deew / DEE 版本说明
 
-使用 deew 需 `deew ≥5.7.3`（推荐 [deew 5.9.2](https://github.com/pcrlnd/deew/releases/tag/5.9.2)）和自备授权 `DEE ≥6.7.0`。可在设置的 deew 项点击 **下载其他组件** 安装或更新 `truehdd`（`deew ≥5.9.0` 需 `≥0.8.0`，`5.8.x` 需 `≥0.7.1`）、`harletty`（DTS:X / Auro-3D 需 `≥0.9.0`）和 `dee_shim`（`≥0.5.0`）。升级 deew 时保留同目录 `config.toml` 和 DEE 目录即可。如需继续使用 `deew 3.x` / `DEE 5.2.1`，请使用 [2.0.3 兼容维护版](https://github.com/frankie1024/FlowEncode/releases/tag/v2.0.3)。
+使用 deew 需 [deew ≥5.10.0](https://github.com/pcrlnd/deew/releases/latest) 和自备授权 `DEE ≥6.7.0`。可在设置的 deew 项点击 **下载其他组件** 安装或更新 `truehdd`（`≥0.8.0`）、`harletty`（DTS:X / Auro-3D 需 `≥0.10.0`）和 `dee_shim`（`≥0.5.0`）。升级 deew 时保留同目录 `config.toml` 和 DEE 目录即可。如需继续使用 `deew 3.x` / `DEE 5.2.1`，请使用 [2.0.3 兼容维护版](https://github.com/frankie1024/FlowEncode/releases/tag/v2.0.3)。
 
 ## 常见问题
 

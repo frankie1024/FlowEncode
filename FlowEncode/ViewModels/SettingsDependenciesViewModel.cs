@@ -55,6 +55,11 @@ public sealed class SettingsDependenciesViewModel : ModuleViewModelBase, ISetupD
         return SetupGuide.CheckSetupDependencyUpdatesAsync(openWhenFinished);
     }
 
+    public Task CheckSingleDependencyUpdateAsync(SetupDependencyKind kind)
+    {
+        return SetupGuide.CheckSingleDependencyUpdateAsync(kind);
+    }
+
     public bool RequiresSetupDependencyManualImport(SetupDependencyKind kind)
     {
         return SetupGuide.RequiresSetupDependencyManualImport(kind);
@@ -75,9 +80,9 @@ public sealed class SettingsDependenciesViewModel : ModuleViewModelBase, ISetupD
         return SetupGuide.GetSetupDependencyCurrentPath(kind);
     }
 
-    public Task<string?> InstallSetupDependencyAsync(SetupDependencyKind kind, bool updateBeyondBaseline = false)
+    public Task<string?> InstallSetupDependencyAsync(SetupDependencyKind kind)
     {
-        return SetupGuide.InstallSetupDependencyAsync(kind, updateBeyondBaseline);
+        return SetupGuide.InstallSetupDependencyAsync(kind);
     }
 
     public Task<string?> ChangeVapourSynthPluginAsync(string packageName, VapourSynthPluginAction action)

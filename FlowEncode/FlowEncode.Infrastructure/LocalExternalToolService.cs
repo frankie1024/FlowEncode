@@ -294,9 +294,7 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
     {
         return kind switch
         {
-            ExternalToolKind.Av1an => useBaseline
-                ? TryGetManagedAv1anPackageFromRepositoryAsync("frankie1024/Av1an", cancellationToken, "v" + ToolchainBaseline.VersionFor(SetupDependencyKind.Av1an))
-                : GetAv1anPackageAsync(cancellationToken),
+            ExternalToolKind.Av1an => GetAv1anPackageAsync(cancellationToken),
             ExternalToolKind.Ffmpeg => GetFfmpegPackageAsync(cancellationToken, useBaseline),
             ExternalToolKind.VsScope => GetVsScopePackageAsync(cancellationToken),
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)

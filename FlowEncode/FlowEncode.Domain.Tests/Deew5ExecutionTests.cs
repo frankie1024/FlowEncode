@@ -79,7 +79,7 @@ public sealed class Deew5ExecutionTests
             Path.GetFileNameWithoutExtension(request.SourcePath) + ".ec3")));
         Assert.AreEqual(0, result.OutputFiles!.Count);
         StringAssert.Contains(result.Summary, "Recoverable output retained:");
-        Assert.AreEqual(Deew5ContractTests.Config, await File.ReadAllTextAsync(fixture.ConfigPath));
+        Assert.AreEqual(fixture.InitialConfig, await File.ReadAllTextAsync(fixture.ConfigPath));
     }
 
     [TestMethod]
@@ -98,7 +98,7 @@ public sealed class Deew5ExecutionTests
         Assert.AreEqual("older output", await File.ReadAllTextAsync(existing));
         Assert.IsFalse(Directory.EnumerateFiles(fixture.InputDirectory).Any(p => Path.GetExtension(p) == ".ec3"));
         Assert.IsFalse(Directory.EnumerateFiles(request.OutputPath, "*", SearchOption.TopDirectoryOnly).Any(p => p.EndsWith(".html")));
-        Assert.AreEqual(Deew5ContractTests.Config, await File.ReadAllTextAsync(fixture.ConfigPath));
+        Assert.AreEqual(fixture.InitialConfig, await File.ReadAllTextAsync(fixture.ConfigPath));
         Assert.IsFalse(Directory.Exists(Path.Combine(request.OutputPath, ".flowencode-temp")));
     }
 
@@ -182,7 +182,7 @@ public sealed class Deew5ExecutionTests
             Assert.IsTrue(child.HasExited, "Cancellation must finish the child before returning.");
         }
         catch (ArgumentException) { /* The OS has already removed the exited process. */ }
-        Assert.AreEqual(Deew5ContractTests.Config, await File.ReadAllTextAsync(fixture.ConfigPath));
+        Assert.AreEqual(fixture.InitialConfig, await File.ReadAllTextAsync(fixture.ConfigPath));
         Assert.IsTrue(result.DiagnosticFiles!.Any(p => p.EndsWith("flowencode.log")));
     }
 
@@ -212,8 +212,9 @@ public sealed class Deew5ExecutionTests
         using var fixture = new Fixture(); File.Delete(fixture.ConfigPath);
         var first = await fixture.Runner.RunAsync(fixture.Request(new(NoPhaseShift: true)));
         Assert.AreEqual(EncodingJobState.Completed, first.State, first.Log);
-        CollectionAssert.AreEqual(new[] { "-sps", "off" },
-            CommandArgumentTokenizer.Tokenize(first.DisplayCommand).TakeLast(2).ToArray());
+        var tokens = CommandArgumentTokenizer.Tokenize(first.DisplayCommand).ToList();
+        var spsIndex = tokens.IndexOf("-sps");
+        Assert.IsTrue(spsIndex >= 0 && tokens[spsIndex + 1] == "off");
         var generated = await File.ReadAllBytesAsync(fixture.ConfigPath);
         StringAssert.Contains(Encoding.UTF8.GetString(generated), "pipe = 'auto'");
         var second = await fixture.Runner.RunAsync(fixture.Request());
@@ -236,6 +237,7 @@ public sealed class Deew5ExecutionTests
         private readonly string _root = Deew5ContractTests.NewRoot();
         public string InputDirectory => Path.Combine(_root, "input");
         public string ConfigPath => Path.Combine(_root, "config.toml");
+        public string InitialConfig { get; }
         public CliAudioProcessingRunner Runner { get; }
         public IToolProbeService Probes { get; }
         public Fixture(string[]? tools = null, string? version2Config = null)
@@ -254,10 +256,19 @@ public sealed class Deew5ExecutionTests
                 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(target, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             }
             Directory.CreateDirectory(InputDirectory);
-            File.WriteAllText(ConfigPath, Deew5ContractTests.Config, new UTF8Encoding(false));
+            InitialConfig = version2Config is not null
+                ? Deew5ContractTests.Config
+                : "config_version = 2\nlogo = 1 # keep this comment\nsummary_sections = ['deew_info', 'binaries', 'input_info', 'output_info', 'other']\n" +
+                  "[defaults]\npipe = 'auto'\ntemp_path = ''\nmax_instances = '50%'\noutput_to_input = true # do not write beside source\noutput_template = '{stem}'\n" +
+                  "ddp_mode = 'standard'\nddp_atmos_mode = 'streaming'\nac4_ims_mode = 'general'\n" +
+                  "surround_phase_shift = true\nlow_pass_filter = true\nsurround_3db_attenuation = false\ntruehdd_warp_mode = ''\ntruehdd_bed_conform = false\ntruehdd_fill_gaps = true\n" +
+                  "[defaults.bitrates]\ndd_1_0 = 128\ndd_2_0 = 256\ndd_5_1 = 640\nddp_1_0 = 128\nddp_2_0 = 256\nddp_5_1 = 640\nddp_7_1_standard = 1024\nddp_7_1_bluray = 1024\n" +
+                  "ddp_atmos_streaming = 768\nddp_atmos_standard = 1024\nddp_atmos_bluray = 1280\nac4_2_0 = 192\nac4_5_1 = 384\nac4_atmos = 384\nac4_ims = 256\naac_2_0 = 256\n" +
+                  "[gui_web]\ntheme = 'system'\n[gui_web.web_users]\n";
+            File.WriteAllText(ConfigPath, InitialConfig, new UTF8Encoding(false));
             if (version2Config is not null)
             {
-                File.WriteAllText(Path.Combine(_root, "deew-version.txt"), "5.8.0");
+                File.WriteAllText(Path.Combine(_root, "deew-version.txt"), "5.10.0");
                 File.WriteAllText(Path.Combine(_root, "deew-v2-template.toml"), version2Config);
             }
             Probes = new Probe(_root, extension);

@@ -23,6 +23,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
     private readonly LocalAppPaths _appPaths;
     private readonly SetupDependencyInstallCoordinator _installCoordinator = new();
     private readonly Dictionary<SetupDependencyKind, SetupGuideDependencyItemViewModel> _installingDependencies = [];
+    private readonly HashSet<SetupDependencyKind> _checkingUpdateDependencies = [];
     private readonly SemaphoreSlim _dependencyRefreshGate = new(1, 1);
 
     private SetupDependencyStatusReport? _setupGuideStatusReport;
@@ -151,7 +152,8 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
 
     private bool CanExecuteSetupGuideAction => !IsSetupGuideInstallRunning
         && !_isRefreshingSetupGuide
-        && !_isCheckingSetupDependencyUpdates;
+        && !_isCheckingSetupDependencyUpdates
+        && _checkingUpdateDependencies.Count == 0;
 
     internal bool IsSetupGuideInstallRunning => _isSetupGuideInstallRunning || _installingDependencies.Count > 0;
 
@@ -309,9 +311,77 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             preferCachedSnapshot: true);
     }
 
-    public async Task<string?> InstallSetupDependencyAsync(SetupDependencyKind kind, bool updateBeyondBaseline = false)
+    public async Task CheckSingleDependencyUpdateAsync(SetupDependencyKind kind)
     {
-        return await InstallSetupDependencyCoreAsync(kind, updateBeyondBaseline, externalProgress: null, CancellationToken.None);
+        if (IsSetupGuideInstallRunning
+            || _isRefreshingSetupGuide
+            || _isCheckingSetupDependencyUpdates
+            || !_checkingUpdateDependencies.Add(kind))
+        {
+            return;
+        }
+
+        var item = FindSetupGuideDependency(kind);
+        item?.BeginUpdateCheck();
+        RaiseSetupGuideStatePropertyChanges();
+
+        try
+        {
+            if (_host.EnvironmentReadinessReport is null)
+            {
+                await _host.RefreshAsync(includeUpdates: false);
+            }
+
+            if (_host.EnvironmentReadinessReport is null)
+            {
+                return;
+            }
+
+            _setupGuideStatusReport = await _setupBootstrapService.CheckDependencyUpdateAsync(
+                kind,
+                _host.EnvironmentReadinessReport,
+                _setupGuideStatusReport);
+            _setupGuideRemoteCheckedAt = _setupGuideStatusReport.CheckedAt;
+            PersistSetupGuideSnapshot();
+
+            var updated = _setupGuideStatusReport.Dependencies.FirstOrDefault(status => status.Kind == kind);
+            var title = GetSetupDependencyTitle(kind);
+            if (updated is not null && HasSetupDependencyUpdate(kind, updated) && !string.IsNullOrWhiteSpace(updated.LatestVersion))
+            {
+                _host.StatusText = Texts.Pick(
+                    $"检测到 {title} 新版本 {FormatShortVersion(updated.LatestVersion)}，点击「更新」即可升级。",
+                    $"Update available for {title} ({FormatShortVersion(updated.LatestVersion)}). Click Update to upgrade.");
+            }
+            else if (updated is not null && !string.IsNullOrWhiteSpace(updated.LatestVersion))
+            {
+                _host.StatusText = Texts.Pick(
+                    $"{title} 已是最新版本（{FormatShortVersion(updated.LatestVersion)}）。",
+                    $"{title} is already up to date ({FormatShortVersion(updated.LatestVersion)}).");
+            }
+            else
+            {
+                _host.StatusText = Texts.Pick(
+                    $"未能获取 {title} 的最新版本信息，请检查网络后重试。",
+                    $"Could not retrieve the latest version for {title}. Check your network and try again.");
+            }
+        }
+        catch (Exception ex)
+        {
+            _host.StatusText = Texts.UpdatesCheckFailedStatus(ex.Message);
+        }
+        finally
+        {
+            _checkingUpdateDependencies.Remove(kind);
+            item?.FinishUpdateCheck();
+            RefreshSetupGuideCards();
+            _host.NotifyEnvironmentReadinessChanged();
+            RaiseSetupGuideStatePropertyChanges();
+        }
+    }
+
+    public async Task<string?> InstallSetupDependencyAsync(SetupDependencyKind kind)
+    {
+        return await InstallSetupDependencyCoreAsync(kind, externalProgress: null, CancellationToken.None);
     }
 
     internal async Task<string?> InstallVsScopeAsync(
@@ -325,14 +395,12 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
 
         return await InstallSetupDependencyCoreAsync(
             SetupDependencyKind.VsScope,
-            updateBeyondBaseline: false,
             externalProgress: onProgress,
             cancellationToken);
     }
 
     private async Task<string?> InstallSetupDependencyCoreAsync(
         SetupDependencyKind kind,
-        bool updateBeyondBaseline,
         Action<SetupInstallProgress>? externalProgress,
         CancellationToken cancellationToken)
     {
@@ -360,9 +428,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
 
         return await RunDependencyInstallAsync(
             item,
-            (progress, ct) => updateBeyondBaseline
-                ? _setupBootstrapService.UpdateBeyondBaselineAsync(kind, progress, ct)
-                : _setupBootstrapService.InstallAsync(kind, progress, ct),
+            (progress, ct) => _setupBootstrapService.InstallAsync(kind, progress, ct),
             externalProgress: externalProgress,
             cancellationToken: cancellationToken);
     }
@@ -883,14 +949,9 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                 return;
             }
 
-            // A recommendation check uses the existing local snapshot; refresh is the explicit rescan action.
             _setupGuideStatusReport = includeRemoteMetadata
-                && previousReport is not null
-                && previousReport.CheckedAt >= _host.EnvironmentReadinessReport.CheckedAt
-                    ? previousReport with { CheckedAt = DateTimeOffset.Now }
-                    : includeRemoteMetadata
-                        ? await _setupBootstrapService.GetStatusReportAsync(_host.EnvironmentReadinessReport)
-                        : await _setupBootstrapService.GetLocalStatusReportAsync(_host.EnvironmentReadinessReport, previousReport);
+                ? await _setupBootstrapService.GetStatusReportAsync(_host.EnvironmentReadinessReport)
+                : await _setupBootstrapService.GetLocalStatusReportAsync(_host.EnvironmentReadinessReport, previousReport);
 
             if (includeRemoteMetadata)
             {
@@ -1203,7 +1264,16 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
 
     private string BuildSetupDependencyUpdateStatus(SetupDependencyStatusReport report)
     {
-        return Texts.Pick("推荐版本已核对。现有工具可用时，可继续使用当前环境。", "Recommended versions checked. Keep the current environment while it works.");
+        var updatableCount = report.Dependencies.Count(status =>
+            IsSetupDependencyInstalled(status.Kind, status)
+            && HasSetupDependencyUpdate(status.Kind, status));
+        return updatableCount > 0
+            ? Texts.Pick(
+                $"检查完成：发现 {updatableCount} 项可更新，点击对应卡片上的「更新」确认升级。",
+                $"Check complete: {updatableCount} update(s) available. Click Update on any card to upgrade.")
+            : Texts.Pick(
+                "检查完成：当前已安装的受管依赖均为最新版本。",
+                "Check complete: all installed updatable dependencies are up to date.");
     }
 
     private SetupGuideDependencyItemViewModel BuildSetupDependencyItem(SetupDependencyKind kind)
@@ -1218,46 +1288,74 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         var title = GetSetupDependencyTitle(kind);
         var canManage = kind != SetupDependencyKind.Dee;
         var isInstalled = IsSetupDependencyInstalled(kind, status);
+        var isBelowMinimum = isInstalled && ToolchainBaseline.IsBelowMinimumVersion(kind, status.InstalledVersion);
         var hasUpdateAvailable = HasSetupDependencyUpdate(kind, status);
-        var showPrimaryAction = ShouldShowSetupPrimaryAction(status, isInstalled, hasUpdateAvailable);
-        var checkUpdatesManually = kind is SetupDependencyKind.Vsjetpack or SetupDependencyKind.VsScope
-            && status.State == ReadinessState.Ready && !hasUpdateAvailable;
+        var supportsUpdateCheck = SupportsRemoteUpdateCheck(kind);
+        var isManualImport = RequiresSetupDependencyManualImport(kind);
         var canUninstall = canManage && CanUninstallSetupDependency(kind, status, isInstalled);
         var showUninstall = canUninstall || (canManage && isInstalled && (HasLocalManagedUninstallScope(kind)
             || kind is SetupDependencyKind.Python312 or SetupDependencyKind.VapourSynth or SetupDependencyKind.Awsmfunc or SetupDependencyKind.Vsjetpack));
         var isManualPinned = canManage && HasManualPinnedSetupDependency(kind);
         var statusText = BuildSetupStatusText(kind, status);
-        var warningText = BuildSetupWarningText(kind, status, isInstalled, canUninstall, isManualPinned);
-        var primaryActionText = GetSetupPrimaryActionText(kind, status, isInstalled, hasUpdateAvailable);
-        var showSettingsPrimaryAction = canManage
-            && !ToolchainBaseline.IsRecommendedInstallation(status)
-            && (kind == SetupDependencyKind.VapourSynthUtilityPlugins
-                ? status.State != ReadinessState.Ready
-                : RequiresSetupDependencyManualImport(kind) || showPrimaryAction);
+        var warningText = BuildSetupWarningText(kind, status, isInstalled, isBelowMinimum, canUninstall, isManualPinned);
 
-        return new SetupGuideDependencyItemViewModel(
+        var isManualReleaseUpdate = isManualImport && isInstalled && status.State == ReadinessState.Ready
+            && hasUpdateAvailable && !string.IsNullOrWhiteSpace(status.ReleaseUrl);
+        var showPrimaryAction = canManage && (kind == SetupDependencyKind.VapourSynthUtilityPlugins
+            ? status.State != ReadinessState.Ready
+            : isManualImport
+                ? (!isInstalled || status.State != ReadinessState.Ready || isManualReleaseUpdate)
+                : (!isInstalled || isBelowMinimum || hasUpdateAvailable
+                    || status.State is ReadinessState.Partial or ReadinessState.Misconfigured));
+
+        var primaryActionText = GetSetupPrimaryActionText(kind, status, isInstalled, isBelowMinimum, hasUpdateAvailable, isManualReleaseUpdate);
+        var primaryActionIcon = GetSetupPrimaryActionIcon(kind, isInstalled, isBelowMinimum, hasUpdateAvailable, isManualImport, isManualReleaseUpdate);
+        var primaryActionEnabled = canManage && (isManualReleaseUpdate || IsSetupPrimaryActionEnabled(kind, status, isInstalled));
+        var showCheckUpdateButton = canManage && isInstalled && supportsUpdateCheck && !showPrimaryAction;
+
+        var versionBadgeText = BuildVersionBadgeText(status);
+        var shortLatest = FormatShortVersion(status.LatestVersion);
+        var updateBadgeText = isInstalled && hasUpdateAvailable && !string.IsNullOrWhiteSpace(shortLatest)
+            ? Texts.Pick($"可更新至 {shortLatest}", $"Update to {shortLatest}")
+            : string.Empty;
+        var upToDateBadgeText = isInstalled && status.State == ReadinessState.Ready && !isBelowMinimum
+            && !hasUpdateAvailable && supportsUpdateCheck && !string.IsNullOrWhiteSpace(shortLatest)
+                ? Texts.Pick("已是最新", "Up to date")
+                : string.Empty;
+        var minimumRequirementText = (!isInstalled || isBelowMinimum) && ToolchainBaseline.HasMinimumVersion(kind)
+            ? Texts.Pick($"最低 ≥ {FormatMinimumRequirement(kind)}", $"Min ≥ {FormatMinimumRequirement(kind)}")
+            : string.Empty;
+        var primaryActionToolTip = hasUpdateAvailable && !string.IsNullOrWhiteSpace(shortLatest)
+            ? Texts.Pick($"点击更新至 {shortLatest}", $"Click to update to {shortLatest}")
+            : primaryActionText;
+
+        var built = new SetupGuideDependencyItemViewModel(
             kind,
             title,
             status.State,
             Texts.ReadinessStateLabel(status.State),
-            BuildInlineSetupStatus(status),
+            versionBadgeText,
+            updateBadgeText,
+            upToDateBadgeText,
+            minimumRequirementText,
             statusText,
             warningText,
             status.ExecutablePath,
             status.ReleaseUrl,
             primaryActionText,
-            showSettingsPrimaryAction,
-            canManage && IsSetupPrimaryActionEnabled(kind, status, isInstalled),
+            primaryActionIcon,
+            showPrimaryAction,
+            primaryActionEnabled,
+            isManualReleaseUpdate,
+            supportsUpdateCheck && isInstalled,
+            showCheckUpdateButton,
+            Texts.CheckUpdatesButton,
             showUninstall,
             canUninstall,
             canManage && CanManuallySelectSetupDependency(kind),
             isManualPinned,
             Texts.Pick("更多", "More"),
-            Texts.Pick("更新工具（不推荐）", "Update tool (not recommended)"),
-            canManage && (checkUpdatesManually
-                || (isInstalled && kind is not (SetupDependencyKind.Vsjetpack or SetupDependencyKind.VapourSynthUtilityPlugins)
-                    && showPrimaryAction && !ToolchainBaseline.HasBaseline(kind) && !RequiresSetupDependencyManualImport(kind))),
-            ToolchainBaseline.HasBaseline(kind) ? Texts.RecommendedVersionHelp : string.Empty)
+            primaryActionToolTip)
         {
             UninstallToolTip = canUninstall ? Texts.UninstallTooltip : Texts.SetupDependencyUninstallUnavailable,
             PythonPackages = status.PythonPackages ?? [],
@@ -1265,40 +1363,76 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                 && status.IsInstallEnabled && !string.IsNullOrWhiteSpace(status.ExecutablePath),
             OtherPlugins = kind == SetupDependencyKind.VapourSynthUtilityPlugins ? BuildOtherPluginRows(status) : []
         };
+        if (_checkingUpdateDependencies.Contains(kind))
+        {
+            built.BeginUpdateCheck();
+        }
+        return built;
     }
 
-    private string BuildInlineSetupStatus(SetupDependencyStatus status)
-    {
-        var reportedVersion = status.InstalledVersion.Trim();
-        var shortVersion = Regex.Match(reportedVersion, @"(?<![\w.])(?:R\d+(?:\.\d+)*|v?(?<number>\d+(?:\.\d+)+(?:[-+~][a-z0-9.+~-]+)?))",
-            RegexOptions.IgnoreCase);
-        var installed = shortVersion.Groups["number"].Success ? shortVersion.Groups["number"].Value : shortVersion.Value;
-        var recommended = ToolchainBaseline.VersionFor(status.Kind);
-        if (recommended.Length > 0)
-        {
-            if (ToolchainBaseline.IsRecommendedVersion(status.Kind, reportedVersion))
-                return Texts.Pick($"{recommended}（推荐）", $"{recommended} (recommended)");
-            if (status.Kind == SetupDependencyKind.X265 && recommended.StartsWith(installed + " ", StringComparison.Ordinal))
-                return installed;
-            return string.IsNullOrWhiteSpace(installed)
-                ? Texts.Pick($"推荐 {recommended}", $"Recommended {recommended}")
-                : Texts.Pick($"已装 {installed} · 推荐 {recommended}", $"Installed {installed} · Recommended {recommended}");
-        }
+    private static bool SupportsRemoteUpdateCheck(SetupDependencyKind kind) => kind is
+        SetupDependencyKind.Python312
+        or SetupDependencyKind.VapourSynth
+        or SetupDependencyKind.Awsmfunc
+        or SetupDependencyKind.Vsjetpack
+        or SetupDependencyKind.FfmpegBundle
+        or SetupDependencyKind.X264
+        or SetupDependencyKind.X265
+        or SetupDependencyKind.SvtAv1
+        or SetupDependencyKind.Av1an
+        or SetupDependencyKind.VsScope
+        or SetupDependencyKind.Deew;
 
+    private string BuildVersionBadgeText(SetupDependencyStatus status)
+    {
+        var installed = FormatShortVersion(status.InstalledVersion);
         if (status.Kind == SetupDependencyKind.Vsjetpack && status.PythonPackages is { Length: > 0 } packages)
         {
             var count = Texts.JetpackPackageCount(packages.Count(static package => package.IsReady), packages.Length);
             return string.IsNullOrWhiteSpace(installed) ? count : $"{installed} · {count}";
         }
 
-        if (HasSetupDependencyUpdate(status.Kind, status) && !string.IsNullOrWhiteSpace(status.LatestVersion))
+        if (status.Kind == SetupDependencyKind.Python312
+            && !string.IsNullOrWhiteSpace(installed)
+            && status.InstalledVersion.Contains("x64", StringComparison.OrdinalIgnoreCase))
         {
-            var latest = Texts.Pick($"最新 {status.LatestVersion}", $"Latest {status.LatestVersion}");
-            return installed.Length == 0 ? latest : Texts.Pick($"已装 {installed} · {latest}", $"Installed {installed} · {latest}");
+            return $"{installed} x64";
+        }
+
+        if (status.Kind == SetupDependencyKind.X265
+            && !string.IsNullOrWhiteSpace(installed)
+            && ToolchainBaseline.SupportsX265EightAndTenBit(status.InstalledVersion))
+        {
+            return $"{installed} (8+10-bit)";
         }
 
         return installed;
     }
+
+    private static string FormatShortVersion(string reportedVersion)
+    {
+        if (string.IsNullOrWhiteSpace(reportedVersion))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = reportedVersion.Trim();
+        var match = Regex.Match(trimmed, @"(?<![\w.])(?:R\d+(?:\.\d+)*|v?(?<number>\d+(?:\.\d+)+(?:[-+~][a-z0-9.+~-]+)?))",
+            RegexOptions.IgnoreCase);
+        if (!match.Success)
+        {
+            return trimmed;
+        }
+
+        return match.Groups["number"].Success ? match.Groups["number"].Value : match.Value;
+    }
+
+    private static string FormatMinimumRequirement(SetupDependencyKind kind) => kind switch
+    {
+        SetupDependencyKind.Python312 => "3.13 x64",
+        SetupDependencyKind.X265 => "4.4 (8+10-bit)",
+        _ => ToolchainBaseline.MinimumVersionFor(kind)
+    };
 
     private SetupGuideDependencyItemViewModel? FindSetupGuideDependency(SetupDependencyKind kind)
     {
@@ -1516,7 +1650,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                 $"Provide the licensed DEE {DeewToolchain.MinimumDeeVersion} or newer components required by your audio tasks."),
             SetupDependencyKind.Vsjetpack when status.PythonPackages is { Length: > 0 } => string.Empty,
             SetupDependencyKind.FfmpegBundle when status.State is ReadinessState.Partial or ReadinessState.Misconfigured =>
-                Texts.Pick("请检查 FFmpeg 和 FFprobe，或修复为推荐版本。", "Check FFmpeg and FFprobe or restore the recommended version."),
+                Texts.Pick("请检查 FFmpeg 和 FFprobe，或更新到兼容版本。", "Check FFmpeg and FFprobe or update to a compatible version."),
             _ when status.State is ReadinessState.Partial or ReadinessState.Misconfigured =>
                 status.Detail.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault()
                     ?? Texts.Pick("请查看详情，确认此工具能否运行。", "Open Details to check whether this tool can run."),
@@ -1563,6 +1697,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         SetupDependencyKind kind,
         SetupDependencyStatus status,
         bool isInstalled,
+        bool isBelowMinimum,
         bool canUninstall,
         bool isManualPinned)
     {
@@ -1574,12 +1709,19 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
 
         if (kind == SetupDependencyKind.X265
             && isInstalled
-            && status.State == ReadinessState.Ready
             && !ToolchainBaseline.SupportsX265EightAndTenBit(status.InstalledVersion))
         {
             warnings.Add(Texts.Pick(
-                "当前 x265 不满足 8+10 位 multilib 要求，修复为推荐版本可同时支持 8 位和 10 位压制。",
-                "The current x265 build does not meet the 8+10-bit multilib requirement. Restore the recommended version to support both 8-bit and 10-bit encoding."));
+                "当前 x265 不满足 8+10 位 multilib 要求，请更新以同时支持 8 位和 10 位压制。",
+                "The current x265 build does not meet the 8+10-bit multilib requirement. Update it to support both 8-bit and 10-bit encoding."));
+        }
+        else if (isBelowMinimum && ToolchainBaseline.HasMinimumVersion(kind))
+        {
+            var installed = FormatShortVersion(status.InstalledVersion);
+            var minimum = FormatMinimumRequirement(kind);
+            warnings.Add(Texts.Pick(
+                $"当前版本（{installed}）低于最低要求 {minimum}，请更新以保证兼容。",
+                $"Installed version ({installed}) is below the minimum requirement ({minimum}). Please update."));
         }
 
         if (status.IsInstallSupported && !status.IsInstallEnabled
@@ -1602,22 +1744,13 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         SetupDependencyKind kind,
         SetupDependencyStatus status,
         bool isInstalled,
-        bool hasUpdateAvailable)
+        bool isBelowMinimum,
+        bool hasUpdateAvailable,
+        bool isManualReleaseUpdate)
     {
-        if (ToolchainBaseline.HasBaseline(kind))
-            return ToolchainBaseline.IsRecommendedInstallation(status)
-                ? Texts.Pick("已是推荐版本", "Recommended version installed")
-                : Texts.Pick(isInstalled && kind != SetupDependencyKind.Python312 ? "修复为推荐版本" : "安装推荐版本",
-                    isInstalled && kind != SetupDependencyKind.Python312 ? "Restore recommended version" : "Install recommended version");
-
-        if (kind == SetupDependencyKind.Python312)
+        if (isManualReleaseUpdate)
         {
-            var targetVersion = string.IsNullOrWhiteSpace(status.LatestVersion)
-                ? string.Empty
-                : $" {status.LatestVersion}";
-            return isInstalled
-                ? Texts.Pick($"更新{targetVersion}", $"Update{targetVersion}")
-                : Texts.Pick($"安装{targetVersion}", $"Install{targetVersion}");
+            return Texts.Pick("前往下载", "Download");
         }
 
         if (RequiresSetupDependencyManualImport(kind))
@@ -1632,26 +1765,43 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                 : Texts.Pick("安装必装插件", "Install required plugins");
         }
 
-        if (kind == SetupDependencyKind.Vsjetpack)
+        if (!isInstalled)
         {
-            return status.State switch
-            {
-                ReadinessState.Ready => hasUpdateAvailable ? Texts.UpdateButton : Texts.SetupCheckAndUpdateButton,
-                ReadinessState.Partial or ReadinessState.Misconfigured when isInstalled => Texts.SetupRepairDependenciesButton,
-                _ => Texts.InstallButton
-            };
+            return Texts.InstallButton;
         }
 
-        if (kind == SetupDependencyKind.VsScope)
+        if (isBelowMinimum || hasUpdateAvailable)
         {
-            return status.State == ReadinessState.Ready
-                ? (hasUpdateAvailable ? Texts.UpdateButton : Texts.SetupCheckAndUpdateButton)
-                : Texts.InstallButton;
+            return Texts.UpdateButton;
         }
 
-        return isInstalled || hasUpdateAvailable
-            ? Texts.UpdateButton
-            : Texts.InstallButton;
+        return Texts.SetupRepairDependenciesButton;
+    }
+
+    private static Microsoft.UI.Xaml.Controls.Symbol GetSetupPrimaryActionIcon(
+        SetupDependencyKind kind,
+        bool isInstalled,
+        bool isBelowMinimum,
+        bool hasUpdateAvailable,
+        bool isManualImport,
+        bool isManualReleaseUpdate)
+    {
+        if (isManualReleaseUpdate)
+        {
+            return Microsoft.UI.Xaml.Controls.Symbol.Link;
+        }
+
+        if (isManualImport)
+        {
+            return Microsoft.UI.Xaml.Controls.Symbol.OpenFile;
+        }
+
+        if (!isInstalled || isBelowMinimum || hasUpdateAvailable)
+        {
+            return Microsoft.UI.Xaml.Controls.Symbol.Download;
+        }
+
+        return Microsoft.UI.Xaml.Controls.Symbol.Sync;
     }
 
     private bool IsSetupPrimaryActionEnabled(
@@ -1659,7 +1809,6 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         SetupDependencyStatus status,
         bool isInstalled)
     {
-        if (ToolchainBaseline.IsRecommendedInstallation(status)) return false;
         if (RequiresSetupDependencyManualImport(kind))
         {
             return true;
@@ -1673,102 +1822,20 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         return kind == SetupDependencyKind.Python312 || status.IsInstallEnabled;
     }
 
-    private static bool ShouldShowSetupPrimaryAction(
-        SetupDependencyStatus status,
-        bool isInstalled,
-        bool hasUpdateAvailable)
-    {
-        if (ToolchainBaseline.HasBaseline(status.Kind) || !isInstalled)
-        {
-            return true;
-        }
-
-        if (hasUpdateAvailable)
-        {
-            return true;
-        }
-
-        return status.State is ReadinessState.Partial or ReadinessState.Misconfigured or ReadinessState.Missing;
-    }
-
     private static bool HasSetupDependencyUpdate(SetupDependencyKind kind, SetupDependencyStatus status)
     {
-        if (kind == SetupDependencyKind.Python312)
-        {
-            return false;
-        }
-
         if (status.UpdateAvailable)
         {
             return true;
         }
 
-        var installedVersion = ExtractComparableSetupVersion(status.InstalledVersion);
-        var latestVersion = ExtractComparableSetupVersion(status.LatestVersion);
-        if (installedVersion is not null && latestVersion is not null)
-        {
-            return installedVersion < latestVersion;
-        }
-
-        if (kind == SetupDependencyKind.FfmpegBundle
-            && TryExtractFfmpegBuildDate(status.InstalledVersion, out var installedBuildDate)
-            && TryExtractFfmpegBuildDate(status.LatestVersion, out var latestBuildDate))
-        {
-            return installedBuildDate.Date < latestBuildDate.Date;
-        }
-
-        if (kind == SetupDependencyKind.Awsmfunc
-            || string.IsNullOrWhiteSpace(status.InstalledVersion)
+        if (string.IsNullOrWhiteSpace(status.InstalledVersion)
             || string.IsNullOrWhiteSpace(status.LatestVersion))
         {
             return false;
         }
 
-        var supportsRawVersionFallback = kind is SetupDependencyKind.Python312
-            or SetupDependencyKind.VapourSynth
-            or SetupDependencyKind.Av1an;
-
-        return supportsRawVersionFallback
-            && !string.Equals(status.InstalledVersion, status.LatestVersion, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool TryExtractFfmpegBuildDate(string value, out DateTime buildDate)
-    {
-        buildDate = default;
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return false;
-        }
-
-        var compactMatch = Regex.Match(value, "(?<!\\d)(20\\d{6})(?!\\d)");
-        if (compactMatch.Success
-            && DateTime.TryParseExact(
-                compactMatch.Groups[1].Value,
-                "yyyyMMdd",
-                CultureInfo.InvariantCulture,
-                DateTimeStyles.None,
-                out buildDate))
-        {
-            return true;
-        }
-
-        var dashedMatch = Regex.Match(value, "(?<!\\d)(20\\d{2})[-/.](\\d{2})[-/.](\\d{2})(?!\\d)");
-        if (!dashedMatch.Success)
-        {
-            return false;
-        }
-
-        var normalized = string.Concat(
-            dashedMatch.Groups[1].Value,
-            dashedMatch.Groups[2].Value,
-            dashedMatch.Groups[3].Value);
-
-        return DateTime.TryParseExact(
-            normalized,
-            "yyyyMMdd",
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.None,
-            out buildDate);
+        return SetupBootstrapService.HasSetupDependencyVersionUpdate(kind, status.InstalledVersion, status.LatestVersion);
     }
 
     private static Version? ExtractComparableSetupVersion(string value)

@@ -71,7 +71,7 @@ public sealed class Deew53ExecutionTests
         var result = await fixture.Runner.RunAsync(request);
         Assert.AreEqual(EncodingJobState.Completed, result.State, result.Log);
         Assert.IsTrue(result.OutputFiles!.Single().EndsWith(".thd"));
-        Assert.AreEqual(Deew5ContractTests.Config, await File.ReadAllTextAsync(fixture.ConfigPath));
+        Assert.AreEqual(fixture.InitialConfig, await File.ReadAllTextAsync(fixture.ConfigPath));
     }
 
     [TestMethod]
@@ -79,7 +79,7 @@ public sealed class Deew53ExecutionTests
     public async Task TrueHdSurroundAttenuation_IsReportedInThePlanAndRunLog(int channels, bool expected)
     {
         using var fixture = new Deew5ExecutionTests.Fixture(["dee_dthd_encoder", "dee_shim"]);
-        var config = "surround_3db_attenuation = true\n" + Deew5ContractTests.Config;
+        var config = fixture.InitialConfig.Replace("surround_3db_attenuation = false", "surround_3db_attenuation = true");
         await File.WriteAllTextAsync(fixture.ConfigPath, config);
         var request = fixture.Request(new(Format: "thd"), channels: channels);
         var plan = await new DeewPlanningService(fixture.Probes).InspectAsync(request.SourcePath, request.Deew!);
