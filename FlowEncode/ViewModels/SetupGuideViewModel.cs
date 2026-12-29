@@ -343,11 +343,18 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                 readinessAtStart,
                 _setupGuideStatusReport);
             var environmentChanged = !ReferenceEquals(_host.EnvironmentReadinessReport, readinessAtStart);
-            _setupGuideStatusReport = MergeSingleDependencyStatus(
+            var mergedReport = MergeSingleDependencyStatus(
                 _setupGuideStatusReport,
                 checkedReport,
                 kind,
-                environmentChanged);
+                environmentChanged,
+                out var applied);
+            if (!applied || mergedReport is null)
+            {
+                return;
+            }
+
+            _setupGuideStatusReport = mergedReport;
             _setupGuideRemoteCheckedAt = _setupGuideStatusReport.CheckedAt;
             PersistSetupGuideSnapshot();
 
@@ -386,14 +393,22 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         }
     }
 
-    internal static SetupDependencyStatusReport MergeSingleDependencyStatus(
+    internal static SetupDependencyStatusReport? MergeSingleDependencyStatus(
         SetupDependencyStatusReport? currentReport,
         SetupDependencyStatusReport checkedReport,
         SetupDependencyKind kind,
-        bool environmentChanged)
+        bool environmentChanged,
+        out bool applied)
     {
+        applied = false;
         if (currentReport is null)
         {
+            if (environmentChanged)
+            {
+                return null;
+            }
+
+            applied = true;
             return checkedReport;
         }
 
@@ -417,18 +432,24 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             if (!environmentChanged)
             {
                 merged.Add(updated);
+                applied = true;
             }
             else if (existing.State == updated.State
                 && string.Equals(existing.InstalledVersion, updated.InstalledVersion, StringComparison.Ordinal)
                 && string.Equals(existing.ExecutablePath, updated.ExecutablePath, StringComparison.OrdinalIgnoreCase))
             {
+                var isPythonPrerequisiteGated = kind is SetupDependencyKind.VapourSynth
+                    or SetupDependencyKind.Awsmfunc
+                    or SetupDependencyKind.Vsjetpack
+                    or SetupDependencyKind.VapourSynthUtilityPlugins;
                 merged.Add(existing with
                 {
                     LatestVersion = updated.LatestVersion,
                     UpdateAvailable = updated.UpdateAvailable,
                     ReleaseUrl = updated.ReleaseUrl,
-                    IsInstallEnabled = updated.IsInstallEnabled
+                    IsInstallEnabled = isPythonPrerequisiteGated ? existing.IsInstallEnabled : updated.IsInstallEnabled
                 });
+                applied = true;
             }
             else
             {
@@ -439,6 +460,12 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         if (!replaced && !environmentChanged)
         {
             merged.Add(updated);
+            applied = true;
+        }
+
+        if (!applied)
+        {
+            return currentReport;
         }
 
         var checkedAt = checkedReport.CheckedAt >= currentReport.CheckedAt

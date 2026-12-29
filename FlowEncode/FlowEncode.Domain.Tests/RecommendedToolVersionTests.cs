@@ -25,6 +25,8 @@ public sealed class RecommendedToolVersionTests
     [DataRow(SetupDependencyKind.Python312, "3.14.10 x64", true)]
     [DataRow(SetupDependencyKind.Python312, "3.15.0 x64", true)]
     [DataRow(SetupDependencyKind.Python312, "3.14.10 x86", false)]
+    [DataRow(SetupDependencyKind.Python312, "3.14.10 x86_32", false)]
+    [DataRow(SetupDependencyKind.Python312, "3.14.10 (x86-32)", false)]
     [DataRow(SetupDependencyKind.Python312, "3.14.10 (32-bit)", false)]
     [DataRow(SetupDependencyKind.Python312, "3.12.10 x64", false)]
     [DataRow(SetupDependencyKind.FfmpegBundle, "ffmpeg version 9.0.2-full_build-www.gyan.dev", true)]

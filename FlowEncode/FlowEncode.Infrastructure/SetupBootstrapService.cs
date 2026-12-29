@@ -1640,7 +1640,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
             if (Directory.Exists(managedDirectory))
             {
                 var shouldDeleteDirectory = false;
-                var lockFilePath = Path.Combine(managedDirectory, "config.toml.flowencode.lock");
+                var lockFilePath = Path.Combine(managedDirectory, DeewConfigLease.LockFileName);
                 using (await DeewConfigLease.LockToolchainAsync(managedDirectory, cancellationToken))
                 {
                     foreach (var name in package.ExecutableNames)
@@ -1653,7 +1653,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
                     }
 
                     shouldDeleteDirectory = !Directory.EnumerateFileSystemEntries(managedDirectory)
-                        .Any(entry => !string.Equals(entry, lockFilePath, StringComparison.OrdinalIgnoreCase));
+                        .Any(static entry => !string.Equals(Path.GetFileName(entry), DeewConfigLease.LockFileName, StringComparison.OrdinalIgnoreCase));
                 }
 
                 if (shouldDeleteDirectory)
@@ -1670,9 +1670,9 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
                             Directory.Delete(managedDirectory, recursive: false);
                         }
                     }
-                    catch (IOException)
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                     {
-                        // Another process acquired the toolchain lock concurrently; leave the directory intact.
+                        // Another process or scanner acquired the lock/directory concurrently; leave the directory intact.
                     }
                 }
             }

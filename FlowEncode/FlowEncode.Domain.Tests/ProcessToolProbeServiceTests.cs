@@ -140,7 +140,7 @@ public sealed class ProcessToolProbeServiceTests
             "https://example.invalid/vsscope");
         var service = new ProcessToolProbeService(
             new StubToolRegistryService(definition),
-            new LocalAppPaths(_testRoot, _testRoot),
+            new LocalAppPaths(_testRoot, Path.Combine(_testRoot, "install"), [Path.Combine(_testRoot, "workspace")]),
             new StubEncoderDiscoveryService(),
             settings);
 

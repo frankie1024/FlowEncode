@@ -116,9 +116,19 @@ foreach ($readmePath in $readmePaths) {
 
 foreach ($docsHtmlPath in $docsHtmlPaths) {
     $docsHtmlContent = Get-Content -Path $docsHtmlPath -Raw -Encoding utf8
+    $softwareVersionPattern = '("softwareVersion"\s*:\s*")[^"]+(")'
+    if (-not [System.Text.RegularExpressions.Regex]::IsMatch($docsHtmlContent, $softwareVersionPattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)) {
+        if ($Check) {
+            $mismatches.Add("JSON-LD softwareVersion field is missing: $docsHtmlPath")
+            continue
+        }
+
+        throw "JSON-LD softwareVersion field is missing: $docsHtmlPath"
+    }
+
     $updatedDocsHtmlContent = Get-UpdatedXmlAttributeContent `
         -Content $docsHtmlContent `
-        -Pattern '("softwareVersion"\s*:\s*")[^"]+(")' `
+        -Pattern $softwareVersionPattern `
         -Replacement $versionInfo.Version
     Sync-TrackedFile `
         -Path $docsHtmlPath `

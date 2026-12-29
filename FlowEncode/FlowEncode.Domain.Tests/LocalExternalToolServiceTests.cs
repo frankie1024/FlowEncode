@@ -149,9 +149,11 @@ public sealed class LocalExternalToolServiceTests
     }
 
     [TestMethod]
+    [DoNotParallelize]
     public void DiscoverSystemBinaries_VsScope_IgnoresNonExeEnvironmentOverrides()
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();
+        var paths = new LocalAppPaths(root.Path, Path.Combine(root.Path, "install"), [Path.Combine(root.Path, "workspace")]);
         var cmdPath = Path.Combine(root.Path, "vsscope.cmd");
         File.WriteAllText(cmdPath, "@echo off\r\n");
 
@@ -159,7 +161,7 @@ public sealed class LocalExternalToolServiceTests
         try
         {
             Environment.SetEnvironmentVariable("FLOWENCODE_VSSCOPE", cmdPath);
-            using var service = new LocalExternalToolService(new LocalAppPaths(root.Path), new VsScopeReleaseFixture(new string('d', 64)));
+            using var service = new LocalExternalToolService(paths, new VsScopeReleaseFixture(new string('d', 64)));
             var discovered = service.DiscoverSystemBinaries();
 
             Assert.IsFalse(discovered.Any(item =>

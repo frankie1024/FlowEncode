@@ -75,8 +75,10 @@ internal sealed class DeewConfigLease : IDisposable
         }
     }
 
+    internal const string LockFileName = "config.toml.flowencode.lock";
+
     internal static FileStream OpenToolchainLock(string directory, bool readOnly = false) =>
-        new(Path.Combine(directory, "config.toml.flowencode.lock"), FileMode.OpenOrCreate,
+        new(Path.Combine(directory, LockFileName), FileMode.OpenOrCreate,
             readOnly ? FileAccess.Read : FileAccess.ReadWrite, readOnly ? FileShare.Read : FileShare.None);
 
     internal static void Recover(string config, string backupPath)

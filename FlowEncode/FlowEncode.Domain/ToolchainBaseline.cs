@@ -42,7 +42,7 @@ public static class ToolchainBaseline
 
         if (kind == SetupDependencyKind.Python312)
         {
-            if (Regex.IsMatch(installedVersion, @"(?<![A-Za-z0-9_])x86(?![A-Za-z0-9_-])", RegexOptions.IgnoreCase)
+            if (Regex.IsMatch(installedVersion, @"(?<![A-Za-z0-9_])x86(?!(?:[_-]?64|[A-Za-z0-9]))", RegexOptions.IgnoreCase)
                 || installedVersion.Contains("32-bit", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
