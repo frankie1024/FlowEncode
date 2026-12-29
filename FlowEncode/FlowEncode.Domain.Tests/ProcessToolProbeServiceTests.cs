@@ -116,6 +116,40 @@ public sealed class ProcessToolProbeServiceTests
         CollectionAssert.AreEqual(defaults.Append("example-plugin").ToArray(), LocalVapourSynthPluginList.Read(paths).ToArray());
     }
 
+    [TestMethod]
+    public async Task ProbeAsync_VsScope_FallsBackToLegacyPathWhenManualToolPathIsBlank()
+    {
+        var vsScopePath = Path.Combine(_testRoot, "VSScope.exe");
+        await File.WriteAllTextAsync(vsScopePath, "stub");
+
+        var settings = new MutableSettingsService(AppSettings.Default with
+        {
+            VsScopeExecutablePath = vsScopePath,
+            ManualToolPaths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [ManualToolPathKeys.ForRegisteredTool(RegisteredToolKind.VsScope)] = "   "
+            }
+        });
+        var definition = new ToolDefinition(
+            RegisteredToolKind.VsScope,
+            ToolProbeMode.ExistenceOnly,
+            ["VSScope.exe", "vsscope.exe"],
+            [],
+            ToolSearchLocation.None,
+            string.Empty,
+            "https://example.invalid/vsscope");
+        var service = new ProcessToolProbeService(
+            new StubToolRegistryService(definition),
+            new LocalAppPaths(_testRoot, Path.Combine(_testRoot, "install"), [Path.Combine(_testRoot, "workspace")]),
+            new StubEncoderDiscoveryService(),
+            settings);
+
+        var result = await service.ProbeAsync(RegisteredToolKind.VsScope);
+
+        Assert.AreEqual(ReadinessState.Ready, result.State);
+        Assert.AreEqual(vsScopePath, result.ExecutablePath);
+    }
+
     private sealed class CountingSettingsService : IAppSettingsService
     {
         private readonly AppSettings _settings;

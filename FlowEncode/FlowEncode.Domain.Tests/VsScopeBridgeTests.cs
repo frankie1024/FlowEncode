@@ -308,7 +308,11 @@ public sealed class VsScopeBridgeTests
 
         var materializedPath = bridge.ResolveCompareSourcePath(Path.Combine(_tempRoot, "bom_source.vpy"), snapshot);
         Assert.IsNotNull(materializedPath);
-        var materializedContent = File.ReadAllText(materializedPath);
+        var materializedBytes = File.ReadAllBytes(materializedPath);
+        Assert.IsFalse(
+            materializedBytes.AsSpan().StartsWith(Encoding.UTF8.GetPreamble()),
+            "Materialized snapshot script must not start with a UTF-8 BOM.");
+        var materializedContent = Encoding.UTF8.GetString(materializedBytes);
         Assert.IsFalse(materializedContent.Contains('\uFEFF'), "Materialized snapshot script must not contain UTF-8 BOM.");
         StringAssert.Contains(materializedContent, "_flowencode_restore_origin");
         StringAssert.Contains(materializedContent, "clip.set_output(0)");

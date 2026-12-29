@@ -11,11 +11,14 @@ namespace FlowEncode.Domain.Tests;
 [SupportedOSPlatform("windows")]
 public sealed class SetupBootstrapOfflineStatusTests
 {
+    private static LocalAppPaths CreateIsolatedPaths(string rootPath)
+        => new(rootPath, Path.Combine(rootPath, "install"), [Path.Combine(rootPath, "workspace")]);
+
     [TestMethod]
     public async Task LocalStatusCheck_DoesNotQueryReleaseApisAndKeepsInstallsEnabled()
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();
-        var paths = new LocalAppPaths(root.Path, root.Path);
+        var paths = CreateIsolatedPaths(root.Path);
         using var factory = new OfflineFactory();
         using var updates = new GitHubReleaseEncoderUpdateService(paths, factory);
         using var tools = new LocalExternalToolService(paths, factory);
@@ -42,7 +45,7 @@ public sealed class SetupBootstrapOfflineStatusTests
     public async Task LocalStatus_DowngradesBelowMinimumVapourSynthAndAllowsR83()
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();
-        var paths = new LocalAppPaths(root.Path, root.Path);
+        var paths = CreateIsolatedPaths(root.Path);
         using var factory = new OfflineFactory();
         using var service = new SetupBootstrapService(paths, null!, null!, null!,
             new CliEnvironmentIntegrationService(paths), factory);
@@ -70,7 +73,7 @@ public sealed class SetupBootstrapOfflineStatusTests
     public async Task SingleDependencyUpdateCheck_DetectsRemoteVersionWithoutInstallingAndClearsAfterUpgrade()
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();
-        var paths = new LocalAppPaths(root.Path, root.Path);
+        var paths = CreateIsolatedPaths(root.Path);
         using var factory = new StubPyPiFactory("83");
         using var service = new SetupBootstrapService(paths, null!, null!, null!,
             new CliEnvironmentIntegrationService(paths), factory);
@@ -102,7 +105,7 @@ public sealed class SetupBootstrapOfflineStatusTests
     public async Task LocalStatus_ReusesPythonAndDistributionVersionsFromReadiness()
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();
-        var paths = new LocalAppPaths(root.Path, root.Path);
+        var paths = CreateIsolatedPaths(root.Path);
         using var factory = new OfflineFactory();
         using var service = new SetupBootstrapService(paths, null!, null!, null!,
             new CliEnvironmentIntegrationService(paths), factory);
@@ -150,7 +153,7 @@ public sealed class SetupBootstrapOfflineStatusTests
     public async Task LocalStatus_WhenNumpyMissing_DowngradesVapourSynthToPartial()
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();
-        var paths = new LocalAppPaths(root.Path, root.Path);
+        var paths = CreateIsolatedPaths(root.Path);
         using var factory = new OfflineFactory();
         using var service = new SetupBootstrapService(paths, null!, null!, null!,
             new CliEnvironmentIntegrationService(paths), factory);
@@ -175,7 +178,7 @@ public sealed class SetupBootstrapOfflineStatusTests
     public async Task LocalStatus_ProbesDeeSubfolderThenDeewDirectoryThenPath()
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();
-        var paths = new LocalAppPaths(root.Path, root.Path);
+        var paths = CreateIsolatedPaths(root.Path);
         using var factory = new OfflineFactory();
         using var service = new SetupBootstrapService(paths, null!, null!, null!,
             new CliEnvironmentIntegrationService(paths), factory);
@@ -289,7 +292,7 @@ public sealed class SetupBootstrapOfflineStatusTests
     public async Task CheckDependencyUpdate_DetectsDeewAvs2PipeModOpusAndVshipWithoutInstalling()
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();
-        var paths = new LocalAppPaths(root.Path, root.Path);
+        var paths = CreateIsolatedPaths(root.Path);
         const string digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         using var factory = new RoutingStubFactory(uri => uri.AbsoluteUri switch
         {
@@ -355,7 +358,7 @@ public sealed class SetupBootstrapOfflineStatusTests
     public async Task UninstallDeew_RemovesOnlyExecutableAndPreservesConfigAndDeeFolder()
     {
         using var root = new SharedTaskCoordinatorTests.TestRoot();
-        var paths = new LocalAppPaths(root.Path, root.Path);
+        var paths = CreateIsolatedPaths(root.Path);
         using var factory = new OfflineFactory();
         using var service = new SetupBootstrapService(paths, null!, null!, null!,
             new CliEnvironmentIntegrationService(paths), factory);
@@ -375,6 +378,29 @@ public sealed class SetupBootstrapOfflineStatusTests
         Assert.IsFalse(File.Exists(deewExe));
         Assert.IsTrue(File.Exists(configToml));
         Assert.IsTrue(File.Exists(deeEncoder));
+    }
+
+    [TestMethod]
+    public async Task UninstallDeew_RemovesDirectoryAndLockFileWhenExecutableWasOnlyFile()
+    {
+        using var root = new SharedTaskCoordinatorTests.TestRoot();
+        var paths = CreateIsolatedPaths(root.Path);
+        using var factory = new OfflineFactory();
+        using var service = new SetupBootstrapService(paths, null!, null!, null!,
+            new CliEnvironmentIntegrationService(paths), factory);
+
+        var deewDir = Path.Combine(paths.ToolsRootPath, "imported", "deew");
+        Directory.CreateDirectory(deewDir);
+        var deewExe = Path.Combine(deewDir, "deew.exe");
+        await File.WriteAllTextAsync(deewExe, "stub");
+
+        await service.UninstallAsync(SetupDependencyKind.Deew);
+
+        Assert.IsFalse(File.Exists(deewExe));
+        var remaining = Directory.Exists(deewDir)
+            ? string.Join(", ", Directory.EnumerateFileSystemEntries(deewDir))
+            : string.Empty;
+        Assert.IsFalse(Directory.Exists(deewDir), $"Directory still exists with entries: [{remaining}]");
     }
 
     private sealed class RoutingStubFactory(Func<Uri, string> responder) : HttpMessageHandler, IFlowEncodeHttpClientFactory

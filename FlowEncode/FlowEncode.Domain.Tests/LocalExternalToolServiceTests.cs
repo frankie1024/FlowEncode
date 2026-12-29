@@ -148,6 +148,32 @@ public sealed class LocalExternalToolServiceTests
         }
     }
 
+    [TestMethod]
+    [DoNotParallelize]
+    public void DiscoverSystemBinaries_VsScope_IgnoresNonExeEnvironmentOverrides()
+    {
+        using var root = new SharedTaskCoordinatorTests.TestRoot();
+        var paths = new LocalAppPaths(root.Path, Path.Combine(root.Path, "install"), [Path.Combine(root.Path, "workspace")]);
+        var cmdPath = Path.Combine(root.Path, "vsscope.cmd");
+        File.WriteAllText(cmdPath, "@echo off\r\n");
+
+        var previous = Environment.GetEnvironmentVariable("FLOWENCODE_VSSCOPE");
+        try
+        {
+            Environment.SetEnvironmentVariable("FLOWENCODE_VSSCOPE", cmdPath);
+            using var service = new LocalExternalToolService(paths, new VsScopeReleaseFixture(new string('d', 64)));
+            var discovered = service.DiscoverSystemBinaries();
+
+            Assert.IsFalse(discovered.Any(item =>
+                item.Kind == ExternalToolKind.VsScope
+                && string.Equals(item.ExecutablePath, cmdPath, StringComparison.OrdinalIgnoreCase)));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("FLOWENCODE_VSSCOPE", previous);
+        }
+    }
+
     private sealed class VsScopeReleaseFixture(string digest) : HttpMessageHandler, IFlowEncodeHttpClientFactory
     {
         public List<string> Paths { get; } = [];

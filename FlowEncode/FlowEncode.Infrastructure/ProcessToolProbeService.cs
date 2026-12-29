@@ -1404,7 +1404,8 @@ public sealed class ProcessToolProbeService : IToolProbeService
         IReadOnlyDictionary<string, string> manualToolPaths,
         string? legacyVsScopePath)
     {
-        if (!manualToolPaths.TryGetValue(ManualToolPathKeys.ForRegisteredTool(definition.Kind), out var value))
+        if (!manualToolPaths.TryGetValue(ManualToolPathKeys.ForRegisteredTool(definition.Kind), out var value)
+            || string.IsNullOrWhiteSpace(value))
         {
             if (definition.Kind != RegisteredToolKind.VsScope || string.IsNullOrWhiteSpace(legacyVsScopePath))
             {

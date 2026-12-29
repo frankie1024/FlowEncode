@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
@@ -524,50 +525,69 @@ public sealed class VsScopeBridgeService : IVsScopeBridgeService
     private async Task RunBridgeServerLoopAsync(CancellationToken ct)
     {
         var consecutiveErrors = 0;
-        while (!ct.IsCancellationRequested)
+        var activeClients = new ConcurrentDictionary<Task, byte>();
+        try
         {
-            NamedPipeServerStream? server = null;
-            try
+            while (!ct.IsCancellationRequested)
             {
-                server = new NamedPipeServerStream(
-                    _feBridgePipeName,
-                    PipeDirection.InOut,
-                    maxNumberOfServerInstances: 4,
-                    PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
-                consecutiveErrors = 0;
-
-                var connected = server;
-                server = null;
-                _ = HandleBridgeClientAsync(connected, ct);
-            }
-            catch (OperationCanceledException)
-            {
-                server?.Dispose();
-                break;
-            }
-            catch (Exception ex)
-            {
-                server?.Dispose();
-                _diagnostics.WriteException(
-                    nameof(VsScopeBridgeService),
-                    "Accept VSScope bridge connection",
-                    ex,
-                    AppDiagnosticSeverity.Warning);
-                if (++consecutiveErrors >= 10)
-                {
-                    break;
-                }
-
+                NamedPipeServerStream? server = null;
                 try
                 {
-                    await Task.Delay(250, ct).ConfigureAwait(false);
+                    server = new NamedPipeServerStream(
+                        _feBridgePipeName,
+                        PipeDirection.InOut,
+                        maxNumberOfServerInstances: 4,
+                        PipeTransmissionMode.Byte,
+                        PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                    await server.WaitForConnectionAsync(ct).ConfigureAwait(false);
+                    consecutiveErrors = 0;
+
+                    var connected = server;
+                    server = null;
+                    var clientTask = HandleBridgeClientAsync(connected, ct);
+                    activeClients[clientTask] = 0;
+                    _ = clientTask.ContinueWith(
+                        static (completed, state) => ((ConcurrentDictionary<Task, byte>)state!).TryRemove(completed, out _),
+                        activeClients,
+                        CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default);
                 }
                 catch (OperationCanceledException)
                 {
+                    server?.Dispose();
                     break;
                 }
+                catch (Exception ex)
+                {
+                    server?.Dispose();
+                    _diagnostics.WriteException(
+                        nameof(VsScopeBridgeService),
+                        "Accept VSScope bridge connection",
+                        ex,
+                        AppDiagnosticSeverity.Warning);
+                    if (++consecutiveErrors >= 10)
+                    {
+                        break;
+                    }
+
+                    try
+                    {
+                        await Task.Delay(250, ct).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            var pendingClients = activeClients.Keys.ToArray();
+            if (pendingClients.Length > 0)
+            {
+                await Task.WhenAll(pendingClients).ConfigureAwait(false);
             }
         }
     }

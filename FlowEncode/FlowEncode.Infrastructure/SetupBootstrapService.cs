@@ -317,7 +317,7 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         CancellationToken cancellationToken)
     {
         var localContext = await BuildLocalStatusContextAsync(readiness, cancellationToken);
-        var baseReport = await GetLocalStatusReportCoreAsync(readiness, previousReport, cancellationToken);
+        var baseReport = BuildLocalStatusReportFromContext(readiness, localContext, previousReport);
 
         SetupDependencyStatus? updated = kind switch
         {
@@ -421,6 +421,14 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         CancellationToken cancellationToken)
     {
         var localContext = await BuildLocalStatusContextAsync(readiness, cancellationToken);
+        return BuildLocalStatusReportFromContext(readiness, localContext, previousReport);
+    }
+
+    private SetupDependencyStatusReport BuildLocalStatusReportFromContext(
+        EnvironmentReadinessReport readiness,
+        SetupStatusLocalContext localContext,
+        SetupDependencyStatusReport? previousReport)
+    {
         var localReport = BuildStatusReport(
             readiness,
             localContext,
@@ -1631,6 +1639,8 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
         {
             if (Directory.Exists(managedDirectory))
             {
+                var shouldDeleteDirectory = false;
+                var lockFilePath = Path.Combine(managedDirectory, DeewConfigLease.LockFileName);
                 using (await DeewConfigLease.LockToolchainAsync(managedDirectory, cancellationToken))
                 {
                     foreach (var name in package.ExecutableNames)
@@ -1642,9 +1652,27 @@ public sealed class SetupBootstrapService : ISetupBootstrapService, IDisposable
                         }
                     }
 
-                    if (!Directory.EnumerateFileSystemEntries(managedDirectory).Any())
+                    shouldDeleteDirectory = !Directory.EnumerateFileSystemEntries(managedDirectory)
+                        .Any(static entry => !string.Equals(Path.GetFileName(entry), DeewConfigLease.LockFileName, StringComparison.OrdinalIgnoreCase));
+                }
+
+                if (shouldDeleteDirectory)
+                {
+                    try
                     {
-                        Directory.Delete(managedDirectory, recursive: false);
+                        if (File.Exists(lockFilePath))
+                        {
+                            File.Delete(lockFilePath);
+                        }
+
+                        if (Directory.Exists(managedDirectory) && !Directory.EnumerateFileSystemEntries(managedDirectory).Any())
+                        {
+                            Directory.Delete(managedDirectory, recursive: false);
+                        }
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Another process or scanner acquired the lock/directory concurrently; leave the directory intact.
                     }
                 }
             }
