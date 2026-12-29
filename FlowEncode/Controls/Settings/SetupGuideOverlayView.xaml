@@ -17,14 +17,14 @@
             x:Name="SetupGuideDialogCard"
             Margin="{StaticResource AppCardPadding}"
             MaxWidth="1160"
-                Padding="{StaticResource AppDialogPadding}"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Background="{ThemeResource ModalCardBrush}"
-                BorderBrush="{ThemeResource ThemeBorderElevatedBrush}"
-                BorderThickness="{StaticResource AppCardBorderThickness}"
-                CornerRadius="{StaticResource AppLargeCornerRadius}"
-                shared:UiElevation.Level="E3">
+            Padding="{StaticResource AppDialogPadding}"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Center"
+            Background="{ThemeResource ModalCardBrush}"
+            BorderBrush="{ThemeResource ThemeBorderElevatedBrush}"
+            BorderThickness="{StaticResource AppCardBorderThickness}"
+            CornerRadius="{StaticResource AppLargeCornerRadius}"
+            shared:UiElevation.Level="E3">
                 <Grid RowSpacing="{StaticResource AppSpacingL}">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -32,17 +32,21 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <Grid x:Name="SetupGuideHeaderPanel" ColumnSpacing="{StaticResource AppSpacingL}">
+                    <Grid x:Name="SetupGuideHeaderPanel" ColumnSpacing="{StaticResource AppSpacingL}" RowSpacing="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition x:Name="SetupGuideHeaderActionsColumn" Width="Auto" />
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Spacing="{StaticResource AppSpacingS}">
                             <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.SetupGuideTitle}" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" VerticalAlignment="Top">
+                        <StackPanel x:Name="SetupGuideHeaderActions" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" HorizontalAlignment="Right" VerticalAlignment="Top">
                             <ProgressRing Width="24" Height="24" IsActive="True" Visibility="{Binding SetupGuideActionProgressVisibility}" />
                             <Button Style="{StaticResource StandardButtonStyle}" AutomationProperties.Name="{Binding SetupGuideRefreshActionText}" Click="RefreshSetupGuideButton_Click" IsEnabled="{Binding CanExecuteSetupGuideRefreshAction}" ToolTipService.ToolTip="{Binding SetupGuideRefreshActionText}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
@@ -63,7 +67,7 @@
                     <FlipView
                         x:Name="SetupGuideFlipView"
                         Grid.Row="1"
-                        VerticalAlignment="Top"
+                        VerticalAlignment="Stretch"
                         HorizontalAlignment="Stretch"
                         HorizontalContentAlignment="Stretch"
                         VerticalContentAlignment="Stretch"
@@ -122,6 +126,7 @@
                             Margin="{StaticResource AppInlineGapM}"
                             VerticalAlignment="Center"
                             FontFamily="{StaticResource AppMonoFont}"
+                            Typography.NumeralAlignment="Tabular"
                             FontSize="{StaticResource AppBodyFontSize}"
                             FontWeight="SemiBold"
                             Foreground="{ThemeResource SubtleTextBrush}"

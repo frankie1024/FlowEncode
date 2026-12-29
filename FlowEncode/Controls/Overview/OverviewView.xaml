@@ -363,7 +363,6 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <Button
                                                 HorizontalAlignment="Stretch"
@@ -382,25 +381,25 @@
                                                         VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button
-                                                Grid.Column="1"
-                                                Style="{StaticResource StandardButtonStyle}"
-                                                MinHeight="26"
-                                                Padding="8,2"
-                                                FontSize="{StaticResource AppSmallFontSize}"
-                                                Content="{Binding Texts.PreflightFixAllButton}"
-                                                Visibility="{Binding VideoPreflightFixAllVisibility}"
-                                                Click="FixAllVideoPreflightButton_Click" />
-                                            <Button
-                                                Grid.Column="2"
-                                                Width="24"
-                                                Height="24"
-                                                Padding="0"
-                                                Background="Transparent"
-                                                BorderThickness="0"
-                                                Click="ToggleVideoPreflightButton_Click">
-                                                <FontIcon x:Name="VideoPreflightChevronIcon" FontSize="11" Glyph="{Binding VideoPreflightChevronGlyph}" />
-                                            </Button>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" VerticalAlignment="Center">
+                                                <Button
+                                                    Style="{StaticResource StandardButtonStyle}"
+                                                    MinHeight="26"
+                                                    Padding="8,2"
+                                                    FontSize="{StaticResource AppSmallFontSize}"
+                                                    Content="{Binding Texts.PreflightFixAllButton}"
+                                                    Visibility="{Binding VideoPreflightFixAllVisibility}"
+                                                    Click="FixAllVideoPreflightButton_Click" />
+                                                <Button
+                                                    Width="24"
+                                                    Height="24"
+                                                    Padding="0"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    Click="ToggleVideoPreflightButton_Click">
+                                                    <FontIcon x:Name="VideoPreflightChevronIcon" FontSize="11" Glyph="{Binding VideoPreflightChevronGlyph}" />
+                                                </Button>
+                                            </StackPanel>
                                         </Grid>
 
                                         <ItemsControl
@@ -641,23 +640,22 @@
                                         TextTrimming="CharacterEllipsis"
                                         ToolTipService.ToolTip="{Binding SelectedJobSummary, FallbackValue=''}"
                                         VerticalAlignment="Center" />
-                                    <TextBlock
-                                        Grid.Column="1"
-                                        MaxWidth="220"
-                                        FontFamily="{StaticResource AppMonoFont}"
-                                        FontSize="{StaticResource AppSmallFontSize}"
-                                        Foreground="{ThemeResource SubtleTextBrush}"
-                                        MaxLines="1"
-                                        Text="{Binding SelectedJobSourcePreparationText, FallbackValue=''}"
-                                        TextTrimming="CharacterEllipsis"
-                                        ToolTipService.ToolTip="{Binding SelectedJobSourcePreparationText, FallbackValue=''}"
-                                        VerticalAlignment="Center"
-                                        Visibility="{Binding SelectedJobSourcePreparationVisibility}" />
                                     <StackPanel
                                         Grid.Column="1"
                                         Orientation="Horizontal"
-                                        Spacing="{StaticResource AppSpacingXS}"
+                                        Spacing="{StaticResource AppSpacingS}"
                                         VerticalAlignment="Center">
+                                        <TextBlock
+                                            MaxWidth="220"
+                                            FontFamily="{StaticResource AppMonoFont}"
+                                            FontSize="{StaticResource AppSmallFontSize}"
+                                            Foreground="{ThemeResource SubtleTextBrush}"
+                                            MaxLines="1"
+                                            Text="{Binding SelectedJobSourcePreparationText, FallbackValue=''}"
+                                            TextTrimming="CharacterEllipsis"
+                                            ToolTipService.ToolTip="{Binding SelectedJobSourcePreparationText, FallbackValue=''}"
+                                            VerticalAlignment="Center"
+                                            Visibility="{Binding SelectedJobSourcePreparationVisibility}" />
                                         <HyperlinkButton
                                             x:Name="SelectedJobGpuQualityCheckButton"
                                             AutomationProperties.Name="{Binding Texts.JobMenuGpuQualityCheck}"
@@ -731,7 +729,11 @@
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
 
-                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" VerticalAlignment="Center">
+                            <Grid ColumnSpacing="{StaticResource AppSpacingS}" VerticalAlignment="Center">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
                                 <TextBlock
                                     FontFamily="{StaticResource AppDisplayFont}"
                                     FontSize="{StaticResource AppBodyLargeFontSize}"
@@ -739,6 +741,7 @@
                                     Text="{Binding Texts.QueueOverviewTitle}"
                                     VerticalAlignment="Center" />
                                 <TextBlock
+                                    Grid.Column="1"
                                     FontSize="{StaticResource AppSmallFontSize}"
                                     Foreground="{ThemeResource SubtleTextBrush}"
                                     MaxLines="1"
@@ -746,7 +749,7 @@
                                     TextTrimming="CharacterEllipsis"
                                     ToolTipService.ToolTip="{Binding QueueSummary}"
                                     VerticalAlignment="Center" />
-                            </StackPanel>
+                            </Grid>
 
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" VerticalAlignment="Center">
                                 <ComboBox
@@ -837,9 +840,9 @@
                                                             <TextBlock FontSize="{StaticResource AppSmallFontSize}" Style="{ThemeResource SelectableSecondaryTextBlockStyle}" Text="{Binding EncoderLabel}" TextTrimming="CharacterEllipsis" />
                                                         </StackPanel>
                                                         <TextBlock Grid.Column="1" FontSize="{StaticResource AppCaptionFontSize}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding CodecAndCrfLabel}" TextAlignment="Center" TextWrapping="WrapWholeWords" />
-                                                        <TextBlock Grid.Column="2" FontSize="{StaticResource AppCaptionFontSize}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding StateLabel}" />
+                                                        <TextBlock Grid.Column="2" FontSize="{StaticResource AppCaptionFontSize}" HorizontalAlignment="Center" VerticalAlignment="Center" Text="{Binding StateLabel}" TextAlignment="Center" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding StateLabel}" />
                                                         <StackPanel Grid.Column="3" Margin="8,0" HorizontalAlignment="Stretch" VerticalAlignment="Center" Spacing="{StaticResource AppSpacingXS}">
-                                                            <TextBlock FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppCaptionFontSize}" HorizontalAlignment="Center" Text="{Binding ProgressPercentLabel}" />
+                                                            <TextBlock FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource AppCaptionFontSize}" HorizontalAlignment="Center" Text="{Binding ProgressPercentLabel}" />
                                                             <ProgressBar HorizontalAlignment="Stretch" Height="5" Maximum="1" Foreground="{ThemeResource QueueProgressFillBrush}" Background="{ThemeResource QueueProgressSoftBrush}" IsIndeterminate="{Binding IsProgressIndeterminate}" Value="{Binding ProgressValue}" />
                                                         </StackPanel>
                                                     </Grid>

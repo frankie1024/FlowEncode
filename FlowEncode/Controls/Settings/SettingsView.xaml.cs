@@ -47,7 +47,9 @@ public sealed partial class SettingsView : UserControl
         // The host applies layout before this view is measured on first navigation.
         var stackDependencyHeader = compactLayout || availableWidth < 860;
         ConfigureAutoRows(SettingsDependencyHeaderGrid, stackDependencyHeader ? 2 : 1);
+        SettingsDependencyHeaderGrid.ColumnSpacing = stackDependencyHeader ? 0 : UiTokens.SpacingL;
         SettingsDependencyHeaderGrid.RowSpacing = stackDependencyHeader ? UiTokens.SpacingM : 0;
+        Grid.SetColumnSpan(SettingsDependencyTitleGrid, stackDependencyHeader ? 2 : 1);
 
         SettingsOverviewSecondaryColumn.Width = compactLayout
             ? new GridLength(0)
@@ -71,7 +73,7 @@ public sealed partial class SettingsView : UserControl
         Grid.SetColumn(SettingsDependencyActions, stackDependencyHeader ? 0 : 1);
         Grid.SetColumnSpan(SettingsDependencyActions, stackDependencyHeader ? 2 : 1);
         SettingsDependencyActions.HorizontalAlignment = stackDependencyHeader ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        SettingsDependencyActions.Orientation = compactLayout ? Orientation.Vertical : Orientation.Horizontal;
+        SettingsDependencyActions.Orientation = availableWidth < 460 ? Orientation.Vertical : Orientation.Horizontal;
         ScheduleVerticalFillRefresh();
     }
 
@@ -108,7 +110,7 @@ public sealed partial class SettingsView : UserControl
     private void ApplyVerticalFillLayout()
     {
         var viewportHeight = SettingsScrollViewer.ActualHeight;
-        if (viewportHeight <= 0)
+        if (viewportHeight <= 0 || SettingsOverviewCard.ActualHeight <= 0)
         {
             return;
         }

@@ -25,7 +25,30 @@ public sealed partial class SetupDependencyCardView : UserControl
         set => SetValue(DeewDownloadVisibilityProperty, value);
     }
 
-    public SetupDependencyCardView() => InitializeComponent();
+    private bool? _isActionsStacked;
+
+    public SetupDependencyCardView()
+    {
+        InitializeComponent();
+        SizeChanged += SetupDependencyCardView_SizeChanged;
+    }
+
+    private void SetupDependencyCardView_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var stackActions = e.NewSize.Width > 0 && e.NewSize.Width < 640;
+        if (_isActionsStacked == stackActions)
+        {
+            return;
+        }
+
+        _isActionsStacked = stackActions;
+        CardHeaderGrid.ColumnSpacing = stackActions ? 0 : Shared.UiTokens.SpacingL;
+        CardHeaderGrid.RowSpacing = stackActions ? Shared.UiTokens.SpacingS : 0;
+        CardHeaderActionsColumn.Width = stackActions ? new GridLength(0) : GridLength.Auto;
+        Grid.SetRow(CardActionCluster, stackActions ? 1 : 0);
+        Grid.SetColumn(CardActionCluster, stackActions ? 0 : 1);
+        CardActionCluster.HorizontalAlignment = stackActions ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+    }
 
     private Visibility ResolveDeewDownloadVisibility(Visibility availability, object? dataContext)
         => availability == Visibility.Visible && dataContext is SetupGuideDependencyItemViewModel { Kind: SetupDependencyKind.Deew }

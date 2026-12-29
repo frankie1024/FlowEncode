@@ -58,6 +58,14 @@ public sealed partial class SetupGuideOverlayView : UserControl
         }
 
         var overlayPadding = ActualWidth < 960 ? UiTokens.SpacingL : UiTokens.SpacingXL;
+        var stackHeader = ActualWidth < 760;
+        SetupGuideHeaderPanel.ColumnSpacing = stackHeader ? 0 : UiTokens.SpacingL;
+        SetupGuideHeaderPanel.RowSpacing = stackHeader ? UiTokens.SpacingM : 0;
+        SetupGuideHeaderActionsColumn.Width = stackHeader ? new GridLength(0) : GridLength.Auto;
+        Grid.SetRow(SetupGuideHeaderActions, stackHeader ? 1 : 0);
+        Grid.SetColumn(SetupGuideHeaderActions, stackHeader ? 0 : 1);
+        SetupGuideHeaderActions.HorizontalAlignment = stackHeader ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+
         SetupGuideDialogCard.MaxHeight = Math.Max(360.0, ActualHeight - (overlayPadding * 2));
         SetupGuideDialogCard.Padding = ActualWidth < 960
             ? UiTokens.CardPadding

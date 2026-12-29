@@ -18,6 +18,8 @@ public sealed partial class TemplatesView : UserControl
     private const string TemplateExchangeFileExtension = ".profile";
     private bool _selectionSyncInProgress;
     private bool _stackedWorkspace;
+    private bool _compactForms;
+    private bool? _isEditorHeaderStacked;
 
     private TemplatesViewModel? ViewModel => DataContext as TemplatesViewModel;
     private TemplateLibraryViewModel? LibraryViewModel => ViewModel?.Library;
@@ -27,12 +29,14 @@ public sealed partial class TemplatesView : UserControl
     {
         InitializeComponent();
         TemplatesScroller.SizeChanged += (_, _) => UpdateWorkspaceHeight();
+        TemplateEditorPanel.SizeChanged += (_, _) => UpdateEditorHeaderLayout();
     }
 
     public void ApplyLayout(bool stackedWorkspace, bool compactForms, Thickness contentPadding)
     {
         ContentStack.Padding = contentPadding;
         _stackedWorkspace = stackedWorkspace;
+        _compactForms = compactForms;
         TemplatesWorkspaceGrid.ColumnSpacing = stackedWorkspace ? 0 : UiTokens.SpacingL;
         TemplatesWorkspaceGrid.RowSpacing = stackedWorkspace ? UiTokens.SpacingL : 0;
         TemplatesPrimaryColumn.Width = new GridLength(1, GridUnitType.Star);
@@ -44,18 +48,25 @@ public sealed partial class TemplatesView : UserControl
         Grid.SetColumn(TemplateEditorPanel, stackedWorkspace ? 0 : 1);
         Grid.SetColumnSpan(TemplateEditorPanel, stackedWorkspace ? 2 : 1);
 
-        ConfigureTwoItemGrid(TemplateEditorHeaderGrid, TemplateEditorActionsColumn, TemplateEditorCommandBar, compactForms, GridLength.Auto);
+        UpdateEditorHeaderLayout();
         ConfigureTwoItemGrid(TemplateMetadataGrid, TemplateNotesColumn, TemplateNotesTextBox, compactForms, new GridLength(1, GridUnitType.Star));
         ConfigureTwoItemGrid(TemplateEncoderFormatGrid, TemplateOutputColumn, TemplateOutputComboBox, compactForms, new GridLength(1, GridUnitType.Star));
         ConfigureThreeItemGrid(TemplateRatePresetTuneGrid, TemplatePresetColumn, TemplateTuneColumn, TemplatePresetComboBox, TemplateTuneComboBox, compactForms);
         ConfigureTwoItemGrid(TemplateProfileQualityGrid, TemplateQualityGroupColumn, TemplateQualityBitrateGrid, compactForms, new GridLength(1, GridUnitType.Star));
-        ConfigureTwoItemGrid(TemplateQualityBitrateGrid, TemplateBitrateColumn, TemplateBitrateContainer, compactForms, new GridLength(1, GridUnitType.Star));
-        // Quality and bitrate are mutually exclusive; let the active field fill its group.
-        TemplateBitrateColumn.Width = new GridLength(0);
-        Grid.SetRow(TemplateBitrateContainer, 0);
-        Grid.SetColumn(TemplateBitrateContainer, 0);
-        TemplateQualityBitrateGrid.RowSpacing = 0;
         UpdateWorkspaceHeight();
+    }
+
+    private void UpdateEditorHeaderLayout()
+    {
+        var stackHeader = _compactForms || (TemplateEditorPanel.ActualWidth > 0 && TemplateEditorPanel.ActualWidth < 580);
+        if (_isEditorHeaderStacked == stackHeader)
+        {
+            return;
+        }
+
+        _isEditorHeaderStacked = stackHeader;
+        ConfigureTwoItemGrid(TemplateEditorHeaderGrid, TemplateEditorActionsColumn, TemplateEditorCommandBar, stackHeader, GridLength.Auto);
+        TemplateEditorCommandBar.HorizontalAlignment = stackHeader ? HorizontalAlignment.Left : HorizontalAlignment.Right;
     }
 
     private void UpdateWorkspaceHeight()

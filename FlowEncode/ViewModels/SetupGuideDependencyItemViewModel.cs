@@ -142,6 +142,14 @@ public sealed class SetupGuideDependencyItemViewModel : CommunityToolkit.Mvvm.Co
     public string ReleaseUrl { get; }
     public string PrimaryActionText { get; }
     public Symbol PrimaryActionIcon { get; }
+
+    public string PrimaryActionGlyph => PrimaryActionIcon switch
+    {
+        Symbol.Link => "\uE8A7",
+        Symbol.OpenFile => "\uE8E5",
+        Symbol.Sync => "\uE895",
+        _ => "\uE896"
+    };
     public string PrimaryActionToolTip { get; }
     public bool IsPrimaryActionVisible { get; }
     public bool IsPrimaryActionBaseEnabled { get; }

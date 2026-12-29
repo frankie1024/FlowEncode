@@ -245,7 +245,6 @@
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <Button
                                                 HorizontalAlignment="Stretch"
@@ -264,25 +263,25 @@
                                                         VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Button>
-                                            <Button
-                                                Grid.Column="1"
-                                                Style="{StaticResource StandardButtonStyle}"
-                                                MinHeight="26"
-                                                Padding="8,2"
-                                                FontSize="{StaticResource AppSmallFontSize}"
-                                                Content="{Binding Texts.PreflightFixAllButton}"
-                                                Visibility="{Binding AutoPreflightFixAllVisibility}"
-                                                Click="FixAllAutoPreflightButton_Click" />
-                                            <Button
-                                                Grid.Column="2"
-                                                Width="24"
-                                                Height="24"
-                                                Padding="0"
-                                                Background="Transparent"
-                                                BorderThickness="0"
-                                                Click="ToggleAutoPreflightButton_Click">
-                                                <FontIcon x:Name="AutoPreflightChevronIcon" FontSize="11" Glyph="{Binding AutoPreflightChevronGlyph}" />
-                                            </Button>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" VerticalAlignment="Center">
+                                                <Button
+                                                    Style="{StaticResource StandardButtonStyle}"
+                                                    MinHeight="26"
+                                                    Padding="8,2"
+                                                    FontSize="{StaticResource AppSmallFontSize}"
+                                                    Content="{Binding Texts.PreflightFixAllButton}"
+                                                    Visibility="{Binding AutoPreflightFixAllVisibility}"
+                                                    Click="FixAllAutoPreflightButton_Click" />
+                                                <Button
+                                                    Width="24"
+                                                    Height="24"
+                                                    Padding="0"
+                                                    Background="Transparent"
+                                                    BorderThickness="0"
+                                                    Click="ToggleAutoPreflightButton_Click">
+                                                    <FontIcon x:Name="AutoPreflightChevronIcon" FontSize="11" Glyph="{Binding AutoPreflightChevronGlyph}" />
+                                                </Button>
+                                            </StackPanel>
                                         </Grid>
 
                                         <ItemsControl
@@ -425,7 +424,7 @@
                             Title="{Binding Texts.AutoCompressionStatusTitle}" />
 
                         <!-- Compact 4-Metric Execution Summary Strip -->
-                        <Grid Grid.Row="1" ColumnSpacing="{StaticResource AppSpacingS}" DataContext="{Binding Form}">
+                        <Grid x:Name="AutoSummaryGrid" Grid.Row="1" ColumnSpacing="{StaticResource AppSpacingS}" RowSpacing="{StaticResource AppSpacingS}" DataContext="{Binding Form}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="1.25*" />
                                 <ColumnDefinition Width="*" />
@@ -433,31 +432,31 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
 
-                            <Border Padding="10,8" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
+                            <Border x:Name="AutoSummaryCard1" Padding="10,8" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
                                 <StackPanel HorizontalAlignment="Center" Spacing="2">
                                     <TextBlock HorizontalAlignment="Center" FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" MaxLines="1" Text="{Binding Texts.EncoderHeader}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppBodyFontSize}" FontWeight="SemiBold" MaxLines="1" Text="{Binding SelectedAutoEncoder.Label}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource AppBodyFontSize}" FontWeight="SemiBold" MaxLines="1" Text="{Binding SelectedAutoEncoder.Label}" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding SelectedAutoEncoder.Label}" />
                                 </StackPanel>
                             </Border>
 
-                            <Border Grid.Column="1" Padding="10,8" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
+                            <Border x:Name="AutoSummaryCard2" Grid.Column="1" Padding="10,8" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
                                 <StackPanel HorizontalAlignment="Center" Spacing="2">
                                     <TextBlock HorizontalAlignment="Center" FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" MaxLines="1" Text="{Binding SelectedAutoCompressionMetricOption.Label}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppBodyFontSize}" FontWeight="SemiBold" Text="{Binding AutoCompressionTargetVmaf}" />
+                                    <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource AppBodyFontSize}" FontWeight="SemiBold" Text="{Binding AutoCompressionTargetVmaf}" />
                                 </StackPanel>
                             </Border>
 
-                            <Border Grid.Column="2" Padding="10,8" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
+                            <Border x:Name="AutoSummaryCard3" Grid.Column="2" Padding="10,8" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
                                 <StackPanel HorizontalAlignment="Center" Spacing="2">
                                     <TextBlock HorizontalAlignment="Center" FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" MaxLines="1" Text="{Binding Texts.AutoCompressionProbesShortLabel}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppBodyFontSize}" FontWeight="SemiBold" Text="{Binding AutoCompressionProbes}" />
+                                    <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource AppBodyFontSize}" FontWeight="SemiBold" Text="{Binding AutoCompressionProbes}" />
                                 </StackPanel>
                             </Border>
 
-                            <Border Grid.Column="3" Padding="10,8" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
+                            <Border x:Name="AutoSummaryCard4" Grid.Column="3" Padding="10,8" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
                                 <StackPanel HorizontalAlignment="Center" Spacing="2">
                                     <TextBlock HorizontalAlignment="Center" FontSize="{StaticResource AppSmallFontSize}" Foreground="{ThemeResource SubtleTextBrush}" MaxLines="1" Text="{Binding Texts.AutoCompressionWorkersShortLabel}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppBodyFontSize}" FontWeight="SemiBold" Text="{Binding AutoCompressionWorkersDisplayText}" />
+                                    <TextBlock HorizontalAlignment="Center" FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource AppBodyFontSize}" FontWeight="SemiBold" Text="{Binding AutoCompressionWorkersDisplayText}" />
                                 </StackPanel>
                             </Border>
                         </Grid>

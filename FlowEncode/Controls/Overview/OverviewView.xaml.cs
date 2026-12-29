@@ -46,6 +46,7 @@ public sealed partial class OverviewView : UserControl
         Loaded += OverviewView_Loaded;
         Unloaded += OverviewView_Unloaded;
         OverviewScrollViewer.SizeChanged += OverviewScrollViewer_SizeChanged;
+        OverviewDiagnosticsPanel.SizeChanged += OverviewDiagnosticsPanel_SizeChanged;
         DraftAv1anParallelWorkersNumberBox.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => UpdateAdvancedModeGrid());
     }
 
@@ -94,33 +95,39 @@ public sealed partial class OverviewView : UserControl
     private void UpdateAdvancedModeGrid()
     {
         var showWorkers = DraftAv1anParallelWorkersNumberBox.Visibility == Visibility.Visible;
-        if (_compactForms)
+        var columnCount = _compactForms ? 1 : (showWorkers ? 3 : 2);
+        var rowCount = _compactForms ? (showWorkers ? 3 : 2) : 1;
+
+        DraftEncodingModeGrid.ColumnSpacing = columnCount > 1 ? UiTokens.SpacingS : 0;
+        DraftEncodingModeGrid.RowSpacing = rowCount > 1 ? UiTokens.SpacingS : 0;
+
+        if (DraftEncodingModeGrid.ColumnDefinitions.Count != columnCount)
         {
-            DraftEncodingModeGrid.ColumnSpacing = 0;
-            DraftEncodingModeGrid.RowSpacing = UiTokens.SpacingS;
-            DraftOutputFormatColumn.Width = new GridLength(1, GridUnitType.Star);
-            DraftEncodingModeColumn.Width = new GridLength(0);
-            DraftParallelWorkersColumn.Width = new GridLength(0);
-            Grid.SetRow(DraftOutputFormatComboBox, 0);
-            Grid.SetColumn(DraftOutputFormatComboBox, 0);
-            Grid.SetRow(DraftVideoEncodingModeComboBox, 1);
-            Grid.SetColumn(DraftVideoEncodingModeComboBox, 0);
-            Grid.SetRow(DraftAv1anParallelWorkersNumberBox, 2);
-            Grid.SetColumn(DraftAv1anParallelWorkersNumberBox, 0);
-            return;
+            DraftEncodingModeGrid.ColumnDefinitions.Clear();
+            DraftEncodingModeGrid.ColumnDefinitions.Add(DraftOutputFormatColumn);
+            if (columnCount >= 2) DraftEncodingModeGrid.ColumnDefinitions.Add(DraftEncodingModeColumn);
+            if (columnCount >= 3) DraftEncodingModeGrid.ColumnDefinitions.Add(DraftParallelWorkersColumn);
         }
 
-        DraftEncodingModeGrid.ColumnSpacing = UiTokens.SpacingS;
-        DraftEncodingModeGrid.RowSpacing = 0;
         DraftOutputFormatColumn.Width = new GridLength(1, GridUnitType.Star);
         DraftEncodingModeColumn.Width = new GridLength(1, GridUnitType.Star);
-        DraftParallelWorkersColumn.Width = showWorkers ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        DraftParallelWorkersColumn.Width = new GridLength(1, GridUnitType.Star);
+
+        if (DraftEncodingModeGrid.RowDefinitions.Count != rowCount)
+        {
+            DraftEncodingModeGrid.RowDefinitions.Clear();
+            for (var index = 0; index < rowCount; index++)
+            {
+                DraftEncodingModeGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
+        }
+
         Grid.SetRow(DraftOutputFormatComboBox, 0);
         Grid.SetColumn(DraftOutputFormatComboBox, 0);
-        Grid.SetRow(DraftVideoEncodingModeComboBox, 0);
-        Grid.SetColumn(DraftVideoEncodingModeComboBox, 1);
-        Grid.SetRow(DraftAv1anParallelWorkersNumberBox, 0);
-        Grid.SetColumn(DraftAv1anParallelWorkersNumberBox, showWorkers ? 2 : 0);
+        Grid.SetRow(DraftVideoEncodingModeComboBox, _compactForms ? 1 : 0);
+        Grid.SetColumn(DraftVideoEncodingModeComboBox, _compactForms ? 0 : 1);
+        Grid.SetRow(DraftAv1anParallelWorkersNumberBox, _compactForms && showWorkers ? 2 : 0);
+        Grid.SetColumn(DraftAv1anParallelWorkersNumberBox, !_compactForms && showWorkers ? 2 : 0);
     }
 
     private void OverviewView_Loaded(object sender, RoutedEventArgs e)
@@ -211,6 +218,16 @@ public sealed partial class OverviewView : UserControl
     private void OverviewScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (!_isLoaded || !_hasAppliedLayout)
+        {
+            return;
+        }
+
+        ScheduleOverviewWorkspaceHeightRefresh(_lastStackedWorkspace);
+    }
+
+    private void OverviewDiagnosticsPanel_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (!_isLoaded || !_hasAppliedLayout || _lastStackedWorkspace)
         {
             return;
         }
@@ -1178,7 +1195,15 @@ public sealed partial class OverviewView : UserControl
         var selectedEvery = samplingBox.SelectedItem is KeyValuePair<int, string> s ? s.Key : 12;
 
         using var cts = new CancellationTokenSource();
-        var progressBar = new ProgressBar { IsIndeterminate = true, Minimum = 0, Maximum = 100 };
+        var progressBar = new ProgressBar
+        {
+            Height = 6,
+            IsIndeterminate = true,
+            Minimum = 0,
+            Maximum = 100,
+            Foreground = UiTokens.GetThemeBrush(this, "QueueProgressFillBrush"),
+            Background = UiTokens.GetThemeBrush(this, "QueueProgressSoftBrush")
+        };
         var progressText = new TextBlock
         {
             Text = texts.GpuQualityStartingStatus,
@@ -1402,6 +1427,7 @@ public sealed partial class OverviewView : UserControl
             Symbol.Up => "\uE74A",
             Symbol.Download => "\uE896",
             Symbol.Find => "\uE721",
+            Symbol.Scan => "\uE8FE",
             _ => null
         };
 
@@ -1741,11 +1767,12 @@ public sealed partial class OverviewView : UserControl
         OverviewContentStack.MinHeight = 0;
         OverviewWorkspaceGrid.Height = double.NaN;
 
+        var minSideBySideViewportHeight = OverviewDiagnosticsPanel.IsExpanded ? 620 : 540;
         var needsOuterScroll = stackedWorkspace
             || (OverviewScrollViewer.ActualHeight > 0
                 && OverviewScrollViewer.ActualHeight
                     - OverviewContentStack.Padding.Top
-                    - OverviewContentStack.Padding.Bottom < 460);
+                    - OverviewContentStack.Padding.Bottom < minSideBySideViewportHeight);
 
         OverviewScrollViewer.VerticalScrollBarVisibility = needsOuterScroll
             ? ScrollBarVisibility.Auto
@@ -1792,7 +1819,8 @@ public sealed partial class OverviewView : UserControl
         bool stacked,
         GridLength expandedSecondColumnWidth)
     {
-        grid.ColumnSpacing = stacked ? 0 : UiTokens.SpacingM;
+        grid.ColumnSpacing = stacked ? 0 : UiTokens.SpacingS;
+        grid.RowSpacing = stacked ? UiTokens.SpacingS : 0;
         secondColumn.Width = stacked ? new GridLength(0) : expandedSecondColumnWidth;
         Grid.SetRow(secondItem, stacked ? 1 : 0);
         Grid.SetColumn(secondItem, stacked ? 0 : 1);
@@ -1806,8 +1834,8 @@ public sealed partial class OverviewView : UserControl
         FrameworkElement thirdItem,
         bool stacked)
     {
-        grid.ColumnSpacing = stacked ? 0 : UiTokens.SpacingM;
-        grid.RowSpacing = stacked ? UiTokens.SpacingM : 0;
+        grid.ColumnSpacing = stacked ? 0 : UiTokens.SpacingS;
+        grid.RowSpacing = stacked ? UiTokens.SpacingS : 0;
         secondColumn.Width = stacked ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         thirdColumn.Width = stacked ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
         Grid.SetRow(secondItem, stacked ? 1 : 0);

@@ -70,6 +70,9 @@ public sealed partial class AutoCompressionView : UserControl
             compactForms);
 
         ConfigureFourAdvancedItemsGrid(AutoCompressionAdvancedOptionsGrid, compactForms ? 1 : 2);
+        var totalWidth = availableWidth - contentPadding.Left - contentPadding.Right;
+        var monitorWidth = stackedWorkspace ? totalWidth : (totalWidth - UiTokens.SpacingL) * 0.48;
+        ConfigureSummaryStrip(monitorWidth < 480 ? 2 : 4);
         AutoCompressionActionBar.IsStacked = compactForms;
         if (!_userToggledAdvancedExpanded)
         {
@@ -101,11 +104,12 @@ public sealed partial class AutoCompressionView : UserControl
     {
         AutoWorkspaceGrid.Height = double.NaN;
 
+        var minSideBySideViewportHeight = AutoSummaryGrid.RowDefinitions.Count > 1 ? 580 : 520;
         var needsOuterScroll = _stackedWorkspace
             || (RootScrollViewer.ActualHeight > 0
                 && RootScrollViewer.ActualHeight
                     - ContentStack.Padding.Top
-                    - ContentStack.Padding.Bottom < 460);
+                    - ContentStack.Padding.Bottom < minSideBySideViewportHeight);
 
         RootScrollViewer.VerticalScrollBarVisibility = needsOuterScroll
             ? ScrollBarVisibility.Auto
@@ -419,6 +423,47 @@ public sealed partial class AutoCompressionView : UserControl
         {
             Grid.SetRow(items[index], index / columnCount);
             Grid.SetColumn(items[index], index % columnCount);
+        }
+    }
+
+    private void ConfigureSummaryStrip(int columnCount)
+    {
+        var rowCount = columnCount <= 2 ? 2 : 1;
+        AutoSummaryGrid.RowSpacing = rowCount > 1 ? UiTokens.SpacingS : 0;
+
+        if (AutoSummaryGrid.ColumnDefinitions.Count != columnCount)
+        {
+            AutoSummaryGrid.ColumnDefinitions.Clear();
+            if (columnCount == 4)
+            {
+                AutoSummaryGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.25, GridUnitType.Star) });
+                AutoSummaryGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                AutoSummaryGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                AutoSummaryGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            }
+            else
+            {
+                for (var index = 0; index < columnCount; index++)
+                {
+                    AutoSummaryGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                }
+            }
+        }
+
+        if (AutoSummaryGrid.RowDefinitions.Count != rowCount)
+        {
+            AutoSummaryGrid.RowDefinitions.Clear();
+            for (var index = 0; index < rowCount; index++)
+            {
+                AutoSummaryGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            }
+        }
+
+        var cards = new FrameworkElement[] { AutoSummaryCard1, AutoSummaryCard2, AutoSummaryCard3, AutoSummaryCard4 };
+        for (var index = 0; index < cards.Length; index++)
+        {
+            Grid.SetRow(cards[index], index / columnCount);
+            Grid.SetColumn(cards[index], index % columnCount);
         }
     }
 }

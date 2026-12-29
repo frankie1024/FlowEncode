@@ -8,10 +8,14 @@
     <Border Margin="{StaticResource AppBottomSpacingM}" Padding="{StaticResource AppCardPadding}" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
         <StackPanel Spacing="{StaticResource AppSpacingS}">
             <!-- Header: Left (Title + Status Pill + Version/Update Chips) | Right (Primary / Check Update + Secondary + Overflow) -->
-            <Grid ColumnSpacing="{StaticResource AppSpacingL}">
+            <Grid x:Name="CardHeaderGrid" ColumnSpacing="{StaticResource AppSpacingL}" RowSpacing="0">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition x:Name="CardHeaderActionsColumn" Width="Auto" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Spacing="{StaticResource AppSpacingS}" VerticalAlignment="Center">
@@ -61,7 +65,7 @@
                 </StackPanel>
 
                 <!-- Right Action Cluster -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <StackPanel x:Name="CardActionCluster" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <ProgressRing Width="20" Height="20" IsActive="True" Visibility="{Binding CheckingUpdateProgressVisibility}" VerticalAlignment="Center" />
 
                     <Button Style="{StaticResource StandardButtonStyle}" Content="{Binding Module.Texts.JetpackPackagesButton, ElementName=Root}" Visibility="{Binding JetpackPackagesVisibility}" Click="JetpackPackagesButton_Click" />
@@ -78,7 +82,7 @@
                         </ToolTipService.ToolTip>
                         <Button AutomationProperties.Name="{Binding PrimaryActionText}" Tag="{Binding Kind}" Click="InstallSetupDependencyButton_Click" IsEnabled="{Binding PrimaryActionEnabled}" IsHitTestVisible="{Binding PrimaryActionEnabled}" AutomationProperties.HelpText="{Binding PrimaryActionToolTip}" Style="{StaticResource AccentActionButtonStyle}" MinHeight="{StaticResource AppButtonMinHeight}" Padding="{StaticResource AppButtonPadding}" CornerRadius="{StaticResource AppControlCornerRadius}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                <SymbolIcon Symbol="{Binding PrimaryActionIcon}" />
+                                <FontIcon FontSize="14" Glyph="{Binding PrimaryActionGlyph}" />
                                 <TextBlock Text="{Binding PrimaryActionText}" />
                             </StackPanel>
                         </Button>

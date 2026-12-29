@@ -57,8 +57,8 @@ public sealed partial class BluRayDemuxView : UserControl
         BluRayOutputPathGrid.RowSpacing = UiTokens.SpacingXS;
         ConfigureTwoItemGrid(BluRayBackendActionGrid, BluRayBackendActionColumn, ScanBluRayButton, compactForms, GridLength.Auto);
         ConfigureTwoItemGrid(BluRayTrackHeaderGrid, BluRayTrackHeaderActionColumn, BluRayTrackSelectionActionsPanel, compactForms, GridLength.Auto);
-        BluRayBackendActionGrid.RowSpacing = compactForms ? UiTokens.SpacingM : 0;
-        BluRayTrackHeaderGrid.RowSpacing = compactForms ? UiTokens.SpacingM : 0;
+        ScanBluRayButton.HorizontalAlignment = compactForms ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+        BluRayTrackSelectionActionsPanel.HorizontalAlignment = compactForms ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         BluRayDemuxActionBar.IsStacked = compactForms;
         ScheduleWorkspaceHeightRefresh();
     }
@@ -303,6 +303,7 @@ public sealed partial class BluRayDemuxView : UserControl
         GridLength expandedSecondColumnWidth)
     {
         grid.ColumnSpacing = stacked ? 0 : UiTokens.SpacingM;
+        grid.RowSpacing = stacked ? UiTokens.SpacingM : 0;
         secondColumn.Width = stacked ? new GridLength(0) : expandedSecondColumnWidth;
         Grid.SetRow(secondItem, stacked ? 1 : 0);
         Grid.SetColumn(secondItem, stacked ? 0 : 1);

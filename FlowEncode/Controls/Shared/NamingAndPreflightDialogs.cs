@@ -79,8 +79,10 @@ internal static class NamingAndPreflightDialogs
         flyout.Opened += (_, _) => currentText.Foreground = ResolveThemeBrush(panel.ActualTheme, "SubtleTextBrush");
         panel.Children.Add(currentText);
 
+        var standardButtonStyle = ResolveStyle("StandardButtonStyle");
         var compactBtn = new Button
         {
+            Style = standardButtonStyle,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left,
             Content = $"{texts.OutputNamingCompactPresetButton} · {OutputNamingTemplate.CompactPreset}"
@@ -94,6 +96,7 @@ internal static class NamingAndPreflightDialogs
 
         var standardBtn = new Button
         {
+            Style = standardButtonStyle,
             HorizontalAlignment = HorizontalAlignment.Stretch,
             HorizontalContentAlignment = HorizontalAlignment.Left,
             Content = $"{texts.OutputNamingStandardPresetButton} · {OutputNamingTemplate.StandardPreset}"
@@ -156,10 +159,12 @@ internal static class NamingAndPreflightDialogs
             var token = $"{{{key}}}";
             var chip = new Button
             {
+                Style = standardButtonStyle,
                 Content = token,
                 FontFamily = monoFont,
                 FontSize = UiTokens.CaptionFontSize,
-                Padding = new Thickness(8, 3, 8, 3)
+                MinHeight = 26,
+                Padding = new Thickness(8, 2, 8, 2)
             };
             ToolTipService.SetToolTip(chip, texts.OutputNamingPlaceholderTooltip(key));
             chip.Click += (_, _) =>

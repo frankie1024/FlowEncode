@@ -197,7 +197,9 @@ public sealed partial class DashboardView : UserControl
         DashboardHeaderTitle.FontSize = width < 1100 ? 30 : 38;
         DashboardHeaderPanel.MaxWidth = width < 1100 ? 720 : 960;
         DashboardHeaderPanel.Margin = new Thickness(0);
-        DashboardHeroGrid.ColumnSpacing = width < 1100 ? UiTokens.SpacingL : UiTokens.SpacingXL;
+        DashboardHeroGrid.ColumnSpacing = width < 760
+            ? 0
+            : width < 1100 ? UiTokens.SpacingL : UiTokens.SpacingXL;
 
         var dashboardHeroIconSize = width < 1100 ? 96 : 112;
         DashboardHeroIconFrame.Width = dashboardHeroIconSize;
@@ -252,7 +254,7 @@ public sealed partial class DashboardView : UserControl
             ? new GridLength(1, GridUnitType.Star)
             : new GridLength(0);
 
-        var cardHeight = columnCount >= 3 ? 176 : 164;
+        var cardHeight = columnCount >= 3 ? 176 : 184;
         DashboardDemuxButton.MinHeight = cardHeight;
         DashboardVsScopeButton.MinHeight = cardHeight;
         DashboardVideoEncodeButton.MinHeight = cardHeight;
@@ -260,10 +262,17 @@ public sealed partial class DashboardView : UserControl
         DashboardAutoCompressionButton.MinHeight = cardHeight;
         DashboardSettingsButton.MinHeight = cardHeight;
 
-        // Constrain DashboardScroller synchronously in multi-column layouts so star rows
-        // fill the viewport on Frame 0 without waiting for an ActualHeight layout jump.
+        // Constrain DashboardScroller synchronously in multi-column layouts only when the viewport
+        // can comfortably host all rows without squeezing card icons or descriptions.
+        var heroMinHeight = width < 1100 ? 128 : 148;
+        var verticalPadding = DashboardContentStack.Padding.Top + DashboardContentStack.Padding.Bottom;
+        var minViewportHeightForStretch = heroMinHeight
+            + rowSpacing
+            + rowCount * cardHeight
+            + Math.Max(0, rowCount - 1) * rowSpacing
+            + verticalPadding;
         var stretchToViewport = columnCount > 1
-            && (DashboardScroller.ActualHeight <= 0 || DashboardScroller.ActualHeight >= 520);
+            && (DashboardScroller.ActualHeight <= 0 || DashboardScroller.ActualHeight >= minViewportHeightForStretch);
         DashboardScroller.VerticalScrollBarVisibility = stretchToViewport
             ? ScrollBarVisibility.Disabled
             : ScrollBarVisibility.Auto;
@@ -297,21 +306,35 @@ public sealed partial class DashboardView : UserControl
 
             var scale = Math.Clamp(Math.Min(card.ActualWidth / 360, card.ActualHeight / 220), 1, 1.6);
             var textScale = Math.Sqrt(scale);
-            card.Padding = new Thickness(UiTokens.CardPadding.Left * scale);
-            content.RowSpacing = UiTokens.SpacingM * scale;
-            // Keep the icon/title group balanced within the card as it grows.
-            content.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
+            var isCompactHeight = card.ActualHeight < 210;
+            var isSpaciousHeight = card.ActualHeight >= 245;
+            var badgeSize = 44 * scale;
+
+            card.Padding = isCompactHeight
+                ? new Thickness(16, 14, 16, 14)
+                : new Thickness(UiTokens.CardPadding.Left * scale);
+            content.RowSpacing = isCompactHeight
+                ? UiTokens.SpacingS
+                : UiTokens.SpacingM * scale;
+
+            // Always guarantee full icon badge height (never clip the top of the badge on compact 2x3 layouts),
+            // while still centering the icon+title block vertically on tall spacious cards.
+            content.RowDefinitions[0].MinHeight = Math.Ceiling(badgeSize);
+            content.RowDefinitions[0].Height = isSpaciousHeight
+                ? new GridLength(1, GridUnitType.Star)
+                : GridLength.Auto;
             content.RowDefinitions[1].Height = GridLength.Auto;
+            content.RowDefinitions[2].MinHeight = 20;
             content.RowDefinitions[2].Height = new GridLength(1, GridUnitType.Star);
 
             var iconHost = content.Children.OfType<FrameworkElement>().FirstOrDefault(child => Grid.GetRow(child) == 0);
             if (iconHost is not null)
             {
-                iconHost.VerticalAlignment = VerticalAlignment.Bottom;
+                iconHost.VerticalAlignment = isSpaciousHeight ? VerticalAlignment.Bottom : VerticalAlignment.Top;
                 var badge = iconHost as Border ?? (iconHost as Grid)?.Children.OfType<Border>().FirstOrDefault(child => Grid.GetColumn(child) == 0);
                 if (badge is not null)
                 {
-                    badge.Width = badge.Height = 44 * scale;
+                    badge.Width = badge.Height = badgeSize;
                     badge.CornerRadius = new CornerRadius(Math.Round(10 * scale));
                     if (badge.Child is Viewbox badgeIcon)
                     {
@@ -327,10 +350,10 @@ public sealed partial class DashboardView : UserControl
             var description = content.Children.OfType<StackPanel>().FirstOrDefault(child => Grid.GetRow(child) == 1);
             if (description is not null)
             {
-                description.Spacing = UiTokens.SpacingS * scale;
+                description.Spacing = isCompactHeight ? UiTokens.SpacingXS : UiTokens.SpacingS * scale;
                 var text = description.Children.OfType<TextBlock>().ToArray();
-                if (text.Length > 0) text[0].FontSize = 22 * textScale;
-                if (text.Length > 1) text[1].FontSize = 14 * textScale;
+                if (text.Length > 0) text[0].FontSize = (isCompactHeight ? 20 : 22) * textScale;
+                if (text.Length > 1) text[1].FontSize = (isCompactHeight ? 13 : 14) * textScale;
             }
             var footer = content.Children.OfType<FrameworkElement>().FirstOrDefault(child => Grid.GetRow(child) == 2);
             if (footer is not null) footer.VerticalAlignment = VerticalAlignment.Bottom;

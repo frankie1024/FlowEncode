@@ -66,6 +66,8 @@ public sealed class TemplateLibraryItemViewModel : ObservableObject
 
     public Symbol PinSymbol => IsPinned ? Symbol.UnPin : Symbol.Pin;
 
+    public string PinGlyph => IsPinned ? "\uE77A" : "\uE718";
+
     public Visibility MetaVisibility => string.IsNullOrWhiteSpace(MetaText) ? Visibility.Collapsed : Visibility.Visible;
 
     public bool IsSelected

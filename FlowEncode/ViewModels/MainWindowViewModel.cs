@@ -298,6 +298,13 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
                     : Symbol.Link
                 : Symbol.Refresh;
 
+    internal string AppUpdateActionGlyph => AppUpdateActionIcon switch
+    {
+        Symbol.Download => "\uE896",
+        Symbol.Link => "\uE8A7",
+        _ => "\uE72C"
+    };
+
     internal bool CanExecuteAppUpdateAction => !_isChangingWorkspaceRoot
         && !IsCheckingAppUpdates
         && !IsDownloadingAppUpdateInstaller;
@@ -4310,6 +4317,7 @@ public partial class MainWindowViewModel : CommunityToolkit.Mvvm.ComponentModel.
         OnPropertyChanged(nameof(HasAppUpdateError));
         OnPropertyChanged(nameof(AppUpdateActionText));
         OnPropertyChanged(nameof(AppUpdateActionIcon));
+        OnPropertyChanged(nameof(AppUpdateActionGlyph));
         OnPropertyChanged(nameof(CanExecuteAppUpdateAction));
         OnPropertyChanged(nameof(AppUpdateProgressVisibility));
         OnPropertyChanged(nameof(AppUpdateReleaseUrl));

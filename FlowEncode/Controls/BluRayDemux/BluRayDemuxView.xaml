@@ -31,14 +31,10 @@
                     <Border Grid.Row="0" Padding="{StaticResource AppCardPadding}" Background="{ThemeResource CardBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppLargeCornerRadius}">
                         <StackPanel Spacing="{StaticResource AppSpacingM}">
                             <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppSectionTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.BluRayDemuxTitle}" />
-                            <Grid ColumnSpacing="{StaticResource AppSpacingS}">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <ProgressRing Width="18" Height="18" IsActive="{Binding IsBluRayDiscScanning}" Visibility="{Binding BluRayDiscScanProgressVisibility}" />
-                                <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Texts.BluRayDemuxScanStepTitle}" VerticalAlignment="Center" />
-                            </Grid>
+                            <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}">
+                                <ProgressRing Width="18" Height="18" IsActive="{Binding IsBluRayDiscScanning}" Visibility="{Binding BluRayDiscScanProgressVisibility}" VerticalAlignment="Center" />
+                                <TextBlock FontWeight="SemiBold" Text="{Binding Texts.BluRayDemuxScanStepTitle}" VerticalAlignment="Center" />
+                            </StackPanel>
 
                             <Grid x:Name="BluRaySourcePathGrid" ColumnSpacing="{StaticResource AppSpacingM}" RowSpacing="{StaticResource AppSpacingM}">
                                 <Grid.RowDefinitions>
@@ -114,9 +110,15 @@
                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
                                 SelectedItem="{Binding SelectedBluRayPlaylist, Mode=TwoWay, FallbackValue=''}"
                                 SelectionChanged="BluRayPlaylistListView_SelectionChanged">
+                                <ListView.ItemContainerStyle>
+                                    <Style TargetType="ListViewItem">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                        <Setter Property="Padding" Value="0" />
+                                    </Style>
+                                </ListView.ItemContainerStyle>
                                 <ListView.ItemTemplate>
                                     <DataTemplate x:DataType="domain:BluRayPlaylistItem">
-                                        <Border Margin="{StaticResource AppBottomSpacingS}" Padding="{StaticResource AppInsetPanelPadding}" Background="{ThemeResource CardAltBrush}" CornerRadius="{StaticResource AppCardCornerRadius}">
+                                        <Border Margin="{StaticResource AppBottomSpacingS}" Padding="{StaticResource AppInsetPanelPadding}" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
                                             <StackPanel Spacing="{StaticResource AppSpacingXS}">
                                                 <TextBlock FontWeight="SemiBold" Text="{Binding DisplayName}" />
                                                 <TextBlock Style="{ThemeResource SelectableSecondaryTextBlockStyle}" Text="{Binding Summary}" TextWrapping="WrapWholeWords" />
@@ -140,7 +142,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition x:Name="BluRayTrackHeaderActionColumn" Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppBodyLargeFontSize}" FontWeight="SemiBold" Text="{Binding Texts.BluRayDemuxExportStepTitle}" />
+                            <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppSubsectionTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.BluRayDemuxExportStepTitle}" VerticalAlignment="Center" />
                             <StackPanel x:Name="BluRayTrackSelectionActionsPanel" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <Button Style="{StaticResource StandardButtonStyle}" AutomationProperties.Name="{Binding Texts.BluRaySelectAllTracksButton}" Click="SelectAllBluRayTracksButton_Click" IsEnabled="{Binding CanSelectAllBluRayTracks}" ToolTipService.ToolTip="{Binding Texts.BluRaySelectAllTracksButton}">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
@@ -167,9 +169,15 @@
                             ScrollViewer.VerticalScrollBarVisibility="Auto"
                             SelectionMode="None"
                             ItemClick="BluRayTrackListView_ItemClick">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    <Setter Property="Padding" Value="0" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="vm:BluRayTrackItemViewModel">
-                                    <Border Margin="{StaticResource AppBottomSpacingS}" Padding="{StaticResource AppInsetPanelPadding}" Background="{ThemeResource CardAltBrush}" CornerRadius="{StaticResource AppCardCornerRadius}">
+                                    <Border Margin="{StaticResource AppBottomSpacingS}" Padding="{StaticResource AppInsetPanelPadding}" Background="{ThemeResource CardAltBrush}" BorderBrush="{ThemeResource CardBorderBrush}" BorderThickness="{StaticResource AppCardBorderThickness}" CornerRadius="{StaticResource AppCardCornerRadius}">
                                         <StackPanel Spacing="{StaticResource AppSpacingS}">
                                             <CheckBox Content="{Binding Title}" IsChecked="{Binding IsSelected, Mode=OneWay}" IsHitTestVisible="False" />
                                             <TextBlock Margin="28,0,0,0" Style="{ThemeResource SelectableSecondaryTextBlockStyle}" Text="{Binding Subtitle}" TextWrapping="WrapWholeWords" />

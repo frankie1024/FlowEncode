@@ -651,9 +651,12 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         };
         var progressBar = new ProgressBar
         {
+            Height = 6,
             Minimum = 0,
             Maximum = 100,
-            IsIndeterminate = true
+            IsIndeterminate = true,
+            Foreground = UiTokens.GetThemeBrush(RootLayout, "QueueProgressFillBrush"),
+            Background = UiTokens.GetThemeBrush(RootLayout, "QueueProgressSoftBrush")
         };
         var panel = new StackPanel { Spacing = UiTokens.SpacingM, MinWidth = 360 };
         panel.Children.Add(statusText);

@@ -59,11 +59,11 @@
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
                                                         <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppBodyLargeFontSize}" FontWeight="SemiBold" Text="{Binding Name}" TextWrapping="WrapWholeWords" />
-                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}">
-                                                            <Border Padding="{StaticResource AppBadgePadding}" Background="{ThemeResource AppNeutralSoftBrush}" CornerRadius="{StaticResource AppControlCornerRadius}">
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" VerticalAlignment="Top">
+                                                            <Border Padding="{StaticResource AppBadgePadding}" Background="{ThemeResource AppNeutralSoftBrush}" CornerRadius="{StaticResource AppControlCornerRadius}" VerticalAlignment="Center">
                                                                 <TextBlock FontSize="{StaticResource AppSmallFontSize}" FontWeight="SemiBold" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding SourceLabel}" />
                                                             </Border>
-                                                            <Border Padding="{StaticResource AppBadgePadding}" Background="{ThemeResource AppWarningSoftBrush}" CornerRadius="{StaticResource AppControlCornerRadius}" Visibility="{Binding ModifiedVisibility}">
+                                                            <Border Padding="{StaticResource AppBadgePadding}" Background="{ThemeResource AppWarningSoftBrush}" CornerRadius="{StaticResource AppControlCornerRadius}" VerticalAlignment="Center" Visibility="{Binding ModifiedVisibility}">
                                                                 <TextBlock FontSize="{StaticResource AppSmallFontSize}" FontWeight="SemiBold" Foreground="{ThemeResource AppWarningBrush}" Text="{Binding ModifiedLabel}" />
                                                             </Border>
                                                         </StackPanel>
@@ -73,7 +73,7 @@
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" VerticalAlignment="Top">
                                                     <Button Style="{StaticResource IconButtonStyle}" VerticalAlignment="Top" AutomationProperties.Name="{Binding PinActionLabel}" CommandParameter="{Binding}" Tag="{Binding TemplateId}" Click="PinTemplateButton_Click" Visibility="{Binding PinVisibility}" ToolTipService.ToolTip="{Binding PinActionLabel}">
-                                                        <SymbolIcon Symbol="{Binding PinSymbol}" />
+                                                        <FontIcon FontSize="14" Glyph="{Binding PinGlyph}" />
                                                     </Button>
                                                     <Button Style="{StaticResource IconButtonStyle}" VerticalAlignment="Top" AutomationProperties.Name="{Binding DeleteActionLabel}" CommandParameter="{Binding}" Tag="{Binding TemplateId}" Click="DeleteTemplateButton_Click" Visibility="{Binding DeleteVisibility}" ToolTipService.ToolTip="{Binding DeleteActionLabel}">
                                                         <FontIcon FontSize="14" Glyph="&#xE74D;" />
@@ -123,13 +123,33 @@
                                 <ColumnDefinition x:Name="TemplateEditorTitleColumn" Width="*" />
                                 <ColumnDefinition x:Name="TemplateEditorActionsColumn" Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppSubsectionTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.TemplateEditorTitle}" />
-                            <CommandBar x:Name="TemplateEditorCommandBar" Grid.Column="1" Background="Transparent" DefaultLabelPosition="Right" IsDynamicOverflowEnabled="True" OverflowButtonVisibility="Auto">
-                                <AppBarButton Icon="Add" Label="{Binding Texts.NewButton}" Click="NewTemplateButton_Click" />
-                                <AppBarButton Icon="Save" Label="{Binding Texts.SaveButton}" Click="SaveTemplateButton_Click" IsEnabled="{Binding CanEditTemplateDraft}" />
-                                <AppBarButton Icon="OpenFile" Label="{Binding Texts.ImportButton}" Click="ImportTemplateButton_Click" />
-                                <AppBarButton Icon="SaveLocal" Label="{Binding Texts.ExportButton}" Click="ExportTemplateButton_Click" />
-                            </CommandBar>
+                            <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppSubsectionTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.TemplateEditorTitle}" VerticalAlignment="Center" />
+                            <StackPanel x:Name="TemplateEditorCommandBar" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Button Style="{StaticResource StandardButtonStyle}" Padding="10,0" AutomationProperties.Name="{Binding Texts.NewButton}" ToolTipService.ToolTip="{Binding Texts.NewButton}" Click="NewTemplateButton_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingXS}">
+                                        <FontIcon FontSize="14" Glyph="&#xE710;" />
+                                        <TextBlock Text="{Binding Texts.NewButton}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource StandardButtonStyle}" Padding="10,0" AutomationProperties.Name="{Binding Texts.SaveButton}" ToolTipService.ToolTip="{Binding Texts.SaveButton}" Click="SaveTemplateButton_Click" IsEnabled="{Binding CanEditTemplateDraft}">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingXS}">
+                                        <FontIcon FontSize="14" Glyph="&#xE74E;" />
+                                        <TextBlock Text="{Binding Texts.SaveButton}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource StandardButtonStyle}" Padding="10,0" AutomationProperties.Name="{Binding Texts.ImportButton}" ToolTipService.ToolTip="{Binding Texts.ImportButton}" Click="ImportTemplateButton_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingXS}">
+                                        <FontIcon FontSize="14" Glyph="&#xE8E5;" />
+                                        <TextBlock Text="{Binding Texts.ImportButton}" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Style="{StaticResource StandardButtonStyle}" Padding="10,0" AutomationProperties.Name="{Binding Texts.ExportButton}" ToolTipService.ToolTip="{Binding Texts.ExportButton}" Click="ExportTemplateButton_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingXS}">
+                                        <FontIcon FontSize="14" Glyph="&#xE792;" />
+                                        <TextBlock Text="{Binding Texts.ExportButton}" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
                         </Grid>
 
                         <TextBlock Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding SelectedProfileCaption}" MaxLines="2" TextTrimming="CharacterEllipsis" TextWrapping="WrapWholeWords" ToolTipService.ToolTip="{Binding SelectedProfileCaption}" />
@@ -142,8 +162,8 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition x:Name="TemplateNotesColumn" Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBox Header="{Binding Texts.TemplateNameHeader}" IsEnabled="{Binding CanEditTemplateDraft}" Text="{Binding DraftTemplateName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                            <TextBox x:Name="TemplateNotesTextBox" Grid.Column="1" Header="{Binding Texts.NotesHeader}" AcceptsReturn="True" IsEnabled="{Binding CanEditTemplateDraft}" Height="64" ScrollViewer.VerticalScrollBarVisibility="Auto" Text="{Binding DraftTemplateNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" />
+                            <TextBox Header="{Binding Texts.TemplateNameHeader}" VerticalAlignment="Top" IsEnabled="{Binding CanEditTemplateDraft}" Text="{Binding DraftTemplateName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBox x:Name="TemplateNotesTextBox" Grid.Column="1" VerticalAlignment="Top" Header="{Binding Texts.NotesHeader}" AcceptsReturn="True" IsEnabled="{Binding CanEditTemplateDraft}" Height="64" ScrollViewer.VerticalScrollBarVisibility="Auto" Text="{Binding DraftTemplateNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" TextWrapping="Wrap" />
                         </Grid>
 
                         <Grid x:Name="TemplateEncoderFormatGrid" ColumnSpacing="{StaticResource AppSpacingM}" RowSpacing="{StaticResource AppSpacingM}">
@@ -185,19 +205,11 @@
                                 <ColumnDefinition x:Name="TemplateQualityGroupColumn" Width="*" />
                             </Grid.ColumnDefinitions>
                             <ComboBox x:Name="TemplateProfileComboBox" Header="{Binding Texts.ProfileHeader}" DisplayMemberPath="Label" IsEnabled="{Binding CanEditTemplateDraft}" ItemsSource="{Binding AvailableProfiles}" SelectedItem="{Binding SelectedProfileOption, Mode=TwoWay}" />
-                            <Grid x:Name="TemplateQualityBitrateGrid" Grid.Column="1" ColumnSpacing="{StaticResource AppSpacingM}" RowSpacing="{StaticResource AppSpacingM}">
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition x:Name="TemplateQualityColumn" Width="*" />
-                                    <ColumnDefinition x:Name="TemplateBitrateColumn" Width="*" />
-                                </Grid.ColumnDefinitions>
+                            <Grid x:Name="TemplateQualityBitrateGrid" Grid.Column="1">
                                 <Grid x:Name="TemplateQualityContainer" Visibility="{Binding DraftQualityVisibility}">
                                     <NumberBox Header="{Binding QualityInputLabel}" Minimum="0" IsEnabled="{Binding CanEditTemplateDraft}" SmallChange="0.5" SpinButtonPlacementMode="Inline" Value="{Binding DraftQuality, Mode=TwoWay}" />
                                 </Grid>
-                                <Grid x:Name="TemplateBitrateContainer" Grid.Column="1" Visibility="{Binding DraftBitrateVisibility}">
+                                <Grid x:Name="TemplateBitrateContainer" Visibility="{Binding DraftBitrateVisibility}">
                                     <NumberBox Header="{Binding BitrateInputLabel}" Minimum="1" IsEnabled="{Binding CanEditTemplateDraft}" SmallChange="100" SpinButtonPlacementMode="Inline" Value="{Binding DraftBitrate, Mode=TwoWay}" />
                                 </Grid>
                             </Grid>

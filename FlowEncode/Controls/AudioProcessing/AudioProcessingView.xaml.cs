@@ -125,11 +125,12 @@ public sealed partial class AudioProcessingView : UserControl
     {
         AudioWorkspaceGrid.Height = double.NaN;
 
+        var minSideBySideViewportHeight = AudioSummaryGrid.RowDefinitions.Count > 1 ? 580 : 520;
         var needsOuterScroll = _stackedWorkspace
             || (RootScrollViewer.ActualHeight > 0
                 && RootScrollViewer.ActualHeight
                     - ContentStack.Padding.Top
-                    - ContentStack.Padding.Bottom < 460);
+                    - ContentStack.Padding.Bottom < minSideBySideViewportHeight);
 
         RootScrollViewer.VerticalScrollBarVisibility = needsOuterScroll
             ? ScrollBarVisibility.Auto

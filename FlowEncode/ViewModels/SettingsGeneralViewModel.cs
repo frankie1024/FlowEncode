@@ -27,6 +27,8 @@ public sealed class SettingsGeneralViewModel : ModuleViewModelBase
 
     public Symbol AppUpdateActionIcon => Owner.AppUpdateActionIcon;
 
+    public string AppUpdateActionGlyph => Owner.AppUpdateActionGlyph;
+
     public ObservableCollection<ThemeOption> ThemeOptions => Owner.ThemeOptions;
 
     public ThemeOption? SelectedTheme

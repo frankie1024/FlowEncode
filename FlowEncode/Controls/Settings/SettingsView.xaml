@@ -43,15 +43,15 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Style="{StaticResource SettingsSectionTitleStyle}" Text="{Binding Texts.SettingsTitle}" />
-                        <TextBlock Grid.Column="1" VerticalAlignment="Bottom" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding AppCurrentVersionText}" TextWrapping="WrapWholeWords" />
+                        <TextBlock Style="{StaticResource SettingsSectionTitleStyle}" Text="{Binding Texts.SettingsTitle}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding AppCurrentVersionText}" TextWrapping="WrapWholeWords" />
                     </Grid>
 
                     <StackPanel x:Name="SettingsActionPanel" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <ProgressRing Width="26" Height="26" IsActive="{Binding IsAppUpdateActionInProgress}" Visibility="{Binding AppUpdateProgressVisibility}" />
                         <Button MinWidth="132" MinHeight="{StaticResource AppButtonMinHeight}" Padding="{StaticResource AppButtonPadding}" CornerRadius="{StaticResource AppControlCornerRadius}" Style="{StaticResource AccentActionButtonStyle}" AutomationProperties.Name="{Binding AppUpdateActionText}" Click="CheckUpdatesButton_Click" IsEnabled="{Binding CanExecuteAppUpdateAction}" ToolTipService.ToolTip="{Binding AppUpdateActionText}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                <SymbolIcon Symbol="{Binding AppUpdateActionIcon}" />
+                                <FontIcon FontSize="14" Glyph="{Binding AppUpdateActionGlyph}" />
                                 <TextBlock Text="{Binding AppUpdateActionText}" />
                             </StackPanel>
                         </Button>
@@ -207,13 +207,13 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <Grid ColumnSpacing="{StaticResource AppSpacingM}" VerticalAlignment="Center">
+                        <Grid x:Name="SettingsDependencyTitleGrid" ColumnSpacing="{StaticResource AppSpacingM}" VerticalAlignment="Center">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource SettingsSectionTitleStyle}" Text="{Binding Texts.EnvironmentAndDependenciesTitle}" />
-                            <TextBlock Grid.Column="1" VerticalAlignment="Bottom" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding DependencyCheckSummary}" TextWrapping="WrapWholeWords" />
+                            <TextBlock Style="{StaticResource SettingsSectionTitleStyle}" Text="{Binding Texts.EnvironmentAndDependenciesTitle}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding DependencyCheckSummary}" TextWrapping="WrapWholeWords" />
                         </Grid>
 
                         <StackPanel x:Name="SettingsDependencyActions" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -249,7 +249,7 @@
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppSectionTitleFontSize}" FontWeight="SemiBold" Text="{Binding Title}" VerticalAlignment="Center" />
+                                            <TextBlock FontFamily="{StaticResource AppDisplayFont}" FontSize="{StaticResource AppCardTitleFontSize}" FontWeight="SemiBold" Text="{Binding Title}" VerticalAlignment="Center" />
                                             <TextBlock Grid.Column="1" FontSize="{StaticResource AppBodyFontSize}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding ReadySummary}" VerticalAlignment="Center" />
                                         </Grid>
                                     </shared:AnimatedExpander.HeaderContent>
