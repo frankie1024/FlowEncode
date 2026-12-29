@@ -3,7 +3,7 @@
 
   <h1>FlowEncode</h1>
 
-  <p><strong>All-in-One Windows x64 Suite for Video Encoding, Target-Quality Av1an, Blu-ray/Audio &amp; VapourSynth HDR Preview</strong></p>
+  <p><strong>Windows x64 Suite for Video Encoding, Target-Quality Av1an, Blu-ray/Audio &amp; VapourSynth HDR Preview</strong></p>
   <p>Native WinUI 3 · <code>x264</code> / <code>x265</code> / <code>SVT-AV1</code> / <code>Av1an</code> · <code>Dolby Atmos</code> / <code>FLAC</code> / <code>Opus</code> · Paired with <a href="https://github.com/frankie1024/VSScope"><strong>VSScope</strong></a> (Rust + Vulkan 1.3 HDR IDE &amp; A/B Workbench)</p>
 
   <p>
@@ -27,7 +27,7 @@
 
 ---
 
-**FlowEncode** is a modern Windows x64 encoding suite built for **BDRip, anime mastering, personal media archiving, and video quality benchmarking**. It unites the native WinUI 3 encoding workbench **FlowEncode** with its dedicated Rust + Vulkan companion **[VSScope](https://github.com/frankie1024/VSScope)** (born out of FlowEncode and decoupled for crash isolation and zero WebView2 overhead)—covering the entire pipeline from Blu-ray/MKV demuxing, VapourSynth scripting, Vulkan HDR live preview, multi-mode A/B comparison & 36-frame auto-diagnosis, to `x264`/`x265`/`SVT-AV1`/`Av1an` target-quality encoding, Dolby/lossless audio transcoding, and `FFVship` GPU spot-checks.
+**FlowEncode** is a Windows x64 encoding suite built for BDRip, anime mastering, personal media archiving, and video quality benchmarking. It pairs a native WinUI 3 encoding frontend with its standalone Rust + Vulkan companion **[VSScope](https://github.com/frankie1024/VSScope)** (originally built into FlowEncode and split out for crash isolation and zero WebView2 overhead). Together they cover Blu-ray/MKV demuxing, VapourSynth scripting, Vulkan HDR live preview, multi-mode A/B comparison, 36-frame auto-diagnosis, `x264`/`x265`/`SVT-AV1`/`Av1an` target-quality encoding, Dolby/lossless audio transcoding, and `FFVship` GPU spot-checks.
 
 <p align="center">
   <img src="./docs/assets/flowencode-dashboard-en.png" alt="FlowEncode dark-mode Dashboard" />
@@ -35,18 +35,18 @@
 
 ## Why FlowEncode?
 
-- **One cohesive encoding + preview suite, zero WebView2 bloat**: FlowEncode and **[VSScope](https://github.com/frankie1024/VSScope)** were designed as one workflow and separated into two crash-isolated native processes. Install or update VSScope with **1 click inside FlowEncode**, press `F9` in VSScope to send scripts straight to encode, and inspect finished encodes in A/B compare with one click.
-- **Rust + Vulkan 1.3+ VapourSynth IDE & HDR A/B Workbench (powered by VSScope)**: Cross-vendor zero-copy GPU preview, interactive HDR10 PQ/HLG tone mapping (`BT.2390`/`Mobius`/`Reinhard`/`Nit Map`) & Dolby Vision detection, GPU Wipe/Side-by-Side/Difference/Blink compare, spatiotemporal Auto-Align, PSNR/SSIM/CAMBI scanning, 36-frame border/dirty-edge/combing/aliasing auto-diagnosis, Scening (`qpfile`/Zones/`replace_ranges`), offline HTML / PNG / `slow.pics` export, and a `vsview`/`vspreview`-compatible multi-tab IDE.
-- **One-click guided toolchain setup**: Install and update `Python 3.13+`, `VapourSynth ≥R82`, `vsjetpack[full]`, `awsmfunc`, `FFmpeg`, `Av1an`, `x264`, `x265`, `SVT-AV1`, and `VSScope` right inside the app with SHA256 verification—warning only when below minimum requirements, with opt-in update checks and one-click **Write System PATH**.
-- **Target-quality Av1an + GPU spot-check loop**: Encode to `VMAF`, `SSIMULACRA2`, `XPSNR`, or `Butteraugli` targets with `P5 / P95` weak-frame probing and `--qp-range` bounds. Spot-check finished encodes with `Vship / FFVship` on GPU and **jump straight to the worst frame in VSScope**.
-- **Hard-constraint guardrails & encode preflight**: Keep full custom CLI control while catching broken setups before launch—hard blocking on incompatible formats (RGB into Y4M, SVT-AV1 bit-depth/chroma mismatches, conflicting flags) and one-click fixes for HDR/SDR flag mismatches or leftover VapourSynth debug switches.
-- **Blu-ray demuxing & pro audio in one app**: Extract tracks and chapters from Blu-ray BDMV or MKV folders via `DGDemux` / `eac3to`, and transcode to `FLAC`, `Opus`, `AC-3`, `DDP`, `AC-4`, `TrueHD`, or AAC. With `deew ≥5.10.0`, `harletty ≥0.10.0`, and licensed `DEE`, convert **DTS:X and Auro-3D to Dolby Atmos or AC-4 IMS**.
+- **Encoding and preview in two isolated native apps**: FlowEncode and **[VSScope](https://github.com/frankie1024/VSScope)** were designed as one workflow and separated into two crash-isolated native processes with no WebView2 dependency. Install or update VSScope with one click inside FlowEncode, press `F9` in VSScope to send scripts straight to encode, and inspect finished encodes in A/B compare with one click.
+- **Rust + Vulkan 1.3+ VapourSynth IDE & HDR A/B Workbench (VSScope)**: Cross-vendor zero-copy GPU preview, interactive HDR10 PQ/HLG tone mapping (`BT.2390`/`Mobius`/`Reinhard`/`Nit Map`) & Dolby Vision detection, GPU Wipe/Side-by-Side/Difference/Blink compare, spatiotemporal Auto-Align, PSNR/SSIM/CAMBI scanning, 36-frame border/dirty-edge/combing/aliasing auto-diagnosis, Scening (`qpfile`/Zones/`replace_ranges`), offline HTML / PNG / `slow.pics` export, and a `vsview`/`vspreview`-compatible multi-tab IDE.
+- **One-click guided toolchain setup**: Install and update `Python 3.13+`, `VapourSynth ≥R82`, `vsjetpack[full]`, `awsmfunc`, `FFmpeg`, `Av1an`, `x264`, `x265`, `SVT-AV1`, and `VSScope` right inside the app with SHA256 verification. It warns only when below minimum requirements, with opt-in update checks and one-click **Write System PATH**.
+- **Target-quality Av1an + GPU spot-check loop**: Encode to `VMAF`, `SSIMULACRA2`, `XPSNR`, or `Butteraugli` targets with `P5 / P95` weak-frame probing and `--qp-range` bounds. Spot-check finished encodes with `Vship / FFVship` on GPU and jump straight to the worst frame in VSScope.
+- **Hard-constraint guardrails & encode preflight**: Keep full custom CLI control while catching broken setups before launch: hard blocking on incompatible formats (RGB into Y4M, SVT-AV1 bit-depth/chroma mismatches, conflicting flags) and one-click fixes for HDR/SDR flag mismatches or leftover VapourSynth debug switches.
+- **Blu-ray demuxing & audio transcoding in one app**: Extract tracks and chapters from Blu-ray BDMV or MKV folders via `DGDemux` / `eac3to`, and transcode to `FLAC`, `Opus`, `AC-3`, `DDP`, `AC-4`, `TrueHD`, or AAC. With `deew ≥5.10.0`, `harletty ≥0.10.0`, and licensed `DEE`, convert DTS:X and Auro-3D to Dolby Atmos or AC-4 IMS.
 
 ## Quick Start in 3 Steps
 
 1. **Download**: Grab `FlowEncode_Setup_v*.exe` (or `FlowEncode_Portable_v*.zip`) from [GitHub Releases](https://github.com/frankie1024/FlowEncode/releases/latest).
-2. **Guided Setup**: On first launch, install Python, VapourSynth, FFmpeg, video encoders, and **VSScope** in a few clicks (existing installs are auto-detected).
-3. **Drop to Encode or Compare**: Drag a video, audio file, `.vpy` / `.avs` script, or Blu-ray folder onto FlowEncode to encode or queue—or drop **two videos/scripts** to open instant GPU A/B comparison in VSScope.
+2. **Guided Setup**: On first launch, install Python, VapourSynth, FFmpeg, video encoders, and VSScope in a few clicks (existing installs are auto-detected).
+3. **Drop to Encode or Compare**: Drag a video, audio file, `.vpy` / `.avs` script, or Blu-ray folder onto FlowEncode to encode or queue, or drop two videos/scripts to open GPU A/B comparison in VSScope.
 
 ## Table of Contents
 
@@ -68,23 +68,23 @@
   </a>
 </p>
 
-**[VSScope](https://github.com/frankie1024/VSScope)** originated as FlowEncode's built-in VapourSynth editor and evolved in `v3.8.0` into a dedicated **Rust `VSCore` + Vulkan 1.3+ GPU + native Avalonia** companion workbench. Separating it eliminates WebView2/Chromium memory overhead and isolates plugin crashes from your encoding queue while preserving seamless one-app ergonomics over a local named-pipe bridge (with one-click install and updates inside FlowEncode).
+**[VSScope](https://github.com/frankie1024/VSScope)** started as FlowEncode's built-in VapourSynth editor and was split out in `v3.8.0` into a standalone Rust `VSCore` + Vulkan 1.3+ GPU + native Avalonia companion workbench. Moving it to its own process removes WebView2/Chromium memory overhead and keeps plugin crashes from affecting your encoding queue, while a local named-pipe bridge keeps the two apps working together (with one-click install and updates inside FlowEncode).
 
 ### Core Capabilities Brought by VSScope
 
 - **Crash-Isolated Rust `VSCore` & Vulkan 1.3+ Zero-Copy HDR Preview**
   - Cross-vendor NVIDIA / AMD / Intel zero-copy GPU presentation (with automatic SHM fallback); plugin crashes never freeze the UI or lose unsaved scripts.
-  - Per-frame H.273 / VSAPI 4 colorimetry across SD BT.601, 1080p SDR BT.709, and UHD 4K HDR10 PQ/HLG, with interactive **`BT.2390` / `Mobius` / `Reinhard` / `Clip` / `Nit Map`** tone mapping and **Dolby Vision RPU / Profile 5** detection.
-  - Hold-`Z` **Pixel Loupe** (including Dual `A | B` split loupe), bit-exact pixel pipette, `8×8`–`64×64` macroblock/CTU grid, 2×2 GPU Split Planes, real-time Histogram HUD (Linear/Log + TV-range clipping), adjustable `ShadowBoost` / `EdgeHighlight` gain, and 4-mode GPU Alpha inspection.
-- **Pro GPU A/B Comparison, Quality Metrics & 36-Frame Auto-Diagnosis**
-  - Real-time GPU **Wipe**, **Side-by-Side**, **Difference** (`Absolute` / `Signed` / `Heatmap`), **Blink**, VRAM **Snapshot Pin**, instant hold-`Tab` A/B flip, and Frame / Time / Independent output sync modes.
+  - Per-frame H.273 / VSAPI 4 colorimetry across SD BT.601, 1080p SDR BT.709, and UHD 4K HDR10 PQ/HLG, with interactive `BT.2390` / `Mobius` / `Reinhard` / `Clip` / `Nit Map` tone mapping and Dolby Vision RPU / Profile 5 detection.
+  - Hold-`Z` Pixel Loupe (including Dual `A | B` split loupe), bit-exact pixel pipette, `8×8`–`64×64` macroblock/CTU grid, 2×2 GPU Split Planes, real-time Histogram HUD (Linear/Log + TV-range clipping), adjustable `ShadowBoost` / `EdgeHighlight` gain, and 4-mode GPU Alpha inspection.
+- **GPU A/B Comparison, Quality Metrics & 36-Frame Auto-Diagnosis**
+  - Real-time GPU Wipe, Side-by-Side, Difference (`Absolute` / `Signed` / `Heatmap`), Blink, VRAM Snapshot Pin, instant hold-`Tab` A/B flip, and Frame / Time / Independent output sync modes.
   - **Spatiotemporal Auto-Align**: Automatically detects frame offset (`ΔB`) and subpixel spatial shift, applying directly to your script in one click.
-  - **Worst-Frame & Banding Scanner**: Built-in **`PSNR` / `SSIM`** (A vs B or against external video files) and Netflix **`CAMBI`** banding scan to jump straight to problem frames.
+  - **Worst-Frame & Banding Scanner**: Built-in `PSNR` / `SSIM` (A vs B or against external video files) and Netflix `CAMBI` banding scan to jump straight to problem frames.
   - **Interactive Crop & 36-Frame Auto-Diagnosis**: Draggable 4-edge crop (`std.Crop` / `std.CropAbs`) plus automatic detection of black bars, variable borders, Y/U/V dirty edge lines, interlacing/combing (`vivtc`/`bwdif` hints), and diagonal aliasing (AA hints) with one-click repair snippet generation.
 - **Chapters, FrameProps, Scening & `slow.pics` Export**
-  - Semantic H.273 / VSAPI 4 FrameProps inspector (highlighting combing and scene cuts); OGM chapter import/export, automatic MKV/MP4 embedded chapter extraction, and **Blu-ray `.mpls` PlayItem seam detection**.
-  - Labeled **Scening** (`I` / `O`) with direct import/export for **`qpfile`, Aegisub keyframes, `replace_ranges`, x264/x265 Zones, and Av1an Zones**.
-  - Persistent **Comparison Basket** across restarts, smart representative frame sampling, customizable naming templates, and direct export to **Offline HTML Comparator**, **PNG Pack**, or **`slow.pics`**.
+  - Semantic H.273 / VSAPI 4 FrameProps inspector (highlighting combing and scene cuts); OGM chapter import/export, automatic MKV/MP4 embedded chapter extraction, and Blu-ray `.mpls` PlayItem seam detection.
+  - Labeled Scening (`I` / `O`) with direct import/export for `qpfile`, Aegisub keyframes, `replace_ranges`, x264/x265 Zones, and Av1an Zones.
+  - Persistent Comparison Basket across restarts, smart representative frame sampling, customizable naming templates, and direct export to Offline HTML Comparator, PNG Pack, or `slow.pics`.
 - **Fast `vsview` / `vspreview`-Compatible Encoding IDE**
   - Drop-in `vsview` / `vspreview` shims (`0`–`9` instant output switching) plus a filter-chain node strip (`Shift+F5` sticky intermediate node preview and instant before/after A/B compare).
   - Multi-tab and side-by-side split editor; drag-and-drop video, raw streams, or Blu-ray playlists (`.mkv`, `.m2ts`, `.avc`, `.hevc`, `.dgi`, `.mpls`, images) to generate clean encode-ready `.vpy` drafts.
@@ -118,7 +118,7 @@
 | --- | --- |
 | **Video Encode** | Encode with `x264`, `x265`, or `SVT-AV1`, import HDR10 metadata, use templated output naming (`{name}`, `{res}`, `{hdr}`, `{bitdepth}`, `{encoder}`, `{quality}`), run hard-constraint & advisory preflight checks, inspect live commands, and jump to VSScope. |
 | **Auto Encode (Av1an)** | Automated target-quality search with `P5 / P95` weak-frame probing and `--qp-range` bounds; highlights shortfall chunks in logs and pairs with `FFVship` GPU spot-checks to inspect worst frames in VSScope. |
-| **Scripting & Visual QC (VSScope)** | Dedicated Rust + Vulkan 1.3+ workbench featuring HDR10/DV preview, GPU A/B compare, Auto-Align, PSNR/SSIM/CAMBI, 36-frame auto-diagnosis, Scening, offline HTML/`slow.pics` export, and `F9` handoff to encode. |
+| **Scripting & Visual QC (VSScope)** | Standalone Rust + Vulkan 1.3+ workbench with HDR10/DV preview, GPU A/B compare, Auto-Align, PSNR/SSIM/CAMBI, 36-frame auto-diagnosis, Scening, offline HTML/`slow.pics` export, and `F9` handoff to encode. |
 | **Audio Transcode** | Transcode to `FLAC`, `AC-3`, `DDP`, `AC-4`, `AAC`, `TrueHD`, or `Opus`, or measure loudness; supports DTS:X & Auro-3D to Dolby Atmos / AC-4 IMS with `deew ≥5.10.0`, `harletty ≥0.10.0`, and licensed `DEE`. |
 | **Blu-ray / MKV Demux** | Scan Blu-ray BDMV folders (`DGDemux` / `eac3to`) or MKV folders (`eac3to`) to visually select playlists, video, audio, subtitles, and chapters. |
 | **Queue, Profiles & Setup** | Batch job queue with post-queue actions, separate audio/demux concurrency slots, reusable `.profile` templates, one-click SHA256-verified tool installs/updates, and system `PATH` registration. |
@@ -162,7 +162,7 @@ Transcoding with deew requires [deew ≥5.10.0](https://github.com/pcrlnd/deew/r
 <details>
 <summary><strong>How does FlowEncode compare to HandBrake or StaxRip?</strong></summary>
 
-- Compared to **HandBrake**: FlowEncode targets advanced encoding workflows with standalone `x264` / `x265` / `SVT-AV1` builds, `Av1an` target-quality encoding, `VapourSynth` scripts, Blu-ray demuxing, and pro Dolby/lossless audio pipelines while preserving full CLI control.
+- Compared to **HandBrake**: FlowEncode targets advanced encoding workflows with standalone `x264` / `x265` / `SVT-AV1` builds, `Av1an` target-quality encoding, `VapourSynth` scripts, Blu-ray demuxing, and Dolby/lossless audio pipelines while preserving full CLI control.
 - Compared to **StaxRip**: FlowEncode offers a native WinUI 3 interface, one-click SHA256-verified dependency setup, GPU spot-checking (`FFVship`), pre-encode guardrail checks, and its dedicated Rust + Vulkan 1.3+ zero-copy HDR preview & comparison workbench (**VSScope**, with `slow.pics`, CAMBI banding scan, and 36-frame auto-diagnosis).
 
 </details>
@@ -170,7 +170,7 @@ Transcoding with deew requires [deew ≥5.10.0](https://github.com/pcrlnd/deew/r
 <details>
 <summary><strong>What if I upgrade to v3.8.0 without installing VSScope first?</strong></summary>
 
-Click **VSScope** from the sidebar or Dashboard and select **Install VSScope Now** in the prompt—FlowEncode downloads, verifies, installs, and launches it automatically. Existing VSScope installs are auto-detected. Custom VS script templates and snippets from earlier FlowEncode versions stay safe at `%LocalAppData%\FlowEncode\data\vapoursynth-user-library.json` and are migrated automatically by VSScope `v0.1.1+`.
+Click **VSScope** from the sidebar or Dashboard and select **Install VSScope Now** in the prompt. FlowEncode downloads, verifies, installs, and launches it automatically. Existing VSScope installs are auto-detected. Custom VS script templates and snippets from earlier FlowEncode versions stay safe at `%LocalAppData%\FlowEncode\data\vapoursynth-user-library.json` and are migrated automatically by VSScope `v0.1.1+`.
 
 </details>
 
@@ -183,7 +183,7 @@ Yes. Choose a workspace folder in **Settings → General**, then click **Write S
 
 ## Local Data and Privacy
 
-All media probing, demuxing, encoding, and transcoding runs locally—FlowEncode never uploads your media files or scripts (frames are uploaded to `slow.pics` only when you explicitly confirm inside VSScope's comparison basket). App state lives in `%LocalAppData%\FlowEncode\data`, while custom `.profile` templates and downloaded tools live in your chosen workspace directory.
+All media probing, demuxing, encoding, and transcoding runs locally. FlowEncode never uploads your media files or scripts (frames are uploaded to `slow.pics` only when you explicitly confirm inside VSScope's comparison basket). App state lives in `%LocalAppData%\FlowEncode\data`, while custom `.profile` templates and downloaded tools live in your chosen workspace directory.
 
 ## Development and Build
 
