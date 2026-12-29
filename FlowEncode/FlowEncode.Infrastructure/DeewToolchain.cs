@@ -153,7 +153,6 @@ internal static class DeewToolchain
         var version = await ProbeAsync(environment, "--version", token);
         var deewLine = version.Split('\n').FirstOrDefault(l => Regex.IsMatch(l.TrimStart(), @"^deew\s", RegexOptions.IgnoreCase)) ?? "";
         if (!IsSupportedVersion(deewLine)) throw new InvalidOperationException($"FlowEncode requires deew >={DeewArguments.MinimumVersion}. Upgrade the portable deew executable. " + deewLine);
-        var usesVersion2Config = UsesVersion2Config(deewLine);
         var supportsFillGaps = SupportsFillGaps(deewLine);
         if (profile.Options.FillGaps.HasValue && !supportsFillGaps)
             throw new InvalidOperationException("Fill gaps (-fg) requires deew 5.9.0 or newer.");

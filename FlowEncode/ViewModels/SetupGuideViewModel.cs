@@ -337,10 +337,17 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
                 return;
             }
 
-            _setupGuideStatusReport = await _setupBootstrapService.CheckDependencyUpdateAsync(
+            var readinessAtStart = _host.EnvironmentReadinessReport;
+            var checkedReport = await _setupBootstrapService.CheckDependencyUpdateAsync(
                 kind,
-                _host.EnvironmentReadinessReport,
+                readinessAtStart,
                 _setupGuideStatusReport);
+            var environmentChanged = !ReferenceEquals(_host.EnvironmentReadinessReport, readinessAtStart);
+            _setupGuideStatusReport = MergeSingleDependencyStatus(
+                _setupGuideStatusReport,
+                checkedReport,
+                kind,
+                environmentChanged);
             _setupGuideRemoteCheckedAt = _setupGuideStatusReport.CheckedAt;
             PersistSetupGuideSnapshot();
 
@@ -377,6 +384,67 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
             _host.NotifyEnvironmentReadinessChanged();
             RaiseSetupGuideStatePropertyChanges();
         }
+    }
+
+    internal static SetupDependencyStatusReport MergeSingleDependencyStatus(
+        SetupDependencyStatusReport? currentReport,
+        SetupDependencyStatusReport checkedReport,
+        SetupDependencyKind kind,
+        bool environmentChanged)
+    {
+        if (currentReport is null)
+        {
+            return checkedReport;
+        }
+
+        var updated = checkedReport.Dependencies.FirstOrDefault(status => status.Kind == kind);
+        if (updated is null)
+        {
+            return currentReport;
+        }
+
+        var replaced = false;
+        var merged = new List<SetupDependencyStatus>(currentReport.Dependencies.Count);
+        foreach (var existing in currentReport.Dependencies)
+        {
+            if (existing.Kind != kind)
+            {
+                merged.Add(existing);
+                continue;
+            }
+
+            replaced = true;
+            if (!environmentChanged)
+            {
+                merged.Add(updated);
+            }
+            else if (existing.State == updated.State
+                && string.Equals(existing.InstalledVersion, updated.InstalledVersion, StringComparison.Ordinal)
+                && string.Equals(existing.ExecutablePath, updated.ExecutablePath, StringComparison.OrdinalIgnoreCase))
+            {
+                merged.Add(existing with
+                {
+                    LatestVersion = updated.LatestVersion,
+                    UpdateAvailable = updated.UpdateAvailable,
+                    ReleaseUrl = updated.ReleaseUrl,
+                    IsInstallEnabled = updated.IsInstallEnabled
+                });
+            }
+            else
+            {
+                merged.Add(existing);
+            }
+        }
+
+        if (!replaced && !environmentChanged)
+        {
+            merged.Add(updated);
+        }
+
+        var checkedAt = checkedReport.CheckedAt >= currentReport.CheckedAt
+            ? checkedReport.CheckedAt
+            : currentReport.CheckedAt;
+        return new SetupDependencyStatusReport(checkedAt, merged);
     }
 
     public async Task<string?> InstallSetupDependencyAsync(SetupDependencyKind kind)
@@ -1723,6 +1791,7 @@ public sealed class SetupGuideViewModel : ObservableObject, ISetupDependencyModu
         var warnings = new List<string>();
         if (kind == SetupDependencyKind.X265
             && isInstalled
+            && !string.IsNullOrWhiteSpace(status.InstalledVersion)
             && !ToolchainBaseline.SupportsX265EightAndTenBit(status.InstalledVersion))
         {
             warnings.Add(Texts.Pick(

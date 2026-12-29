@@ -42,7 +42,7 @@ public static class ToolchainBaseline
 
         if (kind == SetupDependencyKind.Python312)
         {
-            if (installedVersion.Contains("x86", StringComparison.OrdinalIgnoreCase)
+            if (Regex.IsMatch(installedVersion, @"(?<![A-Za-z0-9_])x86(?![A-Za-z0-9_-])", RegexOptions.IgnoreCase)
                 || installedVersion.Contains("32-bit", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
@@ -89,11 +89,11 @@ public static class ToolchainBaseline
     public static int? ParseVapourSynthRelease(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
-        var releaseMatch = Regex.Match(text.Trim(), @"(?:^|\s)(?:VapourSynth\s+)?R(\d+)(?:\.0)?(?:\s|$)", RegexOptions.IgnoreCase);
+        var releaseMatch = Regex.Match(text.Trim(), @"(?:^|\s)(?:VapourSynth\s+)?R(\d+)(?:\.\d+)*(?:\s|$)", RegexOptions.IgnoreCase);
         if (releaseMatch.Success && int.TryParse(releaseMatch.Groups[1].Value, out var release))
             return release;
 
-        var bareMatch = Regex.Match(text.Trim(), @"^(\d+)(?:\.0)?(?:\s|$)");
+        var bareMatch = Regex.Match(text.Trim(), @"^(\d+)(?:\.\d+)*(?:\s|$)");
         return bareMatch.Success && int.TryParse(bareMatch.Groups[1].Value, out var bare) ? bare : null;
     }
 

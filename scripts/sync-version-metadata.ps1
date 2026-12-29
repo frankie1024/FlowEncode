@@ -58,7 +58,10 @@ function Sync-TrackedFile {
         return $false
     }
 
-    Set-Content -Path $Path -Value $UpdatedContent -NoNewline -Encoding utf8
+    $rawBytes = [System.IO.File]::ReadAllBytes($Path)
+    $hasBom = $rawBytes.Length -ge 3 -and $rawBytes[0] -eq 0xEF -and $rawBytes[1] -eq 0xBB -and $rawBytes[2] -eq 0xBF
+    $encoding = New-Object System.Text.UTF8Encoding($hasBom)
+    [System.IO.File]::WriteAllText($Path, $UpdatedContent, $encoding)
     $script:changedFiles.Add($Path)
     return $true
 }
@@ -70,6 +73,10 @@ $applicationManifestPath = Join-Path $repoRoot "FlowEncode\app.manifest"
 $readmePaths = @(
     (Join-Path $repoRoot "README.md"),
     (Join-Path $repoRoot "README.en.md")
+)
+$docsHtmlPaths = @(
+    (Join-Path $repoRoot "docs\index.html"),
+    (Join-Path $repoRoot "docs\en\index.html")
 )
 
 $changedFiles = New-Object System.Collections.Generic.List[string]
@@ -104,6 +111,19 @@ foreach ($readmePath in $readmePaths) {
         -Path $readmePath `
         -UpdatedContent $updatedReadmeContent `
         -MismatchMessage "Version badge is out of sync: $readmePath" `
+        -CheckOnly:$Check | Out-Null
+}
+
+foreach ($docsHtmlPath in $docsHtmlPaths) {
+    $docsHtmlContent = Get-Content -Path $docsHtmlPath -Raw -Encoding utf8
+    $updatedDocsHtmlContent = Get-UpdatedXmlAttributeContent `
+        -Content $docsHtmlContent `
+        -Pattern '("softwareVersion"\s*:\s*")[^"]+(")' `
+        -Replacement $versionInfo.Version
+    Sync-TrackedFile `
+        -Path $docsHtmlPath `
+        -UpdatedContent $updatedDocsHtmlContent `
+        -MismatchMessage "JSON-LD softwareVersion is out of sync: $docsHtmlPath" `
         -CheckOnly:$Check | Out-Null
 }
 

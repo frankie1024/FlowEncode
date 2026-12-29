@@ -74,7 +74,10 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
                     ?? Environment.GetEnvironmentVariable(variableName, EnvironmentVariableTarget.Machine);
 
                 var resolvedPath = ExecutablePathResolver.ResolveFromInput(value, ExecutableNames[kind], EnumerateCurrentPathRoots());
-                if (string.IsNullOrWhiteSpace(resolvedPath) || !seen.Add($"{kind}:{resolvedPath}"))
+                if (string.IsNullOrWhiteSpace(resolvedPath)
+                    || (kind == ExternalToolKind.VsScope
+                        && !string.Equals(Path.GetExtension(resolvedPath), ".exe", StringComparison.OrdinalIgnoreCase))
+                    || !seen.Add($"{kind}:{resolvedPath}"))
                 {
                     continue;
                 }
@@ -596,11 +599,10 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
 
     private async Task<ExternalToolUpdatePackage?> TryGetManagedAv1anPackageFromRepositoryAsync(
         string repository,
-        CancellationToken cancellationToken,
-        string? baselineTag = null)
+        CancellationToken cancellationToken)
     {
         using var response = await _apiHttpClient.GetAsync(
-            $"https://api.github.com/repos/{repository}/releases" + (baselineTag is null ? "?per_page=20" : "/tags/" + baselineTag),
+            $"https://api.github.com/repos/{repository}/releases?per_page=20",
             cancellationToken);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
@@ -611,9 +613,7 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
         response.EnsureSuccessStatusCode();
 
         await using var contentStream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        var releases = baselineTag is null
-            ? await JsonSerializer.DeserializeAsync<List<GitHubRelease>>(contentStream, JsonOptions, cancellationToken)
-            : new List<GitHubRelease> { (await JsonSerializer.DeserializeAsync<GitHubRelease>(contentStream, JsonOptions, cancellationToken))! };
+        var releases = await JsonSerializer.DeserializeAsync<List<GitHubRelease>>(contentStream, JsonOptions, cancellationToken);
         if (releases is null || releases.Count == 0)
         {
             return null;
@@ -621,7 +621,6 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
 
         var candidates = releases
             .Where(static release => IsStableGitHubRelease(release))
-            .Where(release => baselineTag is null || release.TagName == baselineTag)
             .SelectMany(release => (release.Assets ?? [])
                 .Where(static asset => IsManagedAv1anAssetName(asset.Name))
                 .Select(asset => new { Release = release, Asset = asset }))
@@ -636,7 +635,6 @@ public sealed class LocalExternalToolService : IExternalToolService, IDisposable
 
         var selected = candidates[0];
         var sha256 = PackageIntegrityVerifier.NormalizeSha256Digest(selected.Asset.Digest);
-        if (baselineTag is not null && sha256 != "ded80fced3cbcbd80ee31fe6243eca6c8970c48367a47064a61698e2e288df6b") return null;
         var isAutomatic = !string.IsNullOrWhiteSpace(sha256);
         var notes = T("Uses the FlowEncode-compatible managed Av1an release package.", "使用 FlowEncode 兼容的 Av1an 托管发布包。");
         if (!isAutomatic)
