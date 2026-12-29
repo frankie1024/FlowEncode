@@ -55,8 +55,8 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <SymbolIcon x:Name="CompletedIcon" Margin="0,0,8,0" Foreground="{ThemeResource AppSuccessBrush}" Symbol="Accept" Visibility="Collapsed" shared:UiMotion.AnimateOnVisible="True" />
-                    <TextBlock Grid.Column="1" MaxLines="1" MaxWidth="420" AutomationProperties.LiveSetting="Polite" FontFamily="{StaticResource AppMonoFont}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding StatusText, ElementName=Root}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTipService.ToolTip="{Binding StatusText, ElementName=Root}" VerticalAlignment="Center" />
+                    <FontIcon x:Name="CompletedIcon" Margin="0,0,8,0" FontSize="14" Foreground="{ThemeResource AppSuccessBrush}" Glyph="&#xE73E;" Visibility="Collapsed" shared:UiMotion.AnimateOnVisible="True" />
+                    <TextBlock Grid.Column="1" MaxLines="1" MaxWidth="420" AutomationProperties.LiveSetting="Polite" FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding StatusText, ElementName=Root}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTipService.ToolTip="{Binding StatusText, ElementName=Root}" VerticalAlignment="Center" />
                     <shared:OpenOutputFolderButton Grid.Column="2" FolderPath="{Binding CompletedOutputDirectory, ElementName=Root}" Texts="{Binding Texts}" />
                 </Grid>
             </Grid>
@@ -68,10 +68,10 @@
                         </Rectangle.RenderTransform>
                     </Rectangle>
                     <Grid x:Name="ProgressParticles" IsHitTestVisible="False" Visibility="Collapsed" shared:ProgressEffects.IsEnabled="True" shared:ProgressEffects.ParticleProgress="{Binding ProgressValue, ElementName=Root}" shared:ProgressEffects.WaterFillTarget="{Binding ElementName=ProgressFill}" />
-                    <TextBlock x:Name="ProgressPercentText" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppSubsectionTitleFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding ProgressText, ElementName=Root}" TextAlignment="Center" />
+                    <TextBlock x:Name="ProgressPercentText" FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource AppSubsectionTitleFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding ProgressText, ElementName=Root}" TextAlignment="Center" />
                 </Grid>
             </Border>
-            <TextBlock FontFamily="{StaticResource AppMonoFont}" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding SecondaryText, ElementName=Root}" TextWrapping="WrapWholeWords" Visibility="{Binding SecondaryVisibility, ElementName=Root}" />
+            <TextBlock FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding SecondaryText, ElementName=Root}" TextWrapping="WrapWholeWords" Visibility="{Binding SecondaryVisibility, ElementName=Root}" />
             <ContentPresenter x:Name="FailureDetailsPresenter" Content="{Binding FailureDetailsContent, ElementName=Root}" Visibility="Collapsed" />
         </StackPanel>
     </Border>

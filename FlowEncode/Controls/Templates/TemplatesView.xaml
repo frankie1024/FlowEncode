@@ -76,7 +76,7 @@
                                                         <SymbolIcon Symbol="{Binding PinSymbol}" />
                                                     </Button>
                                                     <Button Style="{StaticResource IconButtonStyle}" VerticalAlignment="Top" AutomationProperties.Name="{Binding DeleteActionLabel}" CommandParameter="{Binding}" Tag="{Binding TemplateId}" Click="DeleteTemplateButton_Click" Visibility="{Binding DeleteVisibility}" ToolTipService.ToolTip="{Binding DeleteActionLabel}">
-                                                        <SymbolIcon Symbol="Delete" />
+                                                        <FontIcon FontSize="14" Glyph="&#xE74D;" />
                                                     </Button>
                                                 </StackPanel>
                                             </Grid>
@@ -86,23 +86,23 @@
                             </ListView>
 
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="300" Spacing="{StaticResource AppSpacingS}" Visibility="{Binding EmptyLibraryVisibility}">
-                                <SymbolIcon HorizontalAlignment="Center" Symbol="Add" Foreground="{ThemeResource AppAccentBrush}" />
+                                <FontIcon HorizontalAlignment="Center" FontSize="20" Glyph="&#xE710;" Foreground="{ThemeResource AppAccentBrush}" />
                                 <TextBlock HorizontalAlignment="Center" FontSize="{StaticResource AppCardTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.TemplateEmptyLibraryTitle}" TextAlignment="Center" TextWrapping="WrapWholeWords" />
                                 <TextBlock HorizontalAlignment="Center" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding Texts.TemplateEmptyLibraryDescription}" TextAlignment="Center" TextWrapping="WrapWholeWords" />
                                 <Button Style="{StaticResource StandardButtonStyle}" HorizontalAlignment="Center" Click="NewTemplateButton_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingXS}">
-                                        <SymbolIcon Symbol="Add" />
+                                        <FontIcon FontSize="14" Glyph="&#xE710;" />
                                         <TextBlock Text="{Binding Texts.NewButton}" />
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
                             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="300" Spacing="{StaticResource AppSpacingS}" Visibility="{Binding SearchEmptyVisibility}">
-                                <SymbolIcon HorizontalAlignment="Center" Symbol="Find" Foreground="{ThemeResource AppNeutralBrush}" />
+                                <FontIcon HorizontalAlignment="Center" FontSize="20" Glyph="&#xE721;" Foreground="{ThemeResource AppNeutralBrush}" />
                                 <TextBlock HorizontalAlignment="Center" FontSize="{StaticResource AppCardTitleFontSize}" FontWeight="SemiBold" Text="{Binding Texts.TemplateSearchEmptyTitle}" TextAlignment="Center" TextWrapping="WrapWholeWords" />
                                 <TextBlock HorizontalAlignment="Center" Foreground="{ThemeResource SubtleTextBrush}" Text="{Binding Texts.TemplateSearchEmptyDescription}" TextAlignment="Center" TextWrapping="WrapWholeWords" />
                                 <Button Style="{StaticResource StandardButtonStyle}" HorizontalAlignment="Center" Click="ClearTemplateSearchButton_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppSpacingXS}">
-                                        <SymbolIcon Symbol="Clear" />
+                                        <FontIcon FontSize="14" Glyph="&#xE711;" />
                                         <TextBlock Text="{Binding Texts.ClearTemplateSearchButton}" />
                                     </StackPanel>
                                 </Button>

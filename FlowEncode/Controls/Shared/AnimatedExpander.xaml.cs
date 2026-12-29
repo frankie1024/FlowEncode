@@ -465,6 +465,12 @@ public sealed partial class AnimatedExpander : UserControl
 
     private void AnimatedExpander_DataContextChanged(FrameworkElement sender, DataContextChangedEventArgs args)
     {
+        if (!_isLoaded)
+        {
+            AttachDataContext(null);
+            return;
+        }
+
         AttachDataContext(args.NewValue);
         UpdateChevronAccessibility(IsExpanded);
     }

@@ -97,7 +97,7 @@
                                                 AutomationProperties.Name="{Binding Texts.BrowseButton}"
                                                 Click="BrowseAutoSourceButton_Click">
                                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                                    <SymbolIcon Symbol="OpenFile" />
+                                                    <FontIcon FontSize="14" Glyph="&#xE8E5;" />
                                                     <TextBlock Text="{Binding Texts.BrowseButton}" />
                                                 </StackPanel>
                                             </Button>
@@ -165,7 +165,7 @@
                                                 Click="BrowseAutoOutputButton_Click"
                                                 ToolTipService.ToolTip="{Binding Texts.ChooseFolderButton}">
                                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                                    <SymbolIcon Symbol="Folder" />
+                                                    <FontIcon FontSize="14" Glyph="&#xE8B7;" />
                                                     <TextBlock Text="{Binding Texts.ChooseFolderButton}" />
                                                 </StackPanel>
                                             </Button>
@@ -375,7 +375,7 @@
                                 <shared:TaskActionBar.PrimaryContent>
                                     <Button x:Name="StartAutoCompressionButton" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AutoCompressionStartButton}" Click="StartAutoCompressionButton_Click" IsEnabled="{Binding CanStartAutoCompression, FallbackValue=False, TargetNullValue=False}" Style="{StaticResource TaskPrimaryActionButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                            <SymbolIcon Symbol="Play" />
+                                            <FontIcon FontSize="14" Glyph="&#xE768;" />
                                             <TextBlock Text="{Binding Texts.AutoCompressionStartButton}" />
                                         </StackPanel>
                                     </Button>
@@ -383,7 +383,7 @@
                                 <shared:TaskActionBar.SecondaryContent>
                                     <Button x:Name="CancelAutoCompressionButton" Style="{StaticResource TaskSecondaryActionButtonStyle}" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AutoCompressionCancelButton}" Click="CancelAutoCompressionButton_Click" IsEnabled="{Binding CanCancelAutoCompression, FallbackValue=False, TargetNullValue=False}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                            <SymbolIcon Symbol="Cancel" />
+                                            <FontIcon FontSize="14" Glyph="&#xE711;" />
                                             <TextBlock Text="{Binding Texts.AutoCompressionCancelButton}" />
                                         </StackPanel>
                                     </Button>

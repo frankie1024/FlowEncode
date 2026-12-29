@@ -1360,7 +1360,7 @@ public sealed partial class OverviewView : UserControl
         var item = new MenuFlyoutItem
         {
             Text = text,
-            Icon = new SymbolIcon(icon),
+            Icon = CreateFluentMenuIcon(icon),
             CommandParameter = job,
             IsEnabled = isEnabled
         };
@@ -1373,11 +1373,39 @@ public sealed partial class OverviewView : UserControl
         var item = new MenuFlyoutItem
         {
             Text = text,
-            Icon = new SymbolIcon(icon),
+            Icon = CreateFluentMenuIcon(icon),
             IsEnabled = isEnabled
         };
         item.Click += click;
         return item;
+    }
+
+    private static IconElement CreateFluentMenuIcon(Symbol icon)
+    {
+        var glyph = icon switch
+        {
+            Symbol.Play => "\uE768",
+            Symbol.Cancel => "\uE711",
+            Symbol.Delete => "\uE74D",
+            Symbol.Refresh => "\uE72C",
+            Symbol.Copy => "\uE8C8",
+            Symbol.Folder => "\uE8B7",
+            Symbol.OpenFile => "\uE8E5",
+            Symbol.Edit => "\uE70F",
+            Symbol.View => "\uE890",
+            Symbol.SelectAll => "\uE8B3",
+            Symbol.Switch => "\uE8AB",
+            Symbol.Clear => "\uE894",
+            Symbol.Document => "\uE8A5",
+            Symbol.PreviewLink => "\uE8A7",
+            Symbol.Go => "\uE72A",
+            Symbol.Up => "\uE74A",
+            Symbol.Download => "\uE896",
+            Symbol.Find => "\uE721",
+            _ => null
+        };
+
+        return glyph is not null ? new FontIcon { Glyph = glyph } : new SymbolIcon(icon);
     }
 
     private MenuFlyout BuildBatchContextMenu(AppText texts)

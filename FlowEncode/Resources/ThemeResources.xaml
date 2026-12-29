@@ -8,54 +8,15 @@
     -->
     <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Light">
-            <SolidColorBrush x:Key="ThemeTextPrimaryBrush" Color="{ThemeResource TextFillColorPrimary}" />
-            <SolidColorBrush x:Key="ThemeTextSecondaryBrush" Color="{ThemeResource TextFillColorSecondary}" />
-            <SolidColorBrush x:Key="ThemeSurfaceWindowBrush" Color="{ThemeResource SolidBackgroundFillColorBase}" />
-            <SolidColorBrush x:Key="ThemeSurfaceLayerBrush" Color="{ThemeResource LayerFillColorDefault}" />
-            <SolidColorBrush x:Key="ThemeSurfaceLayerAltBrush" Color="{ThemeResource LayerFillColorAlt}" />
-            <SolidColorBrush x:Key="ThemeBorderSubtleBrush" Color="#12000000" />
-            <SolidColorBrush x:Key="ThemeDividerSubtleBrush" Color="{ThemeResource DividerStrokeColorDefault}" />
             <SolidColorBrush x:Key="ThemeAccentBrush" Color="{ThemeResource SystemAccentColorDark1}" />
-            <SolidColorBrush x:Key="ThemeAccentSoftBrush" Color="{ThemeResource SystemAccentColorDark1}" Opacity="0.12" />
-            <SolidColorBrush x:Key="ThemeStatusSuccessBrush" Color="#FF008758" />
-            <SolidColorBrush x:Key="ThemeStatusSuccessSoftBrush" Color="#1800A86F" />
-            <SolidColorBrush x:Key="ThemeStatusSuccessBorderBrush" Color="#5200A86F" />
-            <SolidColorBrush x:Key="ThemeStatusWarningBrush" Color="#FFB45309" />
-            <SolidColorBrush x:Key="ThemeStatusWarningSoftBrush" Color="#14D97706" />
-            <SolidColorBrush x:Key="ThemeStatusWarningBorderBrush" Color="#44D97706" />
-            <SolidColorBrush x:Key="ThemeStatusErrorBrush" Color="#FFC42B1C" />
-            <SolidColorBrush x:Key="ThemeStatusErrorSoftBrush" Color="#14C42B1C" />
-            <SolidColorBrush x:Key="ThemeStatusErrorBorderBrush" Color="#44C42B1C" />
-            <SolidColorBrush x:Key="ThemeStatusNeutralBrush" Color="{ThemeResource TextFillColorSecondary}" />
-            <SolidColorBrush x:Key="ThemeStatusNeutralSoftBrush" Color="{ThemeResource SubtleFillColorSecondary}" />
-            <SolidColorBrush x:Key="ThemeOverlayProgressBrush" Color="#00FFFFFF" />
-            <SolidColorBrush x:Key="ThemeOverlayModalBrush" Color="{ThemeResource SmokeFillColorDefault}" />
-            <SolidColorBrush x:Key="ThemeSurfaceCardBrush" Color="{ThemeResource CardBackgroundFillColorDefault}" />
-            <SolidColorBrush x:Key="ThemeSurfaceCardAltBrush" Color="#08000000" />
-            <SolidColorBrush x:Key="ThemeSurfaceHeroBrush" Color="{ThemeResource CardBackgroundFillColorDefault}" />
-            <SolidColorBrush x:Key="ThemeSurfaceHeroSecondaryBrush" Color="#08000000" />
-            <SolidColorBrush x:Key="ThemeFocusStrokeBrush" Color="{ThemeResource SystemAccentColorDark1}" />
-            <SolidColorBrush x:Key="ThemeQueueAccentBrush" Color="{ThemeResource SystemAccentColorDark1}" />
-            <SolidColorBrush x:Key="ThemeQueueAccentSoftBrush" Color="{ThemeResource SystemAccentColorDark1}" Opacity="0.12" />
-            <SolidColorBrush x:Key="ThemeQueueProgressFillBrush" Color="#FF00A86F" />
-            <SolidColorBrush x:Key="ThemeQueueProgressSoftBrush" Color="#1800A86F" />
-            <SolidColorBrush x:Key="ThemeQueueProgressAreaBrush" Color="#4D00A86F" />
 
-            <SolidColorBrush x:Key="TitleBarButtonForegroundBrush" Color="{ThemeResource TextFillColorPrimary}" />
-            <SolidColorBrush x:Key="TitleBarButtonInactiveForegroundBrush" Color="{ThemeResource TextFillColorDisabled}" />
-
-            <SolidColorBrush x:Key="WindowBackgroundBrush" Color="{ThemeResource SolidBackgroundFillColorBase}" />
             <SolidColorBrush x:Key="ModalCardBrush" Color="{ThemeResource SolidBackgroundFillColorBase}" />
-            <SolidColorBrush x:Key="AppLayerBrush" Color="{ThemeResource LayerFillColorDefault}" />
-            <SolidColorBrush x:Key="AppLayerAltBrush" Color="{ThemeResource LayerFillColorAlt}" />
             <SolidColorBrush x:Key="AppDividerBrush" Color="{ThemeResource DividerStrokeColorDefault}" />
             <SolidColorBrush x:Key="AppAccentBrush" Color="{ThemeResource SystemAccentColorDark1}" />
             <SolidColorBrush x:Key="AppAccentSoftBrush" Color="{ThemeResource SystemAccentColorDark1}" Opacity="0.12" />
             <SolidColorBrush x:Key="FocalPanelBrush" Color="{ThemeResource SystemAccentColorDark1}" Opacity="0.06" />
             <SolidColorBrush x:Key="FocalPanelBorderBrush" Color="{ThemeResource SystemAccentColorDark1}" Opacity="0.30" />
             <SolidColorBrush x:Key="AppSuccessBrush" Color="#FF008758" />
-            <SolidColorBrush x:Key="AppSuccessSoftBrush" Color="#1800A86F" />
-            <SolidColorBrush x:Key="AppSuccessBorderBrush" Color="#5200A86F" />
             <SolidColorBrush x:Key="AppWarningBrush" Color="#FFB45309" />
             <SolidColorBrush x:Key="AppWarningSoftBrush" Color="#14D97706" />
             <SolidColorBrush x:Key="AppWarningBorderBrush" Color="#44D97706" />
@@ -64,13 +25,19 @@
             <SolidColorBrush x:Key="AppErrorBorderBrush" Color="#44C42B1C" />
             <SolidColorBrush x:Key="AppNeutralBrush" Color="{ThemeResource TextFillColorSecondary}" />
             <SolidColorBrush x:Key="AppNeutralSoftBrush" Color="{ThemeResource SubtleFillColorSecondary}" />
-            <SolidColorBrush x:Key="AppProgressOverlayBrush" Color="#00FFFFFF" />
             <SolidColorBrush x:Key="AppModalSmokeBrush" Color="{ThemeResource SmokeFillColorDefault}" />
             <SolidColorBrush x:Key="CardBrush" Color="{ThemeResource CardBackgroundFillColorDefault}" />
-            <SolidColorBrush x:Key="CardAltBrush" Color="#08000000" />
-            <SolidColorBrush x:Key="CardBorderBrush" Color="#12000000" />
-            <SolidColorBrush x:Key="ThemeBorderCardBrush" Color="#12000000" />
-            <SolidColorBrush x:Key="ThemeBorderHeroBrush" Color="#18000000" />
+            <SolidColorBrush x:Key="CardAltBrush" Color="#0A14181E" />
+            <LinearGradientBrush x:Key="CardBorderBrush" StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#10000000" Offset="0" />
+                <GradientStop Color="#14000000" Offset="0.75" />
+                <GradientStop Color="#1C000000" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="ThemeBorderHeroBrush" StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#14000000" Offset="0" />
+                <GradientStop Color="#18000000" Offset="0.70" />
+                <GradientStop Color="#22000000" Offset="1" />
+            </LinearGradientBrush>
             <SolidColorBrush x:Key="ThemeBorderElevatedBrush" Color="#24000000" />
             <SolidColorBrush x:Key="HeroBrush" Color="{ThemeResource CardBackgroundFillColorDefault}" />
             <LinearGradientBrush x:Key="HeroWordmarkBrush" StartPoint="0,0.5" EndPoint="1,0.5">
@@ -79,10 +46,7 @@
                 <GradientStop Color="#FF7E492B" Offset="0.75" />
                 <GradientStop Color="#FFC86A2B" Offset="1" />
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="HeroSecondaryBrush" Color="#08000000" />
-            <SolidColorBrush x:Key="AccentChipBrush" Color="{ThemeResource SystemAccentColorDark1}" Opacity="0.12" />
-            <SolidColorBrush x:Key="QueueAccentBrush" Color="{ThemeResource SystemAccentColorDark1}" />
-            <SolidColorBrush x:Key="QueueAccentSoftBrush" Color="{ThemeResource SystemAccentColorDark1}" Opacity="0.12" />
+            <SolidColorBrush x:Key="HeroSecondaryBrush" Color="#0A14181E" />
             <SolidColorBrush x:Key="QueueProgressFillBrush" Color="#FF00A86F" />
             <SolidColorBrush x:Key="QueueProgressSoftBrush" Color="#1800A86F" />
             <SolidColorBrush x:Key="QueueProgressAreaBrush" Color="#4D00A86F" />
@@ -125,54 +89,15 @@
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="Dark">
-            <SolidColorBrush x:Key="ThemeTextPrimaryBrush" Color="{ThemeResource TextFillColorPrimary}" />
-            <SolidColorBrush x:Key="ThemeTextSecondaryBrush" Color="{ThemeResource TextFillColorSecondary}" />
-            <SolidColorBrush x:Key="ThemeSurfaceWindowBrush" Color="{ThemeResource SolidBackgroundFillColorBase}" />
-            <SolidColorBrush x:Key="ThemeSurfaceLayerBrush" Color="{ThemeResource LayerFillColorDefault}" />
-            <SolidColorBrush x:Key="ThemeSurfaceLayerAltBrush" Color="{ThemeResource LayerFillColorAlt}" />
-            <SolidColorBrush x:Key="ThemeBorderSubtleBrush" Color="#14FFFFFF" />
-            <SolidColorBrush x:Key="ThemeDividerSubtleBrush" Color="{ThemeResource DividerStrokeColorDefault}" />
             <SolidColorBrush x:Key="ThemeAccentBrush" Color="{ThemeResource SystemAccentColorLight2}" />
-            <SolidColorBrush x:Key="ThemeAccentSoftBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.16" />
-            <SolidColorBrush x:Key="ThemeStatusSuccessBrush" Color="#FF1AC287" />
-            <SolidColorBrush x:Key="ThemeStatusSuccessSoftBrush" Color="#1E00A86F" />
-            <SolidColorBrush x:Key="ThemeStatusSuccessBorderBrush" Color="#5C00A86F" />
-            <SolidColorBrush x:Key="ThemeStatusWarningBrush" Color="#FFF0B45A" />
-            <SolidColorBrush x:Key="ThemeStatusWarningSoftBrush" Color="#1CF0B45A" />
-            <SolidColorBrush x:Key="ThemeStatusWarningBorderBrush" Color="#4DF0B45A" />
-            <SolidColorBrush x:Key="ThemeStatusErrorBrush" Color="#FFF28B82" />
-            <SolidColorBrush x:Key="ThemeStatusErrorSoftBrush" Color="#1CF28B82" />
-            <SolidColorBrush x:Key="ThemeStatusErrorBorderBrush" Color="#4DF28B82" />
-            <SolidColorBrush x:Key="ThemeStatusNeutralBrush" Color="{ThemeResource TextFillColorSecondary}" />
-            <SolidColorBrush x:Key="ThemeStatusNeutralSoftBrush" Color="{ThemeResource SubtleFillColorSecondary}" />
-            <SolidColorBrush x:Key="ThemeOverlayProgressBrush" Color="#00FFFFFF" />
-            <SolidColorBrush x:Key="ThemeOverlayModalBrush" Color="{ThemeResource SmokeFillColorDefault}" />
-            <SolidColorBrush x:Key="ThemeSurfaceCardBrush" Color="{ThemeResource CardBackgroundFillColorDefault}" />
-            <SolidColorBrush x:Key="ThemeSurfaceCardAltBrush" Color="#38000000" />
-            <SolidColorBrush x:Key="ThemeSurfaceHeroBrush" Color="{ThemeResource CardBackgroundFillColorDefault}" />
-            <SolidColorBrush x:Key="ThemeSurfaceHeroSecondaryBrush" Color="#38000000" />
-            <SolidColorBrush x:Key="ThemeFocusStrokeBrush" Color="{ThemeResource SystemAccentColorLight2}" />
-            <SolidColorBrush x:Key="ThemeQueueAccentBrush" Color="{ThemeResource SystemAccentColorLight2}" />
-            <SolidColorBrush x:Key="ThemeQueueAccentSoftBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.16" />
-            <SolidColorBrush x:Key="ThemeQueueProgressFillBrush" Color="#FF00A86F" />
-            <SolidColorBrush x:Key="ThemeQueueProgressSoftBrush" Color="#1C00A86F" />
-            <SolidColorBrush x:Key="ThemeQueueProgressAreaBrush" Color="#5900A86F" />
 
-            <SolidColorBrush x:Key="TitleBarButtonForegroundBrush" Color="{ThemeResource TextFillColorPrimary}" />
-            <SolidColorBrush x:Key="TitleBarButtonInactiveForegroundBrush" Color="{ThemeResource TextFillColorDisabled}" />
-
-            <SolidColorBrush x:Key="WindowBackgroundBrush" Color="{ThemeResource SolidBackgroundFillColorBase}" />
             <SolidColorBrush x:Key="ModalCardBrush" Color="{ThemeResource SolidBackgroundFillColorBase}" />
-            <SolidColorBrush x:Key="AppLayerBrush" Color="{ThemeResource LayerFillColorDefault}" />
-            <SolidColorBrush x:Key="AppLayerAltBrush" Color="{ThemeResource LayerFillColorAlt}" />
             <SolidColorBrush x:Key="AppDividerBrush" Color="{ThemeResource DividerStrokeColorDefault}" />
             <SolidColorBrush x:Key="AppAccentBrush" Color="{ThemeResource SystemAccentColorLight2}" />
             <SolidColorBrush x:Key="AppAccentSoftBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.16" />
             <SolidColorBrush x:Key="FocalPanelBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.10" />
             <SolidColorBrush x:Key="FocalPanelBorderBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.34" />
             <SolidColorBrush x:Key="AppSuccessBrush" Color="#FF1AC287" />
-            <SolidColorBrush x:Key="AppSuccessSoftBrush" Color="#1E00A86F" />
-            <SolidColorBrush x:Key="AppSuccessBorderBrush" Color="#5C00A86F" />
             <SolidColorBrush x:Key="AppWarningBrush" Color="#FFF0B45A" />
             <SolidColorBrush x:Key="AppWarningSoftBrush" Color="#1CF0B45A" />
             <SolidColorBrush x:Key="AppWarningBorderBrush" Color="#4DF0B45A" />
@@ -181,13 +106,19 @@
             <SolidColorBrush x:Key="AppErrorBorderBrush" Color="#4DF28B82" />
             <SolidColorBrush x:Key="AppNeutralBrush" Color="{ThemeResource TextFillColorSecondary}" />
             <SolidColorBrush x:Key="AppNeutralSoftBrush" Color="{ThemeResource SubtleFillColorSecondary}" />
-            <SolidColorBrush x:Key="AppProgressOverlayBrush" Color="#00FFFFFF" />
             <SolidColorBrush x:Key="AppModalSmokeBrush" Color="{ThemeResource SmokeFillColorDefault}" />
             <SolidColorBrush x:Key="CardBrush" Color="{ThemeResource CardBackgroundFillColorDefault}" />
-            <SolidColorBrush x:Key="CardAltBrush" Color="#38000000" />
-            <SolidColorBrush x:Key="CardBorderBrush" Color="#14FFFFFF" />
-            <SolidColorBrush x:Key="ThemeBorderCardBrush" Color="#14FFFFFF" />
-            <SolidColorBrush x:Key="ThemeBorderHeroBrush" Color="#1AFFFFFF" />
+            <SolidColorBrush x:Key="CardAltBrush" Color="#2414181E" />
+            <LinearGradientBrush x:Key="CardBorderBrush" StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#24FFFFFF" Offset="0" />
+                <GradientStop Color="#14FFFFFF" Offset="0.35" />
+                <GradientStop Color="#0CFFFFFF" Offset="1" />
+            </LinearGradientBrush>
+            <LinearGradientBrush x:Key="ThemeBorderHeroBrush" StartPoint="0.5,0" EndPoint="0.5,1">
+                <GradientStop Color="#2CFFFFFF" Offset="0" />
+                <GradientStop Color="#16FFFFFF" Offset="0.40" />
+                <GradientStop Color="#0EFFFFFF" Offset="1" />
+            </LinearGradientBrush>
             <SolidColorBrush x:Key="ThemeBorderElevatedBrush" Color="#28FFFFFF" />
             <SolidColorBrush x:Key="HeroBrush" Color="{ThemeResource CardBackgroundFillColorDefault}" />
             <LinearGradientBrush x:Key="HeroWordmarkBrush" StartPoint="0,0.5" EndPoint="1,0.5">
@@ -196,10 +127,7 @@
                 <GradientStop Color="#FFFFECD6" Offset="0.72" />
                 <GradientStop Color="#FFFAC384" Offset="1" />
             </LinearGradientBrush>
-            <SolidColorBrush x:Key="HeroSecondaryBrush" Color="#38000000" />
-            <SolidColorBrush x:Key="AccentChipBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.16" />
-            <SolidColorBrush x:Key="QueueAccentBrush" Color="{ThemeResource SystemAccentColorLight2}" />
-            <SolidColorBrush x:Key="QueueAccentSoftBrush" Color="{ThemeResource SystemAccentColorLight2}" Opacity="0.16" />
+            <SolidColorBrush x:Key="HeroSecondaryBrush" Color="#2414181E" />
             <SolidColorBrush x:Key="QueueProgressFillBrush" Color="#FF00A86F" />
             <SolidColorBrush x:Key="QueueProgressSoftBrush" Color="#1C00A86F" />
             <SolidColorBrush x:Key="QueueProgressAreaBrush" Color="#5900A86F" />
@@ -242,54 +170,15 @@
         </ResourceDictionary>
 
         <ResourceDictionary x:Key="HighContrast">
-            <SolidColorBrush x:Key="ThemeTextPrimaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="ThemeTextSecondaryBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="ThemeSurfaceWindowBrush" Color="{ThemeResource SystemColorWindowColor}" />
-            <SolidColorBrush x:Key="ThemeSurfaceLayerBrush" Color="{ThemeResource SystemColorWindowColor}" />
-            <SolidColorBrush x:Key="ThemeSurfaceLayerAltBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="ThemeBorderSubtleBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="ThemeDividerSubtleBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="ThemeAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-            <SolidColorBrush x:Key="ThemeAccentSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="ThemeStatusSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="ThemeStatusSuccessSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="ThemeStatusSuccessBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="ThemeStatusWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="ThemeStatusWarningSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="ThemeStatusWarningBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="ThemeStatusErrorBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="ThemeStatusErrorSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="ThemeStatusErrorBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="ThemeStatusNeutralBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="ThemeStatusNeutralSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="ThemeOverlayProgressBrush" Color="#00FFFFFF" />
-            <SolidColorBrush x:Key="ThemeOverlayModalBrush" Color="{ThemeResource SystemColorWindowColor}" Opacity="0.92" />
-            <SolidColorBrush x:Key="ThemeSurfaceCardBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="ThemeSurfaceCardAltBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="ThemeSurfaceHeroBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="ThemeSurfaceHeroSecondaryBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="ThemeFocusStrokeBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-            <SolidColorBrush x:Key="ThemeQueueAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-            <SolidColorBrush x:Key="ThemeQueueAccentSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="ThemeQueueProgressFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-            <SolidColorBrush x:Key="ThemeQueueProgressSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="ThemeQueueProgressAreaBrush" Color="{ThemeResource SystemColorHighlightColor}" Opacity="0.32" />
 
-            <SolidColorBrush x:Key="TitleBarButtonForegroundBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="TitleBarButtonInactiveForegroundBrush" Color="{ThemeResource SystemColorGrayTextColor}" />
-
-            <SolidColorBrush x:Key="WindowBackgroundBrush" Color="{ThemeResource SystemColorWindowColor}" />
             <SolidColorBrush x:Key="ModalCardBrush" Color="{ThemeResource SystemColorWindowColor}" />
-            <SolidColorBrush x:Key="AppLayerBrush" Color="{ThemeResource SystemColorWindowColor}" />
-            <SolidColorBrush x:Key="AppLayerAltBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
             <SolidColorBrush x:Key="AppDividerBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="AppAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="AppAccentSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
             <SolidColorBrush x:Key="FocalPanelBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
             <SolidColorBrush x:Key="FocalPanelBorderBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="AppSuccessBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="AppSuccessSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="AppSuccessBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="AppWarningBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="AppWarningSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
             <SolidColorBrush x:Key="AppWarningBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
@@ -298,20 +187,15 @@
             <SolidColorBrush x:Key="AppErrorBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="AppNeutralBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="AppNeutralSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="AppProgressOverlayBrush" Color="#00FFFFFF" />
             <SolidColorBrush x:Key="AppModalSmokeBrush" Color="{ThemeResource SystemColorWindowColor}" Opacity="0.92" />
             <SolidColorBrush x:Key="CardBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
             <SolidColorBrush x:Key="CardAltBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
             <SolidColorBrush x:Key="CardBorderBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
-            <SolidColorBrush x:Key="ThemeBorderCardBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="ThemeBorderHeroBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="ThemeBorderElevatedBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="HeroBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
             <SolidColorBrush x:Key="HeroWordmarkBrush" Color="{ThemeResource SystemColorWindowTextColor}" />
             <SolidColorBrush x:Key="HeroSecondaryBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="AccentChipBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
-            <SolidColorBrush x:Key="QueueAccentBrush" Color="{ThemeResource SystemColorHighlightColor}" />
-            <SolidColorBrush x:Key="QueueAccentSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
             <SolidColorBrush x:Key="QueueProgressFillBrush" Color="{ThemeResource SystemColorHighlightColor}" />
             <SolidColorBrush x:Key="QueueProgressSoftBrush" Color="{ThemeResource SystemColorButtonFaceColor}" />
             <SolidColorBrush x:Key="QueueProgressAreaBrush" Color="{ThemeResource SystemColorHighlightColor}" Opacity="0.32" />

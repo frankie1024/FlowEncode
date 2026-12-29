@@ -129,7 +129,7 @@
                                                 Click="BrowseAudioSourceButton_Click"
                                                 ToolTipService.ToolTip="{Binding Texts.BrowseButton}">
                                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                                    <SymbolIcon Symbol="OpenFile" />
+                                                    <FontIcon FontSize="14" Glyph="&#xE8E5;" />
                                                     <TextBlock Text="{Binding Texts.BrowseButton}" />
                                                 </StackPanel>
                                             </Button>
@@ -183,7 +183,7 @@
                                                 Click="BrowseAudioOutputButton_Click"
                                                 ToolTipService.ToolTip="{Binding AudioProcessingOutputBrowseButtonText}">
                                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                                    <SymbolIcon Symbol="Folder" />
+                                                    <FontIcon FontSize="14" Glyph="&#xE8B7;" />
                                                     <TextBlock Text="{Binding AudioProcessingOutputBrowseButtonText}" />
                                                 </StackPanel>
                                             </Button>
@@ -292,7 +292,7 @@
                             </StackPanel>
                         </ScrollViewer>
 
-                        <!-- Sticky Bottom 3-Button Action Bar -->
+                        <!-- Sticky Bottom 2-Button Action Bar -->
                         <Border
                             Grid.Row="2"
                             Padding="16,10,16,12"
@@ -302,7 +302,7 @@
                                 <shared:TaskActionBar.PrimaryContent>
                                     <Button x:Name="StartAudioProcessingButton" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AudioProcessingStartButton}" Click="StartAudioProcessingButton_Click" IsEnabled="{Binding CanStartAudioProcessing, FallbackValue=False, TargetNullValue=False}" Style="{StaticResource TaskPrimaryActionButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                            <SymbolIcon Symbol="Play" />
+                                            <FontIcon FontSize="14" Glyph="&#xE768;" />
                                             <TextBlock Text="{Binding Texts.AudioProcessingStartButton}" />
                                         </StackPanel>
                                     </Button>
@@ -310,19 +310,11 @@
                                 <shared:TaskActionBar.SecondaryContent>
                                     <Button x:Name="CancelAudioProcessingButton" Style="{StaticResource TaskSecondaryActionButtonStyle}" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AudioProcessingCancelButton}" Click="CancelAudioProcessingButton_Click" IsEnabled="{Binding CanCancelAudioProcessing, FallbackValue=False, TargetNullValue=False}" ToolTipService.ToolTip="{Binding Texts.AudioProcessingCancelButton}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                            <SymbolIcon Symbol="Cancel" />
+                                            <FontIcon FontSize="14" Glyph="&#xE711;" />
                                             <TextBlock Text="{Binding Texts.AudioProcessingCancelButton}" />
                                         </StackPanel>
                                     </Button>
                                 </shared:TaskActionBar.SecondaryContent>
-                                <shared:TaskActionBar.TertiaryContent>
-                                    <Button x:Name="DeleteAudioProcessingButton" Style="{StaticResource TaskSecondaryActionButtonStyle}" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.AudioProcessingDeleteButton}" Click="DeleteAudioProcessingButton_Click" IsEnabled="{Binding CanClearAudioProcessingTask, FallbackValue=False, TargetNullValue=False}" ToolTipService.ToolTip="{Binding Texts.AudioProcessingDeleteButton}">
-                                        <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                            <SymbolIcon Symbol="Delete" />
-                                            <TextBlock Text="{Binding Texts.AudioProcessingDeleteButton}" />
-                                        </StackPanel>
-                                    </Button>
-                                </shared:TaskActionBar.TertiaryContent>
                             </shared:TaskActionBar>
                         </Border>
                     </Grid>

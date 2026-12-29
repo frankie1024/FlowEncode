@@ -19,11 +19,12 @@ internal static class UiTokens
     public static double MotionNormal => GetDouble("MotionNormal");
     public static double MotionEmphasis => GetDouble("MotionEmphasis");
     public static double MotionFieldOffsetY => GetDouble("MotionFieldOffsetY");
-    public static double MotionHoverLiftY => GetDouble("MotionHoverLiftY");
-    public static double MotionListInsertOffsetY => GetDouble("MotionListInsertOffsetY");
     public static Microsoft.UI.Xaml.Thickness PagePadding => GetThickness("AppPagePadding");
     public static Microsoft.UI.Xaml.Thickness CardPadding => GetThickness("AppCardPadding");
     public static Microsoft.UI.Xaml.Thickness InsetPanelPadding => GetThickness("AppInsetPanelPadding");
+    public static Microsoft.UI.Xaml.Thickness CalloutPadding => GetThickness("AppCalloutPadding");
+    public static Microsoft.UI.Xaml.Thickness CardBorderThickness => GetThickness("AppCardBorderThickness");
+    public static Microsoft.UI.Xaml.CornerRadius ControlCornerRadius => GetCornerRadius("AppControlCornerRadius");
     public static Duration MotionFastDuration => GetDuration("MotionFast");
     public static Duration MotionNormalDuration => GetDuration("MotionNormal");
     public static Duration MotionEmphasisDuration => GetDuration("MotionEmphasis");
@@ -53,19 +54,16 @@ internal static class UiTokens
     public static bool TryGetThemeResource(FrameworkElement element, string key, out object? value)
     {
         value = null;
-        if (UiMotionPolicy.IsHighContrastEnabled())
-        {
-            return false;
-        }
-
-        var themeKey = element.ActualTheme == ElementTheme.Dark ? "Dark" : "Light";
+        var themeKey = UiMotionPolicy.IsHighContrastEnabled()
+            ? "HighContrast"
+            : element.ActualTheme == ElementTheme.Dark ? "Dark" : "Light";
         if (TryGetThemeResource(element.Resources, themeKey, key, out value)
             || TryGetThemeResource(Microsoft.UI.Xaml.Application.Current?.Resources, themeKey, key, out value))
         {
             return true;
         }
 
-        if (element.ActualTheme == ElementTheme.Dark)
+        if (!UiMotionPolicy.IsHighContrastEnabled() && element.ActualTheme == ElementTheme.Dark)
         {
             return TryGetThemeResource(element.Resources, "Default", key, out value)
                 || TryGetThemeResource(Microsoft.UI.Xaml.Application.Current?.Resources, "Default", key, out value);
@@ -122,6 +120,17 @@ internal static class UiTokens
         }
 
         throw new InvalidOperationException($"Resource '{key}' is not a Thickness.");
+    }
+
+    private static Microsoft.UI.Xaml.CornerRadius GetCornerRadius(string key)
+    {
+        var value = GetRequiredResource(key);
+        if (value is Microsoft.UI.Xaml.CornerRadius result)
+        {
+            return result;
+        }
+
+        throw new InvalidOperationException($"Resource '{key}' is not a CornerRadius.");
     }
 
     private static EasingFunctionBase GetEasing(string key)

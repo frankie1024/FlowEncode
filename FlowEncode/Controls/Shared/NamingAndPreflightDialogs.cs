@@ -31,12 +31,12 @@ internal static class NamingAndPreflightDialogs
         var flyout = new Flyout();
         var panel = new StackPanel
         {
-            Spacing = 8,
+            Spacing = UiTokens.SpacingS,
             MinWidth = 280,
             MaxWidth = 360
         };
 
-        var headerGrid = new Grid { ColumnSpacing = 8 };
+        var headerGrid = new Grid { ColumnSpacing = UiTokens.SpacingS };
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         headerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         headerGrid.Children.Add(new TextBlock
@@ -126,25 +126,25 @@ internal static class NamingAndPreflightDialogs
 
         var errorText = new TextBlock
         {
-            FontSize = 12,
+            FontSize = UiTokens.CaptionFontSize,
             TextWrapping = TextWrapping.Wrap,
             Visibility = Visibility.Collapsed,
             Foreground = ResolveThemeBrush(theme, "AppErrorBrush")
         };
 
-        var previewStack = new StackPanel { Spacing = 4 };
+        var previewStack = new StackPanel { Spacing = UiTokens.SpacingXS };
         var previewBorder = new Border
         {
-            Padding = new Thickness(10, 8, 10, 8),
-            CornerRadius = new CornerRadius(4),
-            BorderThickness = new Thickness(1),
+            Padding = UiTokens.CalloutPadding,
+            CornerRadius = UiTokens.ControlCornerRadius,
+            BorderThickness = UiTokens.CardBorderThickness,
             Background = ResolveThemeBrush(theme, "CardAltBrush"),
             BorderBrush = ResolveThemeBrush(theme, "CardBorderBrush"),
             Child = previewStack
         };
 
         var standardButtonStyle = ResolveStyle("StandardButtonStyle");
-        var presetRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var presetRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = UiTokens.SpacingS };
         var compactPresetBtn = new Button { Content = texts.OutputNamingCompactPresetButton, Style = standardButtonStyle };
         var standardPresetBtn = new Button { Content = texts.OutputNamingStandardPresetButton, Style = standardButtonStyle };
         presetRow.Children.Add(compactPresetBtn);
@@ -158,7 +158,7 @@ internal static class NamingAndPreflightDialogs
             {
                 Content = token,
                 FontFamily = monoFont,
-                FontSize = 12,
+                FontSize = UiTokens.CaptionFontSize,
                 Padding = new Thickness(8, 3, 8, 3)
             };
             ToolTipService.SetToolTip(chip, texts.OutputNamingPlaceholderTooltip(key));
@@ -339,16 +339,16 @@ internal static class NamingAndPreflightDialogs
         string ownerName)
     {
         var subtleBrush = ResolveThemeBrush(theme, "SubtleTextBrush");
-        var listPanel = new StackPanel { Spacing = 8 };
+        var listPanel = new StackPanel { Spacing = UiTokens.SpacingS };
         foreach (var issue in report.Issues)
         {
             var bgKey = issue.Severity == EncodePreflightSeverity.HighRisk ? "AppErrorSoftBrush" : "AppWarningSoftBrush";
             var bdrKey = issue.Severity == EncodePreflightSeverity.HighRisk ? "AppErrorBorderBrush" : "AppWarningBorderBrush";
             var itemBorder = new Border
             {
-                Padding = new Thickness(10, 8, 10, 8),
-                CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(1),
+                Padding = UiTokens.CalloutPadding,
+                CornerRadius = UiTokens.ControlCornerRadius,
+                BorderThickness = UiTokens.CardBorderThickness,
                 Background = ResolveThemeBrush(theme, bgKey),
                 BorderBrush = ResolveThemeBrush(theme, bdrKey)
             };
@@ -364,7 +364,7 @@ internal static class NamingAndPreflightDialogs
             itemStack.Children.Add(new TextBlock
             {
                 Text = issue.Detail,
-                FontSize = 12,
+                FontSize = UiTokens.CaptionFontSize,
                 Foreground = subtleBrush,
                 TextWrapping = TextWrapping.Wrap
             });
@@ -427,22 +427,22 @@ internal static class NamingAndPreflightDialogs
 
     private static Border BuildRuleRow(string title, string detail, ToggleSwitch toggle, ElementTheme theme)
     {
-        var grid = new Grid { ColumnSpacing = 12 };
+        var grid = new Grid { ColumnSpacing = UiTokens.SpacingM };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var textStack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         textStack.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 13, TextWrapping = TextWrapping.Wrap });
-        textStack.Children.Add(new TextBlock { Text = detail, FontSize = 12, Foreground = ResolveThemeBrush(theme, "SubtleTextBrush"), TextWrapping = TextWrapping.Wrap });
+        textStack.Children.Add(new TextBlock { Text = detail, FontSize = UiTokens.CaptionFontSize, Foreground = ResolveThemeBrush(theme, "SubtleTextBrush"), TextWrapping = TextWrapping.Wrap });
         grid.Children.Add(textStack);
         Grid.SetColumn(toggle, 1);
         grid.Children.Add(toggle);
 
         return new Border
         {
-            Padding = new Thickness(10, 8, 10, 8),
-            CornerRadius = new CornerRadius(4),
-            BorderThickness = new Thickness(1),
+            Padding = UiTokens.CalloutPadding,
+            CornerRadius = UiTokens.ControlCornerRadius,
+            BorderThickness = UiTokens.CardBorderThickness,
             Background = ResolveThemeBrush(theme, "CardAltBrush"),
             BorderBrush = ResolveThemeBrush(theme, "CardBorderBrush"),
             Child = grid

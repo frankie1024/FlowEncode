@@ -82,29 +82,17 @@
 
             <!-- Motion geometry tokens -->
             <x:Double x:Key="MotionFieldOffsetY">8</x:Double>
-            <x:Double x:Key="MotionHoverLiftY">2</x:Double>
-            <x:Double x:Key="MotionListInsertOffsetY">8</x:Double>
 
             <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
                 <Setter Property="HorizontalAlignment" Value="Stretch" />
                 <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             </Style>
 
+            <!-- Native Fluent button templates without BrushTransition prevent 1-frame flash on first navigation or theme transition. -->
             <Style x:Key="StandardButtonStyle" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
                 <Setter Property="MinHeight" Value="{StaticResource AppButtonMinHeight}" />
                 <Setter Property="Padding" Value="{StaticResource AppButtonPadding}" />
                 <Setter Property="CornerRadius" Value="{StaticResource AppControlCornerRadius}" />
-            </Style>
-
-            <Style x:Key="IconButtonStyle" TargetType="Button" BasedOn="{StaticResource StandardButtonStyle}">
-                <Setter Property="MinWidth" Value="{StaticResource AppIconButtonMinWidth}" />
-                <Setter Property="MinHeight" Value="{StaticResource AppIconButtonMinHeight}" />
-                <Setter Property="Padding" Value="{StaticResource AppIconButtonPadding}" />
-            </Style>
-
-            <Style x:Key="ActionBarSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource StandardButtonStyle}">
-                <Setter Property="MinHeight" Value="{StaticResource AppAccentButtonMinHeight}" />
-                <Setter Property="Padding" Value="{StaticResource AppAccentButtonPadding}" />
                 <Setter Property="Template">
                     <Setter.Value>
                         <ControlTemplate TargetType="Button">
@@ -153,6 +141,17 @@
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
+            </Style>
+
+            <Style x:Key="IconButtonStyle" TargetType="Button" BasedOn="{StaticResource StandardButtonStyle}">
+                <Setter Property="MinWidth" Value="{StaticResource AppIconButtonMinWidth}" />
+                <Setter Property="MinHeight" Value="{StaticResource AppIconButtonMinHeight}" />
+                <Setter Property="Padding" Value="{StaticResource AppIconButtonPadding}" />
+            </Style>
+
+            <Style x:Key="ActionBarSecondaryButtonStyle" TargetType="Button" BasedOn="{StaticResource StandardButtonStyle}">
+                <Setter Property="MinHeight" Value="{StaticResource AppAccentButtonMinHeight}" />
+                <Setter Property="Padding" Value="{StaticResource AppAccentButtonPadding}" />
             </Style>
 
             <Style x:Key="AccentActionButtonStyle" TargetType="Button" BasedOn="{StaticResource AccentButtonStyle}">

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -37,6 +39,8 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
     private const int WindowClassLongIcon = -14;
     private const int WindowClassLongSmallIcon = -34;
     private const int SystemColorGrayText = 17;
+    private const int DwmwaUseImmersiveDarkMode = 20;
+    private const int DwmwaUseImmersiveDarkModeLegacy = 19;
     private const double StackedWorkspaceWidth = 960;
     private const double CompactFormsWidth = 700;
     private const string LaunchVsScopeNavigationTag = "launch-vsscope";
@@ -103,23 +107,27 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         _shellSections = new MainWindowShellSectionController(ShellContentHost, CreateShellSectionControl, OnShellSectionLoaded);
         _vsScopeBridgeService.EncodeScriptReceived += OnVsScopeEncodeScriptReceivedAsync;
         ViewModel.SetupGuideModule.PropertyChanged += SetupGuideModule_PropertyChanged;
+        ViewModel.DashboardModule.PropertyChanged += DashboardModule_PropertyChanged;
+        ViewModel.Jobs.CollectionChanged += Jobs_CollectionChanged;
         ViewModel.PropertyChanged += ViewModel_SetupGuideHostPropertyChanged;
         if (ViewModel.SetupGuideModule.IsSetupGuideOpen)
         {
             EnsureSetupGuideOverlay();
         }
         UpdateSettingsNavigationItem();
+        UpdateNavigationBadges();
 
         RootLayout.DataContext = ViewModel;
         RootLayout.ActualThemeChanged += RootLayout_ActualThemeChanged;
         RootLayout.SizeChanged += RootLayout_SizeChanged;
         ShellContentHost.SizeChanged += ShellContentHost_SizeChanged;
-        InitializeShellSections();
-        _uiSettings.ColorValuesChanged += UiSettings_ColorValuesChanged;
 
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(AppTitleBar);
+        ApplyTheme(_localAppSettingsService.Load().Theme);
         ApplyEmbeddedAppIcon();
+        InitializeShellSections();
+        _uiSettings.ColorValuesChanged += UiSettings_ColorValuesChanged;
 
         AppWindow.Closing += AppWindow_Closing;
 
@@ -288,7 +296,15 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
                 static (control, width, contentPadding, stackedWorkspace, compactForms) => ((AutoCompressionView)control).ApplyLayout(width, stackedWorkspace, compactForms, contentPadding)),
             [MainShellSections.Settings] = new(
                 ShellSectionLifetime.Sticky,
-                () => CreateSectionView<SettingsView>(ViewModel.SettingsModule, view => view.Host = this),
+                () =>
+                {
+                    if (ViewModel.SetupGuideModule.SetupGuideCards.Count == 0)
+                    {
+                        ViewModel.SetupGuideModule.TryRestoreCachedSnapshot();
+                    }
+
+                    return CreateSectionView<SettingsView>(ViewModel.SettingsModule, view => view.Host = this);
+                },
                 static (control, width, contentPadding, _, compactForms) => ((SettingsView)control).ApplyLayout(width, compactForms, contentPadding),
                 null,
                 static async (_, window) => await window.ViewModel.SetupGuideModule.EnsureCardsAsync())
@@ -297,10 +313,13 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
 
     private const double OverviewRateValueStackedWidth = 1240;
 
-    private static TView CreateSectionView<TView>(object? dataContext = null, Action<TView>? configure = null)
+    private TView CreateSectionView<TView>(object? dataContext = null, Action<TView>? configure = null)
         where TView : UserControl, new()
     {
-        var view = new TView();
+        var view = new TView
+        {
+            RequestedTheme = RootLayout.RequestedTheme
+        };
         if (dataContext is not null)
         {
             view.DataContext = dataContext;
@@ -450,7 +469,9 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
 
     private void RootLayout_ActualThemeChanged(FrameworkElement sender, object args)
     {
+        ApplyWindowImmersiveDarkMode(sender.ActualTheme);
         ApplyTitleBarColors(sender.ActualTheme);
+        UpdateNavigationBadges();
     }
 
     public async Task LaunchVsScopeAsync()
@@ -1567,7 +1588,15 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         {
             try
             {
-                ApplyTitleBarColors(RootLayout.ActualTheme);
+                if (ViewModel.SettingsModule.CurrentThemePreference == AppThemePreference.Default)
+                {
+                    ApplyTheme(AppThemePreference.Default);
+                }
+                else
+                {
+                    ApplyTitleBarColors(RootLayout.ActualTheme);
+                }
+
                 ViewModel.RefreshTemplateLibraryView();
             }
             catch (Exception ex)
@@ -1589,14 +1618,126 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
 
     private void ApplyTheme(AppThemePreference preference)
     {
-        RootLayout.RequestedTheme = preference switch
+        var requestedTheme = ResolveRequestedElementTheme(preference);
+        RootLayout.RequestedTheme = requestedTheme;
+        if (_shellSections is not null)
         {
-            AppThemePreference.Light => ElementTheme.Light,
-            AppThemePreference.Dark => ElementTheme.Dark,
-            _ => ElementTheme.Default
-        };
+            foreach (var sectionTag in _shellSections.GetSectionTagsSnapshot())
+            {
+                if (_shellSections.GetControl(sectionTag) is { } sectionControl)
+                {
+                    sectionControl.RequestedTheme = requestedTheme;
+                }
+            }
+        }
 
-        ApplyTitleBarColors(RootLayout.ActualTheme);
+        var effectiveTheme = requestedTheme == ElementTheme.Default
+            ? RootLayout.ActualTheme
+            : requestedTheme;
+        ApplyWindowImmersiveDarkMode(effectiveTheme);
+        ApplyTitleBarColors(effectiveTheme);
+        UpdateNavigationBadges();
+    }
+
+    private void DashboardModule_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName)
+            || e.PropertyName is nameof(DashboardViewModel.DashboardBluRayDemuxPresentationState)
+                or nameof(DashboardViewModel.DashboardOverviewPresentationState)
+                or nameof(DashboardViewModel.DashboardAudioProcessingPresentationState)
+                or nameof(DashboardViewModel.DashboardAutoCompressionPresentationState))
+        {
+            UpdateNavigationBadges();
+        }
+    }
+
+    private void Jobs_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        UpdateNavigationBadges();
+    }
+
+    private void UpdateNavigationBadges()
+    {
+        var hasActiveOverviewJob = ViewModel.Jobs.Any(
+            static job => job.State is EncodingJobState.Running or EncodingJobState.Queued);
+        var overviewState = hasActiveOverviewJob
+            ? TaskPresentationState.Running
+            : ViewModel.DashboardModule.DashboardOverviewPresentationState;
+
+        ApplyNavigationBadge(BluRayDemuxNavBadge, ViewModel.DashboardModule.DashboardBluRayDemuxPresentationState);
+        ApplyNavigationBadge(OverviewNavBadge, overviewState);
+        ApplyNavigationBadge(AudioNavBadge, ViewModel.DashboardModule.DashboardAudioProcessingPresentationState);
+        ApplyNavigationBadge(AutoCompressionNavBadge, ViewModel.DashboardModule.DashboardAutoCompressionPresentationState);
+    }
+
+    private void ApplyNavigationBadge(InfoBadge badge, TaskPresentationState state)
+    {
+        if (state is TaskPresentationState.Running or TaskPresentationState.Canceling or TaskPresentationState.Queued)
+        {
+            badge.Background = UiTokens.GetThemeBrush(RootLayout, "QueueProgressFillBrush");
+            badge.Visibility = Visibility.Visible;
+            return;
+        }
+
+        if (state == TaskPresentationState.Failed)
+        {
+            badge.Background = UiTokens.GetThemeBrush(RootLayout, "AppErrorBrush");
+            badge.Visibility = Visibility.Visible;
+            return;
+        }
+
+        badge.Visibility = Visibility.Collapsed;
+    }
+
+    private ElementTheme ResolveRequestedElementTheme(AppThemePreference preference)
+    {
+        if (preference == AppThemePreference.Light)
+        {
+            return ElementTheme.Light;
+        }
+
+        if (preference == AppThemePreference.Dark)
+        {
+            return ElementTheme.Dark;
+        }
+
+        if (IsHighContrast())
+        {
+            return ElementTheme.Default;
+        }
+
+        // Resolve the live OS theme explicitly so switching back to "System" at runtime still
+        // overrides an Application.RequestedTheme that was pinned to Light/Dark at cold startup.
+        var background = TryGetSystemColor(UIColorType.Background, Colors.Black);
+        var luma = (background.R * 299 + background.G * 587 + background.B * 114) / 1000;
+        return luma >= 128 ? ElementTheme.Light : ElementTheme.Dark;
+    }
+
+    private void ApplyWindowImmersiveDarkMode(ElementTheme effectiveTheme)
+    {
+        if (IsHighContrast())
+        {
+            return;
+        }
+
+        try
+        {
+            var hwnd = WindowNative.GetWindowHandle(this);
+            if (hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            var useDarkMode = effectiveTheme == ElementTheme.Dark ? 1 : 0;
+            if (DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref useDarkMode, sizeof(int)) != 0)
+            {
+                _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkModeLegacy, ref useDarkMode, sizeof(int));
+            }
+        }
+        catch (Exception ex)
+        {
+            TryWriteWindowException("Apply DWM dark mode attribute", ex, AppDiagnosticSeverity.Warning);
+        }
     }
 
     private async Task<DragDropPayloadType> ClassifyDragPayloadAsync(DataPackageView dataView)
@@ -2058,6 +2199,8 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
         Activated -= MainWindow_Activated;
         _vsScopeBridgeService.EncodeScriptReceived -= OnVsScopeEncodeScriptReceivedAsync;
         ViewModel.SetupGuideModule.PropertyChanged -= SetupGuideModule_PropertyChanged;
+        ViewModel.DashboardModule.PropertyChanged -= DashboardModule_PropertyChanged;
+        ViewModel.Jobs.CollectionChanged -= Jobs_CollectionChanged;
         ViewModel.PropertyChanged -= ViewModel_SetupGuideHostPropertyChanged;
         RootLayout.ActualThemeChanged -= RootLayout_ActualThemeChanged;
         RootLayout.SizeChanged -= RootLayout_SizeChanged;
@@ -2081,6 +2224,9 @@ public sealed partial class MainWindow : Window, ISettingsViewHost, IShellNaviga
     [DllImport("User32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetForegroundWindow(IntPtr windowHandle);
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
     private enum ShellSectionLifetime
     {

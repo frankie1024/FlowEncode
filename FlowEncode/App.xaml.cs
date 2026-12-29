@@ -1,4 +1,5 @@
 using FlowEncode.Application;
+using FlowEncode.Domain;
 using FlowEncode.Infrastructure;
 using FlowEncode.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
@@ -12,6 +13,7 @@ using System.IO.Pipes;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -43,10 +45,62 @@ public partial class App : Microsoft.UI.Xaml.Application
 
     public App()
     {
+        TryApplyInitialRequestedTheme();
         InitializeComponent();
         UnhandledException += App_UnhandledException;
 
         _services = BuildServices();
+    }
+
+    /// <summary>
+    /// Reads the saved theme preference before XAML resources and the main window are initialized so
+    /// WinUI's Mica backdrop, NavigationView pane, TitleBar, and lazy-loaded controls start directly
+    /// in the user's chosen theme without flashing the opposite OS theme on cold launch.
+    /// </summary>
+    private void TryApplyInitialRequestedTheme()
+    {
+        try
+        {
+            var settingsPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "FlowEncode",
+                "data",
+                "settings",
+                "settings.json");
+            if (!File.Exists(settingsPath))
+            {
+                return;
+            }
+
+            using var stream = File.OpenRead(settingsPath);
+            using var document = JsonDocument.Parse(stream);
+            if (!document.RootElement.TryGetProperty("theme", out var themeElement))
+            {
+                return;
+            }
+
+            AppThemePreference? parsedTheme = themeElement.ValueKind switch
+            {
+                JsonValueKind.Number when themeElement.TryGetInt32(out var numeric) && Enum.IsDefined(typeof(AppThemePreference), numeric)
+                    => (AppThemePreference)numeric,
+                JsonValueKind.String when Enum.TryParse<AppThemePreference>(themeElement.GetString(), ignoreCase: true, out var named)
+                    => named,
+                _ => null
+            };
+
+            if (parsedTheme == AppThemePreference.Light)
+            {
+                RequestedTheme = ApplicationTheme.Light;
+            }
+            else if (parsedTheme == AppThemePreference.Dark)
+            {
+                RequestedTheme = ApplicationTheme.Dark;
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"Failed to pre-read initial theme preference. {ex}");
+        }
     }
 
     public static T GetService<T>() where T : notnull

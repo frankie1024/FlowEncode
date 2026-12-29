@@ -297,7 +297,7 @@
 
                             <Border Background="{ThemeResource ThemeModuleDemuxSoftBrush}" Style="{StaticResource DashboardModuleIconBadgeStyle}">
                                 <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <SymbolIcon Symbol="Library" Foreground="{ThemeResource ThemeModuleDemuxBrush}" />
+                                    <FontIcon Glyph="&#xE958;" Foreground="{ThemeResource ThemeModuleDemuxBrush}" />
                                 </Viewbox>
                             </Border>
 
@@ -321,7 +321,7 @@
                                     IsIndeterminate="{Binding DashboardBluRayDemuxProgressIsIndeterminate}"
                                     Value="{Binding DashboardBluRayDemuxProgressValue}"
                                     Visibility="{Binding DashboardBluRayDemuxProgressVisibility}" />
-                                <SymbolIcon Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Symbol="Forward" />
+                                <FontIcon Grid.Column="1" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE72A;" />
                             </Grid>
                         </StackPanel>
                     </Grid>
@@ -337,7 +337,7 @@
 
                         <Border Background="{ThemeResource ThemeModuleScriptSoftBrush}" Style="{StaticResource DashboardModuleIconBadgeStyle}">
                             <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <SymbolIcon Symbol="Edit" Foreground="{ThemeResource ThemeModuleScriptBrush}" />
+                                <FontIcon Glyph="&#xE70F;" Foreground="{ThemeResource ThemeModuleScriptBrush}" />
                             </Viewbox>
                         </Border>
 
@@ -372,7 +372,7 @@
 
                             <Border Background="{ThemeResource ThemeModuleVideoSoftBrush}" Style="{StaticResource DashboardModuleIconBadgeStyle}">
                                 <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <SymbolIcon Symbol="Video" Foreground="{ThemeResource ThemeModuleVideoBrush}" />
+                                    <FontIcon Glyph="&#xE714;" Foreground="{ThemeResource ThemeModuleVideoBrush}" />
                                 </Viewbox>
                             </Border>
 
@@ -396,7 +396,7 @@
                                     IsIndeterminate="{Binding DashboardOverviewProgressIsIndeterminate}"
                                     Value="{Binding DashboardOverviewProgressValue}"
                                     Visibility="{Binding DashboardOverviewProgressVisibility}" />
-                                <SymbolIcon Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Symbol="Forward" />
+                                <FontIcon Grid.Column="1" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE72A;" />
                             </Grid>
                         </StackPanel>
                     </Grid>
@@ -418,7 +418,7 @@
 
                             <Border Background="{ThemeResource ThemeModuleAudioSoftBrush}" Style="{StaticResource DashboardModuleIconBadgeStyle}">
                                 <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <SymbolIcon Symbol="Audio" Foreground="{ThemeResource ThemeModuleAudioBrush}" />
+                                    <FontIcon Glyph="&#xE8D6;" Foreground="{ThemeResource ThemeModuleAudioBrush}" />
                                 </Viewbox>
                             </Border>
 
@@ -442,7 +442,7 @@
                                     IsIndeterminate="{Binding DashboardAudioProcessingProgressIsIndeterminate}"
                                     Value="{Binding DashboardAudioProcessingProgressValue}"
                                     Visibility="{Binding DashboardAudioProcessingProgressVisibility}" />
-                                <SymbolIcon Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Symbol="Forward" />
+                                <FontIcon Grid.Column="1" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE72A;" />
                             </Grid>
                         </StackPanel>
                     </Grid>
@@ -464,7 +464,7 @@
 
                             <Border Background="{ThemeResource ThemeModuleAutoSoftBrush}" Style="{StaticResource DashboardModuleIconBadgeStyle}">
                                 <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <SymbolIcon Symbol="Play" Foreground="{ThemeResource ThemeModuleAutoBrush}" />
+                                    <FontIcon Glyph="&#xE945;" Foreground="{ThemeResource ThemeModuleAutoBrush}" />
                                 </Viewbox>
                             </Border>
 
@@ -488,7 +488,7 @@
                                     IsIndeterminate="{Binding DashboardAutoCompressionProgressIsIndeterminate}"
                                     Value="{Binding DashboardAutoCompressionProgressValue}"
                                     Visibility="{Binding DashboardAutoCompressionProgressVisibility}" />
-                                <SymbolIcon Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Symbol="Forward" />
+                                <FontIcon Grid.Column="1" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE72A;" />
                             </Grid>
                         </StackPanel>
                     </Grid>
@@ -504,7 +504,7 @@
 
                         <Border Background="{ThemeResource ThemeModuleToolsSoftBrush}" Style="{StaticResource DashboardModuleIconBadgeStyle}">
                             <Viewbox Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                <SymbolIcon Symbol="Setting" Foreground="{ThemeResource ThemeModuleToolsBrush}" />
+                                <FontIcon Glyph="&#xE713;" Foreground="{ThemeResource ThemeModuleToolsBrush}" />
                             </Viewbox>
                         </Border>
 
@@ -518,7 +518,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <SymbolIcon Grid.Column="1" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Symbol="Forward" />
+                            <FontIcon Grid.Column="1" FontSize="16" Foreground="{ThemeResource TextFillColorSecondaryBrush}" Glyph="&#xE72A;" />
                         </Grid>
                     </Grid>
                 </Button>

@@ -289,11 +289,6 @@ public sealed partial class AudioProcessingView : UserControl
         FormViewModel?.CancelAudioProcessing();
     }
 
-    private void DeleteAudioProcessingButton_Click(object sender, RoutedEventArgs e)
-    {
-        FormViewModel?.ClearAudioProcessingTask();
-    }
-
     private void ConfigureVisibleFields(Grid grid, double width, int maxColumns, double minFieldWidth)
     {
         bool IsFieldVisible(FrameworkElement field)

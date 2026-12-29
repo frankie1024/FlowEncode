@@ -138,7 +138,7 @@
                                                 HorizontalAlignment="Right"
                                                 VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                                    <SymbolIcon Symbol="OpenFile" />
+                                                    <FontIcon FontSize="14" Glyph="&#xE8E5;" />
                                                     <TextBlock Text="{Binding Texts.BrowseButton}" />
                                                 </StackPanel>
                                             </Button>
@@ -152,7 +152,7 @@
                                                 Click="OpenSourceInVsScopeButton_Click"
                                                 VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                                    <SymbolIcon Symbol="Edit" />
+                                                    <FontIcon FontSize="14" Glyph="&#xE70F;" />
                                                     <TextBlock Text="{Binding Texts.OpenInVsScopeButton}" />
                                                 </StackPanel>
                                             </Button>
@@ -219,7 +219,7 @@
                                                 HorizontalAlignment="Right"
                                                 VerticalAlignment="Center">
                                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                                    <SymbolIcon Symbol="Folder" />
+                                                    <FontIcon FontSize="14" Glyph="&#xE8B7;" />
                                                     <TextBlock Text="{Binding Texts.ChooseFolderButton}" />
                                                 </StackPanel>
                                             </Button>
@@ -254,7 +254,7 @@
                                         AutomationProperties.Name="{Binding Texts.SaveCurrentConfigurationButton}"
                                         Click="SaveCurrentConfigurationButton_Click">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                            <SymbolIcon Symbol="Save" />
+                                            <FontIcon FontSize="14" Glyph="&#xE74E;" />
                                             <TextBlock Text="{Binding Texts.SaveCurrentConfigurationButton}" />
                                         </StackPanel>
                                     </Button>
@@ -575,7 +575,7 @@
                                         Click="QueueOnlyButton_Click"
                                         IsEnabled="{Binding CanQueueJob, FallbackValue=False, TargetNullValue=False}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                            <SymbolIcon Symbol="Add" />
+                                            <FontIcon FontSize="14" Glyph="&#xE710;" />
                                             <TextBlock Text="{Binding Texts.QueueButton}" />
                                         </StackPanel>
                                     </Button>
@@ -590,7 +590,7 @@
                                         IsEnabled="{Binding CanQueueJob, FallbackValue=False, TargetNullValue=False}"
                                         Style="{StaticResource TaskPrimaryActionButtonStyle}">
                                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                            <SymbolIcon Symbol="Play" />
+                                            <FontIcon FontSize="14" Glyph="&#xE768;" />
                                             <TextBlock Text="{Binding Texts.QueueAndStartButton}" />
                                         </StackPanel>
                                     </Button>
@@ -705,18 +705,18 @@
                                                     <ColumnDefinition Width="0.9*" />
                                                     <ColumnDefinition Width="1*" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppCaptionFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding SelectedJobProgressPercentText, FallbackValue=''}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="1" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppCaptionFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding SelectedJobFramesText, FallbackValue=''}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="2" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppCaptionFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding SelectedJobFpsText, FallbackValue=''}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="3" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppCaptionFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding SelectedJobBitrateText, FallbackValue=''}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource AppCaptionFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding SelectedJobProgressPercentText, FallbackValue=''}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource AppCaptionFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding SelectedJobFramesText, FallbackValue=''}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="2" FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource AppCaptionFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding SelectedJobFpsText, FallbackValue=''}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="3" FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource AppCaptionFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding SelectedJobBitrateText, FallbackValue=''}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
                                             </Grid>
                                             <Grid ColumnSpacing="{StaticResource AppSpacingM}">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="*" />
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppSmallFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding SelectedJobEtaText, FallbackValue=''}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="1" FontFamily="{StaticResource AppMonoFont}" FontSize="{StaticResource AppSmallFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding SelectedJobEstimatedSizeText, FallbackValue=''}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource AppSmallFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding SelectedJobEtaText, FallbackValue=''}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" FontFamily="{StaticResource AppMonoFont}" Typography.NumeralAlignment="Tabular" FontSize="{StaticResource AppSmallFontSize}" FontWeight="SemiBold" HorizontalAlignment="Center" Foreground="{ThemeResource TextFillColorPrimaryBrush}" Text="{Binding SelectedJobEstimatedSizeText, FallbackValue=''}" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
                                             </Grid>
                                         </StackPanel>
                                     </Grid>

@@ -52,17 +52,7 @@ public sealed class AudioProcessingFormViewModel : ModuleViewModelBase
 
     public string SummaryCard1Label => Texts.AudioWorkflowHeader;
 
-    public string SummaryCard1Value
-    {
-        get
-        {
-            var tool = SelectedAudioWorkflow?.Label ?? "deew";
-            if ((SelectedAudioWorkflow?.Value ?? AudioProcessingMode.Ddp) != AudioProcessingMode.Ddp)
-                return tool;
-            var version = DeewToolchain.ReadReportedVersion(Owner.GetToolResult(RegisteredToolKind.Deew).DetectedVersion);
-            return string.IsNullOrEmpty(version) ? tool : $"{tool} {version}";
-        }
-    }
+    public string SummaryCard1Value => SelectedAudioWorkflow?.Label ?? "deew";
 
     public string SummaryCard1Detail => (SelectedAudioWorkflow?.Value ?? AudioProcessingMode.Ddp) == AudioProcessingMode.Ddp
         && Deew.SpatialDecoder is { } decoder ? Texts.DeewDecoderLabel(decoder) : "";

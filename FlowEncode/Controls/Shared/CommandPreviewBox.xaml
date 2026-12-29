@@ -39,7 +39,7 @@
                         Click="CopyCommandButton_Click"
                         VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                            <SymbolIcon Symbol="Copy" />
+                            <FontIcon FontSize="14" Glyph="&#xE8C8;" />
                             <TextBlock x:Name="CopyCommandButtonLabelTextBlock" />
                         </StackPanel>
                     </Button>

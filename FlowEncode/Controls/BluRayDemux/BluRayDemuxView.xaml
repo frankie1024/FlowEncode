@@ -52,7 +52,7 @@
                                 <TextBox x:Name="BluRaySourcePathTextBox" Header="{Binding Texts.SourceHeader}" Text="{Binding BluRayDemuxSourcePath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 <Button x:Name="BluRaySourceBrowseButton" Grid.Column="1" Style="{StaticResource StandardButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" AutomationProperties.Name="{Binding Texts.ChooseFolderButton}" Click="BrowseBluRaySourceButton_Click">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                        <SymbolIcon Symbol="Folder" />
+                                        <FontIcon FontSize="14" Glyph="&#xE8B7;" />
                                         <TextBlock Text="{Binding Texts.ChooseFolderButton}" />
                                     </StackPanel>
                                 </Button>
@@ -70,7 +70,7 @@
                                 <TextBox x:Name="BluRayOutputPathTextBox" Header="{Binding Texts.OutputDirectoryHeader}" Text="{Binding BluRayDemuxOutputPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 <Button x:Name="BluRayOutputBrowseButton" Grid.Column="1" Style="{StaticResource StandardButtonStyle}" HorizontalAlignment="Right" VerticalAlignment="Bottom" AutomationProperties.Name="{Binding Texts.ChooseFolderButton}" Click="BrowseBluRayOutputButton_Click" ToolTipService.ToolTip="{Binding Texts.ChooseFolderButton}">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                        <SymbolIcon Symbol="Folder" />
+                                        <FontIcon FontSize="14" Glyph="&#xE8B7;" />
                                         <TextBlock Text="{Binding Texts.ChooseFolderButton}" />
                                     </StackPanel>
                                 </Button>
@@ -89,7 +89,7 @@
                                 <ComboBox Header="{Binding Texts.BluRayDemuxBackendHeader}" DisplayMemberPath="Label" ItemsSource="{Binding BluRayDemuxBackendOptions}" SelectedItem="{Binding SelectedBluRayDemuxBackend, Mode=TwoWay}" />
                                 <Button x:Name="ScanBluRayButton" Grid.Column="1" Style="{StaticResource StandardButtonStyle}" VerticalAlignment="Bottom" AutomationProperties.Name="{Binding Texts.BluRayDemuxScanButton}" Click="ScanBluRayButton_Click" IsEnabled="{Binding CanScanBluRayDisc}" ToolTipService.ToolTip="{Binding Texts.BluRayDemuxScanButton}">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                        <SymbolIcon Symbol="Find" />
+                                        <FontIcon FontSize="14" Glyph="&#xE721;" />
                                         <TextBlock Text="{Binding Texts.BluRayDemuxScanButton}" />
                                     </StackPanel>
                                 </Button>
@@ -144,13 +144,13 @@
                             <StackPanel x:Name="BluRayTrackSelectionActionsPanel" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <Button Style="{StaticResource StandardButtonStyle}" AutomationProperties.Name="{Binding Texts.BluRaySelectAllTracksButton}" Click="SelectAllBluRayTracksButton_Click" IsEnabled="{Binding CanSelectAllBluRayTracks}" ToolTipService.ToolTip="{Binding Texts.BluRaySelectAllTracksButton}">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                        <SymbolIcon Symbol="Accept" />
+                                        <FontIcon FontSize="14" Glyph="&#xE73E;" />
                                         <TextBlock Text="{Binding Texts.BluRaySelectAllTracksButton}" />
                                     </StackPanel>
                                 </Button>
                                 <Button Style="{StaticResource StandardButtonStyle}" AutomationProperties.Name="{Binding Texts.BluRayInvertTracksButton}" Click="InvertBluRayTracksButton_Click" IsEnabled="{Binding CanInvertBluRayTrackSelection}" ToolTipService.ToolTip="{Binding Texts.BluRayInvertTracksButton}">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                        <SymbolIcon Symbol="Switch" />
+                                        <FontIcon FontSize="14" Glyph="&#xE8AB;" />
                                         <TextBlock Text="{Binding Texts.BluRayInvertTracksButton}" />
                                     </StackPanel>
                                 </Button>
@@ -184,7 +184,7 @@
                             <shared:TaskActionBar.PrimaryContent>
                                 <Button x:Name="StartBluRayDemuxButton" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.BluRayDemuxStartButton}" Click="StartBluRayDemuxButton_Click" IsEnabled="{Binding CanStartBluRayDemux, FallbackValue=False, TargetNullValue=False}" Style="{StaticResource TaskPrimaryActionButtonStyle}" ToolTipService.ToolTip="{Binding Texts.BluRayDemuxStartButton}">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                        <SymbolIcon Symbol="Play" />
+                                        <FontIcon FontSize="14" Glyph="&#xE768;" />
                                         <TextBlock Text="{Binding Texts.BluRayDemuxStartButton}" />
                                     </StackPanel>
                                 </Button>
@@ -192,7 +192,7 @@
                             <shared:TaskActionBar.SecondaryContent>
                                 <Button x:Name="CancelBluRayDemuxButton" Style="{StaticResource TaskSecondaryActionButtonStyle}" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.BluRayDemuxCancelButton}" Click="CancelBluRayDemuxButton_Click" IsEnabled="{Binding CanCancelBluRayDemux, FallbackValue=False, TargetNullValue=False}" ToolTipService.ToolTip="{Binding Texts.BluRayDemuxCancelButton}">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                        <SymbolIcon Symbol="Cancel" />
+                                        <FontIcon FontSize="14" Glyph="&#xE711;" />
                                         <TextBlock Text="{Binding Texts.BluRayDemuxCancelButton}" />
                                     </StackPanel>
                                 </Button>
@@ -200,7 +200,7 @@
                             <shared:TaskActionBar.TertiaryContent>
                                 <Button x:Name="ClearBluRayDemuxButton" Style="{StaticResource TaskSecondaryActionButtonStyle}" FontWeight="SemiBold" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Texts.BluRayDemuxClearButton}" Click="ClearBluRayDemuxButton_Click" IsEnabled="{Binding CanClearBluRayDemuxTask, FallbackValue=False, TargetNullValue=False}" ToolTipService.ToolTip="{Binding Texts.BluRayDemuxClearButton}">
                                     <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                        <SymbolIcon Symbol="Delete" />
+                                        <FontIcon FontSize="14" Glyph="&#xE74D;" />
                                         <TextBlock Text="{Binding Texts.BluRayDemuxClearButton}" />
                                     </StackPanel>
                                 </Button>

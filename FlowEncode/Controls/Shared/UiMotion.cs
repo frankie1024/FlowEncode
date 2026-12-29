@@ -12,15 +12,7 @@ namespace FlowEncode.Controls.Shared;
 public static class UiMotion
 {
     private static readonly ConditionalWeakTable<DependencyObject, Dictionary<string, Storyboard>> ActiveAnimations = new();
-    private static readonly ConditionalWeakTable<FrameworkElement, HoverLiftState> HoverLiftStates = new();
     private static readonly ConditionalWeakTable<FrameworkElement, VisibilityState> VisibilityStates = new();
-    private static readonly ConditionalWeakTable<ListViewBase, ListEntranceState> ListEntranceStates = new();
-
-    public static readonly DependencyProperty HoverLiftEnabledProperty = DependencyProperty.RegisterAttached(
-        "HoverLiftEnabled",
-        typeof(bool),
-        typeof(UiMotion),
-        new PropertyMetadata(false, OnHoverLiftEnabledChanged));
 
     public static readonly DependencyProperty AnimateOnVisibleProperty = DependencyProperty.RegisterAttached(
         "AnimateOnVisible",
@@ -28,20 +20,8 @@ public static class UiMotion
         typeof(UiMotion),
         new PropertyMetadata(false, OnAnimateOnVisibleChanged));
 
-    public static readonly DependencyProperty AnimateListEntranceProperty = DependencyProperty.RegisterAttached(
-        "AnimateListEntrance",
-        typeof(bool),
-        typeof(UiMotion),
-        new PropertyMetadata(false, OnAnimateListEntranceChanged));
-
-    public static bool GetHoverLiftEnabled(DependencyObject obj) => (bool)obj.GetValue(HoverLiftEnabledProperty);
-    public static void SetHoverLiftEnabled(DependencyObject obj, bool value) => obj.SetValue(HoverLiftEnabledProperty, value);
-
     public static bool GetAnimateOnVisible(DependencyObject obj) => (bool)obj.GetValue(AnimateOnVisibleProperty);
     public static void SetAnimateOnVisible(DependencyObject obj, bool value) => obj.SetValue(AnimateOnVisibleProperty, value);
-
-    public static bool GetAnimateListEntrance(DependencyObject obj) => (bool)obj.GetValue(AnimateListEntranceProperty);
-    public static void SetAnimateListEntrance(DependencyObject obj, bool value) => obj.SetValue(AnimateListEntranceProperty, value);
 
     private static bool AnimationsEnabled => UiMotionPolicy.AreCustomAnimationsEnabled();
 
@@ -106,29 +86,6 @@ public static class UiMotion
         return true;
     }
 
-    private static void OnHoverLiftEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is not FrameworkElement element)
-        {
-            return;
-        }
-
-        if ((bool)e.NewValue)
-        {
-            HoverLiftStates.GetValue(element, CreateHoverLiftState);
-        }
-        else if (HoverLiftStates.TryGetValue(element, out var state))
-        {
-            state.Detach();
-            HoverLiftStates.Remove(element);
-        }
-    }
-
-    private static HoverLiftState CreateHoverLiftState(FrameworkElement element)
-    {
-        return new HoverLiftState(element);
-    }
-
     private static void OnAnimateOnVisibleChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not FrameworkElement element)
@@ -150,29 +107,6 @@ public static class UiMotion
     private static VisibilityState CreateVisibilityState(FrameworkElement element)
     {
         return new VisibilityState(element);
-    }
-
-    private static void OnAnimateListEntranceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
-    {
-        if (d is not ListViewBase listView)
-        {
-            return;
-        }
-
-        if ((bool)e.NewValue)
-        {
-            ListEntranceStates.GetValue(listView, CreateListEntranceState);
-        }
-        else if (ListEntranceStates.TryGetValue(listView, out var state))
-        {
-            state.Detach();
-            ListEntranceStates.Remove(listView);
-        }
-    }
-
-    private static ListEntranceState CreateListEntranceState(ListViewBase listView)
-    {
-        return new ListEntranceState(listView);
     }
 
     private static void ResetEntranceState(FrameworkElement element)
@@ -278,88 +212,6 @@ public static class UiMotion
         storyboards.Remove(key);
     }
 
-    private sealed class HoverLiftState
-    {
-        private readonly FrameworkElement _element;
-        private bool _isPointerOver;
-
-        public HoverLiftState(FrameworkElement element)
-        {
-            _element = element;
-            _element.PointerEntered += Element_PointerEntered;
-            _element.PointerExited += Element_PointerExited;
-            _element.PointerPressed += Element_PointerPressed;
-            _element.PointerReleased += Element_PointerReleased;
-            _element.GotFocus += Element_GotFocus;
-            _element.LostFocus += Element_LostFocus;
-            _element.Unloaded += Element_Unloaded;
-        }
-
-        public void Detach()
-        {
-            _element.PointerEntered -= Element_PointerEntered;
-            _element.PointerExited -= Element_PointerExited;
-            _element.PointerPressed -= Element_PointerPressed;
-            _element.PointerReleased -= Element_PointerReleased;
-            _element.GotFocus -= Element_GotFocus;
-            _element.LostFocus -= Element_LostFocus;
-            _element.Unloaded -= Element_Unloaded;
-        }
-
-        private void Element_PointerEntered(object sender, PointerRoutedEventArgs e)
-        {
-            _isPointerOver = true;
-            ApplyHoverOffset(-UiTokens.MotionHoverLiftY);
-        }
-
-        private void Element_PointerExited(object sender, PointerRoutedEventArgs e)
-        {
-            _isPointerOver = false;
-            ApplyHoverOffset(0);
-        }
-
-        private void Element_PointerPressed(object sender, PointerRoutedEventArgs e)
-        {
-            ApplyHoverOffset(0);
-        }
-
-        private void Element_PointerReleased(object sender, PointerRoutedEventArgs e)
-        {
-            ApplyHoverOffset(_isPointerOver ? -UiTokens.MotionHoverLiftY : 0);
-        }
-
-        private void Element_Unloaded(object sender, RoutedEventArgs e)
-        {
-            _isPointerOver = false;
-            ApplyHoverOffset(0);
-        }
-
-        private void Element_GotFocus(object sender, RoutedEventArgs e)
-        {
-            if (_element is Control { FocusState: FocusState.Keyboard })
-            {
-                ApplyHoverOffset(-UiTokens.MotionHoverLiftY);
-            }
-        }
-
-        private void Element_LostFocus(object sender, RoutedEventArgs e)
-        {
-            ApplyHoverOffset(_isPointerOver ? -UiTokens.MotionHoverLiftY : 0);
-        }
-
-        private void ApplyHoverOffset(double offset)
-        {
-            var transform = EnsureCompositeTransform(_element);
-            if (!AnimationsEnabled)
-            {
-                transform.TranslateY = 0;
-                return;
-            }
-
-            AnimateDouble(transform, nameof(CompositeTransform.TranslateY), transform.TranslateY, offset, UiTokens.MotionFastDuration, UiTokens.MotionEasingInOut, false);
-        }
-    }
-
     private sealed class VisibilityState
     {
         private readonly FrameworkElement _element;
@@ -403,47 +255,6 @@ public static class UiMotion
         private void Element_Unloaded(object sender, RoutedEventArgs e)
         {
             ResetEntranceState(_element);
-        }
-    }
-
-    private sealed class ListEntranceState
-    {
-        private readonly ListViewBase _listView;
-        private ConditionalWeakTable<FrameworkElement, ItemMarker> _seenContainers = new();
-
-        public ListEntranceState(ListViewBase listView)
-        {
-            _listView = listView;
-            _listView.ContainerContentChanging += ListView_ContainerContentChanging;
-        }
-
-        public void Detach()
-        {
-            _listView.ContainerContentChanging -= ListView_ContainerContentChanging;
-            _seenContainers = new ConditionalWeakTable<FrameworkElement, ItemMarker>();
-        }
-
-        private void ListView_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
-        {
-            if (args.InRecycleQueue || args.ItemContainer is not FrameworkElement container || args.Item is null)
-            {
-                return;
-            }
-
-            var marker = _seenContainers.GetValue(container, static _ => new ItemMarker());
-            if (ReferenceEquals(marker.Item, args.Item))
-            {
-                return;
-            }
-
-            marker.Item = args.Item;
-
-            PlayEntrance(container, UiTokens.MotionListInsertOffsetY);
-        }
-
-        private sealed class ItemMarker
-        {
-            public object? Item { get; set; }
         }
     }
 }

@@ -16,7 +16,7 @@
                      AutomationProperties.Name="{Binding Module.Texts.OtherPluginsPackagePrompt, ElementName=Root}"
                      ToolTipService.ToolTip="{Binding Module.Texts.OtherPluginsPackagePrompt, ElementName=Root}"
                      IsEnabled="{Binding CanInstallOtherPlugins}" />
-            <Button Grid.Column="1" Style="{StaticResource AccentButtonStyle}"
+            <Button Grid.Column="1" Style="{StaticResource AccentActionButtonStyle}"
                     MinHeight="{StaticResource AppButtonMinHeight}" Padding="{StaticResource AppButtonPadding}"
                     CornerRadius="{StaticResource AppControlCornerRadius}"
                     Content="{Binding Module.Texts.InstallButton, ElementName=Root}"

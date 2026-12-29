@@ -100,10 +100,23 @@ internal static class SetupDependencyInteractionHelper
             {
                 Text = texts.CheckUpdatesButton,
                 IsEnabled = item.CheckUpdateActionEnabled,
-                Icon = new SymbolIcon(Symbol.Refresh)
+                Icon = new FontIcon { Glyph = "\uE72C" }
             };
             checkItem.Click += async (_, _) => await CheckSingleDependencyUpdateAsync(viewModel, owner, item.Kind, diagnosticSource);
             menu.Items.Add(checkItem);
+        }
+        if (viewModel.RequiresSetupDependencyManualImport(item.Kind)
+            && item.State == ReadinessState.Ready
+            && (!item.IsPrimaryActionVisible || item.IsPrimaryActionManualReleaseLink))
+        {
+            var reimportItem = new MenuFlyoutItem
+            {
+                Text = texts.Pick("重新导入", "Re-import"),
+                IsEnabled = !item.IsBusy && !item.IsCheckingUpdate,
+                Icon = new FontIcon { Glyph = "\uE8B5" }
+            };
+            reimportItem.Click += async (_, _) => await InstallSetupDependencyAsync(viewModel, owner, item.Kind, diagnosticSource);
+            menu.Items.Add(reimportItem);
         }
         if (item.IsManualSelectVisible)
         {
@@ -111,7 +124,7 @@ internal static class SetupDependencyInteractionHelper
             {
                 Text = texts.PinExternalToolButton,
                 IsEnabled = item.ManualSelectEnabled,
-                Icon = new SymbolIcon(Symbol.OpenFile)
+                Icon = new FontIcon { Glyph = "\uE8E5" }
             };
             pinItem.Click += async (_, _) => await ManualSelectSetupDependencyAsync(viewModel, owner, item.Kind, diagnosticSource);
             menu.Items.Add(pinItem);
@@ -122,7 +135,7 @@ internal static class SetupDependencyInteractionHelper
             {
                 Text = texts.ClearManualPinButton,
                 IsEnabled = item.ClearManualPinEnabled,
-                Icon = new SymbolIcon(Symbol.UnPin)
+                Icon = new FontIcon { Glyph = "\uE77A" }
             };
             unpinItem.Click += async (_, _) => await ClearManualPinnedSetupDependencyAsync(viewModel, owner, item.Kind, diagnosticSource);
             menu.Items.Add(unpinItem);
@@ -133,7 +146,7 @@ internal static class SetupDependencyInteractionHelper
             var guideItem = new MenuFlyoutItem
             {
                 Text = texts.ToolGuidePageButton,
-                Icon = new SymbolIcon(Symbol.Link)
+                Icon = new FontIcon { Glyph = "\uE71B" }
             };
             guideItem.Click += (_, _) => OpenUrl(item.ReleaseUrl);
             menu.Items.Add(guideItem);
@@ -145,7 +158,7 @@ internal static class SetupDependencyInteractionHelper
             {
                 Text = texts.UninstallButton,
                 IsEnabled = item.UninstallActionEnabled,
-                Icon = new SymbolIcon(Symbol.Delete)
+                Icon = new FontIcon { Glyph = "\uE74D" }
             };
             ToolTipService.SetToolTip(uninstallItem, item.UninstallToolTip);
             uninstallItem.Click += async (_, _) => await UninstallSetupDependencyAsync(viewModel, owner, item.Kind, diagnosticSource);
@@ -165,7 +178,7 @@ internal static class SetupDependencyInteractionHelper
             owner,
             diagnosticSource,
             $"Check update for setup dependency '{kind}'",
-            viewModel.Texts.CheckUpdatesButton,
+            viewModel.Texts.ErrorUpdateCheckFailedTitle,
             () => viewModel.CheckSingleDependencyUpdateAsync(kind));
     }
 

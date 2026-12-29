@@ -24,8 +24,8 @@ public sealed partial class SettingsView : UserControl
     public SettingsView()
     {
         InitializeComponent();
-        Loaded += (_, _) => ScheduleVerticalFillRefresh();
-        SettingsScrollViewer.SizeChanged += (_, _) => ScheduleVerticalFillRefresh();
+        Loaded += (_, _) => ApplyVerticalFillLayout();
+        SettingsScrollViewer.SizeChanged += (_, _) => ApplyVerticalFillLayout();
         SettingsOverviewCard.SizeChanged += (_, _) => ScheduleVerticalFillRefresh();
         SettingsDependencyHeaderGrid.SizeChanged += (_, _) => ScheduleVerticalFillRefresh();
         SettingsPathStatusText.SizeChanged += (_, _) => ScheduleVerticalFillRefresh();
@@ -77,7 +77,14 @@ public sealed partial class SettingsView : UserControl
 
     private void SetupGuideCardExpander_Loaded(object sender, RoutedEventArgs e)
     {
-        ScheduleVerticalFillRefresh();
+        if (SettingsScrollViewer.ActualHeight > 0)
+        {
+            ApplyVerticalFillLayout();
+        }
+        else
+        {
+            ScheduleVerticalFillRefresh();
+        }
     }
 
     private void ScheduleVerticalFillRefresh()

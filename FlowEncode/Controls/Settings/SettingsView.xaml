@@ -49,7 +49,7 @@
 
                     <StackPanel x:Name="SettingsActionPanel" Grid.Column="1" Orientation="Horizontal" Spacing="{StaticResource AppSpacingS}" HorizontalAlignment="Right" VerticalAlignment="Center">
                         <ProgressRing Width="26" Height="26" IsActive="{Binding IsAppUpdateActionInProgress}" Visibility="{Binding AppUpdateProgressVisibility}" />
-                        <Button MinWidth="132" MinHeight="{StaticResource AppButtonMinHeight}" Padding="{StaticResource AppButtonPadding}" CornerRadius="{StaticResource AppControlCornerRadius}" Style="{StaticResource AccentButtonStyle}" AutomationProperties.Name="{Binding AppUpdateActionText}" Click="CheckUpdatesButton_Click" IsEnabled="{Binding CanExecuteAppUpdateAction}" ToolTipService.ToolTip="{Binding AppUpdateActionText}">
+                        <Button MinWidth="132" MinHeight="{StaticResource AppButtonMinHeight}" Padding="{StaticResource AppButtonPadding}" CornerRadius="{StaticResource AppControlCornerRadius}" Style="{StaticResource AccentActionButtonStyle}" AutomationProperties.Name="{Binding AppUpdateActionText}" Click="CheckUpdatesButton_Click" IsEnabled="{Binding CanExecuteAppUpdateAction}" ToolTipService.ToolTip="{Binding AppUpdateActionText}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
                                 <SymbolIcon Symbol="{Binding AppUpdateActionIcon}" />
                                 <TextBlock Text="{Binding AppUpdateActionText}" />
@@ -57,7 +57,7 @@
                         </Button>
                         <Button Style="{StaticResource StandardButtonStyle}" AutomationProperties.Name="{Binding Texts.SetupGuideButton}" Click="OpenSetupGuideButton_Click" ToolTipService.ToolTip="{Binding Texts.SetupGuideButton}">
                             <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                <SymbolIcon Symbol="Help" />
+                                <FontIcon FontSize="14" Glyph="&#xE897;" />
                                 <TextBlock Text="{Binding Texts.SetupGuideButton}" />
                             </StackPanel>
                         </Button>
@@ -223,14 +223,14 @@
                                     <ToolTip MaxWidth="420"><TextBlock Text="{Binding Texts.SystemPathHint}" TextWrapping="Wrap" /></ToolTip>
                                 </ToolTipService.ToolTip>
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                    <SymbolIcon Symbol="Permissions" />
+                                    <FontIcon FontSize="14" Glyph="&#xE72E;" />
                                     <TextBlock Text="{Binding Texts.WriteSystemPathButton}" />
                                 </StackPanel>
                             </Button>
                             <ProgressRing Width="24" Height="24" IsActive="True" Visibility="{Binding SystemPathProgressVisibility}" />
                             <Button MinWidth="112" Style="{StaticResource StandardButtonStyle}" AutomationProperties.Name="{Binding SetupGuideRefreshActionText}" Click="RefreshSetupGuideButton_Click" IsEnabled="{Binding CanExecuteSetupGuideRefreshAction}">
                                 <StackPanel Orientation="Horizontal" Spacing="{StaticResource AppCommandIconTextSpacing}">
-                                    <SymbolIcon Symbol="Refresh" />
+                                    <FontIcon FontSize="14" Glyph="&#xE72C;" />
                                     <TextBlock Text="{Binding SetupGuideRefreshActionText}" />
                                 </StackPanel>
                             </Button>

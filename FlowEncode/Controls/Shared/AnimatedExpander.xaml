@@ -37,9 +37,6 @@
             PointerPressed="HeaderBorder_PointerPressed"
             PointerReleased="HeaderBorder_PointerReleased"
             PointerCanceled="HeaderBorder_PointerCanceled">
-            <Border.BackgroundTransition>
-                <BrushTransition Duration="0:0:0.12" />
-            </Border.BackgroundTransition>
             <Grid
                 x:Name="HeaderHitTarget"
                 Padding="{Binding HeaderPadding, ElementName=Root}"
